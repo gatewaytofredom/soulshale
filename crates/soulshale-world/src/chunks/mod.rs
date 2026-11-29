@@ -1548,6 +1548,32 @@ impl Chunks {
         }
     }
 
+    /// [`Chunks::note_reads`] of every position in the box from `min` to `max` (inclusive),
+    /// without `accessible_only`: one check per chunk instead of one per position.
+    pub fn note_box_reads(&self, min: BlockPos, max: BlockPos) {
+        if min.x > max.x || min.y > max.y || min.z > max.z {
+            return;
+        }
+        let pure = self.reads_are_pure();
+        for cx in min.x >> 4..=max.x >> 4 {
+            for cz in min.z >> 4..=max.z >> 4 {
+                let chunk = ChunkPos::new(cx, cz);
+                if pure && self.holders.stamped_now(chunk) {
+                    continue;
+                }
+                if let Some(holder) = self.holders.get(&chunk)
+                    && holder.is_full()
+                    && holder.level <= FULL_LEVEL
+                {
+                    self.holders.stamp(holder);
+                    if !pure {
+                        self.mark_read(chunk);
+                    }
+                }
+            }
+        }
+    }
+
     /// Whether a chunk is accessible as a full chunk, without touching a ticket.
     pub fn is_full(&self, pos: ChunkPos) -> bool {
         self.is_full_at(pos)

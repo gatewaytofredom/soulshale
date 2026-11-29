@@ -523,12 +523,9 @@ pub fn fluid_currents(
         })
     });
     if dry {
-        level.chunks.note_reads(
-            (x0..=x1).flat_map(|x| {
-                (y0..=y1).flat_map(move |y| (z0..=z1).map(move |z| BlockPos::new(x, y, z)))
-            }),
-            false,
-        );
+        level
+            .chunks
+            .note_box_reads(BlockPos::new(x0, y0, z0), BlockPos::new(x1, y1, z1));
         return (contact, currents);
     }
     let (eye_x, eye_z) = (floor(eye.x), floor(eye.z));
