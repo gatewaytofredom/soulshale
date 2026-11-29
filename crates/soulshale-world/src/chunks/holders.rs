@@ -71,6 +71,16 @@ thread_local! {
     static LAST_TRACKED: Cell<LastSection> = const { Cell::new(EMPTY) };
 }
 
+/// Entries of [`STAMPED`].
+const STAMPED_LEN: usize = 16;
+
+thread_local! {
+    /// Chunks this thread stamped through [`Holders::stamp_chunk`], with the
+    /// [`Holders::tracked`] key of their table and purge, by a hash of the position.
+    static STAMPED: [Cell<(u64, ChunkPos)>; STAMPED_LEN] =
+        const { [const { Cell::new((0, ChunkPos { x: 0, z: 0 })) }; STAMPED_LEN] };
+}
+
 /// The cache of `TRACK` reads.
 #[inline(always)]
 fn cache<const TRACK: bool>() -> &'static std::thread::LocalKey<Cell<LastSection>> {
@@ -242,14 +252,27 @@ impl Holders {
         if TRACK { self.tracked } else { self.id }
     }
 
-    /// Whether the cache entry shows that `chunk` was stamped since the last purge.
+    /// Stamps `chunk` like a tracked read if it is full at a level up to full: reads that
+    /// are skipped (palette shortcuts) keep their effect. A per-thread memo of the chunks
+    /// stamped in this purge saves the map lookup; a chunk unloaded and loaded again within
+    /// the purge may then miss its stamp.
     #[inline]
-    pub(super) fn stamped_now(&self, chunk: ChunkPos) -> bool {
-        let last = LAST_TRACKED.get();
-        last.id == self.tracked
-            && last.epoch == self.epoch
-            && last.chunk == chunk
-            && last.loaded_now
+    pub(super) fn stamp_chunk(&self, chunk: ChunkPos) {
+        let slot = (chunk.x as u32 ^ (chunk.z as u32).wrapping_mul(5)) as usize % STAMPED_LEN;
+        if STAMPED.with(|s| s[slot].get()) != (self.tracked, chunk) {
+            self.stamp_chunk_slow(chunk, slot);
+        }
+    }
+
+    #[inline(never)]
+    fn stamp_chunk_slow(&self, chunk: ChunkPos, slot: usize) {
+        if let Some(holder) = self.map.get(&chunk)
+            && holder.is_full()
+            && holder.level <= FULL_LEVEL
+        {
+            self.stamp(holder);
+            STAMPED.with(|s| s[slot].set((self.tracked, chunk)));
+        }
     }
 
     /// [`Holders::full_block`] through the map; caches the section for the next read.

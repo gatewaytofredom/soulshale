@@ -1530,20 +1530,17 @@ impl Chunks {
                 continue;
             }
             last = Some(chunk);
-            if pure && self.holders.stamped_now(chunk) {
-                continue;
-            }
             if accessible_only && !self.is_accessible(chunk) {
                 continue;
             }
-            if let Some(holder) = self.holders.get(&chunk)
+            if pure {
+                self.holders.stamp_chunk(chunk);
+            } else if let Some(holder) = self.holders.get(&chunk)
                 && holder.is_full()
                 && holder.level <= FULL_LEVEL
             {
                 self.holders.stamp(holder);
-                if !pure {
-                    self.mark_read(chunk);
-                }
+                self.mark_read(chunk);
             }
         }
     }
@@ -1558,17 +1555,14 @@ impl Chunks {
         for cx in min.x >> 4..=max.x >> 4 {
             for cz in min.z >> 4..=max.z >> 4 {
                 let chunk = ChunkPos::new(cx, cz);
-                if pure && self.holders.stamped_now(chunk) {
-                    continue;
-                }
-                if let Some(holder) = self.holders.get(&chunk)
+                if pure {
+                    self.holders.stamp_chunk(chunk);
+                } else if let Some(holder) = self.holders.get(&chunk)
                     && holder.is_full()
                     && holder.level <= FULL_LEVEL
                 {
                     self.holders.stamp(holder);
-                    if !pure {
-                        self.mark_read(chunk);
-                    }
+                    self.mark_read(chunk);
                 }
             }
         }
