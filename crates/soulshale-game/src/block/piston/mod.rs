@@ -32,7 +32,7 @@ pub use moving::{
     MovingPiston, collision_boxes, collision_boxes_at, final_tick, move_entity_by_shulker_box,
     move_other, moving_piston_tick,
 };
-pub(crate) use moving::{collide_with_entities, entity_collisions};
+pub(crate) use moving::{collide_with_entities, entity_collisions, solid_entity_boxes};
 use resolver::{Resolver, Structure, offset};
 
 /// Block event types of `PistonBaseBlock`.

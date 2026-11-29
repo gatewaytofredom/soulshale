@@ -378,6 +378,15 @@ impl FamilyHooks for Hooks {
         if kind == Kind::Ghast { 5.0 } else { 1.0 }
     }
 
+    fn ambient_sound_interval(kind: Kind) -> i32 {
+        // `AbstractGolem.getAmbientSoundInterval` of the shulker.
+        if kind == Kind::Shulker || !Self::is_monster(kind) {
+            120
+        } else {
+            80
+        }
+    }
+
     fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
         match m.kind {
             Kind::Shulker if st(m).peek == 0 => None,
@@ -801,8 +810,8 @@ impl FamilyHooks for Hooks {
                 s.attach_face =
                     u8::try_from(int("AttachFace").unwrap_or(0).clamp(0, 5)).unwrap_or(0);
                 s.peek = u8::try_from(int("Peek").unwrap_or(0).clamp(0, 100)).unwrap_or(0);
+                // Only the raw peek (`DATA_PEEK_ID`): the lid moves there in its ticks.
                 s.color = u8::try_from(int("Color").unwrap_or(16).clamp(0, 16)).unwrap_or(16);
-                s.current_peek = f32::from(s.peek) * 0.01;
             }
             _ => {}
         }

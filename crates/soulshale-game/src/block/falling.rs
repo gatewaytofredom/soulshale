@@ -386,7 +386,8 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     } else {
         crate::mob::physics::SnowCollision::Solid
     };
-    let moved = collide_with_snow(&level.view(), aabb, delta, snow);
+    let solid = solid_boxes(level, id, aabb, delta);
+    let moved = collide_with_snow(&level.view(), aabb, delta, snow, &solid);
     let vertical = moved.y != delta.y;
     let on_ground = vertical && delta.y < 0.0;
     let new_pos = Vec3::new(pos.x + moved.x, pos.y + moved.y, pos.z + moved.z);
@@ -778,13 +779,28 @@ pub(crate) fn stuck_multiplier(block: BlockId) -> Option<Vec3> {
 
 /// `Entity.collide` against block collision shapes and the world border without stepping up:
 /// the movement left after the shapes in the way, Y first, then X and Z (larger first).
-pub(crate) fn collide(level: &LevelView<'_>, aabb: Aabb, movement: Vec3) -> Vec3 {
+/// `solid` are the boxes of the entities it collides with ([`solid_boxes`]).
+pub(crate) fn collide(level: &LevelView<'_>, aabb: Aabb, movement: Vec3, solid: &[Aabb]) -> Vec3 {
     collide_with_snow(
         level,
         aabb,
         movement,
         crate::mob::physics::SnowCollision::None,
+        solid,
     )
+}
+
+/// `getEntityCollisions(entity, box.expandTowards(movement))` of the entity `id` of `level`
+/// (empty in a world without boats, shulkers or happy ghasts).
+pub(crate) fn solid_boxes(level: &Level, id: EntityId, aabb: Aabb, movement: Vec3) -> Vec<Aabb> {
+    let mut out = Vec::new();
+    crate::block::piston::solid_entity_boxes(
+        &level.entities,
+        id,
+        aabb.expand_towards(movement.x, movement.y, movement.z),
+        &mut out,
+    );
+    out
 }
 
 /// [`collide`] with the entity's powder snow collision.
@@ -793,14 +809,15 @@ fn collide_with_snow(
     aabb: Aabb,
     movement: Vec3,
     snow: crate::mob::physics::SnowCollision,
+    solid: &[Aabb],
 ) -> Vec3 {
     thread_local! {
         static SCRATCH: std::cell::RefCell<Vec<crate::mob::physics::Collider>> =
             const { std::cell::RefCell::new(Vec::new()) };
     }
     SCRATCH.with_borrow_mut(|scratch| {
-        crate::mob::physics::collide_in_context(
-            level, aabb, movement, 0.0, false, scratch, false, snow, true,
+        crate::mob::physics::collide_with_entities(
+            level, aabb, movement, 0.0, false, scratch, false, snow, true, solid,
         )
     })
 }

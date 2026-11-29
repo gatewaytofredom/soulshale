@@ -174,26 +174,9 @@ pub fn equipment_experience(m: &mut MobData, xp: i32) -> i32 {
     result
 }
 
-/// `BABY_DIMENSIONS` of the zombies.
-pub fn dimensions(m: &MobData) -> Option<Dimensions> {
-    (m.baby && is_zombie(m.kind)).then_some(Dimensions {
-        width: 0.49,
-        height: 0.98,
-    })
-}
-
-/// The eye height of `BABY_DIMENSIONS` of the zombies.
-pub fn baby_eye_height(m: &MobData) -> Option<f32> {
-    if !m.baby {
-        return None;
-    }
-    match m.kind {
-        Kind::Zombie | Kind::Drowned => Some(0.775),
-        Kind::Husk => Some(0.825),
-        Kind::ZombieVillager => Some(0.67),
-        Kind::ZombifiedPiglin => Some(0.78),
-        _ => None,
-    }
+/// Babies have the extracted `BABY_DIMENSIONS` ([`crate::mob::kinds::baby_dimensions`]).
+pub fn dimensions(_m: &MobData) -> Option<Dimensions> {
+    None
 }
 
 // --- Spawn rules ------------------------------------------------------------------------
@@ -2358,7 +2341,7 @@ mod tests {
         let speed = m.attrs.movement_speed;
         super::super::set_baby(&mut m, true);
         assert!((m.attrs.movement_speed - speed * 1.5).abs() < 1e-9);
-        assert_eq!(dimensions(&m).map(|d| d.height), Some(0.98));
+        assert_eq!(crate::mob::kinds::mob_dimensions(&m).height, 0.98);
     }
 
     #[test]

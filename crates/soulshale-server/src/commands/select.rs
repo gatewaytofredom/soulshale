@@ -38,6 +38,9 @@ pub(crate) struct Target {
     pub(crate) kind: EntityTypeId,
     /// `getCustomName` (entities that are no players, in the command's world).
     pub(crate) custom: Option<Box<Component>>,
+    /// The translation key of `getTypeName` when it is not the type's (a villager's
+    /// profession).
+    pub(crate) type_key: Option<Box<str>>,
 }
 
 impl Target {
@@ -62,10 +65,11 @@ impl Target {
             return crate::scoreboard::display_name(global, &self.name, self.uuid);
         }
         let name = self.custom.as_deref().cloned().unwrap_or_else(|| {
-            Component::translatable(
-                format!("entity.{}", self.kind.name().replace(':', ".")),
-                vec![],
-            )
+            let key = self.type_key.as_deref().map_or_else(
+                || format!("entity.{}", self.kind.name().replace(':', ".")),
+                str::to_owned,
+            );
+            Component::translatable(key, vec![])
         });
         let uuid = soulshale_protocol::types::Uuid(self.uuid).to_string();
         let board = global.systems.scoreboard();
@@ -123,6 +127,17 @@ pub(crate) fn local(entities: &Entities, world: WorldId, id: EntityId) -> Option
     } else {
         soulshale_game::mob::combat::custom_name_of(entities, id).map(Box::new)
     };
+    // `getTypeName` of villagers: their profession.
+    let type_key = soulshale_game::mob::combat::own_type_name_key(entities, id);
+    let name = match type_key.as_deref().and_then(|k| k.rsplit('.').next()) {
+        Some("none") | None => name,
+        Some(profession) => {
+            let mut c = profession.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                .unwrap_or_default()
+        }
+    };
     // `getName`: the custom name before the type's name.
     let name = custom.as_ref().map_or(name, |c| c.plain());
     Some(Target {
@@ -134,6 +149,7 @@ pub(crate) fn local(entities: &Entities, world: WorldId, id: EntityId) -> Option
         game_mode,
         kind,
         custom,
+        type_key: type_key.map(String::into_boxed_str),
     })
 }
 
@@ -165,6 +181,7 @@ pub(crate) fn online_players(entities: &Entities, global: &Global, world: WorldI
                 game_mode: p.info.game_mode,
                 kind: ids::PLAYER,
                 custom: None,
+                type_key: None,
             }
         })
         .collect();

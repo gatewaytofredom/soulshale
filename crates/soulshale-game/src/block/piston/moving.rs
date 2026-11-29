@@ -706,20 +706,99 @@ pub(crate) fn entity_collisions(
         let solid = if vehicle {
             crate::vehicle::blocks_boat(&level.chunks, ents, o)
         } else {
-            ents.store
-                .get(o)
-                .is_some_and(|e| crate::vehicle::BoatKind::of(e.kind()).is_some())
-                || ents.mob(o).is_some_and(|m| {
-                    m.is_alive()
-                        && (m.kind == crate::mob::Kind::Shulker
-                            || m.kind == crate::mob::Kind::HappyGhast && !m.baby)
-                })
+            can_be_collided_with(ents, o, id)
         };
         if solid && let Some(e) = ents.store.get(o) {
             out.push(e.aabb());
         }
     });
     out
+}
+
+/// The entity types whose boxes other entities can collide with (`canBeCollidedWith`): boats
+/// and rafts, shulkers and happy ghasts.
+fn solid_kinds() -> &'static soulshale_world::entity::KindSet {
+    static KINDS: std::sync::OnceLock<soulshale_world::entity::KindSet> =
+        std::sync::OnceLock::new();
+    KINDS.get_or_init(|| {
+        let kinds: Vec<soulshale_data::entity::EntityTypeId> = (0
+            ..soulshale_data::entity::ENTITY_TYPES.len())
+            .filter_map(|i| u16::try_from(i).ok())
+            .map(soulshale_data::entity::EntityTypeId)
+            .filter(|&k| {
+                crate::vehicle::BoatKind::of(k).is_some()
+                    || k == entity_ids::SHULKER
+                    || k == entity_ids::HAPPY_GHAST
+            })
+            .collect();
+        soulshale_world::entity::KindSet::of(&kinds)
+    })
+}
+
+/// `other.canBeCollidedWith(entity)` on the server: boats always, live shulkers, live adult
+/// happy ghasts on their still timeout (or carrying passengers, for another happy ghast).
+fn can_be_collided_with(
+    ents: &crate::entities::Entities,
+    other: EntityId,
+    entity: EntityId,
+) -> bool {
+    if ents
+        .store
+        .get(other)
+        .is_some_and(|e| crate::vehicle::BoatKind::of(e.kind()).is_some())
+    {
+        return true;
+    }
+    ents.mob(other).is_some_and(|m| {
+        m.is_alive()
+            && match m.kind {
+                crate::mob::Kind::Shulker => true,
+                crate::mob::Kind::HappyGhast if !m.baby => {
+                    crate::mob::fam::mount::ghast::on_still_timeout(m)
+                        || !ents.riding.passengers_of(other).is_empty()
+                            && ents
+                                .mob(entity)
+                                .is_some_and(|e| e.kind == crate::mob::Kind::HappyGhast)
+                }
+                _ => false,
+            }
+    })
+}
+
+/// `level.getEntityCollisions(entity, area)` of an entity that is no boat or minecart into
+/// `out`: the boxes of the entities it can collide with ([`can_be_collided_with`]), not of its
+/// own root vehicle's. Costs a few bit tests in a world without such entities.
+pub(crate) fn solid_entity_boxes(
+    ents: &crate::entities::Entities,
+    id: EntityId,
+    area: Aabb,
+    out: &mut Vec<Aabb>,
+) {
+    out.clear();
+    let kinds = solid_kinds();
+    if !ents.store.has_any_of(kinds) {
+        return;
+    }
+    let size = (area.max_x - area.min_x + area.max_y - area.min_y + area.max_z - area.min_z) / 3.0;
+    if size < 1.0e-7 {
+        return;
+    }
+    let root = |mut e: EntityId| {
+        while let Some(v) = ents.vehicle_of(e) {
+            e = v;
+        }
+        e
+    };
+    let own_root = root(id);
+    let test = area.inflate(1.0e-7, 1.0e-7, 1.0e-7);
+    ents.store.for_each_of_kinds_in(&test, kinds, |o| {
+        if o == id || root(o) == own_root || !can_be_collided_with(ents, o, id) {
+            return;
+        }
+        if let Some(e) = ents.store.get(o) {
+            out.push(e.aabb());
+        }
+    });
 }
 
 /// `Mth.equal`: within `1.0E-5F`.
