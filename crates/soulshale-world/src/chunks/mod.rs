@@ -1275,6 +1275,10 @@ impl Chunks {
     /// in the last two purges would leave full level without it.
     fn keep_read_chunks(&mut self, changes: &[LevelChange]) {
         for change in changes {
+            // The level can only leave full level through a source that leaves it.
+            if change.old > FULL_LEVEL || change.new <= FULL_LEVEL {
+                continue;
+            }
             let pos = change.pos;
             let Some(read) = self
                 .holders
