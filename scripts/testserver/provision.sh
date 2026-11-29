@@ -902,7 +902,9 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   cpu <target>                   prints {"cpu_s"}: CPU time of the server process so far
 #   chunks <target>                prints {"chunks"}: chunks in the overworld region files
 #   idle <target> <seconds>        prints {"rss_mib", "rss_max_mib", "cpu_percent"} over the time
-#   chunky on|off                  add or remove the Chunky plugin of paper-loadtest
+#   chunky on <threads>|off        add the Chunky plugin to paper-loadtest and give its chunk
+#                                  system <threads> worker threads (Paper's default is 1 on 4
+#                                  CPUs), or remove both again
 #   install <name>                 binary from stdin into /opt/soulshale/bench/bin/<name>
 #   bots <loadbot args...>         runs bin/loadbot against 127.0.0.1 (stdin/stdout passed through)
 #                                  on the physical cores the 4c8g profile leaves free (all CPUs when none
@@ -1305,7 +1307,9 @@ print(json.dumps({
             t0=$(now)
             echo "$*" > "$fifo"
         fi
-        deadline=$(awk -v a="$t0" -v t="$timeout" 'BEGIN { print a + t }')
+        # printf, not print: awk prints big numbers with 6 digits (1.76443e+09), which put the
+        # deadline up to ~5000 s in the past.
+        deadline=$(awk -v a="$t0" -v t="$timeout" 'BEGIN { printf "%.3f", a + t }')
         while awk -v d="$deadline" -v n="$(now)" 'BEGIN { exit !(n < d) }'; do
             if journalctl -q -u "$unit" --since "$start" -o cat | grep -qE "$regex"; then
                 jq -n -c --argjson s "$(since "$t0")" '{seconds: $s}'
@@ -1373,10 +1377,32 @@ print(json.dumps({"chunks": n}))
         cat > /dev/null
         ;;
     chunky)
+        paper_global=/opt/paper-loadtest/config/paper-global.yml
         case $target in
-            on) ln -sfn /opt/soulshale/bench/Chunky-Paper-*.jar /opt/paper-loadtest/plugins/Chunky.jar ;;
-            off) rm -f /opt/paper-loadtest/plugins/Chunky.jar ;;
-            *) echo "usage: soulshale-bench chunky on|off" >&2; exit 2 ;;
+            on)
+                threads=${2:?usage: soulshale-bench chunky on <threads>}
+                ln -sfn /opt/soulshale/bench/Chunky-Paper-*.jar /opt/paper-loadtest/plugins/Chunky.jar
+                # A task saved by an interrupted run makes `chunky start` wait for `chunky confirm`.
+                rm -rf /opt/paper-loadtest/plugins/Chunky
+                # Paper writes its configuration on the first start.
+                if [ ! -e "$paper_global" ]; then
+                    systemctl start paper-loadtest.service
+                    for _ in $(seq 600); do [ -e "$paper_global" ] && break; sleep 0.5; done
+                    stop_unit paper-loadtest.service
+                    rm -rf /opt/paper-loadtest/world*
+                fi
+                sed -i "/^chunk-system:/,/^[a-z]/s/^  worker-threads: .*/  worker-threads: $threads/" "$paper_global"
+                chown minecraft:minecraft "$paper_global"
+                grep -q "^  worker-threads: $threads\$" "$paper_global" \
+                    || { echo "could not set worker-threads in $paper_global" >&2; exit 1; }
+                ;;
+            off)
+                rm -rf /opt/paper-loadtest/plugins/Chunky.jar /opt/paper-loadtest/plugins/Chunky
+                [ ! -e "$paper_global" ] \
+                    || { sed -i "/^chunk-system:/,/^[a-z]/s/^  worker-threads: .*/  worker-threads: -1/" "$paper_global" \
+                        && chown minecraft:minecraft "$paper_global"; }
+                ;;
+            *) echo "usage: soulshale-bench chunky on <threads>|off" >&2; exit 2 ;;
         esac
         ;;
     install)
