@@ -247,3 +247,91 @@ fn refused_everywhere_ends_with_the_reason() {
         thread.join().unwrap();
     }
 }
+
+/// Reads play packets until the server disconnects the client; the reason.
+fn kicked(client: &mut TestClient<TcpStream>) -> String {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        assert!(Instant::now() < deadline, "timed out waiting for the kick");
+        let raw = client.recv_raw().expect("receive");
+        match ClientboundPlay::decode(&raw) {
+            Ok(ClientboundPlay::Disconnect(d)) => return d.reason.plain(),
+            Ok(ClientboundPlay::KeepAlive(k)) => client.send(&KeepAlive { id: k.id }).unwrap(),
+            _ => {}
+        }
+    }
+}
+
+/// Behind a load balancer (PROXY protocol header), with the backend's description in the
+/// server list, a second login of a player replacing the first, and the shutdown message.
+#[test]
+fn haproxy_ping_passthrough_duplicate_login_and_shutdown() {
+    use std::io::Write;
+
+    let dir = server_dir("passthrough", 11);
+    let properties = dir.join("server.properties");
+    let mut text = std::fs::read_to_string(&properties).unwrap();
+    text.push_str("motd=Backend motd\n");
+    std::fs::write(&properties, text).unwrap();
+    let mut builder = ServerBuilder::new(dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let addr = server.local_addr().expect("network");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+
+    let mut config = ProxyConfig::parse(&format!(
+        "bind = \"127.0.0.1:0\"\nonline-mode = false\nmotd = \"&aProxy\"\nmax-players = 77\n\
+         haproxy-protocol = true\nping-passthrough = \"description\"\n\
+         kick-existing-players = true\ntry = [\"a\"]\n\
+         [servers]\na = \"{addr}\"\n[limits]\nlogin-interval-ms = 0\n"
+    ))
+    .unwrap();
+    config.secret = soulshale_net::velocity::Secret::new(SECRET.as_bytes());
+    let proxy = Proxy::start(config).unwrap();
+    let port = proxy.local_addr().port();
+    let connect = |header: bool| {
+        let mut stream = TcpStream::connect(proxy.local_addr()).unwrap();
+        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        if header {
+            stream
+                .write_all(b"PROXY TCP4 203.0.113.9 127.0.0.1 4000 25577\r\n")
+                .unwrap();
+        }
+        TestClient::new(stream)
+    };
+
+    // Without the header the connection is closed.
+    let mut client = connect(false);
+    client.handshake("localhost", port, Intent::Status).unwrap();
+    assert!(client.status().is_err());
+
+    // The server list shows the backend's description with the proxy's player count.
+    let mut client = connect(true);
+    client.handshake("localhost", port, Intent::Status).unwrap();
+    let status: serde_json::Value = serde_json::from_str(&client.status().unwrap()).unwrap();
+    assert!(
+        status["description"].to_string().contains("Backend motd"),
+        "{status}"
+    );
+    assert_eq!(status["players"]["max"], 77);
+
+    let join = || {
+        let mut client = connect(true);
+        client.handshake("localhost", port, Intent::Login).unwrap();
+        client.login("Alice", None).unwrap();
+        client.configure().unwrap();
+        assert_eq!(login_max_players(&mut client), 11);
+        client
+    };
+    let mut first = join();
+    // Logging in again disconnects the first connection.
+    let mut second = join();
+    assert_eq!(kicked(&mut first), "multiplayer.disconnect.duplicate_login");
+    assert!(proxy.console("glist").contains("[a] (1): Alice"));
+
+    proxy.shutdown();
+    assert_eq!(kicked(&mut second), "The proxy is shutting down.");
+    handle.stop();
+    thread.join().unwrap();
+}

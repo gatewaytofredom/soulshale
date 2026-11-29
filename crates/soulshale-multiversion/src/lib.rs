@@ -116,6 +116,13 @@ impl Version {
     pub fn has_code_of_conduct(&self) -> bool {
         self.protocol >= step::V1_21_9
     }
+
+    /// Whether the client has the configuration phase (1.20.2 on). An older client keeps its
+    /// player list, boss bars and titles through a reconfiguration, which the server it moves
+    /// to does not know about.
+    pub fn has_configuration(&self) -> bool {
+        self.protocol >= legacy::V1_20_2
+    }
 }
 
 const fn version(id: &'static str, protocol: i32, names: &'static [&'static str]) -> Version {
