@@ -17,10 +17,10 @@ use super::{FULL_LEVEL, Holder};
 /// Source of the table ids; 0 is never handed out, so the empty cache entry matches nothing.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-/// The bits of a cache entry's id that hold the table id; above them an entry filled by a
-/// tracked read holds [`TRACKED`] and the purge it was filled in ([`Holders::tracked`]).
+/// The bits of a tracked cache entry's id that hold the table id; above them it holds
+/// [`TRACKED`] and the purge it was filled in ([`Holders::tracked`]).
 const ID_MASK: u64 = (1 << 32) - 1;
-/// Marks a cache entry filled by a tracked read.
+/// Marks the id of a tracked cache entry.
 const TRACKED: u64 = 1 << 32;
 
 /// The read stamp of a chunk read by a tracked read since the last purge and before it
@@ -42,8 +42,8 @@ impl std::fmt::Debug for ReadStamp {
 /// The section a thread read a block from last.
 #[derive(Clone, Copy)]
 struct LastSection {
-    /// The table ([`Holders::id`], [`Holders::tracked`] if a tracked read filled it) and its
-    /// state ([`Holders::epoch`]) the entry was taken from.
+    /// The table ([`Holders::id`], [`Holders::tracked`] in [`LAST_TRACKED`]) and its state
+    /// ([`Holders::epoch`]) the entry was taken from.
     id: u64,
     epoch: u64,
     chunk: ChunkPos,
@@ -54,17 +54,27 @@ struct LastSection {
     section: *const Section,
 }
 
+const EMPTY: LastSection = LastSection {
+    id: 0,
+    epoch: 0,
+    chunk: ChunkPos { x: 0, z: 0 },
+    section_y: 0,
+    loaded_now: false,
+    section: ptr::null(),
+};
+
 thread_local! {
-    static LAST: Cell<LastSection> = const {
-        Cell::new(LastSection {
-            id: 0,
-            epoch: 0,
-            chunk: ChunkPos { x: 0, z: 0 },
-            section_y: 0,
-            loaded_now: false,
-            section: ptr::null(),
-        })
-    };
+    /// The last section of untracked reads ([`Holders::full_block`] without `TRACK`).
+    static LAST: Cell<LastSection> = const { Cell::new(EMPTY) };
+    /// The last section of tracked reads: its entries count only in the purge they were filled
+    /// in, so a hit needs no stamp (#432), and both kinds of reads keep exact id checks.
+    static LAST_TRACKED: Cell<LastSection> = const { Cell::new(EMPTY) };
+}
+
+/// The cache of `TRACK` reads.
+#[inline(always)]
+fn cache<const TRACK: bool>() -> &'static std::thread::LocalKey<Cell<LastSection>> {
+    if TRACK { &LAST_TRACKED } else { &LAST }
 }
 
 /// The holders by chunk position. Reads go through `Deref`; every mutable access goes through
@@ -72,9 +82,9 @@ thread_local! {
 pub(super) struct Holders {
     map: FxHashMap<ChunkPos, Holder>,
     id: u64,
-    /// The id of cache entries filled by tracked reads ([`Holders::full_block`] with `TRACK`)
-    /// since the last purge: such an entry proves its chunk was stamped in this purge, so
-    /// tracked reads that hit it need not stamp again. It changes with every purge.
+    /// The id of tracked cache entries ([`LAST_TRACKED`]) filled since the last purge: such an
+    /// entry proves its chunk was stamped in this purge (or is above full level), so tracked
+    /// reads that hit it need not stamp again. It changes with every purge.
     tracked: u64,
     /// How many `unknown` ticket purges ran ([`Holders::next_purge`]); starts at 2 so that
     /// new holders ([`ReadStamp`] 0) count as not read.
@@ -184,8 +194,8 @@ impl Holders {
     ) -> Option<(BlockStateId, bool)> {
         let chunk = pos.chunk();
         let section_y = pos.y >> 4;
-        let last = LAST.get();
-        let (section, loaded_now) = if self.cached::<TRACK>(&last)
+        let last = cache::<TRACK>().get();
+        let (section, loaded_now) = if last.id == self.key::<TRACK>()
             && last.epoch == self.epoch
             && last.chunk == chunk
             && last.section_y == section_y
@@ -210,11 +220,11 @@ impl Holders {
     }
 
     /// The section at `section_y` of a full chunk; `None` outside full chunks and the build
-    /// height. Shares the per-thread cache of [`Holders::full_block`].
+    /// height. Shares the per-thread cache of untracked [`Holders::full_block`] reads.
     #[inline]
     pub(super) fn full_section(&self, chunk: ChunkPos, section_y: i32) -> Option<&Section> {
         let last = LAST.get();
-        if self.cached::<false>(&last)
+        if last.id == self.id
             && last.epoch == self.epoch
             && last.chunk == chunk
             && last.section_y == section_y
@@ -226,22 +236,20 @@ impl Holders {
             .map(|(section, _)| section)
     }
 
-    /// Whether the cache entry was taken from this table and serves a `TRACK` read: those
-    /// need an entry a tracked read filled since the last purge.
+    /// The id of this table's entries in the cache of `TRACK` reads.
     #[inline(always)]
-    fn cached<const TRACK: bool>(&self, last: &LastSection) -> bool {
-        if TRACK {
-            last.id == self.tracked
-        } else {
-            last.id & ID_MASK == self.id
-        }
+    fn key<const TRACK: bool>(&self) -> u64 {
+        if TRACK { self.tracked } else { self.id }
     }
 
     /// Whether the cache entry shows that `chunk` was stamped since the last purge.
     #[inline]
     pub(super) fn stamped_now(&self, chunk: ChunkPos) -> bool {
-        let last = LAST.get();
-        last.id == self.tracked && last.epoch == self.epoch && last.chunk == chunk
+        let last = LAST_TRACKED.get();
+        last.id == self.tracked
+            && last.epoch == self.epoch
+            && last.chunk == chunk
+            && last.loaded_now
     }
 
     /// [`Holders::full_block`] through the map; caches the section for the next read.
@@ -259,17 +267,11 @@ impl Holders {
         let index = usize::try_from(section_y - proto.chunk.min_section()).ok()?;
         let section: &Section = proto.chunk.sections().get(index)?;
         let loaded_now = holder.level <= FULL_LEVEL;
-        // An untracked read may fill a tracked entry once the chunk was stamped in this purge,
-        // so tracked reads after it still hit.
-        let tracked = loaded_now
-            && if TRACK {
-                self.stamp(holder);
-                true
-            } else {
-                holder.read.0.load(Ordering::Relaxed) == self.purge
-            };
-        LAST.set(LastSection {
-            id: if tracked { self.tracked } else { self.id },
+        if TRACK && loaded_now {
+            self.stamp(holder);
+        }
+        cache::<TRACK>().set(LastSection {
+            id: self.key::<TRACK>(),
             epoch: self.epoch,
             chunk,
             section_y,
