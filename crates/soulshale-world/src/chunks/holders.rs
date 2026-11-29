@@ -6,7 +6,7 @@
 use std::cell::Cell;
 use std::ops::Deref;
 use std::ptr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos};
@@ -17,10 +17,33 @@ use super::{FULL_LEVEL, Holder};
 /// Source of the table ids; 0 is never handed out, so the empty cache entry matches nothing.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+/// The bits of a cache entry's id that hold the table id; above them an entry filled by a
+/// tracked read holds [`TRACKED`] and the purge it was filled in ([`Holders::tracked`]).
+const ID_MASK: u64 = (1 << 32) - 1;
+/// Marks a cache entry filled by a tracked read.
+const TRACKED: u64 = 1 << 32;
+
+/// The read stamp of a chunk read by a tracked read since the last purge and before it
+/// ([`Holders::recent_read`]); new holders start two purges back, so they count as unread.
+pub(super) struct ReadStamp(AtomicU32);
+
+impl Default for ReadStamp {
+    fn default() -> Self {
+        Self(AtomicU32::new(0))
+    }
+}
+
+impl std::fmt::Debug for ReadStamp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.load(Ordering::Relaxed).fmt(f)
+    }
+}
+
 /// The section a thread read a block from last.
 #[derive(Clone, Copy)]
 struct LastSection {
-    /// The table ([`Holders::id`]) and its state ([`Holders::epoch`]) the entry was taken from.
+    /// The table ([`Holders::id`], [`Holders::tracked`] if a tracked read filled it) and its
+    /// state ([`Holders::epoch`]) the entry was taken from.
     id: u64,
     epoch: u64,
     chunk: ChunkPos,
@@ -49,6 +72,13 @@ thread_local! {
 pub(super) struct Holders {
     map: FxHashMap<ChunkPos, Holder>,
     id: u64,
+    /// The id of cache entries filled by tracked reads ([`Holders::full_block`] with `TRACK`)
+    /// since the last purge: such an entry proves its chunk was stamped in this purge, so
+    /// tracked reads that hit it need not stamp again. It changes with every purge.
+    tracked: u64,
+    /// How many `unknown` ticket purges ran ([`Holders::next_purge`]); starts at 2 so that
+    /// new holders ([`ReadStamp`] 0) count as not read.
+    purge: u32,
     epoch: u64,
     /// The epoch [`Holders::epoch`] reports while it stands still ([`Holders::freeze_epoch`]).
     frozen: Option<u64>,
@@ -56,9 +86,13 @@ pub(super) struct Holders {
 
 impl Holders {
     pub(super) fn new() -> Self {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        debug_assert!(id <= ID_MASK);
         Self {
             map: FxHashMap::default(),
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            id,
+            tracked: id | TRACKED | (2 << 33),
+            purge: 2,
             epoch: 0,
             frozen: None,
         }
@@ -102,6 +136,36 @@ impl Holders {
         }
     }
 
+    /// `TicketStorage.purgeStaleTickets` ran: reads from now on stamp their chunks again.
+    pub(super) fn next_purge(&mut self) {
+        self.purge = self.purge.wrapping_add(1);
+        self.tracked = self.id | TRACKED | (u64::from(self.purge) << 33);
+    }
+
+    /// Stamps a holder read by a tracked read (`ServerChunkCache.getChunk(x, z, FULL, true)`
+    /// of an accessible chunk, #432): Vanilla resets the chunk's `unknown` ticket then, which
+    /// only matters once the chunk's other tickets go ([`Holders::recent_read`]).
+    #[inline]
+    pub(super) fn stamp(&self, holder: &Holder) {
+        if holder.read.0.load(Ordering::Relaxed) != self.purge {
+            holder.read.0.store(self.purge, Ordering::Relaxed);
+        }
+    }
+
+    /// The `unknown` ticket Vanilla's reads keep on a chunk: `Some(true)` if it was read since
+    /// the last purge (ticks left 1), `Some(false)` if only before it (ticks left 0), `None`
+    /// if not since the purge before (no ticket).
+    pub(super) fn recent_read(&self, holder: &Holder) -> Option<bool> {
+        match self
+            .purge
+            .wrapping_sub(holder.read.0.load(Ordering::Relaxed))
+        {
+            0 => Some(true),
+            1 => Some(false),
+            _ => None,
+        }
+    }
+
     /// The table's id and its epoch as it is (never frozen): two reads under the same pair
     /// see the same chunks and blocks.
     #[inline]
@@ -110,13 +174,18 @@ impl Holders {
     }
 
     /// The block state at `pos` in a full chunk and whether the chunk's level is at most full;
-    /// `None` outside full chunks and the build height. No side effects.
+    /// `None` outside full chunks and the build height. A `TRACK` read (the world thread's
+    /// `getBlockState`) stamps the chunk if its level is at most full ([`Holders::stamp`]); no
+    /// other side effects.
     #[inline(always)]
-    pub(super) fn full_block(&self, pos: BlockPos) -> Option<(BlockStateId, bool)> {
+    pub(super) fn full_block<const TRACK: bool>(
+        &self,
+        pos: BlockPos,
+    ) -> Option<(BlockStateId, bool)> {
         let chunk = pos.chunk();
         let section_y = pos.y >> 4;
         let last = LAST.get();
-        let (section, loaded_now) = if last.id == self.id
+        let (section, loaded_now) = if self.cached::<TRACK>(&last)
             && last.epoch == self.epoch
             && last.chunk == chunk
             && last.section_y == section_y
@@ -128,7 +197,7 @@ impl Holders {
             // the table from changing while the reference lives.
             (unsafe { &*last.section }, last.loaded_now)
         } else {
-            self.lookup(chunk, section_y)?
+            self.lookup::<TRACK>(chunk, section_y)?
         };
         Some((
             section.block(
@@ -145,7 +214,7 @@ impl Holders {
     #[inline]
     pub(super) fn full_section(&self, chunk: ChunkPos, section_y: i32) -> Option<&Section> {
         let last = LAST.get();
-        if last.id == self.id
+        if self.cached::<false>(&last)
             && last.epoch == self.epoch
             && last.chunk == chunk
             && last.section_y == section_y
@@ -153,12 +222,35 @@ impl Holders {
             // SAFETY: as in [`Holders::full_block`].
             return Some(unsafe { &*last.section });
         }
-        self.lookup(chunk, section_y).map(|(section, _)| section)
+        self.lookup::<false>(chunk, section_y)
+            .map(|(section, _)| section)
+    }
+
+    /// Whether the cache entry was taken from this table and serves a `TRACK` read: those
+    /// need an entry a tracked read filled since the last purge.
+    #[inline(always)]
+    fn cached<const TRACK: bool>(&self, last: &LastSection) -> bool {
+        if TRACK {
+            last.id == self.tracked
+        } else {
+            last.id & ID_MASK == self.id
+        }
+    }
+
+    /// Whether the cache entry shows that `chunk` was stamped since the last purge.
+    #[inline]
+    pub(super) fn stamped_now(&self, chunk: ChunkPos) -> bool {
+        let last = LAST.get();
+        last.id == self.tracked && last.epoch == self.epoch && last.chunk == chunk
     }
 
     /// [`Holders::full_block`] through the map; caches the section for the next read.
     #[inline(never)]
-    fn lookup(&self, chunk: ChunkPos, section_y: i32) -> Option<(&Section, bool)> {
+    fn lookup<const TRACK: bool>(
+        &self,
+        chunk: ChunkPos,
+        section_y: i32,
+    ) -> Option<(&Section, bool)> {
         let holder = self.map.get(&chunk)?;
         let proto = holder
             .chunk
@@ -167,8 +259,17 @@ impl Holders {
         let index = usize::try_from(section_y - proto.chunk.min_section()).ok()?;
         let section: &Section = proto.chunk.sections().get(index)?;
         let loaded_now = holder.level <= FULL_LEVEL;
+        // An untracked read may fill a tracked entry once the chunk was stamped in this purge,
+        // so tracked reads after it still hit.
+        let tracked = loaded_now
+            && if TRACK {
+                self.stamp(holder);
+                true
+            } else {
+                holder.read.0.load(Ordering::Relaxed) == self.purge
+            };
         LAST.set(LastSection {
-            id: self.id,
+            id: if tracked { self.tracked } else { self.id },
             epoch: self.epoch,
             chunk,
             section_y,
