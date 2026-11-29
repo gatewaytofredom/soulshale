@@ -2053,6 +2053,7 @@ impl Chunks {
                         if lit.sky().first() == Some(&LightNibbles::Absent) {
                             light.sky_mut()[0] = LightNibbles::Absent;
                         }
+                        current.chunk.adopt_packed_blocks(&target.chunk);
                         current.light_on = true;
                         current.status = ChunkStatus::Light;
                         holder.sync_full();
@@ -2698,6 +2699,12 @@ impl Chunks {
                             chunk.chunk.light_mut().darken();
                         }
                         light.light_chunks(&mut targets, &mut Neighbours::new(&mut neighbours));
+                        // The blocks are packed here, off the world thread, which takes the
+                        // packed sections when it applies the light (nothing writes the blocks
+                        // of a busy chunk meanwhile), instead of packing them itself at full.
+                        for target in &mut targets {
+                            target.chunk.pack_blocks();
+                        }
                         tx.send(Done::Lit {
                             targets,
                             neighbours,

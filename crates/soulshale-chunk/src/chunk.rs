@@ -275,6 +275,22 @@ impl Chunk {
         true
     }
 
+    /// Takes the packed blocks of `packed`, a copy of this chunk whose blocks were packed
+    /// elsewhere ([`Self::pack_blocks`] on a job's copy, off the world thread) while this
+    /// chunk's blocks did not change. Returns whether this chunk was dense and took them.
+    pub fn adopt_packed_blocks(&mut self, packed: &Chunk) -> bool {
+        if self.dense.is_none()
+            || packed.dense.is_some()
+            || self.sections.len() != packed.sections.len()
+        {
+            return false;
+        }
+        self.dense = None;
+        self.sections.clone_from_slice(&packed.sections);
+        self.hot = packed.hot;
+        true
+    }
+
     /// The section list, for swapping whole sections (cold chunks).
     pub(crate) fn sections_mut(&mut self) -> &mut [Arc<Section>] {
         &mut self.sections
