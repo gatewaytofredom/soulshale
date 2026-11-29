@@ -890,7 +890,8 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #                                  counter (/proc/pressure/cpu) and the CPU time stolen by the
 #                                  hypervisor (/proc/stat) as JSON
 #   start <target> [<profile>]     start it (Soulshale: rule profile, default vanilla) and wait
-#                                  for a status ping;
+#                                  for a status ping answered by its own process (fails when
+#                                  another process holds the port);
 #                                  prints {"ready_s", "version", "protocol"}
 #   stop <target>                  clean stop (saves); prints {"stop_s"}
 #   cmds <target>                  console commands from stdin, one per line; prints
@@ -952,6 +953,25 @@ stop_unit() {
     esac
 }
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.3f", b - a }'; }
+# The processes listening on TCP port $1 ("name pid ..."); fails when there are none.
+port_holder() {
+    local pids p out=
+    pids=$(ss -Hltnp "sport = :$1" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u)
+    [ -n "$pids" ] || return 1
+    for p in $pids; do
+        out="$out$(cat "/proc/$p/comm" 2> /dev/null) (pid $p, $(sed -n 's|^0::||p' "/proc/$p/cgroup" 2> /dev/null)) "
+    done
+    echo "${out% }"
+}
+# True when TCP port $1 is listened on, and only by processes of systemd unit $2.
+own_port() {
+    local pids p
+    pids=$(ss -Hltnp "sport = :$1" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u)
+    [ -n "$pids" ] || return 1
+    for p in $pids; do
+        grep -qF "/$2" "/proc/$p/cgroup" 2> /dev/null || return 1
+    done
+}
 
 props() {
     local file=$1 port=$2 rcon=$3
@@ -1135,10 +1155,16 @@ case $cmd in
             systemctl daemon-reload
             rm -f /opt/soulshale/30901/tick.log
         fi
+        # A process left on the port would answer the status ping in place of this server,
+        # which then cannot bind it: every number of the run would belong to the other one.
+        if holder=$(port_holder "$(port_of "$target")") && ! own_port "$(port_of "$target")" "$unit"; then
+            echo "port $(port_of "$target") is taken by $holder; $unit cannot start" >&2
+            exit 1
+        fi
         t0=$(now)
         systemctl start "$unit"
         for _ in $(seq 3000); do
-            if status=$(python3 -c '
+            if own_port "$(port_of "$target")" "$unit" && status=$(python3 -c '
 import json, socket, struct, sys
 def varint(v):
     out = b""
@@ -1173,7 +1199,11 @@ print(json.dumps({"version": v.get("name"), "protocol": v.get("protocol")}))
                 echo "$status" | jq -c --argjson s "$(since "$t0")" '{ready_s: $s} + .'
                 exit 0
             fi
-            systemctl is-active --quiet "$unit" || { echo "$unit stopped while starting" >&2; exit 1; }
+            if ! systemctl is-active --quiet "$unit"; then
+                holder=$(port_holder "$(port_of "$target")") || holder=
+                echo "$unit stopped while starting${holder:+ (port $(port_of "$target") held by $holder)}" >&2
+                exit 1
+            fi
             sleep 0.1
         done
         echo "$unit did not answer a status ping within 300 s" >&2
