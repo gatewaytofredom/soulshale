@@ -80,7 +80,7 @@ Issues and pull requests are welcome; base pull requests on `dev`. See
 
 ## License
 
-Copyright 2026 Hannes Thöne. Licensed under the [Apache License, Version 2.0](LICENSE); see
+Licensed under the [Apache License, Version 2.0](LICENSE); see
 [NOTICE](NOTICE).
 
 Soulshale is not an official Minecraft product and is not approved by or associated with Mojang
