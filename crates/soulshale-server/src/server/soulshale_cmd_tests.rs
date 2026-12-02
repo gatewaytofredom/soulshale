@@ -54,7 +54,7 @@ fn soulshale_commands_answer() {
     assert!(help.contains("Soulshale commands:"), "{help}");
     assert!(help.contains("/soulshale profile [<seconds>]"), "{help}");
 
-    let version = run(&mut server, "ss version", "Apache");
+    let version = run(&mut server, "soul version", "Apache");
     assert!(
         version.contains("Hannes Thöne · https://soulshale.org · Apache-2.0"),
         "{version}"
@@ -62,33 +62,33 @@ fn soulshale_commands_answer() {
 
     let tps = run(&mut server, "soulshale:tps", "TPS");
     assert!(tps.starts_with("TPS from last 5s, 1m, 5m: "), "{tps}");
-    let mspt = run(&mut server, "ss mspt", "◴");
+    let mspt = run(&mut server, "soul mspt", "◴");
     assert!(mspt.contains("Server tick times (avg/min/max)"), "{mspt}");
     // Plain `/tps` only with the Paper commands.
     let plain = run(&mut server, "tps", "");
     assert!(!plain.starts_with("TPS"), "{plain}");
 
-    let status = run(&mut server, "ss status", "Total");
+    let status = run(&mut server, "soul status", "Total");
     assert!(status.contains("Soulshale status"), "{status}");
     assert!(status.contains("minecraft:overworld: "), "{status}");
     assert!(status.contains("Memory: "), "{status}");
     assert!(status.contains("Total: "), "{status}");
 
-    let memory = run(&mut server, "ss memory", "Other");
+    let memory = run(&mut server, "soul memory", "Other");
     assert!(
         memory.contains("Chunks (blocks, light, heightmaps): "),
         "{memory}"
     );
     assert!(memory.contains("Other (code, caches"), "{memory}");
 
-    let chunks = run(&mut server, "ss chunks minecraft:overworld", "Top");
+    let chunks = run(&mut server, "soul chunks minecraft:overworld", "Top");
     assert!(
         chunks.contains("Top chunks in minecraft:overworld"),
         "{chunks}"
     );
     let entities = run(
         &mut server,
-        "ss entities minecraft:overworld minecraft:zombie",
+        "soul entities minecraft:overworld minecraft:zombie",
         "most zombie",
     );
     assert!(
@@ -105,17 +105,17 @@ fn soulshale_commands_answer() {
         "profile = \"vanilla\"\n[performance.threads]\ncompute = 3\n[performance.survival]\ntime-sync-interval = 40\n",
     )
     .unwrap();
-    let reload = run(&mut server, "ss reload config", "Reloaded");
+    let reload = run(&mut server, "soul reload config", "Reloaded");
     assert!(
         reload.contains("Reloaded soulshale.toml: 1 changes apply now, 1 need a restart"),
         "{reload}"
     );
     assert!(reload.contains("performance.threads.compute"), "{reload}");
 
-    let debug = run(&mut server, "ss debug nobody", "");
+    let debug = run(&mut server, "soul debug nobody", "");
     assert!(!debug.contains("Debug of"), "{debug}");
 
-    let profile = run(&mut server, "ss profile 1", "Report");
+    let profile = run(&mut server, "soul profile 1", "Report");
     assert!(profile.contains("Profiling for 1 seconds..."), "{profile}");
     assert!(profile.contains("Profile of "), "{profile}");
     assert!(profile.contains("overworld: "), "{profile}");

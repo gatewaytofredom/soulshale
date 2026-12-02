@@ -530,7 +530,7 @@ pub enum WaypointOp {
     StyleSet,
 }
 
-/// The subcommands of Soulshale's own `soulshale` (`ss`) command.
+/// The subcommands of Soulshale's own `soulshale` (`soul`) command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SoulshaleOp {
     /// `soulshale`: the subcommands the source may use.
@@ -1028,7 +1028,7 @@ pub enum CommandId {
     Plugins,
     /// `version|ver|about [<plugin>]` (Bukkit's).
     BukkitVersion,
-    /// Soulshale's own `soulshale ...` (`ss`), also `tps` and `mspt`.
+    /// Soulshale's own `soulshale ...` (`soul`), also `tps` and `mspt`.
     Soulshale(SoulshaleOp),
     /// `spectate [<target> [<player>]]`.
     Spectate,
@@ -1114,8 +1114,8 @@ pub fn register(d: &mut Dispatcher<CommandId>) {
 }
 
 /// Registers the commands of a server: Vanilla's, Paper's `plugins` (`pl`) and Soulshale's
-/// `soulshale` (`ss`, also as `soulshale:soulshale`,
-/// `soulshale:ss`, `soulshale:tps` and `soulshale:mspt`). With `bukkit` (rule `commands.bukkit-commands`) `version`, `ver` and
+/// `soulshale` (`soul`, also as `soulshale:soulshale`,
+/// `soulshale:soul`, `soulshale:tps` and `soulshale:mspt`). With `bukkit` (rule `commands.bukkit-commands`) `version`, `ver` and
 /// `about` are Bukkit's and Vanilla's `version` is `minecraft:version`, as on Paper, and `tps`
 /// and `mspt` are there without a namespace.
 pub fn register_server(d: &mut Dispatcher<CommandId>, bukkit: bool) {

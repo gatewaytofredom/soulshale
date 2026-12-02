@@ -1071,7 +1071,7 @@ fn tablist_command_sets_and_clears_header_and_footer() {
     assert_eq!(
         tab_list(
             &mut a,
-            "ss tablist @s set \"Head\" {text:\"Foot\",color:\"gold\"}"
+            "soul tablist @s set \"Head\" {text:\"Foot\",color:\"gold\"}"
         ),
         ("Head".to_owned(), "Foot".to_owned())
     );

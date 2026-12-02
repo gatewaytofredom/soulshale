@@ -1,8 +1,8 @@
 # Soulshale commands
 
 Besides Vanilla's commands (and Paper's `/plugins`, `/version` with `commands.bukkit-commands`),
-Soulshale has its own admin commands under `/soulshale <subcommand>`, alias `/ss`, also with
-the namespace: `/soulshale:soulshale`, `/soulshale:ss`. They cost nothing while nobody uses
+Soulshale has its own admin commands under `/soulshale <subcommand>`, alias `/soul`, also with
+the namespace: `/soulshale:soulshale`, `/soulshale:soul`. They cost nothing while nobody uses
 them: the figures are read when a command asks, and the profiler measures only while a profile
 runs. `/soulshale` alone lists the subcommands the sender may use.
 
