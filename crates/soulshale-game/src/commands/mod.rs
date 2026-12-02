@@ -530,7 +530,7 @@ pub enum WaypointOp {
     StyleSet,
 }
 
-/// The subcommands of Soulshale's own `soulshale` (`ss`) command.
+/// The subcommands of Soulshale's own `soulshale` (`soul`) command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SoulshaleOp {
     /// `soulshale`: the subcommands the source may use.
@@ -1028,7 +1028,7 @@ pub enum CommandId {
     Plugins,
     /// `version|ver|about [<plugin>]` (Bukkit's).
     BukkitVersion,
-    /// Soulshale's own `soulshale ...` (`ss`), also `tps` and `mspt`.
+    /// Soulshale's own `soulshale ...` (`soul`), also `tps` and `mspt`.
     Soulshale(SoulshaleOp),
     /// `spectate [<target> [<player>]]`.
     Spectate,
