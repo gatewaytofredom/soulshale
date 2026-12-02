@@ -689,7 +689,7 @@ impl ServerBuilder {
             online_mode: config.properties.online_mode,
             dimensions: dimensions.clone(),
             level,
-            seed: level_seed(&config.properties.level_seed),
+            seed,
             registries: prepared.registries.clone(),
             game_data: std::sync::RwLock::new(game),
             recipes_packet: std::sync::RwLock::new(recipes_packet),
@@ -958,18 +958,6 @@ impl ServerBuilder {
         server.release_memory_soon();
         Ok(server)
     }
-}
-
-/// Holds `session.lock` of the world folder so no second server opens the same world.
-/// The world seed from `level-seed`: a number, else Java's hash of the text, 0 when empty
-/// (`WorldOptions.parseSeed`; the world runtime will store a random seed instead).
-fn level_seed(text: &str) -> i64 {
-    let text = text.trim();
-    if text.is_empty() {
-        return 0;
-    }
-    text.parse::<i64>()
-        .unwrap_or_else(|_| i64::from(soulshale_base::math::java_string_hash(text)))
 }
 
 /// The command parser limits from `soulshale.toml` (`commands.*`).
