@@ -72,6 +72,8 @@ docker run -d -p 25565:25565 -v soulshale-data:/data -e SOULSHALE_EULA=true thoe
 Installation, Pterodactyl, configuration and everything else:
 [docs.soulshale.org](https://docs.soulshale.org).
 
+**Hosted:** [megapanel.cloud](https://megapanel.cloud) offers free Soulshale servers for testing.
+
 ## Contributing
 
 Issues and pull requests are welcome; base pull requests on `dev`. See
