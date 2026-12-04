@@ -10,7 +10,7 @@ use soulshale_game::mob::boss::dragon::fight::DragonFight;
 pub(super) struct FightData(pub(super) std::sync::Mutex<Option<soulshale_nbt::Compound>>);
 
 impl soulshale_storage::saved_data::SavedData for FightData {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         DragonFight::ID
     }
 
@@ -33,7 +33,7 @@ pub(super) struct RaidsData(
 );
 
 impl soulshale_storage::saved_data::SavedData for RaidsData {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "minecraft:raids"
     }
 
@@ -53,7 +53,7 @@ impl soulshale_storage::saved_data::SavedData for RaidsData {
 pub(super) struct TraderSavedData(pub(super) std::sync::Mutex<Option<soulshale_nbt::Compound>>);
 
 impl soulshale_storage::saved_data::SavedData for TraderSavedData {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "minecraft:wandering_trader"
     }
 
