@@ -3,7 +3,7 @@
 use crate::config::RateLimit;
 use soulshale_protocol::Bucket;
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -27,6 +27,7 @@ impl ConnectionLimiter {
 
     /// Admits a connection or refuses it.
     pub fn admit(self: &Arc<Self>, ip: IpAddr) -> Option<ConnectionGuard> {
+        let ip = ip_key(ip);
         let mut g = self.state.lock().ok()?;
         let (total, per_ip) = &mut *g;
         if *total >= self.max_total {
@@ -43,6 +44,21 @@ impl ConnectionLimiter {
             ip,
             pending: true,
         })
+    }
+}
+
+/// The address a connection counts against for the per-IP limit: an IPv6 address by its /64
+/// prefix (one host usually holds a whole /64), an IPv4-mapped IPv6 address as IPv4.
+fn ip_key(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => {
+                let [a, b, c, d, ..] = v6.segments();
+                IpAddr::V6(Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+            }
+        },
     }
 }
 
@@ -120,5 +136,30 @@ impl RateLimiter {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Addresses of one IPv6 /64 share the per-IP limit.
+    #[test]
+    fn ipv6_counts_by_prefix() {
+        let limiter = ConnectionLimiter::new(16, 2);
+        let ip = |s: &str| s.parse::<IpAddr>().ok();
+        let (Some(a), Some(b), Some(c), Some(other)) = (
+            ip("2001:db8:1:2::1"),
+            ip("2001:db8:1:2::2"),
+            ip("2001:db8:1:2:ffff::3"),
+            ip("2001:db8:1:3::1"),
+        ) else {
+            panic!("addresses parse");
+        };
+        let first = limiter.admit(a);
+        let second = limiter.admit(b);
+        assert!(first.is_some() && second.is_some());
+        assert!(limiter.admit(c).is_none(), "same /64");
+        assert!(limiter.admit(other).is_some(), "other /64");
     }
 }

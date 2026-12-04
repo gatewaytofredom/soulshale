@@ -1192,6 +1192,36 @@ impl WorldPlayers {
         true
     }
 
+    /// Spawn protection of this world for the game's `Level::may_interact`: its square and
+    /// the operators among the world's players.
+    pub(crate) fn level_spawn_protection(
+        &self,
+        global: &Global,
+        level: &Level,
+    ) -> soulshale_game::level::SpawnProtection {
+        let p = self.spawn_protection(global, level);
+        if !p.active {
+            return soulshale_game::level::SpawnProtection::default();
+        }
+        let operators = level
+            .entities
+            .players
+            .iter()
+            .map(|(id, _)| id)
+            .filter(|&id| {
+                level
+                    .entities
+                    .store
+                    .get(id)
+                    .is_some_and(|e| crate::commands::permission_level(global, e.uuid()) > 0)
+            })
+            .collect();
+        soulshale_game::level::SpawnProtection {
+            area: Some((p.x, p.z, p.radius)),
+            operators,
+        }
+    }
+
     /// Spawn protection of this world for this tick (`isUnderSpawnProtection`).
     fn spawn_protection(&self, global: &Global, level: &Level) -> SpawnProtection {
         let spawn = crate::world::effective_spawn(level, self.level.spawn).0;

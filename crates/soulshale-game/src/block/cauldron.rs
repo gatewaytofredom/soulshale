@@ -377,6 +377,7 @@ fn entity_inside(level: &mut Level, _: BlockState, pos: BlockPos, entity: Entity
         .entities
         .player(entity)
         .is_some_and(|p| p.survival.fire_ticks > 0)
+        && level.may_interact(entity, pos)
     {
         burning_inside(level, pos);
     }

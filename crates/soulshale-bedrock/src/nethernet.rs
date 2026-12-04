@@ -46,8 +46,9 @@ const UNRELIABLE: &str = "UnreliableDataChannel";
 /// Largest request head and body (an SDP offer is a few KiB).
 const MAX_HEAD: usize = 8 << 10;
 const MAX_BODY: usize = 64 << 10;
-/// Signaling connections at the same time.
+/// Signaling connections at the same time, in total and from one address (an IPv6 /64).
 const MAX_HTTP: usize = 64;
+const MAX_HTTP_PER_IP: u32 = 4;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Payload of one segment; a message has at most 255 segments. A segment and its count byte
 /// must fit str0m's limit for outgoing messages: its direct API never learns the client's
@@ -173,7 +174,7 @@ pub(crate) async fn serve(
     hub: Arc<Hub>,
     socket: Arc<UdpSocket>,
 ) {
-    let permits = Arc::new(tokio::sync::Semaphore::new(MAX_HTTP));
+    let limiter = soulshale_net::ConnectionLimiter::new(MAX_HTTP, MAX_HTTP_PER_IP);
     loop {
         let (stream, from) = match listener.accept().await {
             Ok(v) => v,
@@ -183,7 +184,7 @@ pub(crate) async fn serve(
                 continue;
             }
         };
-        let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+        let Some(permit) = limiter.admit(from.ip()) else {
             continue;
         };
         let (shared, hub, socket) = (Arc::clone(&shared), Arc::clone(&hub), Arc::clone(&socket));

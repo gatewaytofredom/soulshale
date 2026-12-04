@@ -309,6 +309,27 @@ fn inventory_crafting_takes_ingredients_once() {
     assert!(drops.is_empty());
 }
 
+/// `ResultContainer.removeItem`: a right click (half) or a throw (one) on the result takes the
+/// whole result, so none of it is lost.
+#[test]
+fn result_slot_hands_out_the_whole_result() {
+    install_data();
+    let mut inv = PlayerInventory::default();
+    let mut drops = Vec::new();
+    inv.menu.carried = stack("oak_log", 2);
+    inv.click(1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(0, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    assert_eq!(
+        (inv.menu.carried.item, inv.menu.carried.count),
+        (item("oak_planks"), 4)
+    );
+    inv.menu.carried = ItemStack::EMPTY;
+    inv.click(0, 0, ContainerInput::Throw, SURVIVAL, &mut drops);
+    let thrown: i32 = drops.iter().map(|d| d.stack.count).sum();
+    assert_eq!(thrown, 4);
+    assert!(inv.craft[0].is_empty());
+}
+
 #[test]
 fn inventory_shift_crafting_crafts_everything() {
     install_data();

@@ -363,6 +363,14 @@ pub fn hurt(
     if kind == 2 && !cushion::may_break(ents, source) {
         return false;
     }
+    // `Cushion.isBreakingDeniedAtPosFor`: a player may not break it where it may not interact.
+    if kind == 2
+        && let DecorData::Cushion(c) = &d.data
+        && let Some(player) = source.cause.filter(|&c| ents.player(c).is_some())
+        && !level.may_interact(player, c.attached.pos)
+    {
+        return false;
+    }
     if kind == 0 {
         return hanging::hurt_frame(level, ents, env, cx, id, source);
     }
@@ -420,7 +428,18 @@ pub fn attack(
 ) -> bool {
     match ents.decor(id).map(|d| &d.data) {
         Some(DecorData::Interaction(_)) => display::attack_interaction(ents, env, player, id),
-        Some(DecorData::Frame(_) | DecorData::Painting(_) | DecorData::Cushion(_)) => {
+        Some(data @ (DecorData::Frame(_) | DecorData::Painting(_) | DecorData::Cushion(_))) => {
+            let pos = match data {
+                DecorData::Frame(f) => f.attached.pos,
+                DecorData::Painting(p) => p.attached.pos,
+                DecorData::Cushion(c) => c.attached.pos,
+                _ => return true,
+            };
+            // `BlockAttachedEntity.skipAttackInteraction`: no hit where the player may not
+            // interact (spawn protection, outside the world border).
+            if !level.may_interact(player, pos) {
+                return true;
+            }
             let source =
                 crate::mob::combat::entity_source(ents, env.types.player_attack, player, player);
             hurt(level, ents, env, cx, id, &source);

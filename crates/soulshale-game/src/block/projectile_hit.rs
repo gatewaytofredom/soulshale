@@ -156,13 +156,11 @@ fn is_player(level: &Level, id: EntityId) -> bool {
     level.entities.player(id).is_some()
 }
 
-/// `Projectile.mayInteract(level, pos)`: a player owner may where they may build (the world
-/// border), other owners only with `mob_griefing`, no owner always.
+/// `Projectile.mayInteract(level, pos)`: a player owner where they may interact (spawn
+/// protection, the world border), other owners only with `mob_griefing`, no owner always.
 pub fn may_interact(level: &Level, projectile: EntityId, pos: BlockPos) -> bool {
     match owner(level, projectile) {
-        Some(o) if is_player(level, o) => level
-            .border
-            .is_within_bounds(f64::from(pos.x), f64::from(pos.z)),
+        Some(o) if is_player(level, o) => level.may_interact(o, pos),
         Some(_) => level.settings.mob_griefing,
         None => true,
     }

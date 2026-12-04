@@ -476,16 +476,24 @@ fn parse_op(v: &serde_json::Value) -> Option<OpEntry> {
     Some(OpEntry {
         uuid: Uuid(parse_uuid(v.get("uuid")?.as_str()?)?),
         name: v.get("name")?.as_str()?.to_owned(),
-        level: v
-            .get("level")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|l| u8::try_from(l.clamp(1, 4)).ok())
-            .unwrap_or(4),
+        // `ServerOpListEntry`: a missing `level` is 0 (`PermissionLevel.ALL`), other values
+        // clamp to 0..=4 (`PermissionLevel.byId`); an unreadable one is 0, never more.
+        level: v.get("level").map_or(0, op_level_of),
         bypasses_player_limit: v
             .get("bypassesPlayerLimit")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
     })
+}
+
+/// The `level` of an ops entry: a whole number or a numeric string, clamped to 0..=4.
+fn op_level_of(v: &serde_json::Value) -> u8 {
+    let level = match v {
+        serde_json::Value::Number(n) => n.as_i64(),
+        serde_json::Value::String(s) => s.trim().parse::<i64>().ok(),
+        _ => None,
+    };
+    level.map_or(0, |l| u8::try_from(l.clamp(0, 4)).unwrap_or(0))
 }
 
 fn parse_whitelisted(v: &serde_json::Value) -> Option<WhitelistEntry> {
@@ -586,6 +594,25 @@ mod tests {
         assert!(!reloaded.pardon(7));
         assert!(reloaded.pardon_ip("10.0.0.1"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A hand-written ops entry never gets more than it says: no `level` is 0 like Vanilla.
+    #[test]
+    fn loose_op_levels_are_not_raised() {
+        let entry = |level: serde_json::Value| {
+            let mut v =
+                serde_json::json!({"uuid": "10920508-d5d8-3eed-93d2-92f193afe7d7", "name": "A"});
+            if !level.is_null() {
+                v["level"] = level;
+            }
+            parse_op(&v).map(|o| o.level)
+        };
+        assert_eq!(entry(serde_json::Value::Null), Some(0));
+        assert_eq!(entry(serde_json::json!(-1)), Some(0));
+        assert_eq!(entry(serde_json::json!(0)), Some(0));
+        assert_eq!(entry(serde_json::json!("2")), Some(2));
+        assert_eq!(entry(serde_json::json!(2.5)), Some(0));
+        assert_eq!(entry(serde_json::json!(9)), Some(4));
     }
 
     #[test]
