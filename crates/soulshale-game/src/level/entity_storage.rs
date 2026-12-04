@@ -159,7 +159,9 @@ impl Level {
                 // stack stays parked.
                 self.discard_loaded(&loaded);
                 parked.push(data);
+                continue;
             }
+            self.discard_duplicate_uuids(&loaded);
         }
         if !parked.is_empty() {
             self.parked_entities.insert(chunk, parked);
@@ -176,7 +178,9 @@ impl Level {
     /// (a modelled kind, passengers of kinds that are not modelled left out); whether it loaded.
     pub fn load_entity(&mut self, nbt: Compound) -> bool {
         let mut loaded = Vec::new();
-        self.load_with_passengers(nbt, &mut loaded, false).is_some()
+        let ok = self.load_with_passengers(nbt, &mut loaded, false).is_some();
+        self.discard_duplicate_uuids(&loaded);
+        ok
     }
 
     /// [`Self::load_entity`] of an entity new to the world (placed with a structure): the
@@ -558,6 +562,28 @@ impl Level {
     }
 
     /// Removes entities created by a load that is given up.
+    /// `PersistentEntitySectionManager.addEntityUuid`: a loaded entity whose UUID a live
+    /// entity already has is not added ("UUID of added entity already exists"), so an entity
+    /// stored twice cannot come back twice.
+    fn discard_duplicate_uuids(&mut self, loaded: &[EntityId]) {
+        let store = &self.entities.store;
+        let duplicates: Vec<EntityId> = loaded
+            .iter()
+            .copied()
+            .filter(|&id| {
+                store
+                    .get(id)
+                    .is_some_and(|e| store.by_uuid(e.uuid()) != Some(id))
+            })
+            .collect();
+        for &id in &duplicates {
+            if let Some(e) = self.entities.store.get(id) {
+                log::warn!("UUID of added entity already exists: {:032x}", e.uuid());
+            }
+        }
+        self.discard_loaded(&duplicates);
+    }
+
     fn discard_loaded(&mut self, loaded: &[EntityId]) {
         for &id in loaded {
             self.entities.despawn_kept(id);
@@ -662,7 +688,10 @@ impl Level {
         };
         let attach = uuid_of(data, "Attach");
         let mut loaded = Vec::new();
-        let target = match self.load_with_passengers(entity.clone(), &mut loaded, false) {
+        let result = self.load_with_passengers(entity.clone(), &mut loaded, false);
+        // `addWithUUID`: a vehicle that is in the world already is not added again.
+        self.discard_duplicate_uuids(&loaded);
+        let target = match result {
             Some(Some(_)) => loaded.iter().copied().find(|&id| {
                 self.entities
                     .store
@@ -861,21 +890,36 @@ impl Level {
         Some(crate::mob::LeashRef::Entity(holder.uuid()))
     }
 
-    /// Removes the entities of a chunk that unloaded (they were written back before).
+    /// Removes the entities of a chunk that unloaded (they were written back before):
+    /// `processChunkUnload` unloads each root vehicle with all its passengers
+    /// (`getPassengersAndSelf`), also those sitting in another chunk, as they were saved with
+    /// it. A passenger of a vehicle in another chunk stays: it is saved with that vehicle.
     pub(super) fn remove_entities(&mut self, chunk: ChunkPos) {
-        let ids: Vec<EntityId> = self
-            .entities
-            .store
+        let store = &self.entities.store;
+        let roots: Vec<EntityId> = store
             .sections()
             .in_chunk(chunk.x, chunk.z)
             .filter(|&id| {
-                self.entities
-                    .store
-                    .get(id)
-                    .is_some_and(|e| e.kind() != ids::PLAYER)
+                store.get(id).is_some_and(|e| e.kind() != ids::PLAYER)
+                    && self.entities.vehicle_of(id).is_none()
             })
             .collect();
-        for id in ids {
+        let mut ids = Vec::with_capacity(roots.len());
+        for root in roots {
+            let start = ids.len();
+            ids.push(root);
+            let mut i = start;
+            while i < ids.len() {
+                for &p in self.entities.riding.passengers_of(ids[i]) {
+                    if store.get(p).is_some_and(|e| e.kind() != ids::PLAYER) {
+                        ids.push(p);
+                    }
+                }
+                i += 1;
+            }
+        }
+        // Passengers before their vehicles: none of them gets off on the way out.
+        for &id in ids.iter().rev() {
             self.entities.despawn_kept(id);
             self.entity_nbt.remove(&id);
         }
