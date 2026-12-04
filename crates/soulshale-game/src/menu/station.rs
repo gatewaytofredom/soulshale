@@ -1,6 +1,8 @@
 //! The loom (`LoomMenu`), cartography table (`CartographyTableMenu`), crafter (`CrafterMenu`)
 //! and lectern (`LecternMenu`) menus.
 
+use soulshale_abi::v2::events::event as v2;
+use soulshale_base::BlockPos;
 use soulshale_data::block::BlockKind;
 use soulshale_data::item::ids as items;
 use soulshale_protocol::codec::{Reader, write_varint};
@@ -9,6 +11,7 @@ use soulshale_protocol::components::ids as components;
 use super::container::{ContainerView, MenuKind, Storage};
 use super::{ClickContext, MenuSlots};
 use crate::inventory::Drop;
+use crate::inventory_events;
 use crate::item::{self, ItemStack};
 use crate::level::BlockEntity;
 
@@ -463,18 +466,24 @@ impl ContainerView<'_> {
                 crate::block::lectern::set_page(self.level, pos, id - 100);
                 true
             }
-            1 => {
+            1 | 2 => {
                 let p = page(self);
-                crate::block::lectern::set_page(self.level, pos, p - 1);
-                true
-            }
-            2 => {
-                let p = page(self);
-                crate::block::lectern::set_page(self.level, pos, p + 1);
+                let new = if id == 1 { p - 1 } else { p + 1 };
+                // Paper's `PlayerLecternPageChangeEvent`: plugins may cancel the turn or
+                // change the new page.
+                let Some((new, _)) = self.lectern_event(v2::LECTERN_PAGE, pos, p, new) else {
+                    return false;
+                };
+                crate::block::lectern::set_page(self.level, pos, new);
                 true
             }
             3 => {
                 if !self.menu.may_build {
+                    return false;
+                }
+                // Bukkit's `PlayerTakeLecternBookEvent`: a cancelled book stays.
+                let p = page(self);
+                if self.lectern_event(v2::LECTERN_TAKE, pos, p, p).is_none() {
                     return false;
                 }
                 let mut book = crate::block::lectern::remove_book(self.level, pos);
@@ -489,5 +498,26 @@ impl ContainerView<'_> {
             }
             _ => false,
         }
+    }
+
+    /// A lectern event (`kind`) of this menu's player at the lectern `pos` on `page`, turning
+    /// to `new_page`: what [`inventory_events::lectern`] gives, `Some` when no plugin listens.
+    fn lectern_event(
+        &self,
+        kind: u32,
+        pos: BlockPos,
+        page: i32,
+        new_page: i32,
+    ) -> Option<(i32, Option<ItemStack>)> {
+        let Some(hooks) = self.level.hooks_for(kind) else {
+            return Some((new_page, None));
+        };
+        let book = match self.level.block_entity(pos) {
+            Some(BlockEntity::Lectern(l)) => l.book.clone(),
+            _ => ItemStack::EMPTY,
+        };
+        let world = crate::hooks::HookWorld::of(self.level);
+        let player = self.menu.player;
+        inventory_events::lectern(&*hooks, world, kind, player, pos, &book, page, new_page)
     }
 }
