@@ -4,3 +4,8 @@ disallowed-methods = [
     { path = "f32::mul_add", reason = "Java does not fuse multiply-add; keep Vanilla's rounding" },
     { path = "f64::mul_add", reason = "Java does not fuse multiply-add; keep Vanilla's rounding" },
 ]
+# Clean code (#502): tests may unwrap, expect and panic; functions stay short.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+too-many-lines-threshold = 150

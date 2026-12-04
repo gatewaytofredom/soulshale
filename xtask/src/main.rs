@@ -35,6 +35,7 @@
 //! cargo xtask bench all|<scenario>... [--servers <a,b>] [--publish] [--no-deploy] [--repeat <n>]
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
 //! cargo xtask bench commands <scenario>
+//! cargo xtask lints [--update]
 //! cargo xtask setup [--global] | regen
 //! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
 //! ```
@@ -48,6 +49,7 @@ mod devenv;
 mod docker;
 mod egg;
 mod golden;
+mod lints;
 mod loadtest;
 mod merge;
 mod parity;
@@ -364,6 +366,10 @@ pub const USAGE: &str = "usage:
       bench/results-<date> (pushed unless --no-push; then hand it to the normal landing).
       Then runs `loadtest --steps 1000,2000,5000` on the same commit (#88 is judged from these
       quiet night runs; results under /opt/soulshale/bench/results on the test server).
+  cargo xtask lints [--update]
+      The clean-code ratchet (#502): runs clippy over the workspace and fails on any warning
+      or oversized source file beyond the committed baseline lint-baseline.toml. --update
+      writes the current state as the baseline; it only lowers the debt of a crate.
   cargo xtask setup [--global]
       Install the git merge driver `soulshale` for the files .gitattributes marks (Cargo.lock,
       golden KEYS.toml, the egg, Cargo.toml, module lists, the rule catalogue): parallel
@@ -435,6 +441,7 @@ fn main() -> ExitCode {
         ["loadtest", "weak", rest @ ..] => weak::run(&repo_root(), rest),
         ["loadtest", rest @ ..] => loadtest::run(&repo_root(), rest),
         ["bench", rest @ ..] => bench::run(&repo_root(), rest),
+        ["lints", rest @ ..] => lints::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),
         ["regen"] => merge::regen(&repo_root()),
         ["clean-stale", rest @ ..] => clean::run(&repo_root(), rest),
