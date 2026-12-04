@@ -55,6 +55,41 @@ write_if_changed() {
     fi
 }
 
+# rustup-init pinned by version and SHA-256 (instead of piping sh.rustup.rs into sh); prints the
+# path of the checked binary, which every user can run (remove its directory afterwards).
+RUSTUP_VERSION=1.29.3
+rustup_init() {
+    local triple hash dir
+    case "$(uname -m)" in
+        x86_64) triple=x86_64-unknown-linux-gnu hash=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+        aarch64) triple=aarch64-unknown-linux-gnu hash=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+        *) echo "rustup-init: unsupported architecture $(uname -m)" >&2; return 1 ;;
+    esac
+    dir=$(mktemp -d) || return 1
+    curl -fsSL -o "$dir/rustup-init" \
+        "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/${triple}/rustup-init" || return 1
+    echo "$hash  $dir/rustup-init" | sha256sum -c --quiet - >&2 || return 1
+    chmod 755 "$dir" "$dir/rustup-init" || return 1
+    echo "$dir/rustup-init"
+}
+
+# Docker's apt key into /etc/apt/keyrings/docker.gpg, only with Docker's published fingerprint
+# ($1: distribution ID of /etc/os-release).
+docker_apt_key() {
+    local key fpr
+    key=$(mktemp) || return 1
+    curl -fsSL -o "$key" "https://download.docker.com/linux/$1/gpg" || return 1
+    fpr=$(gpg --show-keys --with-colons "$key" \
+        | awk -F: '$1 == "pub" { n++ } $1 == "fpr" && f == "" { f = $10 } END { print n ":" f }')
+    if [ "$fpr" != "1:9DC858229FC7DD38854AE2D88D81803C0EBFCD88" ]; then
+        echo "Docker's apt key has an unexpected fingerprint ($fpr)" >&2
+        rm -f "$key"
+        return 1
+    fi
+    gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg "$key" || return 1
+    rm -f "$key"
+}
+
 # Downloads $2 to $1 unless present and checks it with `<tool>sum -c` ($3: tool, $4: hash).
 fetch() {
     local target=$1 url=$2 tool=$3 hash=$4
@@ -83,7 +118,7 @@ echo "== docker"
 if ! command -v docker > /dev/null; then
     . /etc/os-release
     install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL "https://download.docker.com/linux/${ID}/gpg" | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
+    docker_apt_key "$ID"
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" \
         > /etc/apt/sources.list.d/docker.list
     apt-get update -q
@@ -137,8 +172,10 @@ EOF
 
 echo "== work area (/opt/soulshale-work: rustup, soulshale-work run)"
 if [ ! -x /opt/soulshale-work/.cargo/bin/rustup ]; then
-    curl -fsSL https://sh.rustup.rs | runuser -u soulshale-work -- env HOME=/opt/soulshale-work \
-        sh -s -- -y --quiet --no-modify-path --profile minimal --default-toolchain none
+    init=$(rustup_init)
+    runuser -u soulshale-work -- env HOME=/opt/soulshale-work \
+        "$init" -y --quiet --no-modify-path --profile minimal --default-toolchain none
+    rm -rf "$(dirname "$init")"
 fi
 write_if_changed /usr/local/bin/soulshale-work 755 <<'EOF'
 #!/usr/bin/env bash
