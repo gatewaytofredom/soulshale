@@ -405,5 +405,17 @@ decl! {
             /// The action's payload as SNBT (a dialog's inputs as a compound); empty without one.
             pub payload: Str,
         }
+        /// `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.2.
+        pub struct FoodLevelEvent {
+            /// Header; cancellable: the food level stays.
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The new food level (may be above 20 when eating; the server clamps it);
+            /// changeable.
+            pub food_level: i32,
+            /// The food item eaten; empty for exhaustion, the Saturation effect and cake.
+            pub item: ItemStack,
+        }
     }
 }
