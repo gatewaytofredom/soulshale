@@ -28,77 +28,27 @@ fn game_data() -> Option<std::sync::Arc<crate::player::play::GameData>> {
     crate::player::play::game_data()
 }
 
-/// `DyeColor` ids by name.
-const DYE_COLORS: [&str; 16] = [
-    "white",
-    "orange",
-    "magenta",
-    "light_blue",
-    "yellow",
-    "lime",
-    "pink",
-    "gray",
-    "light_gray",
-    "cyan",
-    "purple",
-    "blue",
-    "brown",
-    "green",
-    "red",
-    "black",
-];
-
 /// The `dye` component of a stack (patched or the item's default), as a `DyeColor` id.
 pub fn dye_color(stack: &ItemStack) -> Option<i32> {
-    if let Some(p) = stack.patch() {
-        if let Some(v) = p.get(components::DYE) {
-            return Reader::new(v).varint().ok();
-        }
-        if p.is_removed(components::DYE) {
-            return None;
-        }
-    }
-    let name = item::item_id(stack).name();
-    let color = name.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
-    DYE_COLORS
-        .iter()
-        .position(|c| *c == color)
-        .and_then(|i| i32::try_from(i).ok())
+    let v = crate::item_nbt::effective_component(stack, components::DYE)?;
+    Reader::new(&v).varint().ok()
 }
 
 /// The patterns of the `provides_banner_patterns` component (patched or the item's default).
 fn provided_patterns(stack: &ItemStack) -> Option<Vec<u32>> {
+    let v = crate::item_nbt::effective_component(stack, components::PROVIDES_BANNER_PATTERNS)?;
     let patterns = &game_data()?.banner_patterns;
-    if let Some(p) = stack.patch() {
-        if let Some(v) = p.get(components::PROVIDES_BANNER_PATTERNS) {
-            let mut r = Reader::new(v);
-            let n = r.varint().ok()?;
-            if n == 0 {
-                let tag = r.string(32767).ok()?;
-                return Some(patterns.tags.get(tag).cloned().unwrap_or_default());
-            }
-            let mut ids = Vec::new();
-            for _ in 1..n {
-                ids.push(u32::try_from(r.varint().ok()?).ok()?);
-            }
-            return Some(ids);
-        }
-        if p.is_removed(components::PROVIDES_BANNER_PATTERNS) {
-            return None;
-        }
+    let mut r = Reader::new(&v);
+    let n = r.varint().ok()?;
+    if n == 0 {
+        let tag = r.string(32767).ok()?;
+        return Some(patterns.tags.get(tag).cloned().unwrap_or_default());
     }
-    // `<name>_banner_pattern` items provide `#minecraft:pattern_item/<name>`.
-    let name = item::item_id(stack).name();
-    let base = name
-        .strip_prefix("minecraft:")?
-        .strip_suffix("_banner_pattern")?;
-    Some(
-        patterns
-            .tags
-            .get(&format!("minecraft:pattern_item/{base}"))
-            .cloned()
-            .unwrap_or_default(),
-    )
+    let mut ids = Vec::new();
+    for _ in 1..n {
+        ids.push(u32::try_from(r.varint().ok()?).ok()?);
+    }
+    Some(ids)
 }
 
 fn in_tag(stack: &ItemStack, tag: &str) -> bool {

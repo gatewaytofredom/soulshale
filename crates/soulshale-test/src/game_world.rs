@@ -70,6 +70,9 @@ use crate::scenario::{EntitySpec, Hurt, WorldSpec};
 use crate::trace::{EntityObs, TickObs};
 use crate::world::{Execution, ScenarioWorld};
 
+mod environment;
+use environment::environment;
+
 /// Overworld height range.
 const MIN_Y: i32 = -64;
 const HEIGHT: u32 = 384;
@@ -755,7 +758,12 @@ impl GameWorld {
         level.settings.difficulty = difficulty;
         // The world starts at day time 0 unless the scenario sets one; time advances with
         // `advance_time` (off by default).
-        let env = environment(spec, spec.time.unwrap_or(0), LevelWeather::default());
+        let env = environment(
+            spec,
+            spec.time.unwrap_or(0),
+            LevelWeather::default(),
+            &mut level,
+        );
         // What spawner blocks and creaking hearts read when the block entities tick.
         level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
             env,
@@ -2090,15 +2098,6 @@ fn path_type_name(t: mob::path::PathType) -> String {
     out
 }
 
-/// The overworld's environment at `day` ticks of the day in `weather`.
-fn environment(spec: &WorldSpec, day: i64, weather: LevelWeather) -> Environment {
-    Environment {
-        sea_level: sea_level(spec),
-        day_time: day,
-        ..Environment::overworld(day, weather.rain(), weather.thunder())
-    }
-}
-
 /// The recorder's default game rules (`ScenarioRecorder.DEFAULT_RULES`: no random ticks, no
 /// mobs, no time or weather) with the scenario's rules on top.
 /// A new level of `spec` over the chunks in `store`.
@@ -2458,7 +2457,7 @@ impl ScenarioWorld for GameWorld {
         }
         // `updateSkyBrightness`: what this tick's block ticks read of the sky.
         if self.env.day_time != self.clock_time || advance_weather {
-            self.env = environment(&self.spec, self.clock_time, weather);
+            self.env = environment(&self.spec, self.clock_time, weather, &mut self.level);
             self.level.spawner_env.env = self.env;
             self.level.entities.day_time = self.env.day_time;
         }

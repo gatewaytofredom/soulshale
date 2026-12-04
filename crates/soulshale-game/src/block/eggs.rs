@@ -180,7 +180,11 @@ fn turtle_on_place(
 /// `TurtleEggBlock.randomTick`: the eggs crack twice, then hatch into baby turtles.
 fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     // `shouldUpdateHatchLevel`: the environment's hatch chance (all night long near dawn).
-    let chance = level.spawner_env.env.turtle_egg_hatch_chance;
+    let chance = level.float_attribute_at(
+        crate::environment::attr::TURTLE_EGG_HATCH_CHANCE,
+        crate::level::attributes::center(pos),
+        level.spawner_env.env.turtle_egg_hatch_chance,
+    );
     if !(chance > 0.0 && level.random().next_float() < chance) || !on_sand(level, pos) {
         return;
     }

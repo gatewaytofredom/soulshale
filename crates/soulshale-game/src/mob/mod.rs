@@ -599,14 +599,13 @@ pub struct Environment {
     /// The time of the overworld day (ticks into the `minecraft:overworld` clock's day): the
     /// universal timelines (the villager schedules) follow it in every dimension.
     pub day_time: i64,
-    /// `EnvironmentAttributes.BEES_STAY_IN_HIVE`: the night of the `minecraft:day` timeline or
-    /// rain (any rain level).
+    /// `EnvironmentAttributes.BEES_STAY_IN_HIVE`.
     pub bees_stay_in_hive: bool,
-    /// `EnvironmentAttributes.CREAKING_ACTIVE` (the overworld's `day` timeline at night).
+    /// `EnvironmentAttributes.CREAKING_ACTIVE`.
     pub creaking_active: bool,
-    /// `EnvironmentAttributes.TURTLE_EGG_HATCH_CHANCE` (the `day` timeline in the overworld).
+    /// `EnvironmentAttributes.TURTLE_EGG_HATCH_CHANCE`.
     pub turtle_egg_hatch_chance: f32,
-    /// `EnvironmentAttributes.CAT_WAKING_UP_GIFT_CHANCE` (the `day` timeline in the overworld).
+    /// `EnvironmentAttributes.CAT_WAKING_UP_GIFT_CHANCE`.
     pub cat_waking_up_gift_chance: f32,
     /// `EnvironmentAttributes.SUN_ANGLE` in degrees (the `day` timeline in the overworld, 0
     /// elsewhere).
@@ -616,6 +615,14 @@ pub struct Environment {
     pub eyeblossom_open: Option<bool>,
     /// `EnvironmentAttributes.NETHER_PORTAL_SPAWNS_PIGLINS` (the overworld's dimension type).
     pub nether_portal_spawns_piglins: bool,
+    /// `EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN` (false in the `early_game`).
+    pub can_pillager_patrol_spawn: bool,
+    /// The attributes a biome changes ([`crate::environment::EnvironmentAttributes::positional`]):
+    /// the others have the dimension values above at every position.
+    pub positional_attributes: u64,
+    /// The attributes a biome, a timeline or the weather changes: the others have the
+    /// dimension type's constant value everywhere.
+    pub varying_attributes: u64,
 }
 
 impl Default for Environment {
@@ -643,6 +650,9 @@ impl Default for Environment {
             sun_angle: 0.0,
             eyeblossom_open: None,
             nether_portal_spawns_piglins: false,
+            can_pillager_patrol_spawn: true,
+            positional_attributes: 0,
+            varying_attributes: 0,
         }
     }
 }
@@ -653,44 +663,45 @@ pub fn sea_level(level: &crate::level::Level) -> i32 {
 }
 
 impl Environment {
-    /// The overworld at `day` ticks of the day (the `minecraft:day` timeline) with the rain and
-    /// thunder levels of the weather: sky darkness, whether monsters burn.
-    pub fn overworld(day: i64, rain: f32, thunder: f32) -> Environment {
-        Environment::with_day(15.0, day, rain, thunder)
-    }
-
-    /// [`Self::overworld`] of a dimension type whose `gameplay/sky_light_level` is
-    /// `sky_light_level` (the `day` timeline multiplies it).
-    pub fn with_day(sky_light_level: f32, day: i64, rain: f32, thunder: f32) -> Environment {
-        let mut sky = sky_light_level * day_sky_factor(day);
-        sky += (4.0 - sky) * 0.3125 * rain;
-        sky += (4.0 - sky) * 0.527_343_75 * thunder;
-        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
-        let sky_darken = (15.0 - sky) as i32;
-        let night = (12542..23460).contains(&day.rem_euclid(24000));
-        Environment {
-            sky_darken,
-            monsters_burn: !night,
-            bees_stay_in_hive: night || rain > 0.0,
-            creaking_active: (12600..23401).contains(&day.rem_euclid(24000)),
-            thundering: f64::from(thunder) > 0.9,
-            raining: f64::from(rain) > 0.2,
-            has_sky_light: true,
-            monster_block_light_limit: 0,
-            monster_light_test: (0, 7),
-            ambient_light: 0.0,
-            turtle_egg_hatch_chance: turtle_egg_hatch_chance(day),
-            // Constant ease: 0.7 from 23667 to 362, 0 in between.
-            cat_waking_up_gift_chance: if (362..23667).contains(&day.rem_euclid(24000)) {
-                0.0
-            } else {
-                0.7
-            },
-            sun_angle: day_sun_angle(day),
-            eyeblossom_open: Some((12600..23401).contains(&day.rem_euclid(24000))),
-            nether_portal_spawns_piglins: true,
-            ..Environment::default()
-        }
+    /// `updateSkyBrightness` and this tick's dimension values (`getDimensionValue`) of the
+    /// attributes the simulation reads, from the installed attribute layers at `inputs`
+    /// (unchanged without data): sky darkness, the day timeline's flags and chances, the
+    /// weather, and which attributes a biome changes.
+    pub fn set_attributes(&mut self, inputs: &crate::level::attributes::LevelEnvironment) {
+        use crate::environment::attr;
+        let (raining, thundering) = inputs.weather.map_or((false, false), |(rain, thunder)| {
+            (f64::from(rain) > 0.2, f64::from(thunder) > 0.9)
+        });
+        self.raining = raining;
+        self.thundering = thundering;
+        crate::player::play::with_game_data(|data| {
+            let Some(data) = data else {
+                return;
+            };
+            let a = &data.environment;
+            inputs.with_sample(None, |at| {
+                // `(int)(15.0F - getDimensionValue(SKY_LIGHT_LEVEL))`.
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    reason = "Java's float to int cast of a value in 0..=15"
+                )]
+                let sky_darken = (15.0 - a.float_value(attr::SKY_LIGHT_LEVEL, at)) as i32;
+                self.sky_darken = sky_darken;
+                self.monsters_burn = a.bool_value(attr::MONSTERS_BURN, at);
+                self.bees_stay_in_hive = a.bool_value(attr::BEES_STAY_IN_HIVE, at);
+                self.creaking_active = a.bool_value(attr::CREAKING_ACTIVE, at);
+                self.eyeblossom_open = a.tri_state_value(attr::EYEBLOSSOM_OPEN, at);
+                self.nether_portal_spawns_piglins =
+                    a.bool_value(attr::NETHER_PORTAL_SPAWNS_PIGLIN, at);
+                self.can_pillager_patrol_spawn = a.bool_value(attr::CAN_PILLAGER_PATROL_SPAWN, at);
+                self.turtle_egg_hatch_chance = a.float_value(attr::TURTLE_EGG_HATCH_CHANCE, at);
+                self.cat_waking_up_gift_chance = a.float_value(attr::CAT_WAKING_UP_GIFT_CHANCE, at);
+                self.sun_angle = a.float_value(attr::SUN_ANGLE, at);
+                self.surface_slime_chance = a.float_value(attr::SURFACE_SLIME_SPAWN_CHANCE, at);
+                self.positional_attributes = a.positional();
+                self.varying_attributes = a.positional() | a.time_based();
+            });
+        });
     }
 
     /// `Level.isBrightOutside`: never in a dimension with a fixed time.
@@ -702,35 +713,6 @@ impl Environment {
     pub fn is_dark_outside(&self) -> bool {
         !self.has_fixed_time && self.sky_darken >= 4
     }
-}
-
-/// The `day` timeline's `gameplay/turtle_egg_hatch_chance` track at `ticks` of the day: 1 from
-/// 21062 to 21905 (constant ease), else the attribute's default 0.002.
-pub fn turtle_egg_hatch_chance(ticks: i64) -> f32 {
-    if (21062..21905).contains(&ticks.rem_euclid(24000)) {
-        1.0
-    } else {
-        0.002
-    }
-}
-
-/// The `day` timeline's `visual/sun_angle` track at `ticks` of the day: 0 at noon (6000),
-/// growing to 360 over the day along the track's cubic Bézier ease.
-pub fn day_sun_angle(ticks: i64) -> f32 {
-    let t = ticks.rem_euclid(24000);
-    // The segments wrap around the single key time 6000.
-    let (from, to) = if t < 6000 {
-        (-18000, 6000)
-    } else {
-        (6000, 30000)
-    };
-    if t <= from {
-        return 0.0;
-    }
-    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
-    let alpha = (t - from) as f32 / (to - from) as f32;
-    let eased = cubic_bezier(0.362, 0.241, 0.638, 0.759, alpha);
-    0.0 + eased * 360.0
 }
 
 /// `EasingType.CubicBezier.apply(x)`: Newton–Raphson, then bisection.
@@ -770,37 +752,6 @@ pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
         }
     }
     sample(yc, t)
-}
-
-/// The overworld's sky light factor at `ticks` of the day (the `day` timeline's
-/// `gameplay/sky_light_level` track).
-pub fn day_sky_factor(ticks: i64) -> f32 {
-    const KEYS: [(i64, f32); 4] = [
-        (133, 1.0),
-        (11867, 1.0),
-        (13670, 0.266_666_68),
-        (22330, 0.266_666_68),
-    ];
-    let t = ticks.rem_euclid(24000);
-    for w in KEYS.windows(2) {
-        let (a, b) = (w[0], w[1]);
-        if t >= a.0 && t < b.0 {
-            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
-            let f = (t - a.0) as f32 / (b.0 - a.0) as f32;
-            return a.1 + (b.1 - a.1) * f;
-        }
-    }
-    // Wraps from the last key to the first of the next day.
-    let (last, first) = (KEYS[3], KEYS[0]);
-    let span = first.0 + 24000 - last.0;
-    let since = if t >= last.0 {
-        t - last.0
-    } else {
-        t + 24000 - last.0
-    };
-    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
-    let f = since as f32 / span as f32;
-    last.1 + (first.1 - last.1) * f
 }
 
 /// Performance knobs of the entity tick (rules of `performance.*`). The default is Vanilla.
