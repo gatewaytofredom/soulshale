@@ -8,6 +8,10 @@ use std::time::Duration;
 
 use toml::{Table, Value};
 
+mod on_demand;
+
+pub use on_demand::{Action, Method, OnDemand};
+
 /// The file written on first start.
 pub const DEFAULT_TOML: &str = r#"# soulshale-proxy configuration.
 
@@ -73,6 +77,15 @@ older-versions = "all"
 # secret (Paper: proxies.velocity; Soulshale: proxy.velocity-secret in soulshale.toml).
 [servers]
 lobby = "127.0.0.1:25565"
+
+# A server the proxy starts only when a player joins it, and stops when it has been empty for a
+# while (see the proxy documentation for docker and http instead of command):
+# [servers.survival]
+# address = "127.0.0.1:25566"
+# [servers.survival.on-demand]
+# start = { command = "./soulshale", dir = "/srv/survival" }
+# stop = { input = "stop" }
+# stop-after-idle = 300
 
 # Host names players connect with, mapped to the servers tried first.
 [forced-hosts]
@@ -182,6 +195,8 @@ pub struct ProxyConfig {
     pub try_order: Vec<String>,
     /// Backends by name.
     pub servers: BTreeMap<String, String>,
+    /// Backends started on demand, by name (`[servers.<name>.on-demand]`).
+    pub on_demand: BTreeMap<String, std::sync::Arc<OnDemand>>,
     /// Forced hosts: lower-case host name to servers.
     pub forced_hosts: BTreeMap<String, Vec<String>>,
     /// Command name to allowed players (`*`, names or UUIDs, lower case).
@@ -408,6 +423,7 @@ impl Default for ProxyConfig {
             secret: None,
             try_order: vec!["lobby".to_owned()],
             servers: BTreeMap::from([("lobby".to_owned(), "127.0.0.1:25565".to_owned())]),
+            on_demand: BTreeMap::new(),
             forced_hosts: BTreeMap::new(),
             permissions,
             limits: Limits {
@@ -495,6 +511,47 @@ fn secs(v: i64) -> Duration {
     Duration::from_secs(u64::try_from(v).unwrap_or(0))
 }
 
+/// Servers by name: `name = "host:port"`, or a table with `address` and `on-demand`.
+type Servers = (
+    BTreeMap<String, String>,
+    BTreeMap<String, std::sync::Arc<OnDemand>>,
+);
+
+fn servers(t: &mut Table) -> Result<Servers, String> {
+    let mut servers = BTreeMap::new();
+    let mut on_demand = BTreeMap::new();
+    for (name, addr) in table(t, "servers")? {
+        let addr = match addr {
+            Value::String(addr) => addr,
+            Value::Table(mut s) => {
+                let addr = string(&mut s, "address", "")?;
+                if let Some(od) = s.remove("on-demand") {
+                    let Value::Table(od) = od else {
+                        return Err(format!("[servers.{name}.on-demand] must be a table"));
+                    };
+                    on_demand.insert(
+                        name.clone(),
+                        std::sync::Arc::new(OnDemand::parse(od, &name)?),
+                    );
+                }
+                no_unknown(&s, &format!("servers.{name}"))?;
+                addr
+            }
+            _ => return Err(format!("servers.{name} must be \"host:port\"")),
+        };
+        if addr
+            .rsplit_once(':')
+            .is_none_or(|(_, p)| p.parse::<u16>().is_err())
+        {
+            return Err(format!(
+                "servers.{name} must be \"host:port\", got {addr:?}"
+            ));
+        }
+        servers.insert(name, addr);
+    }
+    Ok((servers, on_demand))
+}
+
 impl ProxyConfig {
     /// Parses a configuration file's text.
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -508,21 +565,7 @@ impl ProxyConfig {
             None => d.try_order,
             Some(v) => strings(v, "try")?,
         };
-        let mut servers = BTreeMap::new();
-        for (name, addr) in table(&mut t, "servers")? {
-            let Value::String(addr) = addr else {
-                return Err(format!("servers.{name} must be \"host:port\""));
-            };
-            if addr
-                .rsplit_once(':')
-                .is_none_or(|(_, p)| p.parse::<u16>().is_err())
-            {
-                return Err(format!(
-                    "servers.{name} must be \"host:port\", got {addr:?}"
-                ));
-            }
-            servers.insert(name, addr);
-        }
+        let (servers, on_demand) = servers(&mut t)?;
         let mut forced_hosts = BTreeMap::new();
         for (host, list) in table(&mut t, "forced-hosts")? {
             forced_hosts.insert(
@@ -627,6 +670,7 @@ impl ProxyConfig {
             secret: None,
             try_order,
             servers,
+            on_demand,
             forced_hosts,
             permissions,
             limits,
@@ -769,5 +813,13 @@ mod tests {
         assert_eq!(c.ping_passthrough, super::PingPassthrough::All);
         assert!(c.query.enabled);
         assert!(super::ProxyConfig::parse("ping-passthrough = \"mods\"").is_err());
+        let c = super::ProxyConfig::parse(
+            "[servers]\nlobby = \"127.0.0.1:1\"\n[servers.game]\naddress = \"127.0.0.1:2\"\n\
+             [servers.game.on-demand]\nstart = { command = \"./run.sh\" }\n",
+        )
+        .unwrap();
+        assert_eq!(c.servers.get("game").unwrap(), "127.0.0.1:2");
+        assert!(c.on_demand.contains_key("game") && !c.on_demand.contains_key("lobby"));
+        assert!(super::ProxyConfig::parse("[servers.game]\naddress = \"x\"").is_err());
     }
 }

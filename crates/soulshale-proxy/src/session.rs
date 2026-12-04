@@ -26,7 +26,7 @@ use crate::backend::{self, Backend, Refusal};
 use crate::client::{End, Registered, reason};
 use crate::link::{Rx, Tx};
 use crate::zlib;
-use crate::{Control, Shared, admin, bungee};
+use crate::{Control, Shared, admin, bungee, ondemand};
 
 // Serverbound ids the proxy looks at.
 const C_CFG_FINISH: i32 = cfg::serverbound::FinishConfiguration::ID;
@@ -37,6 +37,8 @@ const C_PLAY_ACK: i32 = play::serverbound::ConfigurationAcknowledged::ID;
 const C_PLAY_INFO: i32 = play::serverbound::ClientInformation::ID;
 const C_PLAY_PAYLOAD: i32 = play::serverbound::CustomPayload::ID;
 const C_PLAY_SUGGEST: i32 = play::serverbound::CommandSuggestion::ID;
+const C_CFG_KEEPALIVE: i32 = cfg::serverbound::KeepAlive::ID;
+const C_PLAY_KEEPALIVE: i32 = play::serverbound::KeepAlive::ID;
 // Clientbound ids the proxy looks at.
 const B_CFG_FINISH: i32 = cfg::clientbound::FinishConfiguration::ID;
 const B_CFG_DISCONNECT: i32 = cfg::clientbound::Disconnect::ID;
@@ -52,6 +54,12 @@ const B_PLAY_PACK_POP: i32 = ids::play::clientbound::RESOURCE_PACK_POP;
 const B_PLAY_INFO_UPDATE: i32 = play::clientbound::PlayerInfoUpdate::ID;
 const B_PLAY_INFO_REMOVE: i32 = play::clientbound::PlayerInfoRemove::ID;
 const B_PLAY_BOSS: i32 = play::clientbound::BossEvent::ID;
+
+/// Keep-alive id of the proxy's own keep-alives; answers with it are not passed on.
+const PROXY_KEEPALIVE: i64 = 0x536f_756c_7368_616c;
+/// Keep-alive interval of the proxy while the client waits without a server (a server that
+/// starts on demand); Vanilla clients time out after 30 s without packets.
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Resource packs of one server the proxy keeps track of.
 const MAX_PACKS: usize = 64;
@@ -137,6 +145,10 @@ struct Session {
     timeout: Duration,
     /// Orders from elsewhere on the proxy.
     orders: mpsc::Receiver<Control>,
+    /// Last keep-alive the proxy sent itself.
+    last_keepalive: Instant,
+    /// The proxy sent keep-alives: answers with its id are dropped.
+    own_keepalives: bool,
 }
 
 /// Runs the session to its end.
@@ -208,6 +220,8 @@ pub(crate) async fn run(
         last_backend_read: now,
         timeout: config.limits.read_timeout,
         orders,
+        last_keepalive: now,
+        own_keepalives: false,
     };
     let end = session.drive().await.err().unwrap_or(End::Closed);
     if let End::Protocol(e) = &end {
@@ -299,7 +313,13 @@ impl Session {
                 .backend
                 .as_ref()
                 .and_then(|_| self.last_backend_read.checked_add(timeout));
-            let wake = [client_deadline, backend_deadline]
+            // Waiting without a server (one that starts on demand): keep the client alive.
+            let keepalive = (self.backend.is_none()
+                && self.pending.is_some()
+                && matches!(self.phase, Phase::Config | Phase::Limbo))
+            .then(|| self.last_keepalive.checked_add(KEEPALIVE_INTERVAL))
+            .flatten();
+            let wake = [client_deadline, backend_deadline, keepalive]
                 .into_iter()
                 .flatten()
                 .min()
@@ -333,7 +353,11 @@ impl Session {
                     if client_deadline.is_some_and(|d| now >= d) {
                         return Err(End::Timeout);
                     }
-                    self.backend_lost("timed out".into())?;
+                    if backend_deadline.is_some_and(|d| now >= d) {
+                        self.backend_lost("timed out".into())?;
+                    } else if keepalive.is_some_and(|d| now >= d) {
+                        self.keep_alive();
+                    }
                 }
             }
             self.flush().await?;
@@ -389,6 +413,12 @@ impl Session {
     }
 
     fn client_packet(&mut self, id: i32) -> Result<(), End> {
+        if self.own_keepalives && matches!(id, C_CFG_KEEPALIVE | C_PLAY_KEEPALIVE) {
+            let mut r = Reader::new(after_id(&self.scratch));
+            if r.i64().is_ok_and(|k| k == PROXY_KEEPALIVE) {
+                return Ok(());
+            }
+        }
         match (self.phase, id) {
             (Phase::Config, C_CFG_FINISH) => {
                 self.forward()?;
@@ -946,6 +976,23 @@ impl Session {
         Ok(())
     }
 
+    /// Sends the proxy's own keep-alive (the client waits for a server that starts).
+    fn keep_alive(&mut self) {
+        self.last_keepalive = Instant::now();
+        self.own_keepalives = true;
+        let sent = match self.phase {
+            Phase::Config => self.client_tx.send(&cfg::clientbound::KeepAlive {
+                id: PROXY_KEEPALIVE,
+            }),
+            _ => self.client_tx.send(&play::clientbound::KeepAlive {
+                id: PROXY_KEEPALIVE,
+            }),
+        };
+        if let Err(e) = sent {
+            log::debug!("{}: no keep-alive: {e}", self.player.profile.name);
+        }
+    }
+
     // ---- backend connections ----
 
     /// Starts connecting to `name`; `false` if it is no longer configured.
@@ -954,12 +1001,35 @@ impl Session {
         let Some(address) = config.servers.get(&*name).cloned() else {
             return false;
         };
-        let task = tokio::spawn(backend::connect(
-            Arc::clone(&name),
-            address,
-            Arc::clone(&self.player),
-            config.limits.connect_timeout,
-        ));
+        let player = Arc::clone(&self.player);
+        let timeout = config.limits.connect_timeout;
+        let task = match config.on_demand.get(&*name) {
+            None => tokio::spawn(backend::connect(
+                Arc::clone(&name),
+                address,
+                player,
+                timeout,
+            )),
+            Some(settings) => {
+                if !settings.starting_message.is_empty()
+                    && self.shared.on_demand.state(&name) != ondemand::State::Running
+                {
+                    let text = settings.starting_message.replace("{server}", &name);
+                    let line = Component::text(admin::legacy_colors(&text));
+                    if let Err(e) = self.chat(line) {
+                        log::debug!("{}: no starting message: {e:?}", self.player.profile.name);
+                    }
+                }
+                tokio::spawn(ondemand::connect(
+                    Arc::clone(&self.shared),
+                    Arc::clone(&name),
+                    address,
+                    player,
+                    timeout,
+                    Arc::clone(settings),
+                ))
+            }
+        };
         self.pending = Some(Pending { name, kind, task });
         true
     }

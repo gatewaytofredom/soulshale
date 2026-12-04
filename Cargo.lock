@@ -1988,6 +1988,7 @@ dependencies = [
  "soulshale-server",
  "tokio",
  "toml",
+ "ureq",
 ]
 
 [[package]]
