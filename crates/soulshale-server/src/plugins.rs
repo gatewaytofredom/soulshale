@@ -31,14 +31,32 @@ use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::world::ServerWorld;
 
+mod ai;
 mod anticheat_api;
 mod batch_api;
+mod bedrock;
+mod blocks;
+mod bossbars;
 mod bukkit_setup;
+mod chunks;
+mod commands;
+mod data;
+mod entities;
 mod entity_api;
+mod hosting;
+mod inventories;
+mod items;
+mod network;
 mod npc_api;
+mod owners;
+mod players;
 mod populators;
+mod scheduler;
+mod scoreboard;
+mod server;
 mod server_api;
 mod world16_api;
+mod worlds;
 
 mod world_api;
 
@@ -272,6 +290,10 @@ impl Services {
 }
 
 impl ServerAccess for Services {
+    fn v2(&self) -> &dyn soulshale_plugin_host::v2::Server {
+        self
+    }
+
     fn create_world(&self, world: &soulshale_plugin_host::WorldCreator<'_>) -> Result<u32, Status> {
         self.open_world(crate::worlds::WorldSpec::from_creator(world)?, true)
     }
@@ -1185,6 +1207,10 @@ impl ReadWorld for LevelView<'_> {
 }
 
 impl WorldAccess for LevelView<'_> {
+    fn v2(&mut self) -> &mut dyn soulshale_plugin_host::v2::World {
+        self
+    }
+
     fn id(&self) -> u32 {
         self.id
     }
@@ -1382,6 +1408,10 @@ impl WorldAccess for LevelView<'_> {
 pub(crate) struct PluginWorld<'a>(pub(crate) &'a mut ServerWorld, pub(crate) &'a Global);
 
 impl WorldAccess for PluginWorld<'_> {
+    fn v2(&mut self) -> &mut dyn soulshale_plugin_host::v2::World {
+        self
+    }
+
     fn id(&self) -> u32 {
         u32::from(self.0.id().0)
     }

@@ -193,4 +193,18 @@ impl GlobalWorlds for LentWorlds<'_> {
     fn open_world(&mut self, creator: &WorldCreator<'_>, create: bool) -> Result<u32, Status> {
         self.open_now(creator, create)
     }
+
+    fn entity_world(&mut self, entity: u128) -> Option<u32> {
+        (0..self.global.dimensions.len()).find_map(|index| {
+            let world = u32::try_from(index).ok()?;
+            let mut found = false;
+            self.with_world(world, &mut |w| {
+                found = w.v2().owns(&soulshale_plugin_host::v2::Subject::Entity(
+                    soulshale_abi::Uuid::from_u128(entity),
+                ));
+                status::OK
+            });
+            found.then_some(world)
+        })
+    }
 }

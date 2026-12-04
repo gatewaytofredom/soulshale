@@ -266,13 +266,43 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         }
     }
 
-    /// The pointer handed to the plugin; valid while `self` is borrowed.
+    /// The context of a plugin's `enable` or `disable`: the exclusive owner with every world
+    /// for plugins that ask for it (all of ABI 1), the global owner without worlds otherwise.
+    pub(crate) fn lifecycle(worlds: &'w mut dyn GlobalWorlds, plugin: &'p Plugin) -> Self {
+        if plugin.info.exclusive_lifecycle() {
+            CallCtx::global(worlds, plugin)
+        } else {
+            CallCtx {
+                world: None,
+                worlds: None,
+                plugin,
+            }
+        }
+    }
+
+    /// The pointer handed to the plugin; valid until `self` is dropped, which host functions
+    /// check ([`ctx`]).
     pub(crate) fn as_raw(&mut self) -> *mut abi::Context {
-        std::ptr::from_mut(self).cast()
+        let raw = std::ptr::from_mut(self);
+        LIVE.with_borrow_mut(|live| live.push(raw.addr()));
+        raw.cast()
+    }
+}
+
+impl Drop for CallCtx<'_, '_> {
+    fn drop(&mut self) {
+        let addr = std::ptr::from_mut(self).addr();
+        LIVE.with_borrow_mut(|live| {
+            if let Some(i) = live.iter().rposition(|&a| a == addr) {
+                live.swap_remove(i);
+            }
+        });
     }
 }
 
 thread_local! {
+    /// The contexts handed to callbacks of this thread that are still running ([`ctx`]).
+    static LIVE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     /// The contexts host functions of this thread hold right now ([`ctx`]).
     static IN_USE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
 }
@@ -315,9 +345,12 @@ impl Drop for CtxRef<'_> {
 ///
 /// `raw` must be null or come from [`CallCtx::as_raw`] of a context that is still borrowed by
 /// a running callback of this thread.
-unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
+pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
     let addr = raw.addr();
-    if raw.is_null() || IN_USE.with_borrow(|held| held.contains(&addr)) {
+    if raw.is_null()
+        || !LIVE.with_borrow(|live| live.contains(&addr))
+        || IN_USE.with_borrow(|held| held.contains(&addr))
+    {
         return None;
     }
     // SAFETY: guaranteed by the caller; no host function of this thread holds it.

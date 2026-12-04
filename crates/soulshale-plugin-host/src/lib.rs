@@ -21,12 +21,14 @@
 mod api;
 mod commands;
 pub mod crash;
+mod entry;
 mod events;
 mod generator;
 mod goals;
 pub mod loader;
 mod packets;
 mod scheduler;
+pub mod v2;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -397,6 +399,9 @@ pub struct EntityInfo {
 
 /// Server-wide services for plugins, callable from any thread.
 pub trait ServerAccess: Send + Sync {
+    /// The server's ABI 2 side (during the migration of the host to ABI 2).
+    fn v2(&self) -> &dyn v2::Server;
+
     /// UUIDs of the online players.
     fn online_players(&self) -> Vec<u128>;
     /// A player's name.
@@ -728,6 +733,9 @@ pub trait GlobalWorlds {
     /// `create`, and lends it as well; its world index (`world_open`). Its
     /// [`soulshale_abi::event::WORLD_LOAD`] follows in the next global phase.
     fn open_world(&mut self, creator: &WorldCreator<'_>, create: bool) -> Result<u32, Status>;
+
+    /// The index of the loaded world that holds an entity (after [`GlobalWorlds::lend`]).
+    fn entity_world(&mut self, entity: u128) -> Option<u32>;
 }
 
 /// No worlds: a host without a game (tests, tools).
@@ -748,6 +756,10 @@ impl GlobalWorlds for NoWorlds {
     fn open_world(&mut self, _creator: &WorldCreator<'_>, _create: bool) -> Result<u32, Status> {
         Err(soulshale_abi::status::UNSUPPORTED)
     }
+
+    fn entity_world(&mut self, _entity: u128) -> Option<u32> {
+        None
+    }
 }
 
 /// One world, borrowed by its owner for the duration of a plugin call.
@@ -760,6 +772,9 @@ pub trait ChunkCaptured: Send {
 }
 
 pub trait WorldAccess {
+    /// The world's ABI 2 side (during the migration of the host to ABI 2).
+    fn v2(&mut self) -> &mut dyn v2::World;
+
     /// The world's index.
     fn id(&self) -> u32;
     /// The block state at a position as text; `None` outside loaded chunks.
@@ -1481,7 +1496,7 @@ pub(crate) struct Plugin {
     pub(crate) abi_id: abi::PluginId,
     pub(crate) data_dir: PathBuf,
     pub(crate) sha256: String,
-    pub(crate) info: abi::PluginInfo,
+    pub(crate) info: entry::Entry,
     pub(crate) tag: &'static crash::Tag,
     serialized: Option<SerialLock>,
     pub(crate) enabled: AtomicBool,
@@ -1884,7 +1899,7 @@ impl PluginHost {
                 manifest.uses.join(", ")
             );
         }
-        let info = open(&library, manifest, self.inner.settings.data_version)?;
+        let info = entry::open(&library, manifest, self.inner.settings.data_version)?;
         let local = {
             let mut plugins = self
                 .inner
@@ -1913,7 +1928,7 @@ impl PluginHost {
         let plugin = self.inner.plugin(local).ok_or("plugin vanished")?;
         let result = plugin.call("load", || {
             // SAFETY: the host table is static; `load` is the validated entry of the plugin.
-            unsafe { (plugin.info.load)(&api::HOST_API, plugin.abi_id) }
+            unsafe { plugin.info.load(plugin.abi_id) }
         });
         if result != status::OK {
             plugin.enabled.store(false, Ordering::Release);
@@ -2004,7 +2019,7 @@ impl PluginHost {
             worlds.lend();
         }
         for plugin in plugins {
-            let mut ctx = api::CallCtx::global(worlds, &plugin);
+            let mut ctx = api::CallCtx::lifecycle(worlds, &plugin);
             let result = plugin.call("enable", || {
                 // SAFETY: validated entry; the context lives for the call.
                 unsafe { (plugin.info.enable)(ctx.as_raw()) }
@@ -2078,7 +2093,7 @@ impl PluginHost {
             loader::library_file(&package.manifest.library)
         ));
         std::fs::copy(&package.library, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
-        let info = open(&copy, &package.manifest, self.inner.settings.data_version)?;
+        let info = entry::open(&copy, &package.manifest, self.inner.settings.data_version)?;
 
         // Save the state and stop the old build.
         let mut state = Vec::new();
@@ -2140,7 +2155,7 @@ impl PluginHost {
         self.inner.reloading.store(old.local + 1, Ordering::Release);
         // SAFETY: the host table is static; `load` is the validated entry of the new build.
         let loaded = new.call("load", || unsafe {
-            (new.info.load)(&api::HOST_API, new.abi_id)
+            new.info.load(new.abi_id)
         });
         self.inner.reloading.store(0, Ordering::Release);
         if loaded != status::OK {
@@ -2245,38 +2260,6 @@ impl Inner {
             *permission = None;
         }
     }
-}
-
-/// Opens a library and reads and validates its plugin info.
-fn open(library: &Path, manifest: &Manifest, data_version: i32) -> Result<abi::PluginInfo, String> {
-    // SAFETY: loading a library runs its initialisers: plugins are trusted code (architecture
-    // 6.5). The library is never unloaded, so everything it hands out stays valid.
-    let lib = unsafe { libloading::Library::new(library) }
-        .map_err(|e| format!("cannot load {}: {e}", library.display()))?;
-    // SAFETY: the symbol has the ABI's entry type by contract; checked by its results below.
-    let entry: abi::EntryFn = unsafe {
-        *lib.get::<abi::EntryFn>(abi::ENTRY_SYMBOL.as_bytes())
-            .or_else(|_| lib.get::<abi::EntryFn>(abi::LEGACY_ENTRY_SYMBOL.as_bytes()))
-            .map_err(|_| format!("{} exports no {}", library.display(), abi::ENTRY_SYMBOL))?
-    };
-    // SAFETY: the entry returns a pointer to static plugin info, or null.
-    let info = unsafe { entry() };
-    if info.is_null() {
-        return Err("the plugin returned no plugin info".into());
-    }
-    // SAFETY: non-null and static; every version of the record starts with its size.
-    let size = unsafe { (*info).size } as usize;
-    if size < size_of::<abi::PluginInfo>() {
-        return Err(format!(
-            "the plugin info has {size} bytes, expected {}",
-            size_of::<abi::PluginInfo>()
-        ));
-    }
-    // SAFETY: non-null, static and at least as large as this version's record.
-    let info = unsafe { *info };
-    loader::validate(&info, manifest, data_version)?;
-    std::mem::forget(lib);
-    Ok(info)
 }
 
 fn canonical(path: &Path) -> PathBuf {

@@ -69,7 +69,7 @@ impl Tasks {
             plugin: plugin.local,
             due: now.saturating_add(spec.delay),
             // Background tasks repeat since ABI 1.4; older plugins asked for one run.
-            period: if background && plugin.info.abi_minor < 4 {
+            period: if background && plugin.info.abi_major == 1 && plugin.info.abi_minor < 4 {
                 0
             } else {
                 spec.period

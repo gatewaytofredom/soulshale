@@ -1,0 +1,334 @@
+//! The host side of ABI 2 ([`soulshale_abi::v2`]).
+//!
+//! Every interface of the definition has a module here; [`generate::host_interface!`] generates its
+//! traits, C functions and table from the definition. The server implements the `*Global`
+//! traits ([`Server`]) and, per world, the `*Read` and `*Write` traits ([`WorldRead`],
+//! [`World`]); the host implements the `*Host` traits on [`HostCall`]. The root table
+//! ([`root`]) hands the tables out by name and version.
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use soulshale_abi::v2::{self as abi, BlockPos, PluginId, Status, Uuid, WorldHandle, status};
+
+use crate::api::{CallCtx, ctx};
+use crate::{Inner, Plugin};
+
+pub(crate) mod generate;
+pub(crate) mod root;
+
+pub mod ai;
+pub mod bedrock;
+pub mod blocks;
+pub mod bossbars;
+pub mod chunks;
+pub mod commands;
+pub mod data;
+pub mod entities;
+pub mod events;
+pub mod hosting;
+pub mod inventories;
+pub mod items;
+pub mod lifecycle;
+pub mod network;
+pub mod players;
+pub mod scheduler;
+pub mod scoreboard;
+pub mod server;
+pub mod slots;
+pub mod worlds;
+
+pub use ai::{AiRead, AiWrite};
+pub use bedrock::BedrockGlobal;
+pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
+pub use bossbars::BossBarsGlobal;
+pub use chunks::{ChunksGlobal, ChunksRead, ChunksWrite};
+pub use commands::CommandsGlobal;
+pub use data::DataGlobal;
+pub use entities::{EntitiesRead, EntitiesWrite};
+pub use hosting::HostingGlobal;
+pub use inventories::{InventoriesRead, InventoriesWrite};
+pub use items::ItemsGlobal;
+pub use network::NetworkGlobal;
+pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
+pub use scheduler::SchedulerGlobal;
+pub use scoreboard::ScoreboardGlobal;
+pub use server::ServerGlobal;
+pub use worlds::{WorldsGlobal, WorldsRead, WorldsWrite};
+
+/// Why a host function failed: a status code and a message for `last_error`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error {
+    /// One of [`status`].
+    pub code: Status,
+    message: Cow<'static, str>,
+}
+
+impl Error {
+    /// An error with a message.
+    pub fn new(code: Status, message: impl Into<Cow<'static, str>>) -> Error {
+        Error {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// An error with only a code.
+    pub const fn code(code: Status) -> Error {
+        Error {
+            code,
+            message: Cow::Borrowed(""),
+        }
+    }
+
+    /// The function is not supported here.
+    pub const fn unsupported() -> Error {
+        Error::code(status::UNSUPPORTED)
+    }
+
+    /// Something named does not exist.
+    pub fn not_found(what: impl Into<Cow<'static, str>>) -> Error {
+        Error::new(status::NOT_FOUND, what)
+    }
+
+    /// An argument is wrong.
+    pub fn invalid(why: impl Into<Cow<'static, str>>) -> Error {
+        Error::new(status::INVALID_ARGUMENT, why)
+    }
+
+    /// The context does not own the subject.
+    pub const fn wrong_owner() -> Error {
+        Error::code(status::WRONG_OWNER)
+    }
+
+    /// Not possible in this phase (no server yet, a stale context).
+    pub const fn wrong_phase() -> Error {
+        Error::code(status::WRONG_PHASE)
+    }
+
+    /// The message, or a description of the code when there is none.
+    pub fn message(&self) -> &str {
+        if !self.message.is_empty() {
+            return &self.message;
+        }
+        match self.code {
+            status::UNSUPPORTED => "not supported",
+            status::NOT_FOUND => "not found",
+            status::WRONG_OWNER => "the context does not own the subject",
+            status::INVALID_ARGUMENT => "invalid argument",
+            status::WRONG_PHASE => "not possible in this phase",
+            status::DISABLED => "the plugin is disabled",
+            status::NOT_LOADED => "not loaded",
+            status::LIMIT => "a limit was exceeded",
+            status::BUFFER_TOO_SMALL => "the buffer is too small",
+            status::DENIED => "denied",
+            _ => "failed",
+        }
+    }
+}
+
+impl From<Status> for Error {
+    fn from(code: Status) -> Error {
+        Error::code(code)
+    }
+}
+
+/// The result of a host function.
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// The plugin that calls a `[global]` function.
+#[derive(Clone, Copy, Debug)]
+pub struct Caller<'a> {
+    plugin: &'a Plugin,
+}
+
+impl Caller<'_> {
+    /// The plugin's id (its name in `plugin.toml`).
+    pub fn id(&self) -> &str {
+        self.plugin.id()
+    }
+
+    /// The plugin's data folder.
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.plugin.data_dir
+    }
+}
+
+/// The subject of an owner-bound function: what the calling context must own.
+#[derive(Clone, Copy, Debug)]
+pub enum Subject {
+    /// A world as a whole.
+    World(WorldHandle),
+    /// A block of a world.
+    Block(WorldHandle, BlockPos),
+    /// An entity (players too), wherever it is.
+    Entity(Uuid),
+}
+
+impl From<WorldHandle> for Subject {
+    fn from(world: WorldHandle) -> Subject {
+        Subject::World(world)
+    }
+}
+
+impl From<(WorldHandle, BlockPos)> for Subject {
+    fn from((world, pos): (WorldHandle, BlockPos)) -> Subject {
+        Subject::Block(world, pos)
+    }
+}
+
+impl From<Uuid> for Subject {
+    fn from(entity: Uuid) -> Subject {
+        Subject::Entity(entity)
+    }
+}
+
+/// What a world tells about itself for the owner checks.
+pub trait Owned {
+    /// The world's handle.
+    fn handle(&self) -> WorldHandle;
+    /// Whether this world owns `subject` now.
+    fn owns(&self, subject: &Subject) -> bool;
+}
+
+macro_rules! super_traits {
+    ($(#[$m:meta])* $name:ident: $($t:path),+) => {
+        $(#[$m])*
+        pub trait $name: $($t +)+ {}
+        impl<T: $($t +)+ ?Sized> $name for T {}
+    };
+}
+
+super_traits! {
+    /// The `[global]` functions of every interface, answered by the server from any thread.
+    Server: Send, Sync, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
+        CommandsGlobal, DataGlobal, HostingGlobal, ItemsGlobal, NetworkGlobal, PlayersGlobal,
+        SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal
+}
+
+super_traits! {
+    /// The `[read]` functions of every interface, answered by a world (or a read-only view of
+    /// it while it ticks).
+    WorldRead: Owned, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead,
+        PlayersRead, WorldsRead
+}
+
+super_traits! {
+    /// Every owner-bound function, answered by a world its owner lends for a callback.
+    World: WorldRead, AiWrite, BlocksWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
+        PlayersWrite, WorldsWrite
+}
+
+/// A call of a `[host]` function: the host and the calling plugin.
+#[derive(Debug)]
+pub(crate) struct HostCall<'a> {
+    pub(crate) inner: &'a Arc<Inner>,
+    pub(crate) plugin: &'a Arc<Plugin>,
+}
+
+/// The size of a table as its `size` field.
+pub(crate) const fn table_size<T>() -> u32 {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a function table is far smaller than 4 GiB"
+    )]
+    let size = size_of::<T>() as u32;
+    size
+}
+
+fn resolve(id: PluginId) -> Result<(Arc<Inner>, Arc<Plugin>)> {
+    Inner::resolve(id).ok_or_else(|| Error::invalid("unknown plugin id"))
+}
+
+/// Runs a `[global]` function on the server.
+pub(crate) fn global(
+    id: PluginId,
+    f: impl FnOnce(&dyn Server, &Caller<'_>) -> Result<()>,
+) -> Result<()> {
+    let (inner, plugin) = resolve(id)?;
+    let server = inner.server().ok_or_else(Error::wrong_phase)?;
+    f(server.v2(), &Caller { plugin: &plugin })
+}
+
+/// Runs a `[host]` function.
+pub(crate) fn host(id: PluginId, f: impl FnOnce(&HostCall<'_>) -> Result<()>) -> Result<()> {
+    let (inner, plugin) = resolve(id)?;
+    f(&HostCall {
+        inner: &inner,
+        plugin: &plugin,
+    })
+}
+
+/// Runs a `[host]` function that takes the callback's context.
+pub(crate) fn host_ctx(
+    raw: abi::Ctx,
+    f: impl FnOnce(&HostCall<'_>, &mut CallCtx<'_, '_>) -> Result<()>,
+) -> Result<()> {
+    // SAFETY: checked against the contexts of this thread's running callbacks.
+    let mut ctx = unsafe { ctx(raw) }.ok_or_else(Error::wrong_phase)?;
+    let (inner, plugin) = resolve(ctx.plugin.abi_id)?;
+    f(
+        &HostCall {
+            inner: &inner,
+            plugin: &plugin,
+        },
+        &mut ctx,
+    )
+}
+
+/// Runs a `[read]` function on the world that owns `subject`.
+pub(crate) fn read(
+    raw: abi::Ctx,
+    subject: Subject,
+    f: impl FnOnce(&dyn WorldRead) -> Result<()>,
+) -> Result<()> {
+    write(raw, subject, |world| f(world))
+}
+
+/// Runs a `[write]` function on the world that owns `subject`.
+pub(crate) fn write(
+    raw: abi::Ctx,
+    subject: Subject,
+    f: impl FnOnce(&mut dyn World) -> Result<()>,
+) -> Result<()> {
+    // SAFETY: checked against the contexts of this thread's running callbacks.
+    let mut ctx = unsafe { ctx(raw) }.ok_or_else(Error::wrong_phase)?;
+    on_owner(&mut ctx, &subject, f)
+}
+
+/// Runs `f` on the world of a context that owns `subject`.
+pub(crate) fn on_owner<R>(
+    ctx: &mut CallCtx<'_, '_>,
+    subject: &Subject,
+    f: impl FnOnce(&mut dyn World) -> Result<R>,
+) -> Result<R> {
+    if let Some(world) = ctx.world.as_deref_mut() {
+        let world = world.v2();
+        return if world.owns(subject) {
+            f(world)
+        } else {
+            Err(Error::wrong_owner())
+        };
+    }
+    let worlds = ctx.worlds.as_deref_mut().ok_or_else(Error::wrong_owner)?;
+    let index = match *subject {
+        Subject::World(world) | Subject::Block(world, _) => world.index,
+        Subject::Entity(entity) => worlds
+            .entity_world(entity.to_u128())
+            .ok_or_else(|| Error::not_found("no loaded world holds the entity"))?,
+    };
+    let mut f = Some(f);
+    let mut result = Err(Error::not_found("the world is not loaded"));
+    worlds.with_world(index, &mut |world| {
+        let world = world.v2();
+        if let Some(f) = f.take() {
+            result = if world.owns(subject) {
+                f(world)
+            } else {
+                Err(Error::not_found("the world does not hold the subject"))
+            };
+        }
+        status::OK
+    });
+    result
+}
