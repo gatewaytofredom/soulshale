@@ -169,6 +169,12 @@ These apply to the whole server.
 | `early-warning-after` | setting |  | `10` | `10` | `10` | `10` | `10` | `10` | Seconds without a finished tick after which a first warning is logged. Integer from 1 to 3600. Also accepts `"disabled"`. Environment: `SOULSHALE_WATCHDOG__EARLY_WARNING_AFTER`. |
 | `warning-interval` | setting |  | `5` | `5` | `5` | `5` | `5` | `5` | Seconds between further warnings while the server hangs. Integer from 1 to 3600. Environment: `SOULSHALE_WATCHDOG__WARNING_INTERVAL`. |
 
+#### `[logging]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `file` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. Environment: `SOULSHALE_LOGGING__FILE`. |
+
 #### `[security]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
@@ -192,6 +198,16 @@ These apply to the whole server.
 | `rcon-max-connections` | security | yes | `16` | `16` | `16` | `16` | `16` | `16` | RCON connections open at the same time (Vanilla: no limit). Integer from 1 to 1024. Environment: `SOULSHALE_ADMIN__RCON_MAX_CONNECTIONS`. |
 | `query-bind` | security | yes | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | Address Query listens on. Vanilla listens on `server-ip`; Soulshale listens on the loopback interface unless this is changed (set `0.0.0.0` for public server lists). Empty = `server-ip` like Vanilla. Environment: `SOULSHALE_ADMIN__QUERY_BIND`. |
 | `query-max-packets-per-second` | security | yes | `20` | `20` | `20` | `20` | `20` | `20` | Query packets answered per IP address and second; more are dropped (Vanilla: no limit). Keeps the UDP listener from being used for reflection. Integer from 1 to 10000. Environment: `SOULSHALE_ADMIN__QUERY_MAX_PACKETS_PER_SECOND`. |
+
+#### `[dashboard]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `enabled` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Turns the dashboard and its recording on. Environment: `SOULSHALE_DASHBOARD__ENABLED`. |
+| `bind` | security | yes | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | Address and port the dashboard's web page listens on. Only the local machine can open it unless this is changed (e.g. `0.0.0.0:8090`); any other address needs a `password`. Environment: `SOULSHALE_DASHBOARD__BIND`. |
+| `password` | security | yes | `""` | `""` | `""` | `""` | `""` | `""` | Password of the web page (HTTP basic authentication, any user name). Empty = no password, accepted only when `bind` is a loopback address. Environment: `SOULSHALE_DASHBOARD__PASSWORD`. |
+| `data-dir` | setting | yes | `"dashboard"` | `"dashboard"` | `"dashboard"` | `"dashboard"` | `"dashboard"` | `"dashboard"` | Folder of the recorded data, relative to the server folder (or absolute). Environment: `SOULSHALE_DASHBOARD__DATA_DIR`. |
+| `retention-days` | setting | yes | `30` | `30` | `30` | `30` | `30` | `30` | Days the recorded data is kept. Integer from 1 to 3650. Environment: `SOULSHALE_DASHBOARD__RETENTION_DAYS`. |
 
 #### `[commands]`
 

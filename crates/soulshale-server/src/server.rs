@@ -666,6 +666,8 @@ impl ServerBuilder {
             soulshale_game::random_sequences::RandomSequences::new(seed),
         ));
         let server_icon = crate::admin::server_icon_png(&dir, &config.properties.level_name);
+        let (dashboard, dashboard_start) =
+            crate::dashboard::prepare(&config.server.dashboard, &dir).unzip();
         let global = Arc::new_cyclic(|this| Global {
             clock,
             players: PlayerList::new(max_players),
@@ -715,6 +717,7 @@ impl ServerBuilder {
             replay_guard: (!config.server.debug.replay_library.is_empty())
                 .then(|| Arc::new(crate::replay_guard::Guard::default())),
             version: self.version.clone(),
+            dashboard,
             motd: std::sync::Mutex::new(None),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
                 soulshale_protocol::text::Component::text(config.properties.motd.clone()),
@@ -723,6 +726,9 @@ impl ServerBuilder {
             server_icon,
             this: this.clone(),
         });
+        if let Some(pending) = dashboard_start {
+            crate::dashboard::start(pending, &global);
+        }
         phases.lap("global");
         let services =
             crate::plugins::Services::new(&global, &compute, &config, &dir, &player_store);
