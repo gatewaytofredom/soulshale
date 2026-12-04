@@ -18,6 +18,7 @@
 //! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only] [<world>...]
 //! cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only] [--history FILE] [<scenario>...]
 //! cargo xtask parity coverage --trend [FILE]
+//! cargo xtask roundtrip [--legs a,b] [--jobs N] [--release] [--compare-only]
 //! cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
 //! cargo xtask light sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
 //! cargo xtask dev [--release] [-- <server args>]
@@ -54,6 +55,7 @@ mod parity;
 mod parity_fluids;
 mod parity_worlds;
 mod realclients;
+mod roundtrip;
 mod version;
 mod weak;
 mod worldgen;
@@ -191,6 +193,21 @@ pub const USAGE: &str = "usage:
       appends the run's gameplay and per-system figures (instructions/branches %) as one JSON
       line to FILE (the nightly: /var/lib/soulshale-nightly/coverage-history.jsonl); --trend
       prints that history as Markdown (default FILE target/parity-coverage/history.jsonl).
+  cargo xtask roundtrip [--legs a,b] [--jobs N] [--release] [--compare-only]
+      World round trips (#476): a test world built from xtask/roundtrip/seed.commands (block
+      entities, entities, items with components, a player, game rules, saved data, PDC) goes
+      Vanilla -> Soulshale (Anvil) -> Vanilla, Vanilla -> own format -> export -> Vanilla,
+      Soulshale-made worlds (Anvil, own format) -> Vanilla, Paper -> Soulshale -> Paper and
+      Spigot -> Soulshale -> Spigot, and is ticked by Vanilla and Soulshale; legs anvil, own,
+      made-anvil, made-own, paper, spigot, ticking (--legs picks some). Every save is compared
+      record by record (chunks, entities, POI, block entities, saved data, players) against
+      the noise of the source server loading its own world; differences in neither that noise
+      nor xtask/roundtrip/allow.txt, and new server warnings, fail the run. The pinned Vanilla
+      jar, Paper's newest build of that version and Spigot (BuildTools, needs git) are
+      downloaded at run time into ~/.cache/soulshale/roundtrip/. --jobs runs that many legs at
+      once, --release builds Soulshale with release-fast. Writes target/roundtrip/summary.md
+      and diff-<pair>-<world>.txt; --compare-only compares the worlds of the last run again
+      (after an allow-list change). Runs nightly on soulshale-test2.
   cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
       World generation against Vanilla (#223): for --seeds world seeds (default 3, derived from
       --seed, default the day number; or the given --world-seed values) and every kind
@@ -424,6 +441,7 @@ fn main() -> ExitCode {
         ["parity", "worlds", rest @ ..] => parity_worlds::worlds(&repo_root(), rest),
         ["parity", "fluids", rest @ ..] => parity_fluids::fluids(&repo_root(), rest),
         ["parity", "coverage", rest @ ..] => coverage::run_coverage(&repo_root(), rest),
+        ["roundtrip", rest @ ..] => roundtrip::run_roundtrip(&repo_root(), rest),
         ["worldgen", "sweep", rest @ ..] => worldgen::sweep(&repo_root(), rest),
         ["light", "sweep", rest @ ..] => worldgen::light_sweep(&repo_root(), rest),
         ["dev", rest @ ..] => devenv::dev(&repo_root(), rest),
