@@ -632,6 +632,74 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn objectives(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &mut dyn FnMut(&soulshale_abi::v2::scoreboard::ObjectiveInfo),
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn objective_set(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: Text<'_>,
+            _: u32,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn objective_set_format(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: u32,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn scores(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &mut dyn FnMut(&soulshale_abi::v2::scoreboard::ScoreInfo),
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn holders(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &mut dyn FnMut(&soulshale_abi::v2::Str),
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn score_set_locked(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &str,
+            _: bool,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn score_set_display(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &str,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn score_set_format(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &str,
+            _: u32,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
     }
     impl v2::ServerGlobal for FakeServer {
         fn broadcast(&self, _: &v2::Caller<'_>, _: Text<'_>) -> v2::Result<()> {

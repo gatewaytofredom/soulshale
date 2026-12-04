@@ -1,8 +1,14 @@
-abi 2.0
+abi 2.1
 const display_slot::LIST: u32 = 0
 const display_slot::SIDEBAR: u32 = 1
 const display_slot::BELOW_NAME: u32 = 2
 const display_slot::SIDEBAR_TEAM_BLACK: u32 = 3
+const render_type::INTEGER: u32 = 0
+const render_type::HEARTS: u32 = 1
+const number_format::NONE: u32 = 0
+const number_format::BLANK: u32 = 1
+const number_format::STYLED: u32 = 2
+const number_format::FIXED: u32 = 3
 const team_option::DISPLAY_NAME: u32 = 0
 const team_option::COLOR: u32 = 1
 const team_option::PREFIX: u32 = 2
@@ -25,7 +31,24 @@ struct TeamInfo size=160 align=8
   death_message_visibility: Str @112
   collision_rule: Str @128
   members: Items<Str> @144
-struct Scoreboard size=120 align=8
+struct ObjectiveInfo size=96 align=8
+  size: u32 @0
+  name: Str @8
+  criterion: Str @24
+  display: Str @40
+  render_type: u32 @56
+  number_format: u32 @60
+  format_value: Str @64
+  slots: Items<u32> @80
+struct ScoreInfo size=72 align=8
+  size: u32 @0
+  holder: Str @8
+  value: i32 @24
+  locked: Bool @28
+  display: Str @32
+  number_format: u32 @48
+  format_value: Str @56
+struct Scoreboard size=184 align=8
   objective_add(plugin:PluginId,name:Str,criterion:Str,display:Text) [global] @8
   objective_remove(plugin:PluginId,name:Str) [global] @16
   objective_display(plugin:PluginId,slot:u32,name:Str) [global] @24
@@ -40,3 +63,11 @@ struct Scoreboard size=120 align=8
   team_of(plugin:PluginId,holder:Str)->Str [global] @96
   teams(plugin:PluginId)->Each<Str> [global] @104
   team(plugin:PluginId,name:Str)->Each<TeamInfo> [global] @112
+  objectives(plugin:PluginId)->Each<ObjectiveInfo> [global] @120
+  objective_set(plugin:PluginId,name:Str,display:Text,render_type:u32) [global] @128
+  objective_set_format(plugin:PluginId,name:Str,format:u32,value:Text) [global] @136
+  scores(plugin:PluginId,objective:Str)->Each<ScoreInfo> [global] @144
+  holders(plugin:PluginId)->Each<Str> [global] @152
+  score_set_locked(plugin:PluginId,objective:Str,holder:Str,locked:Bool) [global] @160
+  score_set_display(plugin:PluginId,objective:Str,holder:Str,display:Text) [global] @168
+  score_set_format(plugin:PluginId,objective:Str,holder:Str,format:u32,value:Text) [global] @176

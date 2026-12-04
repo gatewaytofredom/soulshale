@@ -121,6 +121,8 @@ typedef struct SsPlayerInfo SsPlayerInfo;
 typedef struct SsClientInfo SsClientInfo;
 typedef struct SsPlayerState SsPlayerState;
 typedef struct SsTeamInfo SsTeamInfo;
+typedef struct SsObjectiveInfo SsObjectiveInfo;
+typedef struct SsScoreInfo SsScoreInfo;
 typedef struct SsBossBarState SsBossBarState;
 typedef struct SsBossBarInfo SsBossBarInfo;
 typedef struct SsServerStats SsServerStats;
@@ -437,6 +439,9 @@ typedef struct SsItems_Uuid { const SsUuid *ptr; size_t len; } SsItems_Uuid;
 /** An array the caller passes. */
 typedef struct SsItems_i32 { const int32_t *ptr; size_t len; } SsItems_i32;
 
+/** An array the caller passes. */
+typedef struct SsItems_u32 { const uint32_t *ptr; size_t len; } SsItems_u32;
+
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_BlockState { SsBlockState *ptr; size_t len; } SsItemsMut_BlockState;
 
@@ -480,10 +485,16 @@ typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(v
 typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityInfo *item); } SsListSink_EntityInfo;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_ObjectiveInfo { uint32_t size; void *state; void (*push)(void *state, const SsObjectiveInfo *item); } SsListSink_ObjectiveInfo;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Recipe { uint32_t size; void *state; void (*push)(void *state, const SsRecipe *item); } SsListSink_Recipe;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_ScoreInfo { uint32_t size; void *state; void (*push)(void *state, const SsScoreInfo *item); } SsListSink_ScoreInfo;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Str { uint32_t size; void *state; void (*push)(void *state, const SsStr *item); } SsListSink_Str;
@@ -3453,6 +3464,78 @@ struct SsTeamInfo {
 };
 
 /**
+ * An objective of the main scoreboard (`objectives`). Since 2.1.
+ */
+struct SsObjectiveInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Its criterion, e.g. `dummy`.
+     */
+    SsStr criterion;
+    /**
+     * The display name as JSON text.
+     */
+    SsStr display;
+    /**
+     * One of `render_type`.
+     */
+    uint32_t render_type;
+    /**
+     * One of `number_format`.
+     */
+    uint32_t number_format;
+    /**
+     * The number format's value as JSON text; empty for none.
+     */
+    SsStr format_value;
+    /**
+     * The display slots (`display_slot`) that show it.
+     */
+    SsItems_u32 slots;
+};
+
+/**
+ * A score of an objective (`scores`). Since 2.1.
+ */
+struct SsScoreInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The holder.
+     */
+    SsStr holder;
+    /**
+     * The value.
+     */
+    int32_t value;
+    /**
+     * Locked (`trigger` objectives).
+     */
+    SsBool locked;
+    /**
+     * The display name override as JSON text; empty for none.
+     */
+    SsStr display;
+    /**
+     * One of `number_format`.
+     */
+    uint32_t number_format;
+    /**
+     * The number format's value as JSON text; empty for none.
+     */
+    SsStr format_value;
+};
+
+/**
  * A boss bar's state (`get`, `set`).
  */
 struct SsBossBarState {
@@ -5281,7 +5364,7 @@ struct SsPlayers {
  */
 #define SS_SCOREBOARD_NAME "soulshale.scoreboard"
 #define SS_SCOREBOARD_MAJOR 2
-#define SS_SCOREBOARD_MINOR 0
+#define SS_SCOREBOARD_MINOR 1
 struct SsScoreboard {
     uint32_t size;
     uint16_t major;
@@ -5344,6 +5427,39 @@ struct SsScoreboard {
      * A team (one element); `status::NOT_FOUND` for an unknown team.
      */
     SsStatus (*team)(SsPluginId plugin, SsStr name, const SsListSink_TeamInfo *out);
+    /**
+     * Every objective. Since 2.1.
+     */
+    SsStatus (*objectives)(SsPluginId plugin, const SsListSink_ObjectiveInfo *out);
+    /**
+     * Changes an objective's display name and `render_type`, as `/scoreboard
+     * objectives modify`. Since 2.1.
+     */
+    SsStatus (*objective_set)(SsPluginId plugin, SsStr name, SsText display, uint32_t render_type);
+    /**
+     * Sets an objective's `number_format` with its value (JSON text). Since 2.1.
+     */
+    SsStatus (*objective_set_format)(SsPluginId plugin, SsStr name, uint32_t format, SsText value);
+    /**
+     * The scores of an objective. Since 2.1.
+     */
+    SsStatus (*scores)(SsPluginId plugin, SsStr objective, const SsListSink_ScoreInfo *out);
+    /**
+     * Every holder with a score. Since 2.1.
+     */
+    SsStatus (*holders)(SsPluginId plugin, const SsListSink_Str *out);
+    /**
+     * Locks or unlocks a score (creating it), as `/scoreboard players enable`. Since 2.1.
+     */
+    SsStatus (*score_set_locked)(SsPluginId plugin, SsStr objective, SsStr holder, SsBool locked);
+    /**
+     * Sets a score's display name (empty: none), creating it. Since 2.1.
+     */
+    SsStatus (*score_set_display)(SsPluginId plugin, SsStr objective, SsStr holder, SsText display);
+    /**
+     * Sets a score's `number_format` with its value (JSON text). Since 2.1.
+     */
+    SsStatus (*score_set_format)(SsPluginId plugin, SsStr objective, SsStr holder, uint32_t format, SsText value);
 };
 
 /**
@@ -6833,6 +6949,20 @@ struct SsBedrock {
 #define SS_DISPLAY_SLOT_SIDEBAR 1u
 #define SS_DISPLAY_SLOT_BELOW_NAME 2u
 #define SS_DISPLAY_SLOT_SIDEBAR_TEAM_BLACK 3u
+
+/**
+ * How an objective shows its scores (`RenderType`). Since 2.1.
+ */
+#define SS_RENDER_TYPE_INTEGER 0u
+#define SS_RENDER_TYPE_HEARTS 1u
+
+/**
+ * A number format (`NumberFormat`) and what its value is. Since 2.1.
+ */
+#define SS_NUMBER_FORMAT_NONE 0u
+#define SS_NUMBER_FORMAT_BLANK 1u
+#define SS_NUMBER_FORMAT_STYLED 2u
+#define SS_NUMBER_FORMAT_FIXED 3u
 
 /**
  * Team options (`team_set`), as `/team modify` names them.
