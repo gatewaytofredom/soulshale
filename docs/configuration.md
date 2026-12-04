@@ -205,6 +205,7 @@ These apply to the whole server.
 | `bukkit-commands` | setting | yes | `false` | `false` | `true` | `true` | `true` | `true` | Paper's `/version` (also `/ver` and `/about`): the server's version or that of a plugin, for everyone with `bukkit.command.version` (all players by default); Vanilla's version dump moves to `/minecraft:version`. Off, `/version` is Vanilla's command for operators. `/plugins` is always there. Environment: `SOULSHALE_COMMANDS__BUKKIT_COMMANDS`. |
 | `count-refused-commands` | security | yes | `false` | `false` | `true` | `true` | `true` | `true` | Commands refused for a broken signature count toward `command-spam-threshold-seconds` like any other command (Vanilla counts only the commands that pass the signature check). Environment: `SOULSHALE_COMMANDS__COUNT_REFUSED_COMMANDS`. |
 | `book-resolution-for-everyone` | security | yes | `true` | `true` | `false` | `true` | `false` | `false` | Written books fill in the `nbt`, `score` and `selector` parts of their pages for every player who opens them, like Vanilla. Off, only players with permission level 2 or more get them filled in; for others the pages stay as written. Environment: `SOULSHALE_COMMANDS__BOOK_RESOLUTION_FOR_EVERYONE`. |
+| `joined-parse-error` | setting | yes | `false` | `false` | `true` | `false` | `true` | `true` | A command that does not parse gets a single error message: the error and, on a second line, where it is in the command (Paper). Vanilla sends them as two messages. Environment: `SOULSHALE_COMMANDS__JOINED_PARSE_ERROR`. |
 
 #### `[performance.survival]`
 
