@@ -672,7 +672,7 @@ impl MenuSlots for ContainerView<'_> {
             return;
         };
         match (self.menu.kind, i) {
-            (MenuKind::Merchant, 2) => self.merchant_take_result(),
+            (MenuKind::Merchant, 2) => self.merchant_take_result(taken),
             (MenuKind::BrewingStand, 0..=2) => {
                 // `PotionSlot.onTake`: `BREWED_POTION` with the potion contents.
                 if taken
@@ -997,7 +997,8 @@ impl ContainerView<'_> {
         let Some(payment) = self.menu.local.get_mut(0) else {
             return;
         };
-        crate::block::beacon::update_effects(self.level, pos, payment, primary, secondary);
+        let player = self.menu.player;
+        crate::block::beacon::update_effects(self.level, pos, player, payment, primary, secondary);
     }
 
     /// `clickMenuButton`: whether the button did something.
