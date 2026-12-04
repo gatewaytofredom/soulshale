@@ -396,9 +396,16 @@ To release: set the workspace version (and the `version` of every internal crate
   LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt (`scripts/release/package.sh`, template
   `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and generated
   notes. Every build job stops after 45 minutes; a stuck job can be re-run alone.
+- Every release file gets a build provenance attestation (`gh attestation verify <file> --repo
+  hthoene/soulshale`) and SHA256SUMS a keyless Sigstore signature, `SHA256SUMS.sigstore.json`
+  (`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp
+  '^https://github.com/hthoene/soulshale/.github/workflows/release.yml@refs/tags/v'
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS`).
 - Its `docker` job builds the linux/amd64 and linux/arm64 image from the same Linux binaries
   (`Dockerfile`, `BINARY=prebuilt`), checks it (`/licenses/`, `license --third-party`) and
-  pushes it to Docker Hub with the tags above. The channel tags `beta` and `latest` move only for
+  pushes it to Docker Hub with the tags above, signed with keyless cosign (`cosign verify`
+  against the workflow like above). The Docker Hub secrets `DOCKERHUB_USERNAME` and
+  `DOCKERHUB_TOKEN` belong to the GitHub environment `docker-hub`. The channel tags `beta` and `latest` move only for
   the newest Minecraft version of `deploy/minecraft-versions.txt`, so an update for an older
   version does not take them back; a stable release also moves `mc<minecraft>-beta` and `beta`.
   The Pterodactyl eggs offer every version of that file (see "Pterodactyl eggs").
@@ -410,7 +417,15 @@ To release: set the workspace version (and the `version` of every internal crate
 and `retag` it builds nothing and only points the moving tags, as the branch's `meta.sh` computes
 them, at the published image of that release (`gh workflow run docker.yml --ref dev -f
 release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`). `-f dry_run=true` builds both platforms of the
-ref and checks the image without pushing.
+ref and checks the image without pushing. Publishing runs only from main or dev (environment
+`docker-hub`), signs the pushed image with keyless cosign and refuses to rebuild a release whose
+version tag (`<version>-mc<minecraft>`) is already on Docker Hub: published version tags never
+change, only `retag` moves the other tags.
+
+All workflows read with `permissions: contents: read` and widen it only in the jobs that publish,
+attest or sign. Every action is pinned to a full commit SHA with its version as a comment, the
+Docker base images to digests; Dependabot (`.github/dependabot.yml`) proposes the updates to dev.
+The Dockerfile checks the downloaded cargo-about and Zig archives with SHA-256 sums.
 
 THIRD-PARTY-LICENSES comes from `scripts/release/third-party-licenses.py` (needs cargo-about:
 `cargo install --locked cargo-about --features cli`): the licences of every crate in the
@@ -448,7 +463,8 @@ artifact, so SHA256SUMS and the release are made from it and the notes say
   TOTP period, at most three submissions in all, because repeated wrong codes can lock the
   Certum account.
 - The secrets live in the GitHub environment `release-signing`, which only `v*` tags may use, so
-  pull requests, forks and other workflows cannot read them. The workflow never prints them
+  pull requests, forks and other workflows cannot read them. Only the login step gets them in
+  its environment; the step before learns only whether they are set. The workflow never prints them
   and masks each generated code. Whoever has the TOTP secret and the e-mail can sign as the
   certificate owner until a new QR code is issued in SimplySign; treat it like the private key.
 
@@ -491,7 +507,8 @@ and replaces them on the release (`gh release upload --clobber`), then replaces 
 (publisher: ...)" (`gh release edit --notes-file`). Archives already signed are skipped and the
 notes are still fixed, so it can run again; `-DryRun` does everything but the upload and the
 notes edit and prints what it would change. Linux and macOS archives and the Docker images are
-not touched.
+not touched. The provenance attestations and `SHA256SUMS.sigstore.json` of the release then no
+longer match the replaced files: signing in the workflow keeps them valid.
 
 Once per PC: install SimplySign Desktop, the GitHub CLI (`winget install GitHub.cli`, then `gh
 auth login`) and the Windows SDK signing tools (`winget install Microsoft.WindowsSDK.10.0.26100`,
