@@ -727,10 +727,11 @@ impl ProxyConfig {
                             )
                         })
                         .collect();
-                    std::fs::write(&file, &s)
+                    soulshale_config::write_private(&file, &s)
                         .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
                     log::info!("Created a new forwarding secret in {}", file.display());
                 }
+                soulshale_config::warn_if_world_readable(&file, "the forwarding secret");
                 std::fs::read_to_string(&file)
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?
                     .trim()

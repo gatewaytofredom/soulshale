@@ -214,11 +214,11 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     let migrated: Vec<String> = m
         .global
         .iter()
-        .map(|(k, e)| format!("{k} = {}", e.value))
+        .map(|(k, e)| format!("{k} = {}", crate::loggable(k, &e.value)))
         .chain(m.worlds.iter().flat_map(|(d, entries)| {
             entries
                 .iter()
-                .map(move |(k, e)| format!("worlds.\"{d}\".{k} = {}", e.value))
+                .map(move |(k, e)| format!("worlds.\"{d}\".{k} = {}", crate::loggable(k, &e.value)))
         }))
         .collect();
     if migrated.is_empty() {
@@ -1179,7 +1179,7 @@ impl Migrator {
                                  the server keeps {}",
                                 self.server
                                     .get(key)
-                                    .map_or_else(String::new, |v| v.to_string())
+                                    .map_or_else(String::new, |v| crate::loggable(key, &v))
                             ));
                         }
                         continue;

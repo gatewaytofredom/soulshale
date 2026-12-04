@@ -346,7 +346,7 @@ rules! {
             /// Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns
             /// forwarding off. With a secret, players' identities and addresses come from the
             /// proxy, signed with it; `online-mode` then only applies to direct connections.
-            velocity_secret: String = "velocity-secret", Setting, restart = true,
+            velocity_secret: String = "velocity-secret", Setting, restart = true, secret = true,
                 vanilla = String::new();
             /// With forwarding on, also accept players who connect directly instead of through
             /// the proxy (authenticated as usual). Off: they are refused.
@@ -408,6 +408,12 @@ rules! {
             /// installed or built yourself: it is then never replaced. Downloads also need
             /// `auto-setup`.
             auto_update: bool = "auto-update", Setting, restart = true, vanilla = true;
+            /// Allowed Paper and Spigot plugin jars by SHA-256, comma-separated (`hex` or
+            /// `name=hex`). Empty: every Bukkit jar in `plugins/` loads, and the first one
+            /// makes the server install and start the layer with its Java runtime. Set: the
+            /// layer only starts when every Bukkit jar in `plugins/` has a listed hash;
+            /// otherwise the log names each jar with its hash and no Java runtime starts.
+            pins: String = "pins", Security, restart = true, vanilla = String::new();
         }
         /// Bedrock Edition players (`soulshale-bedrock`): a RakNet listener on UDP that
         /// translates Bedrock clients into virtual connections. The address is `server-ip`.
