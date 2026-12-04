@@ -87,6 +87,8 @@ pub struct Global {
     pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,
     /// The server's version as `soulshale --version` shows it (`/version`, Query).
     pub(crate) version: String,
+    /// The dashboard's chat recording (`[dashboard]`), while it is on.
+    pub(crate) dashboard: Option<crate::dashboard::ChatLog>,
     /// A message of the day a plugin set, for the server list to take over.
     pub(crate) motd: std::sync::Mutex<Option<soulshale_protocol::text::Component>>,
     /// `server_data` with the server list's MOTD and icon, sent to joining players
