@@ -124,6 +124,13 @@ const V2_ONLY: &[(u32, u32)] = &[
     (164, v2::ENTITY_SHOOT_BOW),
     (165, v2::ENTITY_CHANGE_BLOCK),
     (166, v2::POTION_SPLASH),
+    (167, v2::PLAYER_BUCKET),
+    (168, v2::PLAYER_LOCALE_CHANGE),
+    (169, v2::PLAYER_PICKUP_ARROW),
+    (170, v2::PLAYER_EGG_THROW),
+    (171, v2::PLAYER_RECIPE_BOOK_CLICK),
+    (172, v2::PLAYER_ADVANCEMENT_CRITERION),
+    (173, v2::BLOCK_RECEIVE_GAME_EVENT),
 ];
 
 /// The host's slot of a built-in event of ABI 2 only, by its ABI 2 kind (above the ABI 1

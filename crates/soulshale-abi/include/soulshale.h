@@ -66,6 +66,12 @@ typedef struct SsAdvancementEvent SsAdvancementEvent;
 typedef struct SsPluginMessageEvent SsPluginMessageEvent;
 typedef struct SsCustomClickEvent SsCustomClickEvent;
 typedef struct SsFoodLevelEvent SsFoodLevelEvent;
+typedef struct SsBucketEvent SsBucketEvent;
+typedef struct SsLocaleChangeEvent SsLocaleChangeEvent;
+typedef struct SsPickupArrowEvent SsPickupArrowEvent;
+typedef struct SsEggThrowEvent SsEggThrowEvent;
+typedef struct SsRecipeBookClickEvent SsRecipeBookClickEvent;
+typedef struct SsAdvancementCriterionEvent SsAdvancementCriterionEvent;
 typedef struct SsEntityDamageEvent SsEntityDamageEvent;
 typedef struct SsEntityDeathEvent SsEntityDeathEvent;
 typedef struct SsEntitySpawnEvent SsEntitySpawnEvent;
@@ -97,6 +103,7 @@ typedef struct SsStructureGrowEvent SsStructureGrowEvent;
 typedef struct SsPistonEvent SsPistonEvent;
 typedef struct SsSignChangeEvent SsSignChangeEvent;
 typedef struct SsDispenseEvent SsDispenseEvent;
+typedef struct SsBlockGameEvent SsBlockGameEvent;
 typedef struct SsMenuEvent SsMenuEvent;
 typedef struct SsClickEvent SsClickEvent;
 typedef struct SsDragEvent SsDragEvent;
@@ -1860,6 +1867,176 @@ struct SsFoodLevelEvent {
 };
 
 /**
+ * `PLAYER_BUCKET`. Since 2.2.
+ */
+struct SsBucketEvent {
+    /**
+     * Header; cancellable: nothing changes and the client is corrected.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * One of `bucket_action`.
+     */
+    uint32_t action;
+    /**
+     * One of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * The block the fluid goes into (`EMPTY`) or comes from (`FILL`).
+     */
+    SsBlockPos pos;
+    /**
+     * The block clicked.
+     */
+    SsBlockPos clicked;
+    /**
+     * The face clicked, one of `face`.
+     */
+    uint32_t face;
+    /**
+     * The bucket in the hand.
+     */
+    SsItemStack bucket;
+    /**
+     * What the hand holds afterwards; changeable (write another stack, which the
+     * host copies, or change this one).
+     */
+    SsItemStack result;
+};
+
+/**
+ * `PLAYER_LOCALE_CHANGE`. Since 2.2.
+ */
+struct SsLocaleChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The new language, e.g. `en_us`.
+     */
+    SsStr locale;
+};
+
+/**
+ * `PLAYER_PICKUP_ARROW`. Since 2.2.
+ */
+struct SsPickupArrowEvent {
+    /**
+     * Header; cancellable: the arrow stays.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The arrow or trident.
+     */
+    SsUuid arrow;
+    /**
+     * The stack the player gets.
+     */
+    SsItemStack item;
+};
+
+/**
+ * `PLAYER_EGG_THROW`. Since 2.2.
+ */
+struct SsEggThrowEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player who threw it.
+     */
+    SsUuid player;
+    /**
+     * The egg.
+     */
+    SsUuid egg;
+    /**
+     * Whether mobs hatch; changeable.
+     */
+    SsBool hatching;
+    /**
+     * How many hatch; changeable.
+     */
+    uint32_t hatches;
+    /**
+     * The entity type that hatches, e.g. the key of `minecraft:chicken`; changeable
+     * (another mob hatches as an adult).
+     */
+    SsKey hatch_type;
+};
+
+/**
+ * `PLAYER_RECIPE_BOOK_CLICK`. Since 2.2.
+ */
+struct SsRecipeBookClickEvent {
+    /**
+     * Header; cancellable: nothing is placed.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The recipe, e.g. `minecraft:oak_planks`.
+     */
+    SsStr recipe;
+    /**
+     * Whether as many as possible are placed (shift click); changeable.
+     */
+    SsBool make_all;
+};
+
+/**
+ * `PLAYER_ADVANCEMENT_CRITERION`. Since 2.2.
+ */
+struct SsAdvancementCriterionEvent {
+    /**
+     * Header; cancellable: the criterion stays open.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The advancement, e.g. `minecraft:story/mine_stone`.
+     */
+    SsStr advancement;
+    /**
+     * The criterion's name.
+     */
+    SsStr criterion;
+};
+
+/**
  * `ENTITY_DAMAGE`.
  */
 struct SsEntityDamageEvent {
@@ -2780,6 +2957,32 @@ struct SsDispenseEvent {
      * The stack it dispenses; changeable.
      */
     SsItemStack item;
+};
+
+/**
+ * `BLOCK_RECEIVE_GAME_EVENT`. Since 2.2.
+ */
+struct SsBlockGameEvent {
+    /**
+     * Header; cancellable: the block ignores the game event.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The listening block.
+     */
+    SsBlockPos pos;
+    /**
+     * The game event, e.g. the key of `minecraft:step`.
+     */
+    SsKey event;
+    /**
+     * The entity that caused it (zero for none).
+     */
+    SsUuid source;
 };
 
 /**
@@ -7516,6 +7719,12 @@ struct SsMaps {
 #define SS_EVENT_PLAYER_PLUGIN_MESSAGE 289u
 #define SS_EVENT_PLAYER_CUSTOM_CLICK 290u
 #define SS_EVENT_PLAYER_FOOD_LEVEL_CHANGE 291u
+#define SS_EVENT_PLAYER_BUCKET 292u
+#define SS_EVENT_PLAYER_LOCALE_CHANGE 293u
+#define SS_EVENT_PLAYER_PICKUP_ARROW 294u
+#define SS_EVENT_PLAYER_EGG_THROW 295u
+#define SS_EVENT_PLAYER_RECIPE_BOOK_CLICK 296u
+#define SS_EVENT_PLAYER_ADVANCEMENT_CRITERION 297u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -7556,6 +7765,7 @@ struct SsMaps {
 #define SS_EVENT_BLOCK_PISTON 1294u
 #define SS_EVENT_SIGN_CHANGE 1295u
 #define SS_EVENT_BLOCK_DISPENSE 1296u
+#define SS_EVENT_BLOCK_RECEIVE_GAME_EVENT 1297u
 #define SS_EVENT_INVENTORY_OPEN 1537u
 #define SS_EVENT_INVENTORY_CLICK 1538u
 #define SS_EVENT_INVENTORY_DRAG 1539u
@@ -7586,6 +7796,12 @@ struct SsMaps {
  */
 #define SS_SUBSCRIBE_FLAG_IGNORE_CANCELLED 1u
 #define SS_SUBSCRIBE_FLAG_NESTED 2u
+
+/**
+ * What a player does with a bucket (`BucketEvent::action`). Since 2.2.
+ */
+#define SS_BUCKET_ACTION_EMPTY 0u
+#define SS_BUCKET_ACTION_FILL 1u
 
 /**
  * Why a login was refused (`LoginEvent::reason`).

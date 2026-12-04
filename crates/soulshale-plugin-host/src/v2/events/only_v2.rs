@@ -1,6 +1,21 @@
 //! The typed records of the built-in events of ABI 2 only that the server fires as a
 //! [`GameEvent`] named by its ABI 2 kind: which field of the generic record goes where, and
 //! which changes of the handlers go back.
+//!
+//! The fields of the kinds of players and blocks:
+//! - `PLAYER_BUCKET`: `entity` the player, `cause` the action, `flags` the hand, `pos` the
+//!   block, `from` the clicked block, `extra` the face, `item` the bucket, `other_item` the
+//!   result (`item_out` a changed result).
+//! - `PLAYER_LOCALE_CHANGE`: `entity` the player, `key` the language.
+//! - `PLAYER_PICKUP_ARROW`: `entity` the player, `other` the arrow, `item` its stack.
+//! - `PLAYER_EGG_THROW`: `entity` the player, `other` the egg, `flags` hatching (in and out),
+//!   `value` the hatches (in and out), `key` the hatching type (a changed one goes back as
+//!   the text).
+//! - `PLAYER_RECIPE_BOOK_CLICK`: `entity` the player, `key` the recipe, `flags` make all (in
+//!   and out).
+//! - `PLAYER_ADVANCEMENT_CRITERION`: `entity` the player, `key` the advancement, `text` the
+//!   criterion.
+//! - `BLOCK_RECEIVE_GAME_EVENT`: `pos` the block, `key` the game event, `other` the source.
 
 use std::fmt::Write as _;
 
@@ -116,7 +131,7 @@ pub(crate) fn fire(
             );
         }
         event::POTION_SPLASH => potion_splash(e, text, c, h),
-        _ => {}
+        _ => more(e, text, c, conv, h),
     }
 }
 
@@ -160,4 +175,156 @@ fn affected(text: &str) -> (Vec<Uuid>, Vec<f64>) {
             Some((u(id), intensity.trim().parse::<f64>().ok()?))
         })
         .unzip()
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "a block coordinate carried as a float"
+)]
+fn block_of([x, y, z]: [f64; 3]) -> BlockPos {
+    BlockPos {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        z: z.floor() as i32,
+    }
+}
+
+/// The kinds of players and blocks: buckets, locales, arrows, eggs, the recipe book,
+/// advancement criteria, sculk listeners.
+fn more(
+    e: &mut GameEvent<'_>,
+    text: &mut TextSlot,
+    c: &mut bool,
+    conv: &mut Conv,
+    h: Handlers<'_>,
+) {
+    let player = u(e.entity);
+    match e.kind {
+        event::PLAYER_BUCKET => {
+            let (world, bucket, result) = (
+                conv.world(e.world),
+                conv.item(e.item),
+                conv.item(e.other_item),
+            );
+            let before = conv.snbt(result);
+            let r = record!(
+                h,
+                c,
+                event::PLAYER_BUCKET,
+                e2::BucketEvent {
+                    world,
+                    player,
+                    action: e.cause,
+                    hand: e.flags,
+                    pos: block_pos(e.pos),
+                    clicked: block_of(e.from.pos),
+                    face: u32::try_from(e.extra).unwrap_or(0),
+                    bucket,
+                    result
+                }
+            );
+            let now = conv.snbt(r.result);
+            if now != before {
+                // `{}` is the empty stack.
+                e.item_out = Some(now.unwrap_or_else(|| "{}".to_owned()));
+            }
+        }
+        event::PLAYER_LOCALE_CHANGE => {
+            record!(
+                h,
+                c,
+                event::PLAYER_LOCALE_CHANGE,
+                e2::LocaleChangeEvent {
+                    player,
+                    locale: soulshale_abi::v2::Str::new(e.key)
+                }
+            );
+        }
+        event::PLAYER_PICKUP_ARROW => {
+            let (world, item) = (conv.world(e.world), conv.item(e.item));
+            record!(
+                h,
+                c,
+                event::PLAYER_PICKUP_ARROW,
+                e2::PickupArrowEvent {
+                    world,
+                    player,
+                    arrow: u(e.other),
+                    item
+                }
+            );
+        }
+        event::PLAYER_EGG_THROW => egg_throw(e, text, c, conv, h),
+        event::PLAYER_RECIPE_BOOK_CLICK => {
+            let r = record!(
+                h,
+                c,
+                event::PLAYER_RECIPE_BOOK_CLICK,
+                e2::RecipeBookClickEvent {
+                    player,
+                    recipe: soulshale_abi::v2::Str::new(e.key),
+                    make_all: e.flags
+                }
+            );
+            e.flags = u32::from(r.make_all != 0);
+        }
+        event::PLAYER_ADVANCEMENT_CRITERION => {
+            record!(
+                h,
+                c,
+                event::PLAYER_ADVANCEMENT_CRITERION,
+                e2::AdvancementCriterionEvent {
+                    player,
+                    advancement: soulshale_abi::v2::Str::new(e.key),
+                    criterion: soulshale_abi::v2::Str::new(e.text)
+                }
+            );
+        }
+        event::BLOCK_RECEIVE_GAME_EVENT => {
+            let world = conv.world(e.world);
+            record!(
+                h,
+                c,
+                event::BLOCK_RECEIVE_GAME_EVENT,
+                e2::BlockGameEvent {
+                    world,
+                    pos: block_pos(e.pos),
+                    event: Conv::key(e.key),
+                    source: u(e.other)
+                }
+            );
+        }
+        _ => {}
+    }
+}
+
+/// `PLAYER_EGG_THROW`: hatching, the count and the type go back.
+fn egg_throw(
+    e: &mut GameEvent<'_>,
+    text: &mut TextSlot,
+    c: &mut bool,
+    conv: &mut Conv,
+    h: Handlers<'_>,
+) {
+    let world = conv.world(e.world);
+    let r = record!(
+        h,
+        c,
+        event::PLAYER_EGG_THROW,
+        e2::EggThrowEvent {
+            world,
+            player: u(e.entity),
+            egg: u(e.other),
+            hatching: e.flags,
+            hatches: u32::try_from(e.value).unwrap_or(0),
+            hatch_type: Conv::key(e.key)
+        }
+    );
+    e.flags = u32::from(r.hatching != 0);
+    e.value = i64::from(r.hatches);
+    if r.hatch_type != Conv::key(e.key)
+        && let Some(name) = crate::v2::keys::name(r.hatch_type)
+    {
+        text.set(NewText::Plain(name.to_owned()));
+    }
 }

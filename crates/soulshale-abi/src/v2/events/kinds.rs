@@ -92,6 +92,24 @@ decl! {
             /// Since 2.2. A player's food level is about to change: eating, exhaustion, the
             /// Saturation effect, cake ([`FoodLevelEvent`](crate::v2::events::FoodLevelEvent)); cancellable.
             PLAYER_FOOD_LEVEL_CHANGE = 0x123,
+            /// Since 2.2. A player is about to empty or fill a bucket
+            /// ([`BucketEvent`](crate::v2::events::BucketEvent)); cancellable.
+            PLAYER_BUCKET = 0x124,
+            /// Since 2.2. A player's client reported another language
+            /// ([`LocaleChangeEvent`](crate::v2::events::LocaleChangeEvent)).
+            PLAYER_LOCALE_CHANGE = 0x125,
+            /// Since 2.2. A player is about to pick up an arrow or trident from the ground
+            /// ([`PickupArrowEvent`](crate::v2::events::PickupArrowEvent)); cancellable.
+            PLAYER_PICKUP_ARROW = 0x126,
+            /// Since 2.2. An egg a player threw hit something and may hatch
+            /// ([`EggThrowEvent`](crate::v2::events::EggThrowEvent)).
+            PLAYER_EGG_THROW = 0x127,
+            /// Since 2.2. A player clicked a recipe in the recipe book
+            /// ([`RecipeBookClickEvent`](crate::v2::events::RecipeBookClickEvent)); cancellable.
+            PLAYER_RECIPE_BOOK_CLICK = 0x128,
+            /// Since 2.2. A player is about to be granted a criterion of an advancement
+            /// ([`AdvancementCriterionEvent`](crate::v2::events::AdvancementCriterionEvent)); cancellable.
+            PLAYER_ADVANCEMENT_CRITERION = 0x129,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::v2::events::EntityDamageEvent)); cancellable.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::v2::events::EntityDeathEvent)).
@@ -189,6 +207,9 @@ decl! {
             SIGN_CHANGE = 0x50F,
             /// A dispenser or dropper is about to dispense ([`DispenseEvent`](crate::v2::events::DispenseEvent)); cancellable.
             BLOCK_DISPENSE = 0x510,
+            /// Since 2.2. A sculk sensor or shrieker is about to receive a game event
+            /// ([`BlockGameEvent`](crate::v2::events::BlockGameEvent)); cancellable.
+            BLOCK_RECEIVE_GAME_EVENT = 0x511,
             /// A player's menu opens ([`MenuEvent`](crate::v2::events::MenuEvent)); cancellable: it stays closed.
             INVENTORY_OPEN = 0x601,
             /// A player clicks in its open menu ([`ClickEvent`](crate::v2::events::ClickEvent)); cancellable: nothing changes

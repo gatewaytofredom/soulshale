@@ -9,6 +9,7 @@
 pub mod activation;
 pub mod age_lock;
 pub mod animal;
+pub mod arrow_pickup;
 pub mod attack;
 pub mod boss;
 pub mod brain;
