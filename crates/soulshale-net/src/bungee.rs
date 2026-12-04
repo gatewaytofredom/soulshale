@@ -214,19 +214,19 @@ mod tests {
             Err(ForwardError::Malformed)
         );
         assert_eq!(
-            parse("h\01.2.3.4\0+123", None),
+            parse("h\x001.2.3.4\0+123", None),
             Err(ForwardError::Malformed)
         );
     }
 
     #[test]
     fn checks_and_strips_the_token() {
-        let with = |props: &str| format!("h\01.2.3.4\0{UUID}\0[{props}]");
+        let with = |props: &str| format!("h\x001.2.3.4\0{UUID}\0[{props}]");
         let token = |t: &str| format!("{{\"name\":\"bungeeguard-token\",\"value\":\"{t}\"}}");
         let tokens = Tokens::new(["other", "secret"]);
         let ok =
             parse(&with(&token("secret")), tokens.as_ref()).unwrap_or_else(|e| panic!("{e:?}"));
-        assert!(ok.properties.is_empty());
+        assert_eq!(ok.properties.len(), 0);
         assert_eq!(
             parse(&with(&token("wrong")), tokens.as_ref()),
             Err(ForwardError::Token)
@@ -239,7 +239,7 @@ mod tests {
         );
         // Without configured tokens a token is dropped, never shown to other players.
         let dropped = parse(&with(&token("x")), None).unwrap_or_else(|e| panic!("{e:?}"));
-        assert!(dropped.properties.is_empty());
+        assert_eq!(dropped.properties.len(), 0);
         assert!(Tokens::new(["", " "]).is_none());
     }
 }

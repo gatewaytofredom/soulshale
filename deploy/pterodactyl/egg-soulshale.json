@@ -2303,6 +2303,26 @@
       "field_type": "text"
     },
     {
+      "name": "Proxy: Bungeecord",
+      "description": "`BungeeCord` forwarding (Spigot's `settings.bungeecord`), for BungeeCord, Waterfall and Velocity with `player-info-forwarding-mode = \"legacy\"` or `\"bungeeguard\"`: players' addresses, UUIDs and skins come from the proxy in the handshake, and `online-mode` only applies to direct connections. The data is not signed: without `bungeeguard-tokens`, anyone who reaches the server's port can join as any player, so let only the proxy reach it (firewall). Prefer `velocity-secret` where the proxy supports it. default: the profile's value (paper profile: false). soulshale.toml: proxy.bungeecord.",
+      "env_variable": "SOULSHALE_PROXY__BUNGEECORD",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Proxy: Bungeeguard Tokens",
+      "description": "With `bungeecord`, the tokens of the `BungeeGuard` proxy plugin (or Velocity's `bungeeguard` mode, whose token is its forwarding secret) the proxy must present; a login without one of them is refused. Empty: no check. Like the `BungeeGuard` backend plugin, which is not needed on Soulshale. Empty: the profile's value (paper profile: []). soulshale.toml: proxy.bungeeguard-tokens.",
+      "env_variable": "SOULSHALE_PROXY__BUNGEEGUARD_TOKENS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
       "name": "Proxy: Allow Direct Connections",
       "description": "With forwarding on, also accept players who connect directly instead of through the proxy (authenticated as usual). Off: they are refused. default: the profile's value (paper profile: false). soulshale.toml: proxy.allow-direct-connections.",
       "env_variable": "SOULSHALE_PROXY__ALLOW_DIRECT_CONNECTIONS",
