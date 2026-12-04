@@ -743,20 +743,20 @@ rules! {
             /// border in the last 2 seconds without a teleport), like Paper's
             /// `player-max-chunk-send-rate`; a joining, teleported or standing player gets its
             /// view at full speed. Deviation: a player flying faster than the limit carries
-            /// meets the edge of its chunks sooner and waits there. "disabled" = Vanilla.
+            /// meets the edge of its chunks sooner and waits there. "disabled" (every profile)
+            /// = Vanilla.
             max_send_rate: DisabledOr<u16> = "player-max-send-rate", Performance,
-                range = [1, 10000], vanilla = DisabledOr::Disabled,
-                paper = DisabledOr::Value(75), performance = DisabledOr::Value(75);
+                range = [1, 10000], vanilla = DisabledOr::Disabled;
             /// Most chunks per second a moving player's view may newly load or generate, like
             /// Paper's `player-max-chunk-load-rate`: the player's load and simulation tickets
             /// follow it one chunk at a time, each step once the chunks entering its loaded
             /// area fit into the rate (up to one second of it kept); a joining or teleported
-            /// player loads at once. Deviation: a player flying faster than the limit carries waits at the edge
-            /// of its loaded chunks, and the chunks behind it stay loaded and ticking a moment
-            /// longer. "disabled" = Vanilla.
+            /// player loads at once. Deviation: a player flying faster than the limit carries
+            /// waits at the edge of its loaded chunks, new chunks appear row by row at that
+            /// edge instead of nearest first, and the chunks behind the player stay loaded and
+            /// ticking a moment longer. "disabled" (every profile) = Vanilla.
             max_load_rate: DisabledOr<u16> = "player-max-load-rate", Performance,
-                range = [1, 10000], vanilla = DisabledOr::Disabled,
-                paper = DisabledOr::Value(100), performance = DisabledOr::Value(100);
+                range = [1, 10000], vanilla = DisabledOr::Disabled;
             /// Decorates neighbouring chunks in Vanilla's order (features of chunks that must
             /// become full by ticket level, then position), so trees and leaf litter at chunk
             /// borders come out as on a Vanilla server that generated the same chunks in the
