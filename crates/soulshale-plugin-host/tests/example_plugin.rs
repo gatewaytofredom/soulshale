@@ -398,11 +398,11 @@ fn example_plugin_runs_through_the_abi() {
         },
         game_time: 0,
     };
-    assert!(!goal.can_use(&mob));
+    assert!(!goal.can_use(None, &mob));
     mob.pos.x = 20.0;
-    assert!(goal.can_use(&mob));
-    goal.start(&mob);
-    let action = goal.tick(&mob);
+    assert!(goal.can_use(None, &mob));
+    goal.start(None, &mob);
+    let action = goal.tick(None, &mob);
     assert_eq!(
         action.actions,
         soulshale_abi::goal_action::MOVE | soulshale_abi::goal_action::LOOK

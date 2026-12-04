@@ -292,6 +292,9 @@ pub(crate) struct LevelView<'a> {
     /// A leaving player's persistent data, taken out of the level for its quit event: plugins
     /// change it there (as on Paper) and it is saved with the player.
     leaving: Option<(u128, &'a mut soulshale_nbt::Compound)>,
+    /// The mob whose plugin goal runs, lent to the goal's call: its world reads through it,
+    /// and the AI functions on the mob itself write through it ([`goals::MobTick`]).
+    tick: Option<&'a mut (dyn goals::MobTick + 'a)>,
 }
 
 impl<'a> LevelView<'a> {
@@ -302,7 +305,14 @@ impl<'a> LevelView<'a> {
             generation,
             stacks,
             leaving: None,
+            tick: None,
         }
+    }
+
+    /// The view of a plugin goal's call: the ticking mob's world, read through its tick.
+    pub(crate) fn with_tick(mut self, tick: &'a mut (dyn goals::MobTick + 'a)) -> Self {
+        self.tick = Some(tick);
+        self
     }
 
     /// The view with a leaving player's persistent data writable.
@@ -322,14 +332,22 @@ impl ReadWorld for LevelView<'_> {
     }
 
     fn entities(&self) -> Result<&Entities, i32> {
-        self.world
+        let world = self
+            .tick
+            .as_deref()
+            .map_or(self.world, goals::MobTick::world);
+        world
             .entities
-            .or(self.world.level.map(|l| &l.entities))
+            .or(world.level.map(|l| &l.entities))
             .ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 
     fn level(&self) -> Result<&Level, i32> {
-        self.world.level.ok_or(soulshale_abi::status::WRONG_OWNER)
+        let world = self
+            .tick
+            .as_deref()
+            .map_or(self.world, goals::MobTick::world);
+        world.level.ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 }
 

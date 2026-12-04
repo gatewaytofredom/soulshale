@@ -349,7 +349,8 @@ pub struct GoalAction {
     pub target: u128,
 }
 
-/// A plugin goal of one mob, run by the mob's goal selector like a Vanilla goal.
+/// A plugin goal of one mob, run by the mob's goal selector like a Vanilla goal. Each call
+/// gets the mob's tick (`t.id` is the mob): a goal with a context lends it to the plugin.
 pub trait PluginGoal: Send + Sync + std::fmt::Debug {
     /// Priority (lower runs first).
     fn priority(&self) -> i32;
@@ -357,16 +358,18 @@ pub trait PluginGoal: Send + Sync + std::fmt::Debug {
     fn flags(&self) -> u32;
     /// It belongs to the target selector.
     fn is_target(&self) -> bool;
+    /// Its key (Paper's `GoalKey`) as `namespace:path`.
+    fn key(&self) -> &str;
     /// Whether it should start.
-    fn can_use(&self, mob: &GoalMob) -> bool;
+    fn can_use(&self, t: &mut crate::mob::Tick<'_, '_>, mob: &GoalMob) -> bool;
     /// Whether it should go on.
-    fn can_continue(&self, mob: &GoalMob) -> bool;
+    fn can_continue(&self, t: &mut crate::mob::Tick<'_, '_>, mob: &GoalMob) -> bool;
     /// It starts.
-    fn start(&self, mob: &GoalMob);
+    fn start(&self, t: &mut crate::mob::Tick<'_, '_>, mob: &GoalMob);
     /// It stops.
-    fn stop(&self, mob: &GoalMob);
+    fn stop(&self, t: &mut crate::mob::Tick<'_, '_>, mob: &GoalMob);
     /// One tick.
-    fn tick(&self, mob: &GoalMob) -> GoalAction;
+    fn tick(&self, t: &mut crate::mob::Tick<'_, '_>, mob: &GoalMob) -> GoalAction;
 }
 
 /// Game events the server forwards to plugins.

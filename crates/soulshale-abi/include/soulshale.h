@@ -137,6 +137,9 @@ typedef struct SsGoalMob SsGoalMob;
 typedef struct SsGoalAction SsGoalAction;
 typedef struct SsGoalSpec SsGoalSpec;
 typedef struct SsNpcSpec SsNpcSpec;
+typedef struct SsContextGoalSpec SsContextGoalSpec;
+typedef struct SsGoalInfo SsGoalInfo;
+typedef struct SsPathPoint SsPathPoint;
 typedef struct SsWorldCreate SsWorldCreate;
 typedef struct SsWorldInfo SsWorldInfo;
 typedef struct SsWeatherInfo SsWeatherInfo;
@@ -491,10 +494,16 @@ typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(v
 typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityInfo *item); } SsListSink_EntityInfo;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_GoalInfo { uint32_t size; void *state; void (*push)(void *state, const SsGoalInfo *item); } SsListSink_GoalInfo;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_ItemStack { uint32_t size; void *state; void (*push)(void *state, const SsItemStack *item); } SsListSink_ItemStack;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_ObjectiveInfo { uint32_t size; void *state; void (*push)(void *state, const SsObjectiveInfo *item); } SsListSink_ObjectiveInfo;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_PathPoint { uint32_t size; void *state; void (*push)(void *state, const SsPathPoint *item); } SsListSink_PathPoint;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
@@ -593,6 +602,21 @@ typedef void (*SsGoalFn)(void *user, const SsGoalMob *mob);
  * Ticks a plugin goal: it writes what the mob does to `action`.
  */
 typedef void (*SsGoalTickFn)(void *user, const SsGoalMob *mob, SsGoalAction *action);
+
+/**
+ * Since 2.1. `GoalCheckFn` of a goal with a context (`ContextGoalSpec`).
+ */
+typedef SsBool (*SsContextGoalCheckFn)(void *user, SsContext *ctx, const SsGoalMob *mob);
+
+/**
+ * Since 2.1. `GoalFn` of a goal with a context.
+ */
+typedef void (*SsContextGoalFn)(void *user, SsContext *ctx, const SsGoalMob *mob);
+
+/**
+ * Since 2.1. `GoalTickFn` of a goal with a context.
+ */
+typedef void (*SsContextGoalTickFn)(void *user, SsContext *ctx, const SsGoalMob *mob, SsGoalAction *action);
 
 /**
  * A scheduled task.
@@ -4016,6 +4040,119 @@ struct SsNpcSpec {
 };
 
 /**
+ * Since 2.1. A goal a plugin adds to one mob whose functions get a context
+ * (`add_context_goal`), as Paper's `Goal` calls the API in `shouldActivate` and `tick`.
+ * The context reads the mob's world as events fired during its tick do (`[read]`
+ * functions); of the `[write]` functions it answers this interface's on the goal's own
+ * mob (`set_target`, `navigate`, `move_to`, `attack`, `find_path`, `look_at`,
+ * `set_nav_flags`) at once, others with `status::WRONG_OWNER` (schedule a task).
+ */
+struct SsContextGoalSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Priority as Vanilla's goals have it: lower runs first and may interrupt higher.
+     */
+    int32_t priority;
+    /**
+     * Bits of `goal_flag` the goal controls.
+     */
+    uint32_t flags;
+    /**
+     * Non-zero for the target selector, zero for the goal selector.
+     */
+    SsBool target;
+    /**
+     * The goal's key (Paper's `GoalKey`), listed by `goals`.
+     */
+    SsKey key;
+    /**
+     * Whether it should start.
+     */
+    SsContextGoalCheckFn can_use;
+    /**
+     * Whether it should go on (none: `can_use`).
+     */
+    SsContextGoalCheckFn can_continue;
+    /**
+     * Called when it starts.
+     */
+    SsContextGoalFn start;
+    /**
+     * Called when it stops.
+     */
+    SsContextGoalFn stop;
+    /**
+     * Called every tick while it runs; what it writes to `action` happens after it.
+     */
+    SsContextGoalTickFn tick;
+    /**
+     * Frees `user` when the goal or the mob is gone.
+     */
+    SsDropFn drop;
+    /**
+     * Passed to the functions.
+     */
+    void *user;
+};
+
+/**
+ * Since 2.1. A goal of a mob (`goals`).
+ */
+struct SsGoalInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its key: a Vanilla goal's class name in snake case without `Goal`
+     * (`minecraft:melee_attack`), a plugin goal's own key or `soulshale:plugin` for one
+     * without.
+     */
+    SsKey key;
+    /**
+     * A plugin goal's id; 0 for a Vanilla goal.
+     */
+    uint64_t id;
+    /**
+     * Its priority.
+     */
+    int32_t priority;
+    /**
+     * Bits of `goal_flag` it controls.
+     */
+    uint32_t flags;
+    /**
+     * It runs now.
+     */
+    SsBool running;
+    /**
+     * It belongs to the target selector.
+     */
+    SsBool target;
+};
+
+/**
+ * Since 2.1. A point of a path (`find_path`, `path`).
+ */
+struct SsPathPoint {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Bits of `path_point`.
+     */
+    uint32_t flags;
+    /**
+     * The block the point stands in.
+     */
+    SsBlockPos pos;
+};
+
+/**
  * A new extra world for `create`.
  */
 struct SsWorldCreate {
@@ -5887,7 +6024,7 @@ struct SsEntities {
  */
 #define SS_AI_NAME "soulshale.ai"
 #define SS_AI_MAJOR 2
-#define SS_AI_MINOR 0
+#define SS_AI_MINOR 1
 struct SsAi {
     uint32_t size;
     uint16_t major;
@@ -5942,6 +6079,50 @@ struct SsAi {
      * get the player again.
      */
     SsStatus (*set_npc_profile)(SsContext *ctx, SsUuid npc, SsStr name, SsStr properties);
+    /**
+     * Since 2.1. Adds a plugin goal whose functions get a context (`ContextGoalSpec`);
+     * writes its id. `remove_goal` removes it.
+     */
+    SsStatus (*add_context_goal)(SsContext *ctx, SsUuid mob, const SsContextGoalSpec *goal, uint64_t *out);
+    /**
+     * Since 2.1. The mob's goals (`MobGoals.getAllGoals`): the goal selector's, then the
+     * target selector's, each with its Vanilla goals before its plugin goals.
+     * `status::UNSUPPORTED` for brain mobs (villagers, piglins, ...), which act through
+     * their brain.
+     */
+    SsStatus (*goals)(SsContext *ctx, SsUuid mob, const SsListSink_GoalInfo *out);
+    /**
+     * Since 2.1. Removes the mob's Vanilla goals with a key from both selectors
+     * (`MobGoals.removeGoal(mob, key)`), with its next AI tick (a running one stops then).
+     * `status::NOT_FOUND` when it has none with that key.
+     */
+    SsStatus (*remove_vanilla_goals)(SsContext *ctx, SsUuid mob, SsKey key);
+    /**
+     * Since 2.1. Finds a path of the mob to a position with its own navigation
+     * (`Pathfinder.findPath(location, radius)`: `createPath` with `reach` as its reach
+     * range, 0 to 256) without following it; writes its points. `status::NOT_FOUND` when
+     * there is none.
+     */
+    SsStatus (*find_path)(SsContext *ctx, SsUuid mob, SsVec3 to, int32_t reach, const SsListSink_PathPoint *out);
+    /**
+     * Since 2.1. The path the mob follows (`Pathfinder.getCurrentPath`);
+     * `status::NOT_FOUND` when it follows none.
+     */
+    SsStatus (*path)(SsContext *ctx, SsUuid mob, const SsListSink_PathPoint *out);
+    /**
+     * Since 2.1. Bits of `nav_flag` of the mob's navigation.
+     */
+    SsStatus (*nav_flags)(SsContext *ctx, SsUuid mob, uint32_t *out);
+    /**
+     * Since 2.1. Sets the bits of `nav_flag` of the mob's navigation.
+     */
+    SsStatus (*set_nav_flags)(SsContext *ctx, SsUuid mob, uint32_t flags);
+    /**
+     * Since 2.1. Turns the mob's head towards a point through its look control
+     * (`Mob.lookAt(x, y, z, headRotationSpeed, maxHeadPitch)`), for its next tick. A
+     * negative speed or pitch takes the mob's own (`getHeadRotSpeed`, `getMaxHeadXRot`).
+     */
+    SsStatus (*look_at)(SsContext *ctx, SsUuid mob, SsVec3 at, float yaw_speed, float pitch_max);
 };
 
 /**
@@ -7459,6 +7640,20 @@ struct SsRaids {
  */
 #define SS_GOAL_CLEAR_GOALS 1u
 #define SS_GOAL_CLEAR_TARGETS 2u
+
+/**
+ * Since 2.1. How a mob's navigation finds its paths (`nav_flags`), as Paper's
+ * `Pathfinder` sets them.
+ */
+#define SS_NAV_FLAG_OPEN_DOORS 1u
+#define SS_NAV_FLAG_PASS_DOORS 2u
+#define SS_NAV_FLAG_FLOAT 4u
+
+/**
+ * Since 2.1. Marks of a `PathPoint`.
+ */
+#define SS_PATH_POINT_NEXT 1u
+#define SS_PATH_POINT_REACHES 2u
 
 /**
  * What an NPC starts with (`NpcSpec::flags`).

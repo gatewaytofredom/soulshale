@@ -1,8 +1,8 @@
 //! `soulshale.ai` for plugins (ABI 2): mobs' targets, navigation, attacks and plugin goals,
 //! and NPCs. The logic lives in [`super::entity_api`] and [`super::npc_api`].
 
-use soulshale_abi::v2::ai::{GoalSpec, NpcSpec, goal_clear};
-use soulshale_abi::v2::{Uuid, Vec3, WorldHandle};
+use soulshale_abi::v2::ai::{ContextGoalSpec, GoalInfo, GoalSpec, NpcSpec, PathPoint, goal_clear};
+use soulshale_abi::v2::{BlockPos, Key, Uuid, Vec3, WorldHandle};
 use soulshale_plugin_host::PluginGoal;
 use soulshale_plugin_host::v2::{AiRead, AiWrite, Error, Result, keys};
 
@@ -45,16 +45,74 @@ fn check_move(to: Vec3, speed: f64) -> Result<[f64; 3]> {
     Ok(to)
 }
 
-impl AiRead for PluginWorld<'_> {
-    fn target(&self, mob: Uuid) -> Result<Uuid> {
-        target(self, mob)
+macro_rules! ai_read {
+    ($($t:ty),*) => {$(
+        impl AiRead for $t {
+            fn target(&self, mob: Uuid) -> Result<Uuid> {
+                target(self, mob)
+            }
+
+            fn goals(&self, mob: Uuid, out: &mut dyn FnMut(&GoalInfo)) -> Result<()> {
+                goals(self, mob, out)
+            }
+
+            fn path(&self, mob: Uuid, out: &mut dyn FnMut(&PathPoint)) -> Result<()> {
+                push_points(goals::current_path(self, mob.to_u128()).map_err(err)?, out);
+                Ok(())
+            }
+
+            fn nav_flags(&self, mob: Uuid) -> Result<u32> {
+                goals::nav_flags(self, mob.to_u128()).map_err(err)
+            }
+        }
+    )*};
+}
+
+ai_read!(PluginWorld<'_>, LevelView<'_>);
+
+fn goals(w: &impl super::ReadWorld, mob: Uuid, out: &mut dyn FnMut(&GoalInfo)) -> Result<()> {
+    for g in goals::goals(w, mob.to_u128()).map_err(err)? {
+        out(&GoalInfo {
+            size: soulshale_plugin_host::v2::table_size::<GoalInfo>(),
+            key: keys::intern(&g.key)?,
+            id: g.id,
+            priority: g.priority,
+            flags: u32::from(g.flags),
+            running: u32::from(g.running),
+            target: u32::from(g.target),
+        });
+    }
+    Ok(())
+}
+
+fn push_points(points: Vec<(soulshale_base::BlockPos, u32)>, out: &mut dyn FnMut(&PathPoint)) {
+    for (p, flags) in points {
+        out(&PathPoint {
+            size: soulshale_plugin_host::v2::table_size::<PathPoint>(),
+            flags,
+            pos: BlockPos {
+                x: p.x,
+                y: p.y,
+                z: p.z,
+            },
+        });
     }
 }
 
-impl AiRead for LevelView<'_> {
-    fn target(&self, mob: Uuid) -> Result<Uuid> {
-        target(self, mob)
+fn check_look(at: Vec3, yaw_speed: f32, pitch_max: f32) -> Result<[f64; 3]> {
+    let at = vec3(at);
+    if !valid_pos(at) || !yaw_speed.is_finite() || !pitch_max.is_finite() {
+        return Err(Error::invalid("the position or rotation is out of range"));
     }
+    Ok(at)
+}
+
+fn check_nav_flags(flags: u32) -> Result<()> {
+    use soulshale_abi::v2::ai::nav_flag;
+    if flags & !(nav_flag::OPEN_DOORS | nav_flag::PASS_DOORS | nav_flag::FLOAT) != 0 {
+        return Err(Error::invalid("unknown nav_flag bits"));
+    }
+    Ok(())
 }
 
 fn target(w: &impl super::ReadWorld, mob: Uuid) -> Result<Uuid> {
@@ -142,7 +200,99 @@ impl AiWrite for PluginWorld<'_> {
         check_profile_name(name)?;
         npcs::set_profile(self, npc.to_u128(), name, properties).map_err(err)
     }
+
+    fn add_context_goal(&mut self, mob: Uuid, goal: &ContextGoalSpec) -> Result<u64> {
+        let goal = PluginGoal::of_caller_with_context(goal)?;
+        goals::add_goal(self, mob.to_u128(), goal).map_err(err)
+    }
+
+    fn remove_vanilla_goals(&mut self, mob: Uuid, key: Key) -> Result<()> {
+        let key = keys::require(key)?;
+        goals::remove_vanilla_goals(self, mob.to_u128(), key).map_err(err)
+    }
+
+    fn find_path(
+        &mut self,
+        mob: Uuid,
+        to: Vec3,
+        reach: i32,
+        out: &mut dyn FnMut(&PathPoint),
+    ) -> Result<()> {
+        let to = check_move(to, 0.0)?;
+        if !(0..=256).contains(&reach) {
+            return Err(Error::invalid("the reach range is out of range"));
+        }
+        push_points(
+            goals::find_path(self, mob.to_u128(), to, reach).map_err(err)?,
+            out,
+        );
+        Ok(())
+    }
+
+    fn set_nav_flags(&mut self, mob: Uuid, flags: u32) -> Result<()> {
+        check_nav_flags(flags)?;
+        goals::set_nav_flags(self, mob.to_u128(), flags).map_err(err)
+    }
+
+    fn look_at(&mut self, mob: Uuid, at: Vec3, yaw_speed: f32, pitch_max: f32) -> Result<()> {
+        let at = check_look(at, yaw_speed, pitch_max)?;
+        goals::look_at(self, mob.to_u128(), at, yaw_speed, pitch_max).map_err(err)
+    }
 }
 
-/// A read-only view changes no AI.
-impl AiWrite for LevelView<'_> {}
+/// A read-only view changes no AI, except a goal's context: the AI of the goal's own mob
+/// ([`soulshale_abi::v2::ai::ContextGoalSpec`]).
+impl AiWrite for LevelView<'_> {
+    fn set_target(&mut self, mob: Uuid, target: Uuid) -> Result<()> {
+        let target = (target.to_u128() != 0).then(|| target.to_u128());
+        goals::set_target_in_goal(self, mob.to_u128(), target).map_err(err)
+    }
+
+    fn navigate(&mut self, mob: Uuid, to: Vec3, speed: f64) -> Result<()> {
+        let to = check_move(to, speed)?;
+        goals::navigate_in_goal(self, mob.to_u128(), to, speed).map_err(err)
+    }
+
+    fn move_to(&mut self, mob: Uuid, to: Vec3, speed: f64) -> Result<()> {
+        let to = check_move(to, speed)?;
+        if speed < 0.0 {
+            return Err(Error::invalid("the speed is negative"));
+        }
+        goals::move_in_goal(self, mob.to_u128(), to, speed).map_err(err)
+    }
+
+    fn attack(&mut self, mob: Uuid, target: Uuid) -> Result<bool> {
+        if mob.to_u128() == target.to_u128() {
+            return Err(Error::invalid("a mob cannot attack itself"));
+        }
+        goals::attack_in_goal(self, mob.to_u128(), target.to_u128()).map_err(err)
+    }
+
+    fn find_path(
+        &mut self,
+        mob: Uuid,
+        to: Vec3,
+        reach: i32,
+        out: &mut dyn FnMut(&PathPoint),
+    ) -> Result<()> {
+        let to = check_move(to, 0.0)?;
+        if !(0..=256).contains(&reach) {
+            return Err(Error::invalid("the reach range is out of range"));
+        }
+        push_points(
+            goals::find_path(self, mob.to_u128(), to, reach).map_err(err)?,
+            out,
+        );
+        Ok(())
+    }
+
+    fn set_nav_flags(&mut self, mob: Uuid, flags: u32) -> Result<()> {
+        check_nav_flags(flags)?;
+        goals::set_nav_flags(self, mob.to_u128(), flags).map_err(err)
+    }
+
+    fn look_at(&mut self, mob: Uuid, at: Vec3, yaw_speed: f32, pitch_max: f32) -> Result<()> {
+        let at = check_look(at, yaw_speed, pitch_max)?;
+        goals::look_at(self, mob.to_u128(), at, yaw_speed, pitch_max).map_err(err)
+    }
+}

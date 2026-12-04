@@ -32,7 +32,7 @@
 "crates/soulshale-game/src/mob/fam/undead/zombies.rs" = 2420
 "crates/soulshale-game/src/mob/fam/village/ai.rs" = 3210
 "crates/soulshale-game/src/mob/fam/village/villager.rs" = 1670
-"crates/soulshale-game/src/mob/goals.rs" = 2248
+"crates/soulshale-game/src/mob/goals.rs" = 2220
 "crates/soulshale-game/src/mob/kinds.rs" = 2139
 "crates/soulshale-game/src/mob/living.rs" = 3364
 "crates/soulshale-game/src/mob/mod.rs" = 1902
