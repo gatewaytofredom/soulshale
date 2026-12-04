@@ -163,7 +163,10 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_GAME_MODE
         | prop::PLAYER_SELECTED_SLOT
         | prop::PLAYER_TIME
-        | prop::PLAYER_WEATHER => value_tag::INT,
+        | prop::PLAYER_WEATHER
+        | prop::PLAYER_SATURATED_REGEN_RATE
+        | prop::PLAYER_UNSATURATED_REGEN_RATE
+        | prop::PLAYER_STARVATION_RATE => value_tag::INT,
         _ => value_tag::FLOAT,
     }
 }

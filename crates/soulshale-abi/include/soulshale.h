@@ -5977,7 +5977,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 2
+#define SS_ENTITIES_MINOR 3
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -7748,6 +7748,9 @@ struct SsMaps {
 #define SS_PROP_PLAYER_TIME 77u
 #define SS_PROP_PLAYER_TIME_FIXED 78u
 #define SS_PROP_PLAYER_WEATHER 79u
+#define SS_PROP_PLAYER_SATURATED_REGEN_RATE 80u
+#define SS_PROP_PLAYER_UNSATURATED_REGEN_RATE 81u
+#define SS_PROP_PLAYER_STARVATION_RATE 82u
 
 /**
  * How `prop::ITEM_USE_END` ends an item use.
