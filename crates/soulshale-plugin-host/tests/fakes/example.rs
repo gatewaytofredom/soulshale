@@ -1293,6 +1293,22 @@ mod v2_world_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+
+        fn view_distance(&self, _: &Caller<'_>, h: WorldHandle) -> Result<i32> {
+            world(h).map(|_| 10)
+        }
+
+        fn set_view_distance(&self, _: &Caller<'_>, _: WorldHandle, _: i32) -> Result<()> {
+            Err(Error::unsupported())
+        }
+
+        fn simulation_distance(&self, _: &Caller<'_>, h: WorldHandle) -> Result<i32> {
+            world(h).map(|_| 10)
+        }
+
+        fn set_simulation_distance(&self, _: &Caller<'_>, _: WorldHandle, _: i32) -> Result<()> {
+            Err(Error::unsupported())
+        }
     }
 
     fn text(state: soulshale_data::block::BlockState) -> String {
