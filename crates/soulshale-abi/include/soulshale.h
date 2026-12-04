@@ -160,6 +160,10 @@ typedef struct SsParticleSpec SsParticleSpec;
 typedef struct SsPlayerInfo SsPlayerInfo;
 typedef struct SsClientInfo SsClientInfo;
 typedef struct SsPlayerState SsPlayerState;
+typedef struct SsBlockChange SsBlockChange;
+typedef struct SsSignSpec SsSignSpec;
+typedef struct SsEquipmentItem SsEquipmentItem;
+typedef struct SsResourcePackSpec SsResourcePackSpec;
 typedef struct SsTeamInfo SsTeamInfo;
 typedef struct SsObjectiveInfo SsObjectiveInfo;
 typedef struct SsScoreInfo SsScoreInfo;
@@ -196,6 +200,7 @@ typedef struct SsChunkData SsChunkData;
 typedef struct SsChunkRequestSpec SsChunkRequestSpec;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsAnvilState SsAnvilState;
 typedef struct SsRecipeChoice SsRecipeChoice;
 typedef struct SsRecipeIngredient SsRecipeIngredient;
 typedef struct SsPatternKey SsPatternKey;
@@ -447,6 +452,9 @@ typedef uint64_t SsItemStack;
 typedef struct SsItems_AdvancementRequirement { const SsAdvancementRequirement *ptr; size_t len; } SsItems_AdvancementRequirement;
 
 /** An array the caller passes. */
+typedef struct SsItems_BlockChange { const SsBlockChange *ptr; size_t len; } SsItems_BlockChange;
+
+/** An array the caller passes. */
 typedef struct SsItems_BlockPos { const SsBlockPos *ptr; size_t len; } SsItems_BlockPos;
 
 /** An array the caller passes. */
@@ -457,6 +465,9 @@ typedef struct SsItems_CommandArg { const SsCommandArg *ptr; size_t len; } SsIte
 
 /** An array the caller passes. */
 typedef struct SsItems_CommandNode { const SsCommandNode *ptr; size_t len; } SsItems_CommandNode;
+
+/** An array the caller passes. */
+typedef struct SsItems_EquipmentItem { const SsEquipmentItem *ptr; size_t len; } SsItems_EquipmentItem;
 
 /** An array the caller passes. */
 typedef struct SsItems_GenChunk { const SsGenChunk *ptr; size_t len; } SsItems_GenChunk;
@@ -484,6 +495,9 @@ typedef struct SsItems_SlotItem { const SsSlotItem *ptr; size_t len; } SsItems_S
 
 /** An array the caller passes. */
 typedef struct SsItems_Str { const SsStr *ptr; size_t len; } SsItems_Str;
+
+/** An array the caller passes. */
+typedef struct SsItems_Text { const SsText *ptr; size_t len; } SsItems_Text;
 
 /** An array the caller passes. */
 typedef struct SsItems_Uuid { const SsUuid *ptr; size_t len; } SsItems_Uuid;
@@ -4621,6 +4635,90 @@ struct SsPlayerState {
 };
 
 /**
+ * Since 2.4. A block one player sees instead of the world's (`send_block_changes`).
+ */
+struct SsBlockChange {
+    /**
+     * Where.
+     */
+    SsBlockPos pos;
+    /**
+     * The state it shows.
+     */
+    SsBlockState state;
+};
+
+/**
+ * Since 2.4. A sign one player sees (`send_sign`).
+ */
+struct SsSignSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The lines of the front, up to four (missing ones are empty).
+     */
+    SsItems_Text front;
+    /**
+     * The lines of the back, up to four.
+     */
+    SsItems_Text back;
+    /**
+     * The dye colour of the text of both sides, e.g. `red`; empty for `black`.
+     */
+    SsStr color;
+    /**
+     * `sign_flag` bits.
+     */
+    uint32_t flags;
+};
+
+/**
+ * Since 2.4. An equipment slot as one player sees it (`send_equipment`).
+ */
+struct SsEquipmentItem {
+    /**
+     * One of `equipment_slot`.
+     */
+    uint32_t slot;
+    /**
+     * The stack it shows (the host copies it).
+     */
+    SsItemStack stack;
+};
+
+/**
+ * Since 2.4. A resource pack the client loads (`push_resource_pack`).
+ */
+struct SsResourcePackSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The pack's id: a pack with the same id replaces it.
+     */
+    SsUuid id;
+    /**
+     * Where the client downloads it.
+     */
+    SsStr url;
+    /**
+     * Its SHA-1 as 40 hexadecimal digits; empty for none.
+     */
+    SsStr hash;
+    /**
+     * The text of the prompt; empty for the client's own.
+     */
+    SsText prompt;
+    /**
+     * Non-zero when the player must accept it (declining disconnects).
+     */
+    SsBool required;
+};
+
+/**
  * A team of the main scoreboard (`team`): its options as `/team modify` takes them.
  */
 struct SsTeamInfo {
@@ -5739,7 +5837,9 @@ struct SsMenuSpec {
     uint32_t size;
     /**
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
-     * `crafter_3x3`, `hopper`, `shulker_box`.
+     * `crafter_3x3`, `hopper`, `shulker_box`; since 2.2 also the workstations
+     * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
+     * `cartography_table`, which work as at their block (without a `container`).
      */
     SsStr menu_type;
     /**
@@ -5755,6 +5855,29 @@ struct SsMenuSpec {
      * changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
+};
+
+/**
+ * Since 2.2. The anvil fields of a player's open anvil menu beyond its data slot.
+ */
+struct SsAnvilState {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The items of the repair material the result uses (`repairItemCountCost`).
+     */
+    int32_t repair_item_count_cost;
+    /**
+     * The level cost from which the anvil gives no result outside creative mode
+     * (40 in Vanilla).
+     */
+    int32_t maximum_repair_cost;
+    /**
+     * Whether combined enchantments may exceed their maximum level.
+     */
+    SsBool bypass_enchantment_level_restriction;
 };
 
 /**
@@ -6751,7 +6874,8 @@ struct SsCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name that already exists is skipped; trees cannot be removed (hide them with a node
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
+     * of an earlier plugin is skipped; trees cannot be removed (hide them with a node
      * permission the permission provider denies).
      */
     SsStatus (*add)(SsPluginId plugin, const SsCommandSpec *spec);
@@ -6781,7 +6905,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 3
+#define SS_PLAYERS_MINOR 4
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -6890,7 +7014,8 @@ struct SsPlayers {
      * Since 2.1. Hides an entity from the player (non-zero) or shows it again
      * (`Player.hideEntity` / `showEntity`), in any world, also one whose
      * `super::entities::prop::VISIBLE_BY_DEFAULT` is off. Kept with the player while it
-     * is online; the entity leaves or enters the player's view with the next tick.
+     * is online; the entity leaves or enters the player's view with the next tick. Since
+     * 2.4 a hidden player also leaves the viewer's player list, also when it joins later.
      */
     SsStatus (*set_entity_hidden)(SsContext *ctx, SsUuid player, SsUuid entity, SsBool hidden);
     /**
@@ -6910,6 +7035,66 @@ struct SsPlayers {
      * commands; at most 256 characters, without illegal characters.
      */
     SsStatus (*chat)(SsContext *ctx, SsUuid player, SsStr text);
+    /**
+     * Since 2.4. Shows the player other block states than the world's
+     * (`Player.sendBlockChange(s)`), at most 4096 per call; the next real change of a
+     * block, or the chunk sent again, shows the world's again.
+     */
+    SsStatus (*send_block_changes)(SsPluginId plugin, SsUuid player, SsItems_BlockChange changes);
+    /**
+     * Since 2.4. Shows the player a sign's text at a block (`Player.sendSignChange`); its
+     * client shows it only where it sees a sign of that kind.
+     */
+    SsStatus (*send_sign)(SsPluginId plugin, SsUuid player, SsBlockPos pos, const SsSignSpec *sign);
+    /**
+     * Since 2.4. Shows the player other equipment of an entity by its network id
+     * (`super::entities::prop::NETWORK_ID`; `Player.sendEquipmentChange`), until the
+     * entity's equipment changes or it comes into view again.
+     */
+    SsStatus (*send_equipment)(SsPluginId plugin, SsUuid player, int32_t entity, SsItems_EquipmentItem items);
+    /**
+     * Since 2.4. Asks the client to load a resource pack (`Player.addResourcePack`); its
+     * answers come as `PLAYER_RESOURCE_PACK` events.
+     */
+    SsStatus (*push_resource_pack)(SsPluginId plugin, SsUuid player, const SsResourcePackSpec *pack);
+    /**
+     * Since 2.4. Unloads a resource pack by its id from the client, or every one with
+     * `all` non-zero (`Player.removeResourcePack(s)`).
+     */
+    SsStatus (*pop_resource_pack)(SsPluginId plugin, SsUuid player, SsUuid id, SsBool all);
+    /**
+     * Since 2.4. The name the player list shows for the player (`setPlayerListName`), for
+     * every player and those that join later; an empty text shows its name again.
+     */
+    SsStatus (*set_list_name)(SsPluginId plugin, SsUuid player, SsText name);
+    /**
+     * Since 2.4. The player's place in the player list (`setPlayerListOrder`): higher
+     * numbers come first, 0 by default.
+     */
+    SsStatus (*set_list_order)(SsPluginId plugin, SsUuid player, int32_t order);
+    /**
+     * Since 2.4. The ticks left of an item cooldown group (`use_cooldown` group or item id,
+     * e.g. `minecraft:ender_pearl`); 0 for none.
+     */
+    SsStatus (*cooldown)(SsContext *ctx, SsUuid player, SsStr group, int32_t *out);
+    /**
+     * Since 2.4. Starts an item cooldown of a group for that many ticks, or ends it with 0
+     * (`Player.setCooldown`); the client shows it.
+     */
+    SsStatus (*set_cooldown)(SsContext *ctx, SsUuid player, SsStr group, int32_t ticks);
+    /**
+     * Since 2.4. Opens a written or writable book's screen (`Player.openBook`) without
+     * changing the player's items: the client is shown the book in the main hand for the
+     * moment it opens. A written book's texts are resolved for the player first.
+     */
+    SsStatus (*open_book)(SsContext *ctx, SsUuid player, SsItemStack book);
+    /**
+     * Since 2.4. Opens the sign editor at a block for a side (`Player.openSign`). A sign
+     * of the world there accepts the player's edit (with the `SIGN_CHANGE` event);
+     * at a block that is no sign the client only shows its editor (a sign sent with
+     * `send_block_changes` and `send_sign`) and the edit comes only to packet listeners.
+     */
+    SsStatus (*open_sign)(SsContext *ctx, SsUuid player, SsBlockPos pos, SsBool front);
 };
 
 /**
@@ -7623,7 +7808,9 @@ struct SsChunks {
      * Reads whole sections of a chunk (`ChunkData`: blocks as palette and indices,
      * biomes, block entities). `status::NOT_LOADED` for a chunk that is not loaded (see
      * `batch_flag::LOAD`), `status::INVALID_ARGUMENT` for a section outside the
-     * world's height.
+     * world's height. A read-only context (an event fired while the world ticks, such as a
+     * chunk's load event) reads a chunk that is loaded too; one that `LOAD` would
+     * have to load first is `status::WRONG_OWNER` there.
      */
     SsStatus (*read)(SsContext *ctx, SsWorldHandle world, SsChunkData *data);
     /**
@@ -7746,7 +7933,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 1
+#define SS_INVENTORIES_MINOR 2
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -7819,6 +8006,31 @@ struct SsInventories {
      * Since 2.1. Puts a copy of a stack on the player's cursor and sends it.
      */
     SsStatus (*set_menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack stack);
+    /**
+     * Since 2.2. A data slot of the player's open menu as its screen shows it
+     * (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an
+     * enchanting table's costs and seed, a beacon's levels and powers, ...).
+     */
+    SsStatus (*menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t *out);
+    /**
+     * Since 2.2. Changes a data slot of the player's open menu as `ContainerData.set`
+     * does (a furnace's or brewing stand's times, a lectern's page, ... go to the block)
+     * and sends it with the next tick.
+     */
+    SsStatus (*set_menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t value);
+    /**
+     * Since 2.2. The name typed into the player's open anvil menu.
+     */
+    SsStatus (*anvil_text)(SsContext *ctx, SsUuid player, SsStrBuf *out);
+    /**
+     * Since 2.2. The anvil fields of the player's open anvil menu.
+     */
+    SsStatus (*anvil)(SsContext *ctx, SsUuid player, SsAnvilState *out);
+    /**
+     * Since 2.2. Changes the anvil fields of the player's open anvil menu; they count from
+     * its next result.
+     */
+    SsStatus (*set_anvil)(SsContext *ctx, SsUuid player, const SsAnvilState *state);
 };
 
 /**
@@ -8872,6 +9084,25 @@ struct SsMaps {
 #define SS_INPUT_MODE_TOUCH 2u
 #define SS_INPUT_MODE_GAMEPAD 3u
 #define SS_INPUT_MODE_MOTION_CONTROLLER 4u
+
+/**
+ * Since 2.4. Bits of `SignSpec::flags`.
+ */
+#define SS_SIGN_FLAG_GLOWING 1u
+#define SS_SIGN_FLAG_HANGING 2u
+
+/**
+ * Since 2.4. Equipment slots (`EquipmentItem::slot`), as `EquipmentSlot` numbers
+ * them.
+ */
+#define SS_EQUIPMENT_SLOT_MAINHAND 0u
+#define SS_EQUIPMENT_SLOT_OFFHAND 1u
+#define SS_EQUIPMENT_SLOT_FEET 2u
+#define SS_EQUIPMENT_SLOT_LEGS 3u
+#define SS_EQUIPMENT_SLOT_CHEST 4u
+#define SS_EQUIPMENT_SLOT_HEAD 5u
+#define SS_EQUIPMENT_SLOT_BODY 6u
+#define SS_EQUIPMENT_SLOT_SADDLE 7u
 
 /**
  * Scoreboard display slots, Vanilla's `DisplaySlot` ids; the team sidebars follow as

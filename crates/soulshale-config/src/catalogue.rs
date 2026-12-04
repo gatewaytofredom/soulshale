@@ -289,6 +289,11 @@ rules! {
             /// level 2 or more get them filled in; for others the pages stay as written.
             book_resolution_for_everyone: bool = "book-resolution-for-everyone", Security,
                 restart = true, vanilla = true, paper = false;
+            /// A command that does not parse gets a single error message: the error and, on
+            /// a second line, where it is in the command (Paper). Vanilla sends them as two
+            /// messages.
+            joined_parse_error: bool = "joined-parse-error", Setting, restart = true,
+                vanilla = false, paper = true;
         }
         /// Survival: time and weather.
         survival: SurvivalRules = "performance.survival" {
@@ -372,14 +377,28 @@ rules! {
             compression_level: AutoOr<u8> = "compression-level", Performance, range = [1, 12],
                 restart = true, vanilla = AutoOr::Auto;
         }
-        /// Player info forwarding from a proxy in front of the server (Velocity "modern"
-        /// forwarding, also used by `soulshale-proxy`).
+        /// Player info forwarding from a proxy in front of the server: Velocity "modern"
+        /// forwarding (also used by `soulshale-proxy`) or `BungeeCord` "legacy" forwarding.
         proxy: ProxyRules = "proxy" {
             /// Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns
             /// forwarding off. With a secret, players' identities and addresses come from the
             /// proxy, signed with it; `online-mode` then only applies to direct connections.
             velocity_secret: String = "velocity-secret", Setting, restart = true, secret = true,
                 vanilla = String::new();
+            /// `BungeeCord` forwarding (Spigot's `settings.bungeecord`), for `BungeeCord`,
+            /// Waterfall and Velocity with `player-info-forwarding-mode = "legacy"` or
+            /// `"bungeeguard"`: players' addresses, UUIDs and skins come from the proxy in the
+            /// handshake, and `online-mode` only applies to direct connections. The data is not
+            /// signed: without `bungeeguard-tokens`, anyone who reaches the server's port can
+            /// join as any player, so let only the proxy reach it (firewall). Prefer
+            /// `velocity-secret` where the proxy supports it.
+            bungeecord: bool = "bungeecord", Setting, restart = true, vanilla = false;
+            /// With `bungeecord`, the tokens of the `BungeeGuard` proxy plugin (or Velocity's
+            /// `bungeeguard` mode, whose token is its forwarding secret) the proxy must present;
+            /// a login without one of them is refused. Empty: no check. Like the `BungeeGuard`
+            /// backend plugin, which is not needed on Soulshale.
+            bungeeguard_tokens: Vec<String> = "bungeeguard-tokens", Setting, restart = true,
+                secret = true, vanilla = Vec::new();
             /// With forwarding on, also accept players who connect directly instead of through
             /// the proxy. They are authenticated with the session server only in `online-mode`;
             /// with `online-mode=false` a direct player can join under any name (a warning is

@@ -7,6 +7,7 @@
 //! validated play packets and an [`Outbound`] handle.
 
 mod auth;
+pub mod bungee;
 mod compression;
 mod config;
 mod configuration;

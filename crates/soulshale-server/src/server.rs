@@ -907,6 +907,7 @@ impl ServerBuilder {
             net: Some(net),
             test_bots: Vec::new(),
             replay: replay::Viewer::default(),
+            plugin_reload: None,
             dupe_waiting: Vec::new(),
             joins_this_tick: 0,
             layout,
@@ -1163,6 +1164,8 @@ pub struct Server {
     test_bots: Vec<u128>,
     /// The replay viewer (`debug.replay-library`).
     replay: replay::Viewer,
+    /// Who asked for the running reload of the hosted plugins (`soulshale plugins reload`).
+    plugin_reload: Option<plugin_reload::Pending>,
     /// Joins whose UUID was still online, with the tick they arrived in: they wait until the
     /// kicked older session has left (Vanilla's `WAITING_FOR_DUPE_DISCONNECT`).
     dupe_waiting: Vec<(soulshale_net::Joined, u64)>,
@@ -1452,7 +1455,7 @@ impl Server {
         global
             .plugins
             .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
-        self.add_late_plugin_commands();
+        self.plugin_reload_tick();
     }
 
     /// Commands plugins registered after the start (Bukkit plugins in `onEnable`), collected
@@ -1708,29 +1711,12 @@ impl Server {
     /// player's world.
     fn place_new_player(&mut self, arrival: crate::players::Arrival, ip: String) {
         let players = &self.global.players;
-        let uuid = arrival.uuid;
-        let sink = Arc::clone(&arrival.sink);
         let world = arrival
             .saved
             .as_ref()
             .and_then(|s| self.global.dimensions.world(&s.dimension))
             .unwrap_or(WorldId(0));
-        players.add(PlayerEntry {
-            uuid: Uuid(uuid),
-            name: arrival.profile.name.clone(),
-            world,
-            info: crate::players::info_entry(&arrival),
-            sink,
-            inbox: Arc::clone(&arrival.inbox),
-            ip,
-            allows_listing: arrival.client.allows_listing,
-            details: arrival.details.clone(),
-            bedrock: arrival.virtual_connection && !arrival.memory_connection,
-            debug_subscriptions: 0,
-            presence: Arc::default(),
-            own_time: None,
-            own_weather: None,
-        });
+        players.add(PlayerEntry::joining(&arrival, world, ip));
         let global = Arc::clone(&self.global);
         self.run_in_world(
             world,
@@ -1982,9 +1968,8 @@ impl Server {
         }
     }
 
-    /// A console command: `soulshale plugins` and `soulshale plugin reload <id>` here,
-    /// everything else (also `soulshale reload config`) through the command tree on the
-    /// overworld.
+    /// A console command: `soulshale plugin reload <id>` here, everything else (also
+    /// `soulshale reload config`) through the command tree on the overworld.
     fn run_console_command(&mut self, line: &str) {
         let command = line.trim().trim_start_matches('/');
         if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
@@ -1992,11 +1977,6 @@ impl Server {
                 Ok(()) => {}
                 Err(e) => log::warn!("Reloading plugin {} failed: {e}", id.trim()),
             }
-            return;
-        }
-        if command == "soulshale plugins" {
-            let plugins = self.global.plugins.plugins();
-            log::info!("Plugins ({}): {}", plugins.len(), plugins.join(", "));
             return;
         }
         let global = Arc::clone(&self.global);
@@ -3170,6 +3150,8 @@ use settings::{chat_settings, command_limits};
 mod startup;
 use startup::prepare_levels;
 
+#[path = "server/plugin_reload.rs"]
+mod plugin_reload;
 #[path = "server/replay.rs"]
 mod replay;
 

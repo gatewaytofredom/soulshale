@@ -1272,7 +1272,7 @@ pub fn use_boat_item(
     let id = spawn_boat(ents, network_ids, uuid, hit, rot.y_rot, data);
     apply_stack_entity_data(ents, id, stack, false);
     if !crate::minecart::hooks::created(level, ents, id, Some(player))
-        || !ents.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
+        || !ents.spawned(Some(level), id, soulshale_abi::spawn_reason::DEFAULT, 0)
     {
         return false;
     }

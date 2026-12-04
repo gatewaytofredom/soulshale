@@ -61,6 +61,7 @@ mod owners;
 mod physics;
 mod player_events;
 mod player_props;
+mod player_views;
 mod players;
 mod populators;
 mod raids;

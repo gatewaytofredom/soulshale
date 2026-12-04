@@ -599,7 +599,7 @@ fn output(
                             let infinite = p.game_mode == soulshale_config::GameMode::Creative;
                             let mut s = stack;
                             let added = p.inventory.add(None, &mut s, infinite);
-                            items::send_inventory(&mut env.level.entities, id);
+                            send_inventory(&mut env.level.entities, id);
                             added
                         }
                         None => {
@@ -609,7 +609,7 @@ fn output(
                                         p.game_mode == soulshale_config::GameMode::Creative;
                                     let mut s = stack;
                                     p.inventory.add(None, &mut s, infinite);
-                                    items::send_inventory(&mut level.entities, id);
+                                    send_inventory(&mut level.entities, id);
                                 }
                             });
                             true
@@ -785,4 +785,13 @@ pub(crate) fn run(
             ),
         }
     })
+}
+
+/// [`items::sync_inventory`] without the container listener: the slots only (`Inventory.add` of
+/// `/loot give`, which leaves `inventory_changed` to the player's next tick like Vanilla).
+fn send_inventory(entities: &mut soulshale_game::entities::Entities, id: EntityId) {
+    if let Some(player) = entities.player_mut(id) {
+        let sink = std::sync::Arc::clone(&player.connection.sink);
+        player.inventory.broadcast_changes(sink.as_ref());
+    }
 }

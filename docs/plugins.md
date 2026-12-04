@@ -42,7 +42,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.7+mc26.3" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.8+mc26.3" }
 ```
 
 `src/lib.rs`:
@@ -163,6 +163,14 @@ The static Linux builds (release archives, Docker image) cannot load libraries. 
 `plugins/` holds packages or Bukkit jars (`plugins.runtime`: `auto`, `gnu` or `static`). Both
 must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
 or another build, the server starts without plugins and says why.
+
+### Reloading Paper and Spigot plugins
+
+`/soulshale plugins reload` (console or operators of level 4) loads all Paper/Spigot plugins anew
+while the server runs: players stay online, new and changed jars and their configs take
+effect, and the old plugins' classes leave memory. `/soulshale plugins` lists the plugins with
+their state; `enable`, `disable`, `reload` and `load` act on a single plugin. See
+[Soulshale commands](commands.md).
 
 ### Packet-level plugins (ViaVersion, PacketEvents)
 

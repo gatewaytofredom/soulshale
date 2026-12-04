@@ -25,7 +25,7 @@ use soulshale_game::mob::fam::wildlife::ender_pearl;
 use soulshale_game::player::chat::ChatInbox;
 use soulshale_game::player::encode::EQUIPMENT_SLOTS;
 use soulshale_game::player::encode::encode_update;
-use soulshale_game::player::join::{self, InfoEntry, LevelInfo};
+use soulshale_game::player::join::{self, LevelInfo};
 use soulshale_game::player::play::{Actor, PlayContext, Swing, throw_item};
 use soulshale_game::player::{
     Body, ChatContext, ChunkSource, ChunkView, ClientInformation, Connection, GameProfile, Handled,
@@ -648,7 +648,7 @@ impl WorldPlayers {
         if let Some(own) = entries.iter().find(|e| e.uuid == arrival.uuid) {
             global
                 .players
-                .broadcast(&join::player_info_add([own]), Some(Uuid(arrival.uuid)));
+                .broadcast_info(&join::player_info_add([own]), Some(Uuid(arrival.uuid)));
         }
         join::send_level_info(
             sink.as_ref(),
@@ -2086,18 +2086,6 @@ pub(crate) fn game_mode_id(mode: GameMode) -> i32 {
         GameMode::Creative => 1,
         GameMode::Adventure => 2,
         GameMode::Spectator => 3,
-    }
-}
-
-/// The tab list entry of a joining player.
-pub(crate) fn info_entry(arrival: &Arrival) -> InfoEntry {
-    InfoEntry {
-        uuid: arrival.uuid,
-        profile: arrival.profile.clone(),
-        game_mode: arrival.game_mode,
-        latency: arrival.sink.latency_ms(),
-        model_customisation: arrival.client.model_customisation,
-        chat_session: None,
     }
 }
 
