@@ -167,6 +167,9 @@ pub struct Modifiers {
     bases: Option<Box<[(Attribute, f64)]>>,
     /// Attributes whose value may have changed since the last [`Self::take_dirty`].
     dirty: u64,
+    /// Attributes with at least one modifier in `list`: a query of any other attribute does
+    /// not read the list (#592).
+    present: u64,
 }
 
 impl Modifiers {
@@ -228,7 +231,23 @@ impl Modifiers {
 
     /// The modifiers of one attribute.
     pub fn of(&self, attribute: Attribute) -> impl Iterator<Item = &Modifier> {
-        self.list.iter().filter(move |m| m.attribute == attribute)
+        let list: &[Modifier] = if self.may_have(attribute) {
+            &self.list
+        } else {
+            &[]
+        };
+        list.iter().filter(move |m| m.attribute == attribute)
+    }
+
+    /// Prefetches the modifier list ([`soulshale_base::prefetch::lines`]).
+    pub fn prefetch(&self) {
+        soulshale_base::prefetch::lines(self.list.as_slice());
+    }
+
+    /// Whether `list` may hold a modifier of `attribute` (always for ids past the mask).
+    #[inline]
+    fn may_have(&self, attribute: Attribute) -> bool {
+        attribute.0 >= 64 || self.present & (1u64 << attribute.0) != 0
     }
 
     fn mark(&mut self, attribute: Attribute) {
@@ -258,6 +277,7 @@ impl Modifiers {
             amount,
             operation,
         });
+        self.present |= 1u64.checked_shl(u32::from(attribute.0)).unwrap_or(0);
     }
 
     /// `removeModifier(id)`; returns whether it was set.
@@ -268,6 +288,9 @@ impl Modifiers {
         let removed = self.list.len() != before;
         if removed {
             self.mark(attribute);
+            if !self.list.iter().any(|m| m.attribute == attribute) {
+                self.present &= !1u64.checked_shl(u32::from(attribute.0)).unwrap_or(0);
+            }
         }
         removed
     }
@@ -279,7 +302,7 @@ impl Modifiers {
             None => base,
             Some(_) => self.base(attribute).unwrap_or(base),
         };
-        if self.list.is_empty() {
+        if !self.may_have(attribute) {
             return attribute.sanitize(base);
         }
         let mut base = base;

@@ -393,6 +393,35 @@ pub fn age(m: &mut MobData) {
     }
 }
 
+/// Software prefetch for the next mobs to tick (#592): with thousands of mobs the tick waits
+/// mostly on cache misses of their data, which is far larger than the caches. The tick order
+/// follows the rows of the mob store until mobs are removed, so the rows after this one tick
+/// next: the data of the mob two rows on, and the lists of the next one (whose data an earlier
+/// call fetched, so reading their addresses does not wait). Only hints: behaviour is the same.
+/// Called by the tick walk ([`crate::riding::TickWalk`]) for the entity it hands out next.
+pub fn prefetch_ahead(ents: &Entities, id: EntityId) {
+    use soulshale_base::prefetch::lines;
+    let Some(row) = ents
+        .store
+        .get(id)
+        .filter(|e| crate::entities::is_mob_kind(e.kind()))
+        .map(|e| e.kind_row())
+    else {
+        return;
+    };
+    if let Some(m) = ents.mobs.get(row.wrapping_add(2)) {
+        lines(m);
+    }
+    if let Some(m) = ents.mobs.get(row.wrapping_add(1)) {
+        lines(m.goals.slots.as_slice());
+        lines(m.targets.slots.as_slice());
+        m.effects.modifiers.prefetch();
+        if let Some(b) = &m.brain {
+            b.prefetch();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use soulshale_world::entity::{NetworkId, NewEntity};

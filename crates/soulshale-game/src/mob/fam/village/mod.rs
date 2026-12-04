@@ -9,6 +9,7 @@ pub mod ai;
 pub mod conversions;
 pub mod gossip;
 pub mod merchant;
+mod poi_scan;
 pub mod trader;
 pub mod villager;
 
