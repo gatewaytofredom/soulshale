@@ -761,16 +761,16 @@ impl Session {
             ("send", Some(("arguments", StringKind::GreedyPhrase))),
             ("alert", Some(("message", StringKind::GreedyPhrase))),
             ("proxy", Some(("action", StringKind::SingleWord))),
-            ("world", Some(("arguments", StringKind::GreedyPhrase))),
-            ("lobby", None),
         ];
-        let worlds = self.shared.worlds.is_some();
         for (command, argument) in commands {
-            if (worlds || !matches!(command, "world" | "lobby"))
-                && config.permitted(command, name, &uuid)
-            {
+            if config.permitted(command, name, &uuid) {
                 add(tree, command, argument);
             }
+        }
+        if self.shared.worlds.is_some() {
+            let world = config.permitted("world", name, &uuid);
+            let lobby = config.permitted("lobby", name, &uuid);
+            worlds::tree::inject(tree, root, world, lobby);
         }
     }
 
@@ -940,10 +940,17 @@ impl Session {
             .command
             .strip_prefix('/')
             .unwrap_or(&request.command);
-        let Some((command, partial)) = line.split_once(' ') else {
+        let Some((command, mut partial)) = line.split_once(' ') else {
             return Ok(false);
         };
         let config = self.shared.config();
+        let world_arg = match (command, partial.split_once(' ')) {
+            ("world", Some((sub, rest))) if !rest.contains(' ') => {
+                partial = rest;
+                Some(sub)
+            }
+            _ => None,
+        };
         let candidates: Vec<String> = match command {
             "server" | "glist" if !partial.contains(' ') && self.may(command) => {
                 config.servers.keys().cloned().collect()
@@ -951,14 +958,13 @@ impl Session {
             "proxy" if !partial.contains(' ') && self.may(command) => {
                 vec!["info".to_owned(), "reload".to_owned()]
             }
-            "world"
-                if !partial.contains(' ') && self.shared.worlds.is_some() && self.may(command) =>
-            {
-                worlds::SUBCOMMANDS
-                    .iter()
-                    .map(|s| (*s).to_owned())
-                    .collect()
-            }
+            "world" if self.may(command) => match (&self.shared.worlds, world_arg) {
+                (Some(w), Some(sub)) => {
+                    let profile = &self.player.profile;
+                    worlds::tree::names(w, &self.shared, profile.id, &profile.name, sub)
+                }
+                _ => return Ok(false),
+            },
             _ => return Ok(false),
         };
         let lower = partial.to_ascii_lowercase();
