@@ -66,6 +66,10 @@ pub struct NetConfig {
     pub compression_threshold: i32,
     /// libdeflate level for outbound packets (1..=12). Default 4.
     pub compression_level: i32,
+    /// `network.compression-level = "auto"`: large shared packets (chunk packets) of a
+    /// connection whose link is the bottleneck get a slower, smaller level that keeps up with
+    /// the link. Off: always `compression_level`. Default on.
+    pub auto_compression: bool,
     /// Accept logins of clients transferred from another server. Default false.
     pub accepts_transfers: bool,
     /// Maximum open connections in total. Default 1024.
@@ -146,6 +150,7 @@ impl Default for NetConfig {
             prevent_proxy_connections: false,
             compression_threshold: 256,
             compression_level: 4,
+            auto_compression: true,
             accepts_transfers: false,
             max_connections: 1024,
             max_pending_per_ip: 8,

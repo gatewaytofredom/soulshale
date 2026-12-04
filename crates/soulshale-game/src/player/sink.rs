@@ -16,6 +16,12 @@ pub trait PacketSink: Send + Sync {
     fn send_body(&self, body: Vec<u8>) -> bool;
     /// Queues a packet encoded once for many receivers.
     fn send_shared(&self, packet: &Arc<SharedPacket>) -> bool;
+    /// Whether the connection cannot take more now: its writer waits for the socket (the
+    /// link is slower than what was sent). Chunks are held back meanwhile, so the ones sent
+    /// next are the nearest at that time. The default never is.
+    fn is_congested(&self) -> bool {
+        false
+    }
     /// Queues many packets as one entry: frames built with
     /// [`soulshale_protocol::frame::encode_frame`] for `threshold`, best the one of
     /// [`PacketSink::frame_threshold`]. The default queues the bodies one by one. Packet
