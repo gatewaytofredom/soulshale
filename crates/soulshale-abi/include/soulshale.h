@@ -6008,7 +6008,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 3
+#define SS_ENTITIES_MINOR 4
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -6271,7 +6271,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 1
+#define SS_WORLDS_MINOR 2
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -6376,6 +6376,16 @@ struct SsWorlds {
      * the bolt's UUID.
      */
     SsStatus (*strike_lightning)(SsContext *ctx, SsWorldHandle world, SsVec3 pos, uint32_t flags, SsUuid *out);
+    /**
+     * Since 2.2. The game time (`Level.getGameTime`): ticks the world has run, which
+     * `set_time` does not change.
+     */
+    SsStatus (*game_time)(SsContext *ctx, SsWorldHandle world, int64_t *out);
+    /**
+     * Since 2.2. How much this tick darkens the sky light (`skyDarken`, 0 to 11: the time
+     * of day and the weather).
+     */
+    SsStatus (*sky_darken)(SsContext *ctx, SsWorldHandle world, int32_t *out);
 };
 
 /**
@@ -7772,6 +7782,12 @@ struct SsMaps {
 #define SS_PROP_READY_TO_SHEAR 42u
 #define SS_PROP_GLIDING 43u
 #define SS_PROP_SWIMMING 44u
+#define SS_PROP_TAMED 45u
+#define SS_PROP_PLAYING_DEAD 46u
+#define SS_PROP_SPELL 47u
+#define SS_PROP_SHIVERING 48u
+#define SS_PROP_CHARGING 49u
+#define SS_PROP_ANGER_END 50u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u

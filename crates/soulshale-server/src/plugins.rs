@@ -54,6 +54,7 @@ mod inventories;
 mod items;
 mod loot;
 mod maps;
+mod mob_props;
 mod network;
 mod npcs;
 mod owners;

@@ -115,6 +115,22 @@ decl! {
             /// Since 2.3. Swimming (`setSwimming`): the next tick ends it out of water, as in
             /// Vanilla.
             SWIMMING = 44,
+            /// Since 2.4. Tame (`TamableAnimal.isTame`, `AbstractHorse.isTamed`): a tamable
+            /// animal set wild loses its owner, a wolf gets its tame or wild health.
+            TAMED = 45,
+            /// Since 2.4. An axolotl playing dead (`DATA_PLAYING_DEAD`; its next tick sets it
+            /// from its brain again, as in Vanilla).
+            PLAYING_DEAD = 46,
+            /// Since 2.4. The spell an evoker or illusioner casts (`IllagerSpell` id: 0 none,
+            /// 1 summon vex, 2 fangs, 3 wololo, 4 disappear, 5 blindness).
+            SPELL = 47,
+            /// Since 2.4. A strider shivering out of warm blocks (`DATA_SUFFOCATING`).
+            SHIVERING = 48,
+            /// Since 2.4. A vex or ghast charging its attack (`isCharging`).
+            CHARGING = 49,
+            /// Since 2.4. The game time a neutral mob's anger ends (`anger_end_time`; -1 or a
+            /// time not after the world's game time: not angry).
+            ANGER_END = 50,
             /// Players: food level, 0 to 20.
             PLAYER_FOOD = 64,
             /// Players: saturation, 0 to the food level.
@@ -328,7 +344,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 3), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 4), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
