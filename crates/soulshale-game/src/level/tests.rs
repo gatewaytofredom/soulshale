@@ -489,6 +489,68 @@ mod pistons {
         assert!(level.block(at(1)).is(ids::OBSIDIAN));
         let _ = update::ALL;
     }
+
+    /// With the `*-duplication` rules off, a TNT, carpet or rail block that is gone when the
+    /// piston moves it moves as air; other blocks and present ones move as read before.
+    #[test]
+    fn duplication_rules_move_vanished_blocks_as_air() {
+        use crate::block::tnt::piston_moved_state;
+        let mut level = level();
+        let cases = [
+            ids::TNT.default_state(),
+            ids::WHITE_CARPET.default_state(),
+            ids::PALE_MOSS_CARPET.default_state(),
+            ids::RAIL.default_state(),
+            ids::POWERED_RAIL.default_state(),
+            ids::DETECTOR_RAIL.default_state(),
+        ];
+        for allowed in [true, false] {
+            let exploits = &mut level.settings.exploits;
+            exploits.tnt_duplication = allowed;
+            exploits.carpet_duplication = allowed;
+            exploits.rail_duplication = allowed;
+            for cached in cases {
+                let moved = piston_moved_state(&level, cached, BlockState::AIR);
+                assert_eq!(moved, if allowed { cached } else { BlockState::AIR });
+                assert_eq!(piston_moved_state(&level, cached, cached), cached);
+            }
+            let stone = ids::STONE.default_state();
+            assert_eq!(piston_moved_state(&level, stone, BlockState::AIR), stone);
+        }
+    }
+
+    /// A rail on a slime block that a sticky piston pushes stays one rail (block or item).
+    #[test]
+    fn rail_on_pushed_slime_is_not_duplicated_without_the_rule() {
+        use soulshale_data::item::ids as items;
+        for allowed in [true, false] {
+            let mut level = level();
+            level.settings.exploits.rail_duplication = allowed;
+            let y = Y + 5;
+            let pos = |x: i32, dy: i32| BlockPos::new(x, y + dy, 0);
+            level.set_block_and_update(pos(0, 0), piston(ids::STICKY_PISTON, Direction::East));
+            level.set_block_and_update(pos(1, 0), ids::SLIME_BLOCK.default_state());
+            level.set_block_and_update(pos(1, 1), ids::RAIL.default_state());
+            level.set_block_and_update(pos(0, 1), ids::REDSTONE_BLOCK.default_state());
+            run(&mut level, 4);
+            let blocks = [pos(1, 1), pos(2, 1)]
+                .into_iter()
+                .filter(|&p| level.block(p).is(ids::RAIL))
+                .count();
+            let dropped: i32 = level
+                .entities
+                .items
+                .iter()
+                .filter(|(_, d)| d.stack.item == items::RAIL.0)
+                .map(|(_, d)| d.stack.count)
+                .sum();
+            let total = i32::try_from(blocks).unwrap_or(i32::MAX) + dropped;
+            assert_eq!(
+                total, 1,
+                "rule {allowed}: {blocks} rail blocks, {dropped} dropped"
+            );
+        }
+    }
 }
 
 #[test]
@@ -768,6 +830,62 @@ fn slime_size_round_trips() {
             .expect("slime");
         let saved = level.save_entity(slime).expect("saved");
         assert_eq!(saved.get("Size"), Some(&soulshale_nbt::Tag::Int(size)));
+    }
+}
+
+/// An entity whose UUID is in the world already is not added again
+/// (`addEntityUuid`), so an entity stored twice cannot come back twice (#536).
+#[test]
+fn entity_with_a_live_uuid_is_not_loaded_twice() {
+    let mut level = flat_level();
+    let pig = "{id:\"minecraft:pig\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;1,2,3,4]}";
+    for _ in 0..2 {
+        level.load_entity(soulshale_nbt::snbt::parse_compound(pig).expect("snbt"));
+    }
+    assert_eq!(level.entities.mobs.iter().count(), 1);
+}
+
+/// A chunk that unloads takes its root vehicles with all their passengers, also one sitting
+/// in the next chunk (it was saved with the vehicle); a passenger of a vehicle in another
+/// chunk stays with that vehicle (#536: duplicated or lost riders).
+#[test]
+fn unloading_a_chunk_takes_the_passengers_of_its_vehicles() {
+    use soulshale_base::Vec3;
+    for vehicle_in_unloaded in [true, false] {
+        let mut level = flat_level();
+        let x = if vehicle_in_unloaded { 15.5 } else { 16.5 };
+        for (kind, n) in [("pig", 1), ("chicken", 2)] {
+            let nbt = format!(
+                "{{id:\"minecraft:{kind}\",Pos:[{x}d,-60.0d,4.5d],UUID:[I;{n},{n},{n},{n}]}}"
+            );
+            assert!(level.load_entity(soulshale_nbt::snbt::parse_compound(&nbt).expect("snbt")));
+        }
+        let find = |level: &Level, kind| {
+            level.entities.mobs.iter().map(|(id, _)| id).find(|&id| {
+                level
+                    .entities
+                    .store
+                    .get(id)
+                    .is_some_and(|e| e.kind() == kind)
+            })
+        };
+        let pig = find(&level, soulshale_data::entity::ids::PIG).expect("pig");
+        let chicken = find(&level, soulshale_data::entity::ids::CHICKEN).expect("chicken");
+        level.entities.riding.add(chicken, pig, false);
+        // The rider sits across the chunk line.
+        let rider_x = if vehicle_in_unloaded { 16.2 } else { 15.8 };
+        if let Some(mut e) = level.entities.store.get_mut(chicken) {
+            e.set_pos(Vec3::new(rider_x, -60.0, 4.5));
+        }
+        level.remove_entities(ChunkPos::new(0, 0));
+        let pig = find(&level, soulshale_data::entity::ids::PIG);
+        let chicken = find(&level, soulshale_data::entity::ids::CHICKEN);
+        if vehicle_in_unloaded {
+            assert!(pig.is_none() && chicken.is_none(), "rider stayed behind");
+        } else {
+            let (pig, chicken) = (pig.expect("pig"), chicken.expect("chicken"));
+            assert_eq!(level.entities.vehicle_of(chicken), Some(pig));
+        }
     }
 }
 

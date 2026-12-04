@@ -21,6 +21,7 @@ mod client;
 pub mod config;
 mod haproxy;
 mod link;
+mod ondemand;
 mod session;
 mod zlib;
 
@@ -95,6 +96,8 @@ pub(crate) struct Shared {
     header_permits: Arc<Semaphore>,
     /// Player names for the query listener, when it runs.
     query: Option<Arc<soulshale_net::query::QueryPlayers>>,
+    /// Servers started on demand.
+    pub(crate) on_demand: Arc<ondemand::OnDemand>,
 }
 
 impl Shared {
@@ -232,9 +235,6 @@ impl Shared {
     pub(crate) async fn status_json(&self, host: &str) -> Arc<str> {
         let own = self.status.get();
         let config = self.config();
-        if config.ping_passthrough == PingPassthrough::Disabled {
-            return own;
-        }
         let server = config
             .forced_hosts
             .get(host)
@@ -243,6 +243,20 @@ impl Shared {
         let Some((server, address)) = server.and_then(|s| config.servers.get_key_value(s)) else {
             return own;
         };
+        if let Some(settings) = config.on_demand.get(server)
+            && !self.on_demand_running(server, address, &config).await
+        {
+            // A stopped server is not started (nor asked) for the server list.
+            if settings.offline_motd.is_empty() {
+                return own;
+            }
+            let text = Component::text(admin::legacy_colors(&settings.offline_motd));
+            let answer = serde_json::json!({ "description": text.to_json() }).to_string();
+            return merge_description(&own, &answer).map_or(own, Arc::from);
+        }
+        if config.ping_passthrough == PingPassthrough::Disabled {
+            return own;
+        }
         let Some(backend) = self
             .backend_status(server, address, config.limits.connect_timeout)
             .await
@@ -255,6 +269,18 @@ impl Shared {
                 merge_description(&own, &backend).map_or(own, Arc::from)
             }
         }
+    }
+
+    /// Whether server `name` on demand runs; one not looked at yet is pinged.
+    async fn on_demand_running(&self, name: &str, address: &str, config: &ProxyConfig) -> bool {
+        if self.on_demand.state(name) == ondemand::State::Unknown {
+            let alive = self
+                .backend_status(name, address, config.limits.connect_timeout)
+                .await
+                .is_some();
+            self.on_demand.observe(name, alive);
+        }
+        self.on_demand.state(name) == ondemand::State::Running
     }
 
     /// A backend's server list answer, reused for [`PING_CACHE`]. While one is being asked,
@@ -369,6 +395,9 @@ impl Proxy {
                 .query
                 .enabled
                 .then(|| Arc::new(soulshale_net::query::QueryPlayers::default())),
+            on_demand: Arc::new(ondemand::OnDemand::new(Arc::new(
+                ondemand::System::default(),
+            ))),
             config: RwLock::new(Arc::new(config)),
         });
         shared.update_status(&HashMap::new());
@@ -382,6 +411,10 @@ impl Proxy {
         };
         if let Some(names) = shared.query.clone() {
             start_query(&runtime, &shared, &config, names)?;
+        }
+        if !config.on_demand.is_empty() {
+            let _runtime = runtime.enter();
+            ondemand::watch_idle(&shared);
         }
         runtime.spawn(accept_loop(listener, Arc::clone(&shared)));
         log::info!("Proxy listening on {local_addr}");

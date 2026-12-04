@@ -58,6 +58,17 @@ step build 30 bash -c 'cargo build --locked -q -p xtask -p soulshale-test --bins
     cargo test --locked -q --release -p soulshale-worldgen --test vanilla_sweep --no-run &&
     cargo test --locked -q --release -p soulshale-light --test vanilla_light_sweep --no-run'
 
+# Provenance (#534): clone detection of this repository and of soulshale-bukkit (main) against
+# related projects and Mojang's decompiled server code (references cached in
+# ~/.cache/soulshale/provenance/); a common token run without an accepted entry in the
+# repository's provenance.toml fails the step and is listed in provenance*.md.
+step provenance 20 python3 scripts/provenance.py clones --report "$out/provenance.md"
+bukkit=$HOME/.cache/soulshale/provenance/soulshale-bukkit
+step provenance-bukkit 20 bash -c "{ git -C '$bukkit' fetch -q --depth 1 origin main &&
+    git -C '$bukkit' reset -q --hard FETCH_HEAD; } 2> /dev/null ||
+    { rm -rf '$bukkit' && git clone -q --depth 1 https://github.com/hthoene/soulshale-bukkit.git '$bukkit'; } &&
+    python3 '$bukkit/scripts/provenance.py' clones --root '$bukkit' --report '$out/provenance-bukkit.md'"
+
 # Bulk parity scenarios: records missing or stale bulk goldens and runs the ignored tests.
 step golden-bulk 35 cargo xtask golden regen --bulk
 
@@ -145,6 +156,11 @@ else
     echo "| parity-fuzz | skipped (no time left) | 0 |" >> "$out/summary.md"
 fi
 
+for report in provenance provenance-bukkit; do
+    if [ "$(wc -l < "$out/$report.md" 2> /dev/null || echo 0)" -gt 2 ]; then
+        { echo; echo "## $report: new common runs"; cat "$out/$report.md"; } >> "$out/summary.md"
+    fi
+done
 if [ -f "$out/worldgen-sweep.md" ]; then
     { echo; echo "## worldgen sweep"; sed '1d' "$out/worldgen-sweep.md"; } >> "$out/summary.md"
 fi

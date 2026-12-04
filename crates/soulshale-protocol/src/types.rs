@@ -46,6 +46,12 @@ impl Identifier {
     pub fn path(&self) -> &str {
         self.0.split_once(':').map_or(self.0.as_str(), |(_, p)| p)
     }
+
+    /// A custom payload channel plugins get: any outside `minecraft`, and the client's
+    /// `minecraft:register`/`unregister` of those (Bukkit's `getListeningPluginChannels`).
+    pub fn is_plugin_channel(&self) -> bool {
+        self.namespace() != "minecraft" || matches!(self.path(), "register" | "unregister")
+    }
 }
 
 impl fmt::Display for Identifier {

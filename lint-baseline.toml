@@ -57,27 +57,27 @@
 "crates/soulshale-protocol/src/text.rs" = 2271
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2142
-"crates/soulshale-server/src/mobs.rs" = 2372
-"crates/soulshale-server/src/players.rs" = 2313
-"crates/soulshale-server/src/plugins.rs" = 2273
+"crates/soulshale-server/src/mobs.rs" = 2361
+"crates/soulshale-server/src/players.rs" = 2314
+"crates/soulshale-server/src/plugins.rs" = 2238
 "crates/soulshale-server/src/server.rs" = 3231
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1777
-"crates/soulshale-server/src/world.rs" = 2048
-"crates/soulshale-server/src/world/travel.rs" = 2158
+"crates/soulshale-server/src/world.rs" = 2028
+"crates/soulshale-server/src/world/travel.rs" = 2155
 "crates/soulshale-storage/src/datafix/item.rs" = 1773
 "crates/soulshale-storage/src/format.rs" = 2004
 "crates/soulshale-storage/src/service.rs" = 1720
 "crates/soulshale-test/src/fuzz.rs" = 1583
-"crates/soulshale-test/src/game_world.rs" = 3595
-"crates/soulshale-world/src/chunks/mod.rs" = 4091
+"crates/soulshale-test/src/game_world.rs" = 3596
+"crates/soulshale-world/src/chunks/mod.rs" = 4049
 "crates/soulshale-worldgen/src/behaviour/class.rs" = 1593
 "crates/soulshale-worldgen/src/density/exec.rs" = 2382
 "crates/soulshale-worldgen/src/generator.rs" = 1666
 "crates/soulshale-worldgen/src/structure/kinds/ocean_monument.rs" = 2968
 "crates/soulshale-worldgen/src/structure/kinds/woodland_mansion.rs" = 1653
 "crates/soulshale-worldgen/tests/structure_goldens.rs" = 1559
-"xtask/src/bench.rs" = 3021
+"xtask/src/bench.rs" = 2979
 "xtask/src/loadtest.rs" = 1634
 "xtask/src/parity_worlds.rs" = 1518
 
@@ -2576,7 +2576,7 @@
 "clippy::cast_sign_loss" = 8
 
 [lints."crates/soulshale-world/src/tracking/chunk.rs"]
-"clippy::needless_pass_by_value" = 2
+"clippy::needless_pass_by_value" = 1
 "clippy::similar_names" = 2
 "clippy::single_match_else" = 2
 "clippy::too_many_lines" = 2

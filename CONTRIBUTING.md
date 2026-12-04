@@ -38,9 +38,9 @@ Before you push, run
 scripts/quick-check.sh
 ```
 
-It runs what CI checks first: `cargo fmt`, the generated-file checks (`cargo xtask codegen
---check`, `egg --check`, `golden check`), clippy with the clean-code ratchet (`cargo xtask
-lints`, below) and the quick tier of the parity scenarios. `cargo deny check` checks the
+It runs what CI checks first: `cargo fmt`, the provenance scan (below), the generated-file
+checks (`cargo xtask codegen --check`, `egg --check`, `golden check`), clippy with the clean-code
+ratchet (`cargo xtask lints`, below) and the quick tier of the parity scenarios. `cargo deny check` checks the
 licences and advisories of dependencies.
 
 ## Clean code
@@ -68,6 +68,23 @@ the check (the output shows the warnings of the file and lint concerned). After 
 the baseline with `cargo xtask lints --update` and commit `lint-baseline.toml`. `--update` lets
 warnings move between the files of one crate (when you split a file) but refuses to raise the
 debt of a crate or to let a file grow; never raise the baseline by hand.
+
+## Provenance
+
+Soulshale contains only code written for it. Code of other projects is never copied, also not
+when its licence would allow it; Mojang's code and data are never committed (the Vanilla data
+is extracted from the server jar on each machine). Matching Vanilla means implementing its
+behaviour in our own code; the doc comment names the Vanilla method it matches.
+
+`python3 scripts/provenance.py headers` (quick check and CI, about a second) finds foreign
+copyright lines and licence texts, SPDX identifiers other than the allowed ones, `@author` tags,
+links to source files of other projects, decompiler artefacts and obfuscated Minecraft names,
+and class files, jars or Minecraft assets. `python3 scripts/provenance.py clones` (nightly, a few
+minutes) compares the code token by token with related server projects and with Mojang's
+decompiled server code and reports every common run of 50 tokens or more. Each finding is either
+rewritten or, when the similarity cannot be avoided (Vanilla's data or algorithm, the protocol,
+an API), accepted in `provenance.toml` with its reason. Third-party material that the project
+ships on purpose is listed with its licence in `NOTICE`.
 
 ## Guidelines
 

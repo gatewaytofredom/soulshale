@@ -14,7 +14,7 @@ use std::sync::{Arc, Weak};
 use soulshale_abi::{Status, status};
 use soulshale_base::BlockPos;
 use soulshale_config::{Config, RuleSet};
-use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::block::BlockState;
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GameHooks, HookWorld};
 use soulshale_game::level::Level;
@@ -45,6 +45,7 @@ mod world_api;
 
 pub(crate) use bedrock_forms::BedrockForms;
 pub(crate) use populators::with_populators;
+pub(crate) use world_api::{parse_state, state_text};
 pub(crate) use world16_api::PluginTickets;
 
 /// Priority of plugin background jobs in the compute pool (after urgent world work).
@@ -90,50 +91,6 @@ fn server_jar(
         soulshale_datapack::vanilla::ensure_server_jar(&cache, local.as_deref())
             .map_err(|e| e.to_string())
     })))
-}
-
-/// A block state as text: `minecraft:oak_log[axis=y]`.
-pub(crate) fn state_text(state: BlockState) -> String {
-    let mut text = state.block().name().to_owned();
-    let mut properties = state.properties().peekable();
-    if properties.peek().is_some() {
-        text.push('[');
-        for (i, (name, value)) in properties.enumerate() {
-            if i > 0 {
-                text.push(',');
-            }
-            text.push_str(name);
-            text.push('=');
-            text.push_str(value);
-        }
-        text.push(']');
-    }
-    text
-}
-
-/// Parses a block state text (`stone`, `minecraft:oak_log[axis=x]`); unspecified properties
-/// keep their defaults.
-pub(crate) fn parse_state(text: &str) -> Option<BlockState> {
-    let text = text.trim();
-    let (name, properties) = match text.split_once('[') {
-        Some((name, rest)) => (name, Some(rest.strip_suffix(']')?)),
-        None => (text, None),
-    };
-    let block = if name.contains(':') {
-        BlockId::by_name(name)?
-    } else {
-        BlockId::by_name(&format!("minecraft:{name}"))?
-    };
-    let mut state = block.default_state();
-    for pair in properties
-        .into_iter()
-        .flat_map(|p| p.split(','))
-        .filter(|p| !p.trim().is_empty())
-    {
-        let (key, value) = pair.split_once('=')?;
-        state = state.with(key.trim(), value.trim())?;
-    }
-    Some(state)
 }
 
 /// The world index of a dimension key.
@@ -1158,6 +1115,14 @@ impl ReadWorld for LevelView<'_> {
 impl WorldAccess for LevelView<'_> {
     fn id(&self) -> u32 {
         self.id
+    }
+
+    fn attribute(&self, entity: u128, attribute: &str) -> Result<(f64, f64), i32> {
+        entity_api::attribute(self, entity, attribute)
+    }
+
+    fn attribute_modifiers(&self, entity: u128, attribute: &str) -> Result<String, i32> {
+        entity_api::attribute_modifiers(self, entity, attribute)
     }
 
     fn collision_boxes(

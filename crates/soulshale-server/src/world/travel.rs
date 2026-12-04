@@ -934,6 +934,8 @@ impl ServerWorld {
             true,
             &soulshale_game::hooks::NoHooks,
         );
+        // No world saves it until it arrives: a stop meanwhile must not restore older data.
+        self.players.save_player(&self.level, None, id);
         let entity = self.level.entities.store.get(id)?;
         let (uuid, pos, velocity, rot) =
             (entity.uuid(), entity.pos(), entity.velocity(), entity.rot());
@@ -1260,12 +1262,7 @@ impl ServerWorld {
                     ),
                 );
             } else {
-                let keep_inventory = data
-                    .survival
-                    .keep_inventory_override
-                    .unwrap_or_else(|| rules.bool(Rule::KEEP_INVENTORY))
-                    || data.game_mode == GameMode::Spectator;
-                data.survival = data.survival.respawned(keep_inventory);
+                data.restore_after_death(rules.bool(Rule::KEEP_INVENTORY));
                 // `restoreFrom` → `setGameModeForPlayer`: the new player's abilities.
                 data.survival.update_abilities(data.game_mode);
             }

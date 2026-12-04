@@ -529,6 +529,7 @@ impl GameWorld {
                     .effects
                     .attribute(soulshale_game::effect::attribute::Attribute::LUCK, 0.0)
                     as f32,
+                dead: player.survival.is_dead_or_dying(),
             };
             let mut effects = soulshale_server::LevelEffects::default();
             let spectators = soulshale_base::hash::FxHashSet::default();
