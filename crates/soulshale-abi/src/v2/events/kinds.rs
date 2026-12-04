@@ -567,6 +567,12 @@ decl! {
             BORDER_CENTER_CHANGE = 0x711,
             /// Since 2.7. Lightning is about to strike ([`LightningEvent`](crate::v2::events::LightningEvent)); cancellable.
             LIGHTNING_STRIKE = 0x712,
+            /// Since 2.9. A chunk pregeneration is about to start in a world
+            /// ([`PregenEvent`](crate::v2::events::PregenEvent)); cancellable. Runs on the global owner.
+            WORLD_PREGEN_START = 0x713,
+            /// Since 2.9. A chunk pregeneration ended: done or cancelled
+            /// ([`PregenEvent`](crate::v2::events::PregenEvent)). Runs on the global owner.
+            WORLD_PREGEN_FINISH = 0x714,
             /// Since 2.7. A raid is about to start ([`RaidEvent`](crate::v2::events::RaidEvent)); cancellable.
             RAID_TRIGGER = 0x801,
             /// Since 2.7. A raid's wave spawned ([`RaidEvent`](crate::v2::events::RaidEvent)).
@@ -578,6 +584,23 @@ decl! {
             /// A Bedrock player answered or closed a form ([`FormResponseEvent`](crate::v2::events::FormResponseEvent)); runs on the
             /// global owner.
             BEDROCK_FORM_RESPONSE = 0x901,
+            /// Since 2.9. Maintenance mode is about to turn on or off
+            /// ([`MaintenanceEvent`](crate::v2::events::MaintenanceEvent)); cancellable. Runs on the global owner.
+            SERVER_MAINTENANCE = 0xA01,
+            /// Since 2.9. A restart is about to be scheduled
+            /// ([`RestartEvent`](crate::v2::events::RestartEvent)); cancellable. Runs on the global owner.
+            SERVER_RESTART_SCHEDULE = 0xA02,
+            /// Since 2.9. A scheduled restart was cancelled ([`RestartEvent`](crate::v2::events::RestartEvent)). Runs
+            /// on the global owner.
+            SERVER_RESTART_CANCEL = 0xA03,
+            /// Since 2.9. A backup is about to start ([`BackupEvent`](crate::v2::events::BackupEvent)); cancellable.
+            /// Runs on the global owner.
+            SERVER_BACKUP_START = 0xA04,
+            /// Since 2.9. A backup ended ([`BackupEvent`](crate::v2::events::BackupEvent)). Runs on the global owner.
+            SERVER_BACKUP_FINISH = 0xA05,
+            /// Since 2.9. A player is about to vanish or to be shown again
+            /// ([`VanishEvent`](crate::v2::events::VanishEvent)); cancellable. Runs on the global owner.
+            PLAYER_VANISH = 0xA06,
             /// The first kind `kind_of` hands out to plugin events ([`CustomEvent`](crate::v2::events::CustomEvent)).
             FIRST_CUSTOM = 0x10000,
         }

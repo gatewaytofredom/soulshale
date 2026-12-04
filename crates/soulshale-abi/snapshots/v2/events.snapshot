@@ -1,4 +1,4 @@
-abi 2.8
+abi 2.9
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -206,11 +206,19 @@ const event::BORDER_SIZE_CHANGE: u32 = 1807
 const event::BORDER_SIZE_FINISH: u32 = 1808
 const event::BORDER_CENTER_CHANGE: u32 = 1809
 const event::LIGHTNING_STRIKE: u32 = 1810
+const event::WORLD_PREGEN_START: u32 = 1811
+const event::WORLD_PREGEN_FINISH: u32 = 1812
 const event::RAID_TRIGGER: u32 = 2049
 const event::RAID_SPAWN_WAVE: u32 = 2050
 const event::RAID_FINISH: u32 = 2051
 const event::RAID_STOP: u32 = 2052
 const event::BEDROCK_FORM_RESPONSE: u32 = 2305
+const event::SERVER_MAINTENANCE: u32 = 2561
+const event::SERVER_RESTART_SCHEDULE: u32 = 2562
+const event::SERVER_RESTART_CANCEL: u32 = 2563
+const event::SERVER_BACKUP_START: u32 = 2564
+const event::SERVER_BACKUP_FINISH: u32 = 2565
+const event::PLAYER_VANISH: u32 = 2566
 const event::FIRST_CUSTOM: u32 = 65536
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
 const subscribe_flag::NESTED: u32 = 2
@@ -221,6 +229,7 @@ const login_reason::BANNED: u32 = 1
 const login_reason::NOT_WHITELISTED: u32 = 2
 const login_reason::FULL: u32 = 3
 const login_reason::PLUGIN: u32 = 4
+const login_reason::MAINTENANCE: u32 = 5
 const interact::USE_ON_BLOCK: u32 = 0
 const interact::USE_ITEM: u32 = 1
 const interact::LEFT_CLICK_BLOCK: u32 = 2
@@ -1558,6 +1567,30 @@ struct UnknownCommandEvent size=72 align=8
   command: Str @32
   message: Str @48
   message_out: *constTextOut @64
+struct MaintenanceEvent size=32 align=8
+  header: EventHeader @0
+  on: Bool @12
+  reason: Str @16
+struct RestartEvent size=32 align=8
+  header: EventHeader @0
+  seconds: u32 @12
+  reason: Str @16
+struct BackupEvent size=40 align=8
+  header: EventHeader @0
+  path: Str @16
+  ok: Bool @32
+struct PregenEvent size=48 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  center_x: i32 @20
+  center_z: i32 @24
+  radius: i32 @28
+  chunks: u64 @32
+  finished: Bool @40
+struct VanishEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  vanished: Bool @32
 struct Events size=40 align=8
   subscribe(plugin:PluginId,spec:In<SubscribeSpec>)->u64 [host] @8
   unsubscribe(plugin:PluginId,handler:u64) [host] @16

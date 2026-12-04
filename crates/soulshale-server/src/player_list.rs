@@ -69,6 +69,8 @@ pub struct PlayerEntry {
     pub own_weather: Option<bool>,
     /// The players plugins hide from this one (`hidePlayer`): off its tab list.
     pub hidden: Vec<u128>,
+    /// The player sees vanished players (`soulshale.command.vanish.see`).
+    pub sees_vanished: bool,
 }
 
 /// A player's connection with its chat inbox.
@@ -116,6 +118,7 @@ impl PlayerEntry {
             own_time: None,
             own_weather: None,
             hidden: Vec::new(),
+            sees_vanished: false,
         }
     }
 }
@@ -132,6 +135,10 @@ pub struct PlayerList {
     /// Some player may have its own time or weather: the time and weather packets look at
     /// the players one by one.
     own_views: std::sync::atomic::AtomicBool,
+    /// The vanished players (`/soulshale vanish`), online or not.
+    vanished: std::sync::RwLock<soulshale_base::hash::FxHashSet<u128>>,
+    /// Some player is vanished: only then are the lists filtered.
+    any_vanished: std::sync::atomic::AtomicBool,
 }
 
 impl PlayerList {
@@ -142,7 +149,104 @@ impl PlayerList {
             players: Mutex::new(Vec::new()),
             debug_requested: std::sync::atomic::AtomicBool::new(false),
             own_views: std::sync::atomic::AtomicBool::new(false),
+            vanished: std::sync::RwLock::default(),
+            any_vanished: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    fn vanished_set(
+        &self,
+    ) -> std::sync::RwLockReadGuard<'_, soulshale_base::hash::FxHashSet<u128>> {
+        self.vanished.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether any player is vanished.
+    pub fn any_vanished(&self) -> bool {
+        self.any_vanished.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Whether a player is vanished.
+    pub fn is_vanished(&self, uuid: u128) -> bool {
+        self.any_vanished() && self.vanished_set().contains(&uuid)
+    }
+
+    /// The vanished players, online or not.
+    pub fn vanished(&self) -> Vec<u128> {
+        self.vanished_set().iter().copied().collect()
+    }
+
+    /// Vanishes a player or shows it again; whether that changed anything.
+    pub fn set_vanished(&self, uuid: u128, vanished: bool) -> bool {
+        let mut set = self
+            .vanished
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        let changed = if vanished {
+            set.insert(uuid)
+        } else {
+            set.remove(&uuid)
+        };
+        self.any_vanished
+            .store(!set.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        changed
+    }
+
+    /// Records whether a player sees vanished players.
+    pub fn set_sees_vanished(&self, uuid: Uuid, sees: bool) {
+        if let Some(p) = self.lock().iter_mut().find(|p| p.uuid == uuid) {
+            p.sees_vanished = sees;
+        }
+    }
+
+    /// Whether `viewer` sees the player `other` in its tab list: neither hidden by a plugin
+    /// nor vanished for it.
+    fn lists(
+        viewer: &PlayerEntry,
+        other: u128,
+        vanished: Option<&soulshale_base::hash::FxHashSet<u128>>,
+    ) -> bool {
+        viewer.uuid.0 == other
+            || (!viewer.hidden.contains(&other)
+                && (viewer.sees_vanished || vanished.is_none_or(|v| !v.contains(&other))))
+    }
+
+    /// The tab list entries `viewer` sees, with current latencies.
+    pub fn info_entries_for(&self, viewer: Uuid) -> Vec<InfoEntry> {
+        let vanished = self.any_vanished().then(|| self.vanished_set());
+        let players = self.lock();
+        let Some(me) = players.iter().find(|p| p.uuid == viewer) else {
+            return Vec::new();
+        };
+        players
+            .iter()
+            .filter(|p| Self::lists(me, p.uuid.0, vanished.as_deref()))
+            .map(|p| InfoEntry {
+                latency: p.sink.latency_ms(),
+                ..p.info.clone()
+            })
+            .collect()
+    }
+
+    /// Online players that are not vanished (the server list's count and sample).
+    pub fn listed(&self) -> Vec<PlayerEntry> {
+        let vanished = self.any_vanished().then(|| self.vanished_set());
+        self.lock()
+            .iter()
+            .filter(|p| vanished.as_ref().is_none_or(|v| !v.contains(&p.uuid.0)))
+            .cloned()
+            .collect()
+    }
+
+    /// Number of online players that are not vanished.
+    pub fn listed_count(&self) -> usize {
+        if !self.any_vanished() {
+            return self.count();
+        }
+        let vanished = self.vanished_set();
+        self.lock()
+            .iter()
+            .filter(|p| !vanished.contains(&p.uuid.0))
+            .count()
     }
 
     fn has_own_views(&self) -> bool {
@@ -458,14 +562,16 @@ impl PlayerList {
     /// once; a player that hides some of them gets it without their entries.
     pub fn broadcast_info(&self, update: &PlayerInfoUpdate, except: Option<Uuid>) {
         let shared = SharedPacket::of(update);
+        let vanished = self.any_vanished().then(|| self.vanished_set());
         let targets: Vec<(Arc<dyn PacketSink>, Option<PlayerInfoUpdate>)> = self
             .lock()
             .iter()
             .filter(|p| Some(p.uuid) != except)
             .map(|p| {
-                let hides = |id: u128| p.hidden.contains(&id);
-                let own = (!p.hidden.is_empty() && update.entries.iter().any(|e| hides(e.id.0)))
-                    .then(|| PlayerInfoUpdate {
+                let hides = |id: u128| !Self::lists(p, id, vanished.as_deref());
+                let filters = !p.hidden.is_empty() || (vanished.is_some() && !p.sees_vanished);
+                let own = (filters && update.entries.iter().any(|e| hides(e.id.0))).then(|| {
+                    PlayerInfoUpdate {
                         actions: update.actions,
                         entries: update
                             .entries
@@ -473,7 +579,8 @@ impl PlayerList {
                             .filter(|e| !hides(e.id.0))
                             .cloned()
                             .collect(),
-                    });
+                    }
+                });
                 (Arc::clone(&p.sink), own)
             })
             .collect();

@@ -201,6 +201,11 @@ typedef struct SsConnectionCloseEvent SsConnectionCloseEvent;
 typedef struct SsSpawnLocationEvent SsSpawnLocationEvent;
 typedef struct SsServerCommandEvent SsServerCommandEvent;
 typedef struct SsUnknownCommandEvent SsUnknownCommandEvent;
+typedef struct SsMaintenanceEvent SsMaintenanceEvent;
+typedef struct SsRestartEvent SsRestartEvent;
+typedef struct SsBackupEvent SsBackupEvent;
+typedef struct SsPregenEvent SsPregenEvent;
+typedef struct SsVanishEvent SsVanishEvent;
 typedef struct SsCommandNode SsCommandNode;
 typedef struct SsCommandSpec SsCommandSpec;
 typedef struct SsSender SsSender;
@@ -5956,6 +5961,112 @@ struct SsUnknownCommandEvent {
 };
 
 /**
+ * Since 2.9. `SERVER_MAINTENANCE`.
+ */
+struct SsMaintenanceEvent {
+    /**
+     * Header; cancellable: the mode stays as it is.
+     */
+    SsEventHeader header;
+    /**
+     * Whether maintenance mode turns on (off: false).
+     */
+    SsBool on;
+    /**
+     * The reason (plain text; empty for none).
+     */
+    SsStr reason;
+};
+
+/**
+ * Since 2.9. `SERVER_RESTART_SCHEDULE` and `SERVER_RESTART_CANCEL`.
+ */
+struct SsRestartEvent {
+    /**
+     * Header; cancellable for `SERVER_RESTART_SCHEDULE`: no restart is scheduled.
+     */
+    SsEventHeader header;
+    /**
+     * Seconds until the restart (`SERVER_RESTART_CANCEL`: those that were left).
+     */
+    uint32_t seconds;
+    /**
+     * The reason (plain text; empty for none).
+     */
+    SsStr reason;
+};
+
+/**
+ * Since 2.9. `SERVER_BACKUP_START` and `SERVER_BACKUP_FINISH`.
+ */
+struct SsBackupEvent {
+    /**
+     * Header; cancellable for `SERVER_BACKUP_START`: no backup is made.
+     */
+    SsEventHeader header;
+    /**
+     * The archive (`SERVER_BACKUP_FINISH`); empty until then and when it failed.
+     */
+    SsStr path;
+    /**
+     * Whether the archive was written (`SERVER_BACKUP_FINISH`).
+     */
+    SsBool ok;
+};
+
+/**
+ * Since 2.9. `WORLD_PREGEN_START` and `WORLD_PREGEN_FINISH`.
+ */
+struct SsPregenEvent {
+    /**
+     * Header; cancellable for `WORLD_PREGEN_START`: nothing is generated.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * Chunk X of the center.
+     */
+    int32_t center_x;
+    /**
+     * Chunk Z of the center.
+     */
+    int32_t center_z;
+    /**
+     * Radius in chunks: the square of `2 * radius + 1` chunks on each side.
+     */
+    int32_t radius;
+    /**
+     * Chunks done (`WORLD_PREGEN_FINISH`; at the start those done before a restart).
+     */
+    uint64_t chunks;
+    /**
+     * Whether every chunk is done (`WORLD_PREGEN_FINISH`; false when cancelled).
+     */
+    SsBool finished;
+};
+
+/**
+ * Since 2.9. `PLAYER_VANISH`.
+ */
+struct SsVanishEvent {
+    /**
+     * Header; cancellable: the player stays as it is.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Whether it vanishes (false: it is shown again).
+     */
+    SsBool vanished;
+};
+
+/**
  * One node of a command tree.
  */
 struct SsCommandNode {
@@ -8924,7 +9035,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 8
+#define SS_EVENTS_MINOR 9
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -9400,7 +9511,7 @@ struct SsBossBars {
  */
 #define SS_SERVER_NAME "soulshale.server"
 #define SS_SERVER_MAJOR 2
-#define SS_SERVER_MINOR 1
+#define SS_SERVER_MINOR 2
 struct SsServer {
     uint32_t size;
     uint16_t major;
@@ -9469,6 +9580,54 @@ struct SsServer {
      * loaded, else the overworld).
      */
     SsStatus (*respawn_world)(SsPluginId plugin, SsWorldHandle *out);
+    /**
+     * Since 2.2. Whether maintenance mode is on (`/soulshale maintenance`).
+     */
+    SsStatus (*maintenance)(SsPluginId plugin, SsBool *out);
+    /**
+     * Since 2.2. Turns maintenance mode on (with a plain text reason, may be empty) or
+     * off, as `/soulshale maintenance on|off`: only players with
+     * `soulshale.command.maintenance.bypass` may join, players online stay. Applies with
+     * the next tick (after `SERVER_MAINTENANCE`, which may cancel it).
+     */
+    SsStatus (*set_maintenance)(SsPluginId plugin, SsBool on, SsStr reason);
+    /**
+     * Since 2.2. Schedules a restart in `seconds` with a countdown for the players, as
+     * `/soulshale restart`: the server saves and exits with `restart.exit-code`. Replaces
+     * a scheduled one. Applies with the next tick (after `SERVER_RESTART_SCHEDULE`).
+     */
+    SsStatus (*schedule_restart)(SsPluginId plugin, uint32_t seconds, SsStr reason);
+    /**
+     * Since 2.2. Cancels a scheduled restart; whether one was scheduled.
+     */
+    SsStatus (*cancel_restart)(SsPluginId plugin, SsBool *out);
+    /**
+     * Since 2.2. Starts a backup of the worlds (`backup.*`), as `/soulshale backup now`;
+     * `SERVER_BACKUP_FINISH` tells when it is written. Does nothing while one runs.
+     */
+    SsStatus (*start_backup)(SsPluginId plugin);
+    /**
+     * Since 2.2. Starts generating every chunk of the square of `2 * radius + 1` chunks
+     * around chunk `center_x`, `center_z` of a world, as `/soulshale pregen`, in the
+     * background without lag. `status::INVALID_ARGUMENT` for a radius below 1 or above
+     * 1875000, `status::LIMIT` when the world has one running.
+     */
+    SsStatus (*start_pregen)(SsPluginId plugin, SsWorldHandle world, int32_t center_x, int32_t center_z, int32_t radius);
+    /**
+     * Since 2.2. Cancels the chunk pregeneration of a world; whether one ran.
+     */
+    SsStatus (*cancel_pregen)(SsPluginId plugin, SsWorldHandle world, SsBool *out);
+    /**
+     * Since 2.2. Whether a player is vanished (`/soulshale vanish`), online or not.
+     */
+    SsStatus (*vanished)(SsPluginId plugin, SsUuid player, SsBool *out);
+    /**
+     * Since 2.2. Vanishes a player or shows it again, as `/soulshale vanish`: hidden
+     * from players without `soulshale.command.vanish.see` (world, tab list, server list,
+     * join and quit messages); kept across restarts. Applies with the next tick (after
+     * `PLAYER_VANISH`).
+     */
+    SsStatus (*set_vanished)(SsPluginId plugin, SsUuid player, SsBool vanished);
 };
 
 /**
@@ -11269,11 +11428,19 @@ struct SsMaps {
 #define SS_EVENT_BORDER_SIZE_FINISH 1808u
 #define SS_EVENT_BORDER_CENTER_CHANGE 1809u
 #define SS_EVENT_LIGHTNING_STRIKE 1810u
+#define SS_EVENT_WORLD_PREGEN_START 1811u
+#define SS_EVENT_WORLD_PREGEN_FINISH 1812u
 #define SS_EVENT_RAID_TRIGGER 2049u
 #define SS_EVENT_RAID_SPAWN_WAVE 2050u
 #define SS_EVENT_RAID_FINISH 2051u
 #define SS_EVENT_RAID_STOP 2052u
 #define SS_EVENT_BEDROCK_FORM_RESPONSE 2305u
+#define SS_EVENT_SERVER_MAINTENANCE 2561u
+#define SS_EVENT_SERVER_RESTART_SCHEDULE 2562u
+#define SS_EVENT_SERVER_RESTART_CANCEL 2563u
+#define SS_EVENT_SERVER_BACKUP_START 2564u
+#define SS_EVENT_SERVER_BACKUP_FINISH 2565u
+#define SS_EVENT_PLAYER_VANISH 2566u
 #define SS_EVENT_FIRST_CUSTOM 65536u
 
 /**
@@ -11296,6 +11463,7 @@ struct SsMaps {
 #define SS_LOGIN_REASON_NOT_WHITELISTED 2u
 #define SS_LOGIN_REASON_FULL 3u
 #define SS_LOGIN_REASON_PLUGIN 4u
+#define SS_LOGIN_REASON_MAINTENANCE 5u
 
 /**
  * What a player does (`InteractEvent::action`).

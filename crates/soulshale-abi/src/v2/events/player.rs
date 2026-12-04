@@ -24,6 +24,8 @@ decl! {
             FULL = 3,
             /// Refused by a plugin.
             PLUGIN = 4,
+            /// Since 2.9. Maintenance mode is on and the player may not bypass it.
+            MAINTENANCE = 5,
         }
         /// What a player does ([`InteractEvent::action`]).
         pub mod interact: u32 {

@@ -1112,6 +1112,26 @@ impl EventKind for LightningStrike {
     type Event<'a> = LightningEvent<'a>;
 }
 
+///  Since 2.9. A chunk pregeneration is about to start in a world
+///  (`PregenEvent`); cancellable. Runs on the global owner.
+#[derive(Debug)]
+pub enum WorldPregenStart {}
+
+impl EventKind for WorldPregenStart {
+    const KIND: u32 = abi::events::event::WORLD_PREGEN_START;
+    type Event<'a> = PregenEvent<'a>;
+}
+
+///  Since 2.9. A chunk pregeneration ended: done or cancelled
+///  (`PregenEvent`). Runs on the global owner.
+#[derive(Debug)]
+pub enum WorldPregenFinish {}
+
+impl EventKind for WorldPregenFinish {
+    const KIND: u32 = abi::events::event::WORLD_PREGEN_FINISH;
+    type Event<'a> = PregenEvent<'a>;
+}
+
 ///  Since 2.7. A raid is about to start (`RaidEvent`); cancellable.
 #[derive(Debug)]
 pub enum RaidTrigger {}
@@ -1156,4 +1176,63 @@ pub enum BedrockFormResponse {}
 impl EventKind for BedrockFormResponse {
     const KIND: u32 = abi::events::event::BEDROCK_FORM_RESPONSE;
     type Event<'a> = FormResponseEvent<'a>;
+}
+
+///  Since 2.9. Maintenance mode is about to turn on or off
+///  (`MaintenanceEvent`); cancellable. Runs on the global owner.
+#[derive(Debug)]
+pub enum ServerMaintenance {}
+
+impl EventKind for ServerMaintenance {
+    const KIND: u32 = abi::events::event::SERVER_MAINTENANCE;
+    type Event<'a> = MaintenanceEvent<'a>;
+}
+
+///  Since 2.9. A restart is about to be scheduled
+///  (`RestartEvent`); cancellable. Runs on the global owner.
+#[derive(Debug)]
+pub enum ServerRestartSchedule {}
+
+impl EventKind for ServerRestartSchedule {
+    const KIND: u32 = abi::events::event::SERVER_RESTART_SCHEDULE;
+    type Event<'a> = RestartEvent<'a>;
+}
+
+///  Since 2.9. A scheduled restart was cancelled (`RestartEvent`). Runs
+///  on the global owner.
+#[derive(Debug)]
+pub enum ServerRestartCancel {}
+
+impl EventKind for ServerRestartCancel {
+    const KIND: u32 = abi::events::event::SERVER_RESTART_CANCEL;
+    type Event<'a> = RestartEvent<'a>;
+}
+
+///  Since 2.9. A backup is about to start (`BackupEvent`); cancellable.
+///  Runs on the global owner.
+#[derive(Debug)]
+pub enum ServerBackupStart {}
+
+impl EventKind for ServerBackupStart {
+    const KIND: u32 = abi::events::event::SERVER_BACKUP_START;
+    type Event<'a> = BackupEvent<'a>;
+}
+
+///  Since 2.9. A backup ended (`BackupEvent`). Runs on the global owner.
+#[derive(Debug)]
+pub enum ServerBackupFinish {}
+
+impl EventKind for ServerBackupFinish {
+    const KIND: u32 = abi::events::event::SERVER_BACKUP_FINISH;
+    type Event<'a> = BackupEvent<'a>;
+}
+
+///  Since 2.9. A player is about to vanish or to be shown again
+///  (`VanishEvent`); cancellable. Runs on the global owner.
+#[derive(Debug)]
+pub enum PlayerVanish {}
+
+impl EventKind for PlayerVanish {
+    const KIND: u32 = abi::events::event::PLAYER_VANISH;
+    type Event<'a> = VanishEvent<'a>;
 }

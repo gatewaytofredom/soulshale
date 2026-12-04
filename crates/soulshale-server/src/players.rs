@@ -644,7 +644,8 @@ impl WorldPlayers {
             sink.send_shared(&packet);
         }
         // With join listeners the message goes out after them (they may change it).
-        if !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
+        let quiet = crate::operator::vanish::on_join(global, arrival.uuid, &mut player.connection);
+        if !quiet && !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
             global.players.broadcast_system(
                 join::joined_message(crate::scoreboard::display_name(global, &name, arrival.uuid)),
                 false,
@@ -663,7 +664,7 @@ impl WorldPlayers {
             sink.send_shared(&data);
         }
         // The tab list: everyone to the new player (itself included), the new player to everyone else.
-        let entries = global.players.info_entries();
+        let entries = global.players.info_entries_for(Uuid(arrival.uuid));
         sink.send(&join::player_info_add(&entries));
         if let Some(own) = entries.iter().find(|e| e.uuid == arrival.uuid) {
             global
@@ -1667,8 +1668,8 @@ impl WorldPlayers {
         let entities = &mut level.entities;
         entities.despawn(id);
         // Vanilla's order: the message, the entity removal (sent by the tracker this tick),
-        // then the tab list entry.
-        if let Some(message) = message {
+        // then the tab list entry. A vanished player leaves silently.
+        if let Some(message) = message.filter(|_| !global.players.is_vanished(uuid)) {
             global
                 .players
                 .broadcast_system(message, false, Some(Uuid(uuid)));
@@ -1969,28 +1970,10 @@ fn body_of(entities: &Entities, id: EntityId) -> Body {
     }
 }
 
-/// `GameType.byId` without a fallback.
-pub(crate) fn game_mode_by_id(id: i32) -> Option<GameMode> {
-    match id {
-        0 => Some(GameMode::Survival),
-        1 => Some(GameMode::Creative),
-        2 => Some(GameMode::Adventure),
-        3 => Some(GameMode::Spectator),
-        _ => None,
-    }
-}
-
-/// `GameType.getId`.
-pub(crate) fn game_mode_id(mode: GameMode) -> i32 {
-    match mode {
-        GameMode::Survival => 0,
-        GameMode::Creative => 1,
-        GameMode::Adventure => 2,
-        GameMode::Spectator => 3,
-    }
-}
-
+mod game_mode;
 mod pearls;
+
+pub(crate) use game_mode::{game_mode_by_id, game_mode_id};
 
 #[cfg(test)]
 mod gate_tests;

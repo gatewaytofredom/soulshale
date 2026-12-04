@@ -162,6 +162,27 @@ These apply to the whole server.
 | `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the archives, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
 | `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | `1` | Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
 
+#### `[maintenance]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `motd` | setting |  | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | Message of the day in the server list while maintenance mode is on (`§` colour codes like `motd`). Environment: `SOULSHALE_MAINTENANCE__MOTD`. |
+| `kick-message` | setting |  | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | Message of players refused or kicked while maintenance mode is on; the reason given to `/soulshale maintenance` follows on its own line. Environment: `SOULSHALE_MAINTENANCE__KICK_MESSAGE`. |
+
+#### `[restart]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
+| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
+| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+
+#### `[pregen]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `max-chunks-in-flight` | performance |  | `64` | `64` | `64` | `64` | `64` | `64` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Integer from 1 to 1024. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
+
 #### `[watchdog]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

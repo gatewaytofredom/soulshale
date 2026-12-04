@@ -67,7 +67,7 @@ output_by_pointer!(ServerStats);
 
 interface! {
     /// The server as a whole.
-    pub interface Server = "soulshale.server" (2, 1), export soulshale_server {
+    pub interface Server = "soulshale.server" (2, 2), export soulshale_server {
         /// Tick statistics and player counts.
         fn stats(plugin: PluginId) -> ServerStats [global];
         /// Replaces the server list's message of the day.
@@ -104,6 +104,36 @@ interface! {
         /// (`MinecraftServer.findRespawnDimension`: the world of the respawn data when it is
         /// loaded, else the overworld).
         fn respawn_world(plugin: PluginId) -> WorldHandle [global];
+        /// Since 2.2. Whether maintenance mode is on (`/soulshale maintenance`).
+        fn maintenance(plugin: PluginId) -> Bool [global];
+        /// Since 2.2. Turns maintenance mode on (with a plain text reason, may be empty) or
+        /// off, as `/soulshale maintenance on|off`: only players with
+        /// `soulshale.command.maintenance.bypass` may join, players online stay. Applies with
+        /// the next tick (after `SERVER_MAINTENANCE`, which may cancel it).
+        fn set_maintenance(plugin: PluginId, on: Bool, reason: Str) [global];
+        /// Since 2.2. Schedules a restart in `seconds` with a countdown for the players, as
+        /// `/soulshale restart`: the server saves and exits with `restart.exit-code`. Replaces
+        /// a scheduled one. Applies with the next tick (after `SERVER_RESTART_SCHEDULE`).
+        fn schedule_restart(plugin: PluginId, seconds: u32, reason: Str) [global];
+        /// Since 2.2. Cancels a scheduled restart; whether one was scheduled.
+        fn cancel_restart(plugin: PluginId) -> Bool [global];
+        /// Since 2.2. Starts a backup of the worlds (`backup.*`), as `/soulshale backup now`;
+        /// `SERVER_BACKUP_FINISH` tells when it is written. Does nothing while one runs.
+        fn start_backup(plugin: PluginId) [global];
+        /// Since 2.2. Starts generating every chunk of the square of `2 * radius + 1` chunks
+        /// around chunk `center_x`, `center_z` of a world, as `/soulshale pregen`, in the
+        /// background without lag. [`status::INVALID_ARGUMENT`] for a radius below 1 or above
+        /// 1875000, [`status::LIMIT`] when the world has one running.
+        fn start_pregen(plugin: PluginId, world: WorldHandle, center_x: i32, center_z: i32, radius: i32) [global];
+        /// Since 2.2. Cancels the chunk pregeneration of a world; whether one ran.
+        fn cancel_pregen(plugin: PluginId, world: WorldHandle) -> Bool [global];
+        /// Since 2.2. Whether a player is vanished (`/soulshale vanish`), online or not.
+        fn vanished(plugin: PluginId, player: Uuid) -> Bool [global];
+        /// Since 2.2. Vanishes a player or shows it again, as `/soulshale vanish`: hidden
+        /// from players without `soulshale.command.vanish.see` (world, tab list, server list,
+        /// join and quit messages); kept across restarts. Applies with the next tick (after
+        /// `PLAYER_VANISH`).
+        fn set_vanished(plugin: PluginId, player: Uuid, vanished: Bool) [global];
     }
 }
 

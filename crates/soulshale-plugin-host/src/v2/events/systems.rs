@@ -108,6 +108,14 @@ pub(crate) fn fire(
         | s::RAID_STOP
         | s::GENERIC_GAME_EVENT
         | s::LOOT_GENERATE => world(e, kind, text, c, conv, h),
+        s::WORLD_PREGEN_START
+        | s::WORLD_PREGEN_FINISH
+        | s::SERVER_MAINTENANCE
+        | s::SERVER_RESTART_SCHEDULE
+        | s::SERVER_RESTART_CANCEL
+        | s::SERVER_BACKUP_START
+        | s::SERVER_BACKUP_FINISH
+        | s::PLAYER_VANISH => server(e, kind, c, conv, h),
         _ => {
             if !block(e, kind, text, c, conv, h) {
                 block_more(e, kind, c, conv, h);
@@ -155,6 +163,60 @@ fn player_entity(e: &mut GameEvent<'_>, kind: u32, c: &mut bool, conv: &mut Conv
                 }
             );
             e.to = from_location(r.to);
+        }
+    }
+}
+
+/// The operator tools' events (`/soulshale`): `value` is the switch, the seconds or the
+/// chunks done, `text` the reason or the archive; a pregeneration's center is `pos` x and z,
+/// its radius `pos` y, `extra` whether it finished.
+fn server(e: &mut GameEvent<'_>, kind: u32, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
+    let on = u32::from(e.value != 0);
+    let text = soulshale_abi::v2::Str::new(e.text);
+    match e.kind {
+        s::WORLD_PREGEN_START | s::WORLD_PREGEN_FINISH => {
+            let world = conv.world(e.world);
+            record!(
+                h,
+                c,
+                kind,
+                e2::PregenEvent {
+                    world,
+                    center_x: e.pos[0],
+                    center_z: e.pos[2],
+                    radius: e.pos[1],
+                    chunks: u64::try_from(e.value).unwrap_or(0),
+                    finished: u32::from(e.extra != 0)
+                }
+            );
+        }
+        s::SERVER_MAINTENANCE => {
+            record!(h, c, kind, e2::MaintenanceEvent { on, reason: text });
+        }
+        s::SERVER_RESTART_SCHEDULE | s::SERVER_RESTART_CANCEL => {
+            record!(
+                h,
+                c,
+                kind,
+                e2::RestartEvent {
+                    seconds: u32::try_from(e.value).unwrap_or(0),
+                    reason: text
+                }
+            );
+        }
+        s::SERVER_BACKUP_START | s::SERVER_BACKUP_FINISH => {
+            record!(h, c, kind, e2::BackupEvent { path: text, ok: on });
+        }
+        _ => {
+            record!(
+                h,
+                c,
+                kind,
+                e2::VanishEvent {
+                    player: u(e.player),
+                    vanished: on
+                }
+            );
         }
     }
 }

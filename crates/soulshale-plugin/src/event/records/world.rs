@@ -706,6 +706,67 @@ impl<'a> LightningEvent<'a> {
     }
 }
 
+///  Since 2.9. `WORLD_PREGEN_START` and `WORLD_PREGEN_FINISH`.
+///
+/// The record of [`WorldPregenStart`](super::super::WorldPregenStart), [`WorldPregenFinish`](super::super::WorldPregenFinish).
+#[derive(Debug)]
+pub struct PregenEvent<'a> {
+    raw: &'a mut abi::events::PregenEvent,
+}
+
+impl<'a> Event<'a> for PregenEvent<'a> {
+    type Raw = abi::events::PregenEvent;
+
+    fn wrap(raw: &'a mut abi::events::PregenEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PregenEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PregenEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  Chunk X of the center.
+    pub fn center_x(&self) -> i32 {
+        self.raw.center_x
+    }
+
+    ///  Chunk Z of the center.
+    pub fn center_z(&self) -> i32 {
+        self.raw.center_z
+    }
+
+    ///  Radius in chunks: the square of `2 * radius + 1` chunks on each side.
+    pub fn radius(&self) -> i32 {
+        self.raw.radius
+    }
+
+    ///  Chunks done (`WORLD_PREGEN_FINISH`; at the start those done before a restart).
+    pub fn chunks(&self) -> u64 {
+        self.raw.chunks
+    }
+
+    ///  Whether every chunk is done (`WORLD_PREGEN_FINISH`; false when cancelled).
+    pub fn finished(&self) -> bool {
+        self.raw.finished != 0
+    }
+}
+
 ///  `RAID_TRIGGER`, `RAID_SPAWN_WAVE`, `RAID_FINISH` and `RAID_STOP`.
 ///
 /// The record of [`RaidTrigger`](super::super::RaidTrigger), [`RaidSpawnWave`](super::super::RaidSpawnWave), [`RaidFinish`](super::super::RaidFinish), [`RaidStop`](super::super::RaidStop).
@@ -822,6 +883,173 @@ impl<'a> FormResponseEvent<'a> {
     pub fn data(&self) -> &'a str {
         // SAFETY: the host's strings are valid during the handler.
         unsafe { crate::text::str(self.raw.data) }
+    }
+}
+
+///  Since 2.9. `SERVER_MAINTENANCE`.
+///
+/// The record of [`ServerMaintenance`](super::super::ServerMaintenance).
+#[derive(Debug)]
+pub struct MaintenanceEvent<'a> {
+    raw: &'a mut abi::events::MaintenanceEvent,
+}
+
+impl<'a> Event<'a> for MaintenanceEvent<'a> {
+    type Raw = abi::events::MaintenanceEvent;
+
+    fn wrap(raw: &'a mut abi::events::MaintenanceEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> MaintenanceEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::MaintenanceEvent {
+        self.raw
+    }
+
+    ///  Whether maintenance mode turns on (off: false).
+    pub fn on(&self) -> bool {
+        self.raw.on != 0
+    }
+
+    ///  The reason (plain text; empty for none).
+    pub fn reason(&self) -> &'a str {
+        // SAFETY: the host's strings are valid during the handler.
+        unsafe { crate::text::str(self.raw.reason) }
+    }
+}
+
+///  Since 2.9. `SERVER_RESTART_SCHEDULE` and `SERVER_RESTART_CANCEL`.
+///
+/// The record of [`ServerRestartSchedule`](super::super::ServerRestartSchedule), [`ServerRestartCancel`](super::super::ServerRestartCancel).
+#[derive(Debug)]
+pub struct RestartEvent<'a> {
+    raw: &'a mut abi::events::RestartEvent,
+}
+
+impl<'a> Event<'a> for RestartEvent<'a> {
+    type Raw = abi::events::RestartEvent;
+
+    fn wrap(raw: &'a mut abi::events::RestartEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> RestartEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::RestartEvent {
+        self.raw
+    }
+
+    ///  Seconds until the restart (`SERVER_RESTART_CANCEL`: those that were left).
+    pub fn seconds(&self) -> u32 {
+        self.raw.seconds
+    }
+
+    ///  The reason (plain text; empty for none).
+    pub fn reason(&self) -> &'a str {
+        // SAFETY: the host's strings are valid during the handler.
+        unsafe { crate::text::str(self.raw.reason) }
+    }
+}
+
+///  Since 2.9. `SERVER_BACKUP_START` and `SERVER_BACKUP_FINISH`.
+///
+/// The record of [`ServerBackupStart`](super::super::ServerBackupStart), [`ServerBackupFinish`](super::super::ServerBackupFinish).
+#[derive(Debug)]
+pub struct BackupEvent<'a> {
+    raw: &'a mut abi::events::BackupEvent,
+}
+
+impl<'a> Event<'a> for BackupEvent<'a> {
+    type Raw = abi::events::BackupEvent;
+
+    fn wrap(raw: &'a mut abi::events::BackupEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> BackupEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::BackupEvent {
+        self.raw
+    }
+
+    ///  The archive (`SERVER_BACKUP_FINISH`); empty until then and when it failed.
+    pub fn path(&self) -> &'a str {
+        // SAFETY: the host's strings are valid during the handler.
+        unsafe { crate::text::str(self.raw.path) }
+    }
+
+    ///  Whether the archive was written (`SERVER_BACKUP_FINISH`).
+    pub fn ok(&self) -> bool {
+        self.raw.ok != 0
+    }
+}
+
+///  Since 2.9. `PLAYER_VANISH`.
+///
+/// The record of [`PlayerVanish`](super::super::PlayerVanish).
+#[derive(Debug)]
+pub struct VanishEvent<'a> {
+    raw: &'a mut abi::events::VanishEvent,
+}
+
+impl<'a> Event<'a> for VanishEvent<'a> {
+    type Raw = abi::events::VanishEvent;
+
+    fn wrap(raw: &'a mut abi::events::VanishEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> VanishEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::VanishEvent {
+        self.raw
+    }
+
+    ///  The player.
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  Whether it vanishes (false: it is shown again).
+    pub fn vanished(&self) -> bool {
+        self.raw.vanished != 0
     }
 }
 

@@ -161,6 +161,40 @@ rules! {
             compression_level: u8 = "compression-level", Performance, range = [0, 9],
                 vanilla = 1;
         }
+        /// Maintenance mode (`/soulshale maintenance`): only players with
+        /// `soulshale.command.maintenance.bypass` (operators of level 3 by default) may join.
+        maintenance: MaintenanceRules = "maintenance" {
+            /// Message of the day in the server list while maintenance mode is on (`§` colour
+            /// codes like `motd`).
+            motd: String = "motd", Setting,
+                vanilla = "§cMaintenance - back soon".to_owned();
+            /// Message of players refused or kicked while maintenance mode is on; the reason
+            /// given to `/soulshale maintenance` follows on its own line.
+            kick_message: String = "kick-message", Setting,
+                vanilla = "The server is under maintenance. Please come back later.".to_owned();
+        }
+        /// Restarts (`/soulshale restart`): a countdown, then the server saves and exits with
+        /// `exit-code`, which a process manager (Docker, systemd, a panel) restarts.
+        restart: RestartRules = "restart" {
+            /// Exit code of a restart. A plain stop exits with 0, so a process manager that
+            /// restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts
+            /// after this code but not after `/stop`.
+            exit_code: u8 = "exit-code", Setting, range = [0, 255], vanilla = 75;
+            /// Times of day (`HH:MM`, the server's local time) of automatic restarts, each with
+            /// a countdown of `countdown` seconds before it. Empty: none.
+            schedule: Vec<String> = "schedule", Setting, vanilla = Vec::new();
+            /// Seconds of the countdown of `/soulshale restart` without seconds and of the
+            /// scheduled restarts.
+            countdown: u32 = "countdown", Setting, range = [0, 86_400], vanilla = 60;
+        }
+        /// Chunk pregeneration (`/soulshale pregen`).
+        pregen: PregenRules = "pregen" {
+            /// Chunks one world generates at once for a pregeneration. More finish sooner but
+            /// hold more memory; new chunks wait while a tick takes more than 80 % of its time,
+            /// so players never lag for it.
+            max_chunks_in_flight: u32 = "max-chunks-in-flight", Performance,
+                range = [1, 1024], vanilla = 64;
+        }
         /// The watchdog that detects a hanging server. The hard limit is `max-tick-time` in
         /// `server.properties`.
         watchdog: WatchdogRules = "watchdog" {

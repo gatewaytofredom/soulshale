@@ -36,33 +36,33 @@ const PROFILE_SECONDS: i32 = 10;
 const TYPES_SHOWN: usize = 15;
 
 /// A text of these commands: key `soulshale.command.<key>`, English fallback.
-fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
+pub(super) fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
     Component::translatable_args(format!("soulshale.command.{key}"), args).fallback(fallback)
 }
 
-fn named(text: impl Into<String>, color: NamedColor) -> Component {
+pub(super) fn named(text: impl Into<String>, color: NamedColor) -> Component {
     Component::text(text).color(Color::Named(color))
 }
 
-fn arg(c: Component) -> Arg {
+pub(super) fn arg(c: Component) -> Arg {
     Arg::Component(Box::new(c))
 }
 
-fn plain(text: impl Into<String>) -> Arg {
+pub(super) fn plain(text: impl Into<String>) -> Arg {
     Arg::String(text.into())
 }
 
-fn value(text: impl Into<String>) -> Arg {
+pub(super) fn value(text: impl Into<String>) -> Arg {
     arg(named(text, NamedColor::Aqua))
 }
 
-fn header(c: Component) -> Component {
+pub(super) fn header(c: Component) -> Component {
     c.color(Color::Named(NamedColor::Gold))
 }
 
 /// A failure with a text of these commands (the client knows no `soulshale.*` key, `%s`
 /// passes the translatable text with its fallback on).
-fn err(key: &str, fallback: &str) -> CommandError {
+pub(super) fn err(key: &str, fallback: &str) -> CommandError {
     CommandError::new(
         "%s",
         vec![ErrArg::Component(Box::new(t(key, fallback, vec![])))],
@@ -137,6 +137,8 @@ pub(crate) fn run(
         | SoulshaleOp::PluginsEnable
         | SoulshaleOp::PluginsDisable
         | SoulshaleOp::PluginsLoad => super::plugin_manager::run(op, parsed, source, global),
+        // The operator subcommands.
+        _ => super::admin_cmd::run(op, parsed, source, env),
     }
 }
 
@@ -161,6 +163,12 @@ fn help_lines(source: &CommandSource) -> Vec<Component> {
             "session" => " [mark [<note>]]",
             "replay" => " [list|load|play|pause|speed|seek|follow|info|stop]",
             "tablist" => " <targets> (set <header> <footer>|clear)",
+            "ping" | "vanish" => " [<player>]",
+            "save" => " [status]",
+            "maintenance" => " [on [<reason>]|kick [<reason>]|off]",
+            "restart" => " [<seconds> [<reason>]|cancel]",
+            "backup" => " [status|now|list]",
+            "pregen" => " <world> (<radius>|border) [<center>]|status|pause|resume|cancel",
             _ => "",
         };
         let command = format!("/soulshale {name}");
@@ -331,7 +339,10 @@ fn mspt_lines(windows: &[TickWindow], rate: f64) -> Vec<Component> {
 }
 
 /// The world of the optional `world` argument.
-fn world_arg(parsed: &Parsed<CommandId>, global: &Global) -> Result<Option<WorldId>, CommandError> {
+pub(super) fn world_arg(
+    parsed: &Parsed<CommandId>,
+    global: &Global,
+) -> Result<Option<WorldId>, CommandError> {
     if parsed.args.identifier("world").is_none() {
         return Ok(None);
     }
@@ -398,12 +409,12 @@ fn on_server(
     Ok(1)
 }
 
-fn not_running() -> CommandError {
+pub(super) fn not_running() -> CommandError {
     err("not_running", "The server is not running")
 }
 
 /// A label and a value: `Label: value`.
-fn field(key: &str, label: &str, value: Component) -> Component {
+pub(super) fn field(key: &str, label: &str, value: Component) -> Component {
     t(key, label, vec![arg(value)]).color(Color::Named(NamedColor::Gray))
 }
 
@@ -1156,7 +1167,7 @@ fn session_line(state: &crate::session_recording::RecordingState) -> Component {
 }
 
 /// The edition and client version of a player.
-fn client_text(bedrock: bool, details: Option<&soulshale_net::ClientDetails>) -> String {
+pub(super) fn client_text(bedrock: bool, details: Option<&soulshale_net::ClientDetails>) -> String {
     if bedrock {
         return "Bedrock (through the Bedrock frontend)".to_owned();
     }

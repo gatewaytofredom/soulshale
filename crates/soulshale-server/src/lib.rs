@@ -27,6 +27,7 @@ mod level;
 mod mobs;
 mod net;
 mod net_sink;
+mod operator;
 mod packs;
 mod player_list;
 mod players;

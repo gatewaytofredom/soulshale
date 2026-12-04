@@ -94,6 +94,8 @@ pub struct Global {
     pub(crate) server_data: std::sync::RwLock<Arc<soulshale_protocol::SharedPacket>>,
     /// The server icon (a 64x64 PNG) of `server_data`.
     pub(crate) server_icon: Option<Vec<u8>>,
+    /// The operator tools of `/soulshale`: maintenance mode, restarts, backups, pregeneration.
+    pub(crate) operator: crate::operator::OperatorState,
     /// This value itself, for work handed to other worlds.
     pub(crate) this: Weak<Global>,
 }

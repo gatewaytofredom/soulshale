@@ -18,7 +18,6 @@ use soulshale_chunk::slots::{
 };
 use soulshale_config::{Config, Profile, SOULSHALE_FILE, VanillaOr};
 use soulshale_light::BfsLightEngineProvider;
-use soulshale_storage::backup::BackupSettings;
 use soulshale_storage::player_data::{JsonFile, PlayerDataStore};
 use soulshale_storage::writer::FileWriter;
 use soulshale_storage::{IoPool, RegionStoreProvider, StoreSettings, WorldFormat, WorldLayout};
@@ -666,6 +665,11 @@ impl ServerBuilder {
             soulshale_game::random_sequences::RandomSequences::new(seed),
         ));
         let server_icon = crate::admin::server_icon_png(&dir, &config.properties.level_name);
+        let operator = crate::operator::OperatorState::load(&dir);
+        // Maintenance mode from the last run: the server list shows its message at once.
+        let motd = operator.maintenance_on().then(|| {
+            soulshale_protocol::text::Component::text(config.server.maintenance.motd.clone())
+        });
         let global = Arc::new_cyclic(|this| Global {
             clock,
             players: PlayerList::new(max_players),
@@ -715,14 +719,16 @@ impl ServerBuilder {
             replay_guard: (!config.server.debug.replay_library.is_empty())
                 .then(|| Arc::new(crate::replay_guard::Guard::default())),
             version: self.version.clone(),
-            motd: std::sync::Mutex::new(None),
+            motd: std::sync::Mutex::new(motd),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
                 soulshale_protocol::text::Component::text(config.properties.motd.clone()),
                 server_icon.clone(),
             )),
             server_icon,
+            operator,
             this: this.clone(),
         });
+        crate::operator::vanish::restore(&global);
         phases.lap("global");
         let services =
             crate::plugins::Services::new(&global, &compute, &config, &dir, &player_store);
@@ -1242,6 +1248,11 @@ impl Server {
         &self.config
     }
 
+    /// The shared state as the `Arc` work for other threads clones.
+    pub(crate) fn global_arc(&self) -> &Arc<Global> {
+        &self.global
+    }
+
     /// Server-wide state.
     pub fn global(&self) -> &Global {
         &self.global
@@ -1272,13 +1283,15 @@ impl Server {
         self.running = false;
     }
 
-    /// Runs the tick loop until the server is stopped, then shuts down.
-    pub fn run(mut self) {
+    /// Runs the tick loop until the server is stopped, then shuts down. Returns the process's
+    /// exit code: 0, or `restart.exit-code` after `/soulshale restart`.
+    pub fn run(mut self) -> u8 {
         let clock = self.global.clock;
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
         let mut last_overload_warning = self.next_tick;
         self.take_startup_messages();
+        crate::operator::pregen::resume(&mut self);
         while self.running {
             let now = clock.now();
             let (sprint_tick, finished, nanos_per_tick) = {
@@ -1326,7 +1339,9 @@ impl Server {
                 idle,
             ]);
         }
+        let code = self.global.operator.restart.exit_code();
         self.shutdown();
+        code
     }
 
     /// Vanilla's `tickServer`: pause check, global pre-phase, world phase, global post-phase.
@@ -1693,6 +1708,14 @@ impl Server {
                     vec![],
                 )),
             )
+        } else if let Some(message) = (!test_bot)
+            .then(|| crate::operator::maintenance::refusal(self, Uuid(uuid)))
+            .flatten()
+        {
+            (
+                soulshale_abi::v2::events::login_reason::MAINTENANCE,
+                Some(message),
+            )
         } else if let Some(reason) = crate::commands::ban_reason(access, uuid, Some(ip)) {
             (login_reason::BANNED, Some(reason))
         } else if players.count() >= players.max_players() && !access.bypasses_player_limit(uuid) {
@@ -1793,7 +1816,7 @@ impl Server {
 
     /// G2: player list and autosave.
     fn global_post_phase(&mut self) {
-        let online = self.global.players.count();
+        let online = self.global.players.listed_count();
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);
@@ -1818,7 +1841,7 @@ impl Server {
                 self.tick_count.is_multiple_of(20),
             );
             if sample_due || (query_due && properties.enable_query) {
-                let players = self.global.players.snapshot();
+                let players = self.global.players.listed();
                 if sample_due {
                     let listed: Vec<(String, u128, bool)> = players
                         .iter()
@@ -1846,6 +1869,7 @@ impl Server {
             self.next_backup = self.backup_due_after();
             self.start_backup();
         }
+        crate::operator::tick(self, self.tick_count);
     }
 
     /// Runs messages between ticks until the next tick is due (Vanilla's `waitUntilNextTick`:
@@ -2208,73 +2232,6 @@ impl Server {
                     w.when_saved(Box::new(move || done.world_saved()));
                 }),
             );
-        }
-    }
-
-    /// When the backup after one starting now is due.
-    fn backup_due_after(&self) -> Instant {
-        let minutes = self.config.server.backup.interval.get().unwrap_or(0);
-        Instant::now() + Duration::from_secs(u64::from(minutes) * 60)
-    }
-
-    /// Saves everything and archives the world on a background thread once the saves are
-    /// written (`backup.*`).
-    fn start_backup(&mut self) {
-        if self.backup.as_ref().is_some_and(|b| !b.is_finished()) {
-            log::warn!("Skipping a backup: the previous one is still running");
-            return;
-        }
-        let rules = &self.config.server.backup;
-        let settings = BackupSettings {
-            directory: self.dir.join(&rules.directory),
-            keep: rules.keep,
-            compression_level: rules.compression_level,
-        };
-        let level_name = self.config.properties.level_name.clone();
-        let mut sources: Vec<PathBuf> = Vec::new();
-        for world in self.global.dimensions.worlds() {
-            let dir = match self.global.dimensions.folder(world) {
-                Some(folder) => self.dir.join(folder),
-                None => self.layout.world_dir(
-                    &self.dir,
-                    &level_name,
-                    self.global.dimensions.name_or_overworld(world),
-                ),
-            };
-            // A world Paper created lies inside the default world's folder.
-            if !sources.iter().any(|s| dir.starts_with(s)) {
-                sources.push(dir);
-            }
-        }
-        let (saved, wait) = mpsc::channel::<()>();
-        self.save_everything(
-            false,
-            false,
-            Some(Box::new(move || {
-                let _ = saved.send(());
-            })),
-        );
-        let writer = self.global.level.writer().clone();
-        let thread = std::thread::Builder::new()
-            .name("Backup".to_owned())
-            .spawn(move || {
-                // A crashed world drops the sender; the backup is made anyway.
-                let _ = wait.recv();
-                writer.flush();
-                log::info!("Backing up level '{level_name}'");
-                let started = Instant::now();
-                match soulshale_storage::backup::create_backup(&level_name, &sources, &settings) {
-                    Ok(path) => log::info!(
-                        "Backup saved to {} ({:.1}s)",
-                        path.display(),
-                        started.elapsed().as_secs_f64()
-                    ),
-                    Err(e) => log::error!("Backup of level '{level_name}' failed: {e}"),
-                }
-            });
-        match thread {
-            Ok(thread) => self.backup = Some(thread),
-            Err(e) => log::error!("Cannot start the backup thread: {e}"),
         }
     }
 
@@ -2715,14 +2672,16 @@ impl Server {
         // Saving may take long; the watchdog must not kill the process now.
         self.watch.progress.store(0, Ordering::Relaxed);
         log::info!("Stopping server");
+        self.global.operator.pregen.save(self.global.operator.dir());
         self.global.plugins.disable_all();
+        let message = crate::operator::restart::kick_message(&self.global).unwrap_or_else(|| {
+            soulshale_protocol::text::Component::translatable(
+                "multiplayer.disconnect.server_shutdown",
+                vec![],
+            )
+        });
         for player in self.global.players.snapshot() {
-            player
-                .sink
-                .kick(soulshale_protocol::text::Component::translatable(
-                    "multiplayer.disconnect.server_shutdown",
-                    vec![],
-                ));
+            player.sink.kick(message.clone());
         }
         log::info!("Saving players");
         log::info!("Saving worlds");
@@ -3114,6 +3073,8 @@ impl Server {
     }
 }
 
+#[path = "server/backup.rs"]
+mod backup;
 #[path = "server/idle.rs"]
 mod idle;
 use idle::START_RELEASE_TICKS;

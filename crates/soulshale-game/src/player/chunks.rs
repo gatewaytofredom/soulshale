@@ -169,6 +169,17 @@ pub struct PlayerChunks {
     /// otherwise than by their default (`Player.showEntity` / `hideEntity`); empty for nearly
     /// every player, and then the entity tracker never asks.
     pub entity_overrides: soulshale_base::hash::FxHashMap<u128, bool>,
+    /// What vanish (`/soulshale vanish`) means for the player.
+    pub vanish: Vanish,
+}
+
+/// What vanish (`/soulshale vanish`) means for a player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Vanish {
+    /// The player is vanished: its entity is hidden by default.
+    pub vanished: bool,
+    /// The player sees vanished players (`soulshale.command.vanish.see`).
+    pub sees: bool,
 }
 
 impl PlayerChunks {
@@ -192,6 +203,7 @@ impl PlayerChunks {
             max_moving_rate: 0.0,
             sent_light: Vec::new(),
             entity_overrides: soulshale_base::hash::FxHashMap::default(),
+            vanish: Vanish::default(),
         }
     }
 

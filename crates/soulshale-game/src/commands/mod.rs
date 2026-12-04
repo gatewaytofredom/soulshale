@@ -577,12 +577,65 @@ pub enum SoulshaleOp {
     PluginsDisable,
     /// `soulshale plugins load <file>`: a plugin jar added while the server runs.
     PluginsLoad,
+    /// `soulshale maintenance`: whether maintenance mode is on.
+    Maintenance,
+    /// `soulshale maintenance on [<reason>]`.
+    MaintenanceOn,
+    /// `soulshale maintenance kick [<reason>]`: on, and players without bypass are kicked.
+    MaintenanceKick,
+    /// `soulshale maintenance off`.
+    MaintenanceOff,
+    /// `soulshale restart [<seconds> [<reason>]]`: a restart after a countdown.
+    Restart,
+    /// `soulshale restart cancel`.
+    RestartCancel,
+    /// `soulshale backup [status]`.
+    BackupStatus,
+    /// `soulshale backup now`.
+    BackupNow,
+    /// `soulshale backup list`.
+    BackupList,
+    /// `soulshale save [status]`: what the worlds still have to write.
+    SaveStatus,
+    /// `soulshale players`.
+    Players,
+    /// `soulshale ping [<player>]`.
+    Ping,
+    /// `soulshale worlds`.
+    Worlds,
+    /// `soulshale pregen <world> (<radius>|border) [<center>]`.
+    PregenStart,
+    /// `soulshale pregen status`.
+    PregenStatus,
+    /// `soulshale pregen pause [<world>]`.
+    PregenPause,
+    /// `soulshale pregen resume [<world>]`.
+    PregenResume,
+    /// `soulshale pregen cancel [<world>]`.
+    PregenCancel,
+    /// `soulshale dump`: a zip for bug reports.
+    Dump,
+    /// `soulshale vanish [<player>]`.
+    Vanish,
 }
 
 impl SoulshaleOp {
+    /// Permission node of `soulshale ping <player>` (another player's ping), with its default
+    /// level.
+    pub const PING_OTHERS: (&'static str, u8) =
+        ("soulshale.command.ping.others", level::GAMEMASTERS);
+    /// Permission node of `soulshale vanish <player>` (another player), with its default level.
+    pub const VANISH_OTHERS: (&'static str, u8) =
+        ("soulshale.command.vanish.others", level::ADMINS);
+    /// Permission node of seeing vanished players, with its default level.
+    pub const VANISH_SEE: (&'static str, u8) = ("soulshale.command.vanish.see", level::ADMINS);
+    /// Permission node of joining while maintenance mode is on, with its default level.
+    pub const MAINTENANCE_BYPASS: (&'static str, u8) =
+        ("soulshale.command.maintenance.bypass", level::ADMINS);
+
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 14] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 24] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -665,6 +718,66 @@ impl SoulshaleOp {
             SoulshaleOp::Plugins,
             "plugins",
             "soulshale.command.plugins",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Players,
+            "players",
+            "soulshale.command.players",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Ping,
+            "ping",
+            "soulshale.command.ping",
+            level::ALL,
+        ),
+        (
+            SoulshaleOp::Worlds,
+            "worlds",
+            "soulshale.command.worlds",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::SaveStatus,
+            "save",
+            "soulshale.command.save",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Vanish,
+            "vanish",
+            "soulshale.command.vanish",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Maintenance,
+            "maintenance",
+            "soulshale.command.maintenance",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Restart,
+            "restart",
+            "soulshale.command.restart",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::BackupStatus,
+            "backup",
+            "soulshale.command.backup",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::PregenStatus,
+            "pregen",
+            "soulshale.command.pregen",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Dump,
+            "dump",
+            "soulshale.command.dump",
             level::OWNERS,
         ),
     ];
