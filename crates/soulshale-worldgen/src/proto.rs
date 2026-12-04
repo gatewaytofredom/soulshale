@@ -6,7 +6,7 @@
 //! follow block changes; after it they are frozen and the four final heightmaps follow instead
 //! (`ChunkStatus.heightmapsAfter`).
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
@@ -115,6 +115,9 @@ pub struct ProtoChunk {
     /// Whether the final heightmaps equal a fresh `primeHeightmaps` of the blocks: true from
     /// the terrain's end until a block changes without updating them.
     final_heightmaps_exact: bool,
+    /// The world generation heightmaps of a chunk past the terrain stage that came from storage
+    /// ([`Self::defer_wg_heightmaps`]), in [`WgHeightmap`] order: primed at their first use.
+    lazy_wg: Option<Box<[OnceLock<[i32; 256]>; 2]>>,
     /// Positions (`BlockPos.asLong` layout is not needed: x, y, z) marked for post-processing.
     post_processing: Vec<(i32, i32, i32)>,
     /// Block entity data by position (`setBlockEntityNbt`, `DUMMY` placeholders included).
@@ -294,6 +297,7 @@ impl ProtoChunk {
             heightmaps: [[min_y; 256]; 6],
             terrain_done: false,
             final_heightmaps_exact: false,
+            lazy_wg: None,
             post_processing: Vec::new(),
             block_entities: FxHashMap::default(),
             block_ticks: ProtoTicks::default(),
@@ -323,6 +327,7 @@ impl ProtoChunk {
             heightmaps: [[min_y; 256]; 6],
             terrain_done: false,
             final_heightmaps_exact: false,
+            lazy_wg: None,
             post_processing: Vec::new(),
             block_entities: FxHashMap::default(),
             block_ticks: ProtoTicks::default(),
@@ -716,6 +721,17 @@ impl ProtoChunk {
         old
     }
 
+    /// A chunk past the terrain stage from storage: Vanilla saves only the final heightmaps then
+    /// (`ChunkStatus.heightmapsAfter`), so its `ProtoChunk.getHeight` primes a world generation
+    /// heightmap from the blocks at its first use and keeps it (block changes update only the
+    /// final ones). Features placed in the meantime count, the trees before the grass of the
+    /// same decoration (#499).
+    pub fn defer_wg_heightmaps(&mut self) {
+        if self.terrain_done {
+            self.lazy_wg = Some(Box::default());
+        }
+    }
+
     /// Ends the terrain stage: primes the final heightmaps from the blocks
     /// (`Heightmap.primeHeightmaps`); from now on block changes update them instead of the
     /// world generation heightmaps.
@@ -813,7 +829,33 @@ impl ProtoChunk {
     /// final heightmaps are only valid after [`Self::finish_terrain`].
     #[inline]
     pub fn heightmap(&self, kind: HeightmapKind, x: usize, z: usize) -> i32 {
+        if let Some(lazy) = &self.lazy_wg {
+            let map = match kind {
+                HeightmapKind::WorldSurfaceWg => Some(&lazy[0]),
+                HeightmapKind::OceanFloorWg => Some(&lazy[1]),
+                _ => None,
+            };
+            if let Some(map) = map {
+                return map.get_or_init(|| self.primed(kind))[x + z * 16] - 1;
+            }
+        }
         self.heightmaps[kind.id() as usize][x + z * 16] - 1
+    }
+
+    /// `Heightmap.primeHeightmaps` of one heightmap without keeping it.
+    #[cold]
+    fn primed(&self, kind: HeightmapKind) -> [i32; 256] {
+        let top = (self.highest_filled_section_index() + 1) * 16 + self.min_y;
+        std::array::from_fn(|column| {
+            let (x, z) = ((column & 15) as i32, (column >> 4) as i32);
+            (self.min_y..top)
+                .rev()
+                .find(|&y| {
+                    let state = self.block(x, y, z);
+                    state != BlockState::AIR && kind.matches(facts::block_flags(state.0))
+                })
+                .map_or(self.min_y, |y| y + 1)
+        })
     }
 
     /// `Heightmap.update(x, y, z, state)` of a world generation heightmap with local x/z and
@@ -1130,4 +1172,34 @@ pub fn void_air() -> BlockState {
     use std::sync::OnceLock;
     static VOID_AIR: OnceLock<BlockState> = OnceLock::new();
     *VOID_AIR.get_or_init(|| soulshale_data::block::ids::VOID_AIR.default_state())
+}
+
+#[cfg(test)]
+mod tests {
+    use soulshale_base::ChunkPos;
+
+    use super::{ProtoChunk, WgHeightmap};
+    use crate::blocks::default_state;
+    use crate::test_support::packs;
+
+    /// A chunk past the terrain stage from storage primes `WORLD_SURFACE_WG` at its first use
+    /// and keeps it, like Vanilla's `ProtoChunk.getHeight` (#499): a block placed before counts,
+    /// one placed after does not.
+    #[test]
+    fn stored_chunk_primes_world_generation_heightmaps_at_first_use() {
+        let _ = packs();
+        let stone = default_state("minecraft:stone");
+        let mut chunk = ProtoChunk::new(ChunkPos::new(0, 0), -64, 384, 0);
+        for y in -64..64 {
+            chunk.set_block(0, y, 0, stone);
+        }
+        chunk.finish_terrain();
+        let sections = chunk.take_sections();
+        let mut stored = ProtoChunk::from_sections(ChunkPos::new(0, 0), -64, sections, true);
+        stored.defer_wg_heightmaps();
+        stored.set_block(0, 70, 0, stone);
+        assert_eq!(stored.height_at(WgHeightmap::WorldSurface, 0, 0), 70);
+        stored.set_block(0, 80, 0, stone);
+        assert_eq!(stored.height_at(WgHeightmap::WorldSurface, 0, 0), 70);
+    }
 }
