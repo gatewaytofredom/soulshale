@@ -1201,6 +1201,19 @@ mod v2_world_fakes {
         ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::blocks::Light> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn drops(
+            &self,
+            _: WorldHandle,
+            _: BlockPos,
+            _: u64,
+            _: soulshale_abi::Uuid,
+            _: &mut dyn FnMut(&u64),
+        ) -> Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn signal(&self, _: WorldHandle, _: BlockPos, _: u32, _: u32) -> Result<u32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
 
     impl v2::BlocksWrite for FakeWorld {

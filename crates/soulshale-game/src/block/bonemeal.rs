@@ -64,6 +64,25 @@ pub fn fertilize(level: &mut Level, pos: BlockPos, stack: &mut ItemStack, player
     true
 }
 
+/// `BoneMealItem.applyBonemeal` for a plugin (Bukkit's `Block.applyBoneMeal`): bone meal on the
+/// block at `pos`, else in the water next to `face` of it, without an item or a player
+/// (`BLOCK_FERTILIZE` names none). Whether it was used; then the growth particles show.
+pub fn apply(level: &mut Level, pos: BlockPos, face: Direction) -> bool {
+    let mut stack = ItemStack::new(soulshale_data::item::ids::BONE_MEAL.0, 1);
+    let relative = pos.relative(face);
+    let at = if fertilize(level, pos, &mut stack, 0) {
+        pos
+    } else if super::is_face_sturdy(level.block(pos), face)
+        && grow_water_plant_from(level, relative, Some(face), &mut stack)
+    {
+        relative
+    } else {
+        return false;
+    };
+    level.level_event(None, 1505, at, 15);
+    true
+}
+
 /// `BoneMealItem.growWaterPlant` without a clicked face: bone meal in a water source grows
 /// seagrass (and corals in warm oceans) around it. Takes one bone meal and returns `true` if
 /// `pos` is a full water block.

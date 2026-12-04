@@ -23,7 +23,6 @@ pub fn drop_resources(
     let Some(data) = crate::player::play::game_data() else {
         return;
     };
-    let mut stacks = Vec::new();
     let tool = ItemStack::EMPTY;
     let Some(state) = loot_state(level, pos, state) else {
         return;
@@ -32,44 +31,19 @@ pub fn drop_resources(
     if state.block().info().kind == soulshale_data::block::BlockKind::BeehiveBlock {
         super::beehive::exploded(level, pos, state, breaker);
     }
-    let entity = level.block_entity(pos).cloned();
-    let kept = level.block_entities.kept_components(pos).cloned();
-    let components = |id: u16| {
-        entity
-            .as_ref()
-            .and_then(|e| crate::level::block_entity::collect_component_with(e, kept.as_ref(), id))
-    };
-    let block_entity_nbt = || {
-        entity
-            .as_ref()
-            .map(|e| crate::level::block_entity::save_full(e, kept.as_ref(), state, pos))
-    };
-    let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
+    let mut stacks = Vec::new();
     // `LootContext.Builder.create`: the table's random sequence, else the level random.
     let mut random = level.lend_random();
-    {
-        let world = crate::loot::LevelLootWorld::of(level, &level.entities, breaker);
-        let loot = BlockLootContext {
-            state,
-            tool: &tool,
-            enchantment_level: &|_| 0,
-            item_in_tag: &item_in_tag,
-            explosion_radius: None,
-            this_present: breaker.is_some(),
-            entity: None,
-            block_entity: Some(&components),
-            this_entity: breaker,
-            origin: Some(Vec3::new(
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y) + 0.5,
-                f64::from(pos.z) + 0.5,
-            )),
-            block_entity_nbt: Some(&block_entity_nbt),
-            world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
-        };
-        data.loot
-            .roll_block(level, pos, &loot, &mut random, &mut stacks);
-    }
+    block_loot(
+        level,
+        pos,
+        state,
+        &tool,
+        breaker,
+        &data,
+        &mut random,
+        &mut stacks,
+    );
     level.restore_random(random);
     if let Some(hooks) = level.hooks_for(soulshale_abi::event::BLOCK_DROP) {
         let player = breaker
@@ -90,6 +64,119 @@ pub fn drop_resources(
         pop_resource(level, pos, stack);
     }
     super::break_hooks::spawn_after_break(level, state, pos, &tool, true);
+}
+
+/// `Block.getDrops(state, level, pos, blockEntity, breaker, tool)`: the loot of `state` at `pos`
+/// broken with `tool` by `breaker` into `out`, from the table's random sequence, else from
+/// `random`. Changes nothing in the level but that sequence.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the parameters of Vanilla's getDrops plus the game data and the random"
+)]
+pub fn block_loot(
+    level: &Level,
+    pos: BlockPos,
+    state: BlockState,
+    tool: &ItemStack,
+    breaker: Option<EntityId>,
+    data: &crate::player::play::GameData,
+    random: &mut dyn crate::loot::LootRandom,
+    out: &mut Vec<ItemStack>,
+) {
+    let entity = level.block_entity(pos);
+    let kept = level.block_entities.kept_components(pos);
+    let components = |id: u16| {
+        entity.and_then(|e| crate::level::block_entity::collect_component_with(e, kept, id))
+    };
+    let block_entity_nbt =
+        || entity.map(|e| crate::level::block_entity::save_full(e, kept, state, pos));
+    let enchantment_level = |name: &str| data.enchantment_level(tool, name);
+    let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
+    let world = crate::loot::LevelLootWorld::of(level, &level.entities, breaker);
+    let loot = BlockLootContext {
+        state,
+        tool,
+        enchantment_level: &enchantment_level,
+        item_in_tag: &item_in_tag,
+        explosion_radius: None,
+        this_present: breaker.is_some(),
+        entity: None,
+        block_entity: Some(&components),
+        this_entity: breaker,
+        origin: Some(Vec3::new(
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5,
+        )),
+        block_entity_nbt: Some(&block_entity_nbt),
+        world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+    };
+    data.loot.roll_block(level, pos, &loot, random, out);
+}
+
+/// `spawnDestroyParticles`: `LevelEvent.PARTICLES_DESTROY_BLOCK` (none for fire; the straw bed
+/// sends its particles without the break sound).
+pub fn destroy_particles(level: &mut Level, pos: BlockPos, state: BlockState) {
+    if state.block() == soulshale_data::block::ids::STRAW_BED {
+        level.level_event(None, 2014, pos, i32::from(state.0));
+    } else if !super::is_fire(state) {
+        level.level_event(None, 2001, pos, i32::from(state.0));
+    }
+}
+
+/// A plugin's natural break of the block at `pos` (Bukkit's `Block.breakNaturally`): the break
+/// effects if `effects`, the loot rolled with `tool` by `breaker` and its experience if
+/// `drop` (and `experience`), no drop event; then the block becomes the fluid it holds.
+/// Whether the block changed (air does not).
+pub fn break_naturally(
+    level: &mut Level,
+    pos: BlockPos,
+    tool: &ItemStack,
+    breaker: Option<EntityId>,
+    drop: bool,
+    experience: bool,
+    effects: bool,
+) -> bool {
+    let state = level.block(pos);
+    if state.is_air() {
+        return false;
+    }
+    if effects {
+        destroy_particles(level, pos, state);
+    }
+    if drop
+        && let Some(data) = crate::player::play::game_data()
+        && let Some(loot) = loot_state(level, pos, state)
+    {
+        let mut stacks = Vec::new();
+        let mut random = level.lend_random();
+        block_loot(
+            level,
+            pos,
+            loot,
+            tool,
+            breaker,
+            &data,
+            &mut random,
+            &mut stacks,
+        );
+        level.restore_random(random);
+        for stack in stacks {
+            pop_resource(level, pos, stack);
+        }
+        super::break_hooks::spawn_after_break(level, state, pos, tool, experience);
+    }
+    let fluid = level.fluid(pos);
+    let destroyed = level.set_block(pos, fluid.block_state(), crate::level::update::ALL);
+    if destroyed {
+        let context = crate::level::game_event::GameEventContext::with_state(breaker, state);
+        level.game_event_block(
+            crate::level::game_event::events().block_destroy,
+            pos,
+            context,
+        );
+    }
+    destroyed
 }
 
 /// The most stacks a plugin may make a broken block drop.

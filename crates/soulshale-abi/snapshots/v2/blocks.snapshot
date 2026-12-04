@@ -1,11 +1,22 @@
-abi 2.0
+abi 2.1
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const block_limits::MAX_BOX_VOLUME: u32 = 16777216
+const destroy_flag::DROP_ITEMS: u32 = 1
+const destroy_flag::DROP_XP: u32 = 2
+const destroy_flag::EFFECTS: u32 = 4
+const destroy_flag::CHECK_TOOL: u32 = 8
+const signal_kind::DIRECT_TO: u32 = 0
+const signal_kind::NEIGHBOR: u32 = 1
+const signal_kind::SIGNAL: u32 = 2
+const signal_kind::DIRECT: u32 = 3
+const tick_kind::SCHEDULED: u32 = 0
+const tick_kind::RANDOM: u32 = 1
+const tick_kind::FLUID: u32 = 2
 struct Light size=8 align=4
   sky: u32 @0
   block: u32 @4
-struct Blocks size=104 align=8
+struct Blocks size=144 align=8
   parse_state(plugin:PluginId,text:Str)->BlockState [global] @8
   state_text(plugin:PluginId,state:BlockState)->Str [global] @16
   state_type(plugin:PluginId,state:BlockState)->Key [global] @24
@@ -18,3 +29,8 @@ struct Blocks size=104 align=8
   biome(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Key [read(world,pos)] @80
   set_biome(ctx:Ctx,world:WorldHandle,area:BlockBox,biome:Key) [write(world)] @88
   light(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Light [read(world,pos)] @96
+  destroy(ctx:Ctx,world:WorldHandle,pos:BlockPos,tool:ItemStack,breaker:Uuid,flags:u32)->Bool [write(world,pos)] @104
+  drops(ctx:Ctx,world:WorldHandle,pos:BlockPos,tool:ItemStack,breaker:Uuid)->Each<ItemStack> [read(world,pos)] @112
+  signal(ctx:Ctx,world:WorldHandle,pos:BlockPos,face:u32,kind:u32)->u32 [read(world,pos)] @120
+  bone_meal(ctx:Ctx,world:WorldHandle,pos:BlockPos,face:u32)->Bool [write(world,pos)] @128
+  tick_block(ctx:Ctx,world:WorldHandle,pos:BlockPos,kind:u32) [write(world,pos)] @136

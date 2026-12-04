@@ -1,4 +1,4 @@
-abi 2.0
+abi 2.1
 const block_type_flag::AIR: u32 = 1
 const block_type_flag::SOLID: u32 = 2
 const block_type_flag::OCCLUDING: u32 = 4
@@ -12,6 +12,16 @@ const block_type_flag::ITEM: u32 = 512
 const item_type_flag::EDIBLE: u32 = 1
 const item_type_flag::RECORD: u32 = 2
 const item_type_flag::COMPOSTABLE: u32 = 4
+const block_state_flag::RANDOM_TICKS: u32 = 1
+const block_state_flag::REQUIRES_TOOL: u32 = 2
+const block_state_flag::OCCLUDING: u32 = 4
+const block_state_flag::SIGNAL_SOURCE: u32 = 8
+const block_state_flag::ANALOG_OUTPUT: u32 = 16
+const block_state_flag::REDSTONE_CONDUCTOR: u32 = 32
+const push_reaction::NORMAL: u32 = 0
+const push_reaction::DESTROY: u32 = 1
+const push_reaction::BLOCK: u32 = 2
+const push_reaction::PUSH_ONLY: u32 = 3
 struct BlockTypeInfo size=36 align=4
   size: u32 @0
   default_state: BlockState @4
@@ -30,7 +40,21 @@ struct ItemTypeInfo size=28 align=4
   flags: u32 @16
   rarity: u32 @20
   equip_slot: u32 @24
-struct Data size=160 align=8
+struct BlockStateInfo size=52 align=4
+  size: u32 @0
+  flags: u32 @4
+  light_emission: u32 @8
+  map_color: u32 @12
+  push_reaction: u32 @16
+  destroy_speed: f32 @20
+  sound_volume: f32 @24
+  sound_pitch: f32 @28
+  break_sound: Key @32
+  step_sound: Key @36
+  place_sound: Key @40
+  hit_sound: Key @44
+  fall_sound: Key @48
+struct Data size=168 align=8
   config_load(plugin:PluginId,defaults:Str) [host] @8
   config_string(plugin:PluginId,key:Str)->Str [host] @16
   config_int(plugin:PluginId,key:Str)->i64 [host] @24
@@ -50,3 +74,4 @@ struct Data size=160 align=8
   data_packs(plugin:PluginId)->Each<Str> [global] @136
   block_type(plugin:PluginId,block:Key)->BlockTypeInfo [global] @144
   item_type(plugin:PluginId,item:Key)->ItemTypeInfo [global] @152
+  block_state_info(plugin:PluginId,state:BlockState)->BlockStateInfo [global] @160
