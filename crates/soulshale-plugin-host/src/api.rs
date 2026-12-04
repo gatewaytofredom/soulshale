@@ -1669,7 +1669,7 @@ unsafe extern "C" fn event_fire(
         // SAFETY: the plugin passes the context of its running callback, or null.
         let mut held = unsafe { ctx(raw) };
         let world = held.as_mut().and_then(|c| reborrow(&mut c.world));
-        match inner.fire_custom(kind, (plugin.local, plugin.id()), data, world, false) {
+        match inner.fire_custom_kind(kind, (plugin.local, plugin.id()), data, world, false) {
             Ok(_) if cancelled.is_null() => status::OK,
             Ok(c) => write(cancelled, u32::from(c)),
             Err(s) => s,
