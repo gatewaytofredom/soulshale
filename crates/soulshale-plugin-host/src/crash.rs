@@ -265,8 +265,8 @@ fn decide(
     let mut kept = String::new();
     for &(id, sha) in installed {
         let record = records.iter().find(|r| r.0 == id && r.1 == sha);
-        let crashed = crashes.contains(&(id, sha));
-        if skip_crashed && (crashed || record.is_some()) {
+        let fresh = crashes.contains(&(id, sha));
+        if skip_crashed && (fresh || record.is_some()) {
             let streak = record.map_or(1, |r| r.2);
             let _ = writeln!(kept, "{id}\t{sha}\t{streak}\t{now}");
             verdicts.push(Crashed::Skip {
@@ -275,7 +275,7 @@ fn decide(
             });
             continue;
         }
-        if !crashed {
+        if !fresh {
             // The last run did not crash in it: the streak ends.
             continue;
         }
@@ -435,6 +435,9 @@ mod tests {
         let (v, text) = decide(&text, &INSTALLED, 5000, true);
         assert_eq!(v, [skip("b")]);
         assert_eq!(text, "b\t2\t1\t5000\n");
-        assert!(decide(&text, &[("b", "new")], 6000, true).0.is_empty());
+        assert_eq!(
+            decide(&text, &[("b", "new")], 6000, true),
+            (Vec::new(), String::new())
+        );
     }
 }
