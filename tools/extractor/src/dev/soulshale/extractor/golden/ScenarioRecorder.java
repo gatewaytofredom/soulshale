@@ -45,6 +45,7 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.end.EnderDragonFight;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
@@ -421,6 +422,7 @@ public final class ScenarioRecorder {
         // `setChunkForced` loads the chunk at once (`getChunk`), which already promotes chunks
         // and asks for their entities: those loads wait for the settle's flush too.
         ParityHooks.deferEntityLoads(true);
+        predecorate(level, loading);
         for (int cx = loading.minX; cx <= loading.maxX; cx++) {
           for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
             level.setChunkForced(cx, cz, true);
@@ -763,6 +765,36 @@ public final class ScenarioRecorder {
       }
       f.setAccessible(true);
       f.setInt(spawner, counter.equals("tickDelay") ? 1200 : 0);
+    }
+  }
+
+  /**
+   * Decorates every chunk that forcing {@code area} decorates, one at a time in x, then z
+   * order, before the forcing (#499): Vanilla runs the features steps of a snapshot's missing
+   * chunks in the order its worker threads finish their terrain, which varies from run to run
+   * (#388), and features write into the neighbours. Their terrain comes first, all at once (it
+   * does not depend on the order). Soulshale's harness does the same ({@code
+   * server_world::predecorate}). The tickets expire with the settle's first purge.
+   */
+  private static void predecorate(ServerLevel level, Area area) throws Exception {
+    int ring = ChunkLevel.byStatus(ChunkStatus.FEATURES) - ChunkMap.FORCED_TICKET_LEVEL;
+    Method future =
+        ServerChunkCache.class.getDeclaredMethod(
+            "getChunkFutureMainThread", int.class, int.class, ChunkStatus.class, boolean.class);
+    future.setAccessible(true);
+    List<CompletableFuture<?>> terrain = new ArrayList<>();
+    for (int cx = area.minX - ring - 1; cx <= area.maxX + ring + 1; cx++) {
+      for (int cz = area.minZ - ring - 1; cz <= area.maxZ + ring + 1; cz++) {
+        terrain.add(
+            (CompletableFuture<?>)
+                future.invoke(level.getChunkSource(), cx, cz, ChunkStatus.TERRAIN, true));
+      }
+    }
+    level.getServer().managedBlock(() -> terrain.stream().allMatch(CompletableFuture::isDone));
+    for (int cx = area.minX - ring; cx <= area.maxX + ring; cx++) {
+      for (int cz = area.minZ - ring; cz <= area.maxZ + ring; cz++) {
+        level.getChunkSource().getChunk(cx, cz, ChunkStatus.FEATURES, true);
+      }
     }
   }
 

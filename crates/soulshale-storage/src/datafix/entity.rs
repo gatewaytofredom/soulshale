@@ -369,7 +369,7 @@ pub(super) fn step(c: &mut Compound, key: i32) {
             }
         }
         4888_0 => attribute_renames(c, item::nameplate),
-        _ => {}
+        _ => super::legacy::entity(c, key),
     }
 }
 

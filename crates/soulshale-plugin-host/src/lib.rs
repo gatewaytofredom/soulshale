@@ -28,6 +28,7 @@ pub mod loader;
 mod packets;
 mod scheduler;
 mod serial;
+mod serial_lock;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,7 @@ pub use goals::PluginGoal;
 pub use loader::{Manifest, Threading};
 pub use scheduler::ChunkRequestDone;
 use serial::SerialLock;
+use serial_lock::SerialLock;
 
 /// A message for players.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

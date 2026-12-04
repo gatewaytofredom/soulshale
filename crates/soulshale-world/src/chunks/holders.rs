@@ -82,6 +82,10 @@ thread_local! {
 }
 
 /// The cache of `TRACK` reads.
+#[allow(
+    clippy::inline_always,
+    reason = "part of the per-block read path; must fold into the const-generic caller"
+)]
 #[inline(always)]
 fn cache<const TRACK: bool>() -> &'static std::thread::LocalKey<Cell<LastSection>> {
     if TRACK { &LAST_TRACKED } else { &LAST }
@@ -197,6 +201,11 @@ impl Holders {
     /// `None` outside full chunks and the build height. A `TRACK` read (the world thread's
     /// `getBlockState`) stamps the chunk if its level is at most full ([`Holders::stamp`]); no
     /// other side effects.
+    #[allow(
+        clippy::inline_always,
+        reason = "the hottest block read (collisions, redstone, path finding): the cache hit must \
+                  inline into every caller"
+    )]
     #[inline(always)]
     pub(super) fn full_block<const TRACK: bool>(
         &self,
@@ -221,9 +230,9 @@ impl Holders {
         };
         Some((
             section.block(
-                (pos.x & 15) as u32,
-                (pos.y & 15) as u32,
-                (pos.z & 15) as u32,
+                (pos.x & 15).cast_unsigned(),
+                (pos.y & 15).cast_unsigned(),
+                (pos.z & 15).cast_unsigned(),
             ),
             loaded_now,
         ))
@@ -247,6 +256,10 @@ impl Holders {
     }
 
     /// The id of this table's entries in the cache of `TRACK` reads.
+    #[allow(
+        clippy::inline_always,
+        reason = "part of the per-block read path; must fold into the const-generic caller"
+    )]
     #[inline(always)]
     fn key<const TRACK: bool>(&self) -> u64 {
         if TRACK { self.tracked } else { self.id }
@@ -258,7 +271,8 @@ impl Holders {
     /// unloaded and loaded again within the purge may then miss its stamp.
     #[inline]
     pub(super) fn stamp_chunk(&self, chunk: ChunkPos, accessible_only: bool) {
-        let slot = (chunk.x as u32 ^ (chunk.z as u32).wrapping_mul(5)) as usize % STAMPED_LEN;
+        let slot = (chunk.x.cast_unsigned() ^ chunk.z.cast_unsigned().wrapping_mul(5)) as usize
+            % STAMPED_LEN;
         if STAMPED.with(|s| s[slot].get()) != (self.tracked, chunk) {
             self.stamp_chunk_slow(chunk, slot, accessible_only);
         }

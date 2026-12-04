@@ -7,6 +7,8 @@
 //! `SOULSHALE_SWEEP_VERBOSE=<n>` prints the first n differing blocks of each area,
 //! `SOULSHALE_SWEEP_LINES=<n>` lists n other differences per area (default 25) and
 //! `SOULSHALE_SWEEP_FILTER=<text>` compares only the files whose name contains the text.
+//! `SOULSHALE_SWEEP_PACKS=<datapacks folder>` adds world data packs (`cargo xtask worldgen
+//! packs`): selected like a new world's, their dimensions replace the built-in ones.
 //!
 //! Both sides run the same pipeline: structure starts, references, biomes and terrain on
 //! demand, then the features of every chunk of the area plus one ring, row-major (z outer). The
@@ -190,6 +192,40 @@ fn generator(kind: &str, seed: i64, dir: PathBuf) -> Generators {
         ),
         other => panic!("unknown sweep kind {other}"),
     };
+    let packs = common::packs();
+    // World packs (`SOULSHALE_SWEEP_PACKS`): their dimension replaces the built-in one, and the
+    // dimension type's height comes from the packs.
+    let stem: Option<Value> = env("SOULSHALE_SWEEP_PACKS")
+        .and_then(|_| packs.registry("minecraft:dimension"))
+        .and_then(|r| r.get(dimension))
+        .and_then(|e| serde_json::from_str(e.json.get()).ok());
+    let (min_y, height, has_sky_light) = if env("SOULSHALE_SWEEP_PACKS").is_some() {
+        let kind = stem
+            .as_ref()
+            .and_then(|s| s["type"].as_str())
+            .unwrap_or(dimension);
+        let ty: Value = packs
+            .registry("minecraft:dimension_type")
+            .and_then(|r| r.get(kind))
+            .and_then(|e| serde_json::from_str(e.json.get()).ok())
+            .expect("dimension type");
+        (
+            ty["min_y"]
+                .as_i64()
+                .and_then(|v| i32::try_from(v).ok())
+                .expect("min_y"),
+            ty["height"]
+                .as_i64()
+                .and_then(|v| i32::try_from(v).ok())
+                .expect("height"),
+            ty["has_skylight"].as_bool().unwrap_or(false),
+        )
+    } else {
+        (min_y, height, has_sky_light)
+    };
+    let pack_generator = stem.as_ref().map(|s| &s["generator"]).filter(|g| {
+        g["type"] == "minecraft:noise" && matches!(kind, "overworld" | "nether" | "end")
+    });
     let spec = DimensionSpec {
         noise_settings,
         biome_source: &source,
@@ -197,7 +233,6 @@ fn generator(kind: &str, seed: i64, dir: PathBuf) -> Generators {
         height,
         has_sky_light,
     };
-    let packs = common::packs();
     let terrain = if kind == "flat" {
         // The flat world preset's overworld generator, as the server builds it.
         let preset: Value = packs
@@ -221,11 +256,14 @@ fn generator(kind: &str, seed: i64, dir: PathBuf) -> Generators {
             Arc::new(StructureTemplateManager::new(packs)),
         )
         .expect("flat generator")
-    } else if kind == "inline" {
+    } else if kind == "inline" || pack_generator.is_some() {
         // A data pack dimension's generator with inline noise settings and biome source (#417),
-        // as the server builds it.
-        let generator: Value = serde_json::from_str(include_str!("data/inline_dimension.json"))
-            .expect("inline dimension");
+        // or a world pack's dimension, as the server builds it.
+        let generator: Value = match pack_generator {
+            Some(generator) => generator.clone(),
+            None => serde_json::from_str(include_str!("data/inline_dimension.json"))
+                .expect("inline dimension"),
+        };
         let settings = NoiseGeneratorSettings::from_holder(packs, &generator["settings"])
             .expect("inline noise settings");
         let spec = DimensionSpec {
@@ -938,6 +976,7 @@ fn sweep_matches_vanilla() {
     let mut known_limits = 0;
     let mut gen_time = 0.0;
     let mut gen_chunks = 0u64;
+    let mut per_kind: BTreeMap<String, (u32, f64)> = BTreeMap::new();
     for file in &files {
         let data = Compression::Gzip
             .decompress(&std::fs::read(file).expect("read"))
@@ -959,8 +998,12 @@ fn sweep_matches_vanilla() {
         );
         let started = Instant::now();
         let (chunks, trig_inputs) = generate(&*generator, x0, z0, size);
-        gen_time += started.elapsed().as_secs_f64();
+        let elapsed = started.elapsed().as_secs_f64();
+        gen_time += elapsed;
         gen_chunks += chunks.len() as u64;
+        let kind_total = per_kind.entry(kind.clone()).or_default();
+        kind_total.0 += u32::try_from(chunks.len()).unwrap_or(u32::MAX);
+        kind_total.1 += elapsed;
         let mut vanilla_names = Vec::new();
         let mut vanilla = Vec::new();
         while !r.done() {
@@ -1066,10 +1109,15 @@ fn sweep_matches_vanilla() {
             }
         }
     }
+    let speeds: Vec<String> = per_kind
+        .iter()
+        .map(|(kind, (chunks, secs))| format!("{kind} {:.1}", f64::from(*chunks) / secs.max(1e-9)))
+        .collect();
     let summary = format!(
         "# World generation sweep against Vanilla\n\n{} areas, {failed} with differences, {known_limits} more \
-         only from the known sin/cos ulp limit (#300); Soulshale generated {gen_chunks} compared chunks (with margins) in {gen_time:.1} s.\n\n{report}{}",
+         only from the known sin/cos ulp limit (#300); Soulshale generated {gen_chunks} compared chunks (with margins) in {gen_time:.1} s.\n\nChunks/s: {}.\n\n{report}{}",
         files.len(),
+        speeds.join(", "),
         if details.is_empty() {
             String::new()
         } else {

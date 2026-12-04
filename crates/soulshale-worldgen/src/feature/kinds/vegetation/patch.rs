@@ -107,9 +107,11 @@ impl PatchConfig {
                 if ctx.level.is_empty_block(pos)
                     && is_face_sturdy(below_state, self.surface.opposite(), SupportType::Full)
                 {
+                    // Java evaluates the depth before the extra bottom block chance.
+                    let depth = self.depth.sample(ctx.random);
                     let extra = self.extra_bottom_block_chance > 0.0
                         && ctx.random.next_float() < self.extra_bottom_block_chance;
-                    let depth = self.depth.sample(ctx.random) + i32::from(extra);
+                    let depth = depth + i32::from(extra);
                     if self.place_ground(ctx, below, depth) {
                         surface.insert(below);
                     }
