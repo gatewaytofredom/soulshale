@@ -47,6 +47,7 @@ mod idle;
 pub mod levels;
 mod light_change;
 mod order;
+mod promote;
 mod save;
 mod scheduled;
 pub mod simulation;
@@ -2926,81 +2927,6 @@ impl Chunks {
                 );
             }
         }
-    }
-
-    /// Makes a chunk that just became full live: its stored ticks move into the world's tick
-    /// queues (and the chunk is saved again for them) and its post-processing marks wait for
-    /// its neighbours.
-    fn promote(&mut self, pos: ChunkPos) {
-        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
-            holder.unpromoted = holder.level > FULL_LEVEL;
-            if holder.unpromoted {
-                return;
-            }
-        }
-        let Some(chunk) = self
-            .holders
-            .map_mut()
-            .get_mut(&pos)
-            .and_then(|h| h.chunk.as_mut())
-        else {
-            return;
-        };
-        if chunk.status != ChunkStatus::Full {
-            return;
-        }
-        let chunk = Arc::make_mut(chunk);
-        self.visibility_check.push(pos);
-        let blocks = std::mem::take(&mut chunk.block_ticks);
-        let fluids = std::mem::take(&mut chunk.fluid_ticks);
-        if !chunk.post_processing.is_empty() {
-            self.post_process.push(pos);
-        }
-        self.promoted.push(pos);
-        self.ticking_changed = true;
-        // Stored ticks hold delays relative to the save and stay pending until the chunk ticks;
-        // the next save writes them anew, even if nothing else changes (the new `LevelChunk` is
-        // unsaved).
-        let ticks = !blocks.is_empty() || !fluids.is_empty();
-        self.block_ticks.add_container(pos, blocks);
-        self.fluid_ticks.add_container(pos, fluids);
-        if ticks {
-            self.unpack_ticks.push(pos);
-            self.mark_dirty(pos);
-        }
-    }
-
-    /// `ChunkMap.prepareTickingChunk` → `startTickingChunk`: the stored ticks of chunks that
-    /// started ticking join the world's queues at the current game time, in the order the
-    /// chunks became full.
-    fn start_ticking(&mut self) {
-        if !std::mem::take(&mut self.ticking_changed) || self.unpack_ticks.is_empty() {
-            return;
-        }
-        let mut waiting = std::mem::take(&mut self.unpack_ticks);
-        waiting.retain(|&pos| {
-            if !self.block_ticks.has_pending(pos) && !self.fluid_ticks.has_pending(pos) {
-                return false;
-            }
-            if !self.is_ticking_chunk(pos) {
-                return true;
-            }
-            self.block_ticks.unpack(pos, self.game_time);
-            self.fluid_ticks.unpack(pos, self.game_time);
-            false
-        });
-        self.unpack_ticks = waiting;
-    }
-
-    /// Whether a chunk that became live since the start of the last [`Chunks::tick`] was
-    /// generated then rather than loaded (plugins' `ChunkLoadEvent.isNewChunk`).
-    pub fn generated_now(&self, pos: ChunkPos) -> bool {
-        self.generated_full.contains(&pos)
-    }
-
-    /// Chunks that became live since the last call (the game loads their block entities).
-    pub fn take_promoted(&mut self, out: &mut Vec<ChunkPos>) {
-        out.append(&mut self.promoted);
     }
 
     /// Live chunks the next [`Chunks::tick`] unloads unless a ticket comes back meanwhile (the
