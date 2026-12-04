@@ -42,6 +42,7 @@
 
 mod cold;
 mod holders;
+mod idle;
 pub mod levels;
 mod light_change;
 mod save;
@@ -705,10 +706,8 @@ pub struct Chunks {
     /// Chunks parked on a neighbour.
     waiters: FxHashMap<ChunkPos, Vec<ChunkPos>>,
     in_flight: usize,
-    /// The last tick a job was in flight, and whether the slots' job buffers were trimmed
-    /// since ([`IDLE_TRIM_TICKS`]).
-    last_busy: u64,
-    trimmed: bool,
+    /// What runs while no job is in flight ([`idle`]).
+    idle: idle::Idle,
     done_tx: DoneSender,
     done_rx: Mutex<Receiver<Done>>,
     /// This world's inbox for store results.
@@ -907,8 +906,7 @@ impl Chunks {
             urgent: Vec::new(),
             waiters: FxHashMap::default(),
             in_flight: 0,
-            last_busy: 0,
-            trimmed: true,
+            idle: idle::Idle::default(),
             done_tx: DoneSender { tx: done_tx, wake },
             done_rx: Mutex::new(done_rx),
             inbox_tx,
@@ -1816,19 +1814,6 @@ impl Chunks {
         self.run_cold();
         self.trim_when_idle();
         self.free_dead();
-    }
-
-    /// Frees the job buffers of the generator and the light engine once no job has been in
-    /// flight for [`IDLE_TRIM_TICKS`] (#291): idle memory stays as low as without them.
-    fn trim_when_idle(&mut self) {
-        if self.in_flight > 0 {
-            self.last_busy = self.tick;
-            self.trimmed = false;
-        } else if !self.trimmed && self.tick - self.last_busy >= IDLE_TRIM_TICKS {
-            self.trimmed = true;
-            self.slots.generator.trim_idle();
-            self.slots.light.release_memory();
-        }
     }
 
     /// The visibility of a chunk (`ChunkMap.onFullChunkStatusChange`): hidden unless it is
@@ -3168,6 +3153,7 @@ impl Chunks {
             let Some(mut holder) = self.holders.map_mut().remove(&pos) else {
                 continue;
             };
+            self.idle.unloaded += 1;
             if let Some(chunk) = holder.chunk.as_ref() {
                 self.forget_unkept_light(chunk);
             }
@@ -4196,9 +4182,6 @@ fn urgency(level: u8, reach: u8, urgent: bool) -> u8 {
 
 /// Added to the [`urgency`] of work outside the urgent areas: above every level.
 const NOT_URGENT: u8 = 64;
-
-/// Ticks without a chunk job after which the slots' job buffers are freed (30 s).
-const IDLE_TRIM_TICKS: u64 = 30 * 20;
 
 /// Restores Java's floating point environment on the calling worker before a generation or
 /// light job, in case a native library changed it (#291): logged once.
