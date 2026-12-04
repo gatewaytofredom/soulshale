@@ -549,23 +549,11 @@ pub fn hurt_used_item(
         .hooks()
         .filter(|h| crate::gameplay_events::wants_item(&***h))
         .cloned();
-    fn owner<'a>(
-        level: &'a Level,
-        hooks: Option<&'a (dyn crate::hooks::GameHooks + Send)>,
-        player: EntityId,
-    ) -> Option<crate::gameplay_events::ItemOwner<'a>> {
-        crate::gameplay_events::ItemOwner::of(
-            &level.entities,
-            hooks?,
-            crate::hooks::HookWorld::of(level),
-            player,
-        )
-    }
     let taken = if creative || amount <= 0 || !item::is_damageable(stack) {
         taken
     } else {
         crate::gameplay_events::item_damage(
-            owner(level, item_hooks.as_deref(), player),
+            item_owner(level, item_hooks.as_deref(), player),
             stack,
             taken,
             amount,
@@ -583,7 +571,9 @@ pub fn hurt_used_item(
     let item = stack.item;
     let before = item_hooks.is_some().then(|| stack.clone());
     if crate::durability::apply(stack, damage) {
-        if let (Some(owner), Some(before)) = (owner(level, item_hooks.as_deref(), player), before) {
+        if let (Some(owner), Some(before)) =
+            (item_owner(level, item_hooks.as_deref(), player), before)
+        {
             crate::gameplay_events::item_break(owner, &before);
         }
         level.award_stat(
@@ -593,6 +583,20 @@ pub fn hurt_used_item(
         );
         crate::durability::broken_on_level(level, player, slot);
     }
+}
+
+/// The player `player` of `level` as the owner of an item for the plugins' item events.
+fn item_owner<'a>(
+    level: &'a Level,
+    hooks: Option<&'a (dyn crate::hooks::GameHooks + Send)>,
+    player: EntityId,
+) -> Option<crate::gameplay_events::ItemOwner<'a>> {
+    crate::gameplay_events::ItemOwner::of(
+        &level.entities,
+        hooks?,
+        crate::hooks::HookWorld::of(level),
+        player,
+    )
 }
 
 /// `level.findBlocksIn(from, to).filterState(predicate).forEach`: the matching positions in

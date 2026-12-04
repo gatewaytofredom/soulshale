@@ -339,3 +339,28 @@ pub fn pre_spawn(
         (true, true) => PreSpawn::Abort,
     }
 }
+
+/// [`pre_spawn`] in `level` for natural spawning, or for the spawner at `spawner`.
+pub fn pre_spawn_in(
+    level: &crate::level::Level,
+    kind: soulshale_data::entity::EntityTypeId,
+    pos: soulshale_base::Vec3,
+    spawner: Option<soulshale_base::BlockPos>,
+) -> PreSpawn {
+    let Some(hooks) = level.hooks_for(v2::PRE_CREATURE_SPAWN) else {
+        return PreSpawn::Spawn;
+    };
+    let reason = if spawner.is_some() {
+        soulshale_abi::spawn_reason::SPAWNER
+    } else {
+        soulshale_abi::spawn_reason::NATURAL
+    };
+    pre_spawn(
+        &*hooks,
+        HookWorld::of(level),
+        kind.name(),
+        pos,
+        reason,
+        spawner,
+    )
+}

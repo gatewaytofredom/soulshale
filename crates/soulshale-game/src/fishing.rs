@@ -61,6 +61,28 @@ pub struct Bobber {
     pub hooked_network: i32,
 }
 
+/// Paper's `PlayerFishEvent` of a fish (`CAUGHT_FISH`) about to drop with `amount`
+/// experience: the experience, `None` when cancelled.
+fn catch_event(
+    env: &Env<'_>,
+    world: crate::hooks::HookWorld<'_>,
+    player: u128,
+    catch: &mut crate::hooks::FishCatch,
+    item: u128,
+    stack: &ItemStack,
+    amount: i32,
+) -> Option<i32> {
+    if !env.hooks.wants(soulshale_abi::event::PLAYER_FISH) {
+        return Some(amount);
+    }
+    catch.caught = item;
+    catch.experience = amount;
+    catch.item = Some(stack.clone());
+    env.hooks
+        .player_fish(world, player, "caught_fish", catch)
+        .then_some(catch.experience)
+}
+
 /// The `hand` number of a hand.
 fn hand_code(hand: Hand) -> u32 {
     match hand {
@@ -882,24 +904,15 @@ fn retrieve(
         let mut own = LegacyRandom::from_state(d.random_state);
         for stack in items {
             let (item_uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
-            let mut amount = own.next_int_bounded(6) + 1;
-            if env.hooks.wants(soulshale_abi::event::PLAYER_FISH) {
-                catch.caught = item_uuid;
-                catch.experience = amount;
-                catch.item = Some(stack.clone());
-                if !env.hooks.player_fish(
-                    crate::hooks::HookWorld::split(level, ents),
-                    uuid,
-                    state,
-                    &mut catch,
-                ) {
-                    if let Some(m) = ents.missile_mut(bobber) {
-                        m.random_state = own.state();
-                    }
-                    return 0;
+            let amount = own.next_int_bounded(6) + 1;
+            let world = crate::hooks::HookWorld::split(level, ents);
+            let Some(amount) = catch_event(env, world, uuid, &mut catch, item_uuid, &stack, amount)
+            else {
+                if let Some(m) = ents.missile_mut(bobber) {
+                    m.random_state = own.state();
                 }
-                amount = catch.experience;
-            }
+                return 0;
+            };
             let uuid = item_uuid;
             let (xa, ya, za) = (opos.x - bpos.x, opos.y - bpos.y, opos.z - bpos.z);
             let velocity = Vec3::new(

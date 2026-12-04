@@ -1286,7 +1286,7 @@ impl Digging {
         let tool = ctx.inventory.selected_item().clone();
         let amount = item_damage_event(
             ctx,
-            tool,
+            &tool,
             amount,
             i32::try_from(damage).unwrap_or(i32::MAX),
             infinite,

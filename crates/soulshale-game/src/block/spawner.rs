@@ -780,26 +780,13 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
             continue;
         }
         // Paper's `PreSpawnerSpawnEvent`: cancelled, the spawner starts a new delay.
-        if let Some(hooks) = level.hooks_for(soulshale_abi::v2::events::event::PRE_CREATURE_SPAWN) {
-            use crate::gameplay_events::PreSpawn;
-            match crate::gameplay_events::pre_spawn(
-                &*hooks,
-                crate::hooks::HookWorld::of(level),
-                type_id.name(),
-                spawn_pos,
-                soulshale_abi::spawn_reason::SPAWNER,
-                Some(pos),
-            ) {
-                PreSpawn::Spawn => {}
-                PreSpawn::Skip => {
-                    delayed = true;
-                    continue;
-                }
-                PreSpawn::Abort => {
-                    delayed = true;
-                    break;
-                }
+        let pre = crate::gameplay_events::pre_spawn_in(level, type_id, spawn_pos, Some(pos));
+        if pre != crate::gameplay_events::PreSpawn::Spawn {
+            delayed = true;
+            if pre == crate::gameplay_events::PreSpawn::Abort {
+                break;
             }
+            continue;
         }
         if kind.is_none() {
             // Entities besides mobs (`EntityType.loadEntityRecursive`): no mob checks, no

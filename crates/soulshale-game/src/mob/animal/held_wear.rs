@@ -36,9 +36,9 @@ pub fn hurt_held(
     let Some(s) = inventory.get_mut(i) else {
         return;
     };
-    let d = item::damage(s) + n;
-    let broke = crate::gameplay_events::apply_damage(owner, s, |s| {
-        crate::advancements::view::apply_damage(Some(advancements), Some(stats), s, d)
+    let damage = item::damage(s) + n;
+    let broke = crate::gameplay_events::apply_damage(owner, s, |stack| {
+        crate::advancements::view::apply_damage(Some(advancements), Some(stats), stack, damage)
     });
     if broke {
         let slot = match hand {

@@ -140,7 +140,11 @@ fn more(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
         }
         event::PRE_CREATURE_SPAWN => {
             let at = conv.location(e.to);
-            let [x, y, z] = e.pos;
+            let spawner = BlockPos {
+                x: e.pos[0],
+                y: e.pos[1],
+                z: e.pos[2],
+            };
             let r = record!(
                 h,
                 c,
@@ -149,7 +153,7 @@ fn more(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
                     kind,
                     at,
                     reason: e.cause,
-                    spawner: BlockPos { x, y, z },
+                    spawner,
                     abort: e.flags & 1
                 }
             );

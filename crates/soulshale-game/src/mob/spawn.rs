@@ -1434,23 +1434,10 @@ fn spawn_category_for_chunk<R: Round>(
             }
             // Paper's `PreCreatureSpawnEvent`.
             let pos_v = Vec3::new(xx, f64::from(y), zz);
-            if let Some(hooks) = round
-                .level()
-                .hooks_for(soulshale_abi::v2::events::event::PRE_CREATURE_SPAWN)
-            {
-                use crate::gameplay_events::PreSpawn;
-                match crate::gameplay_events::pre_spawn(
-                    &*hooks,
-                    crate::hooks::HookWorld::of(round.level()),
-                    entry.type_id.name(),
-                    pos_v,
-                    soulshale_abi::spawn_reason::NATURAL,
-                    None,
-                ) {
-                    PreSpawn::Spawn => {}
-                    PreSpawn::Skip => continue,
-                    PreSpawn::Abort => return,
-                }
+            match crate::gameplay_events::pre_spawn_in(round.level(), entry.type_id, pos_v, None) {
+                crate::gameplay_events::PreSpawn::Spawn => {}
+                crate::gameplay_events::PreSpawn::Skip => continue,
+                crate::gameplay_events::PreSpawn::Abort => return,
             }
             let Some(kind) = Kind::of(entry.type_id) else {
                 // Types without behaviour yet do not spawn; the attempt ends like a failed

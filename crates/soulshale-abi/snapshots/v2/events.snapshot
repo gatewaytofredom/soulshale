@@ -359,7 +359,7 @@ struct LaunchProjectileEvent size=40 align=8
   header: EventHeader @0
   player: Uuid @16
   projectile: Key @32
-struct FishEvent size=80 align=8
+struct FishEvent size=88 align=8
   header: EventHeader @0
   player: Uuid @16
   state: u32 @32
@@ -367,6 +367,7 @@ struct FishEvent size=80 align=8
   caught: Uuid @56
   hand: u32 @72
   experience: i32 @76
+  item: ItemStack @80
 struct PlayerBlockEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

@@ -1708,6 +1708,10 @@ struct SsFishEvent {
      * Since 2.3. The experience a fish drops; changeable.
      */
     int32_t experience;
+    /**
+     * Since 2.3. The item caught (`fish_state::CAUGHT_FISH`; empty otherwise).
+     */
+    SsItemStack item;
 };
 
 /**

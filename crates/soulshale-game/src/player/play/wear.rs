@@ -17,7 +17,7 @@ pub(super) fn hurt_and_break(ctx: &mut PlayContext<'_>, hand: Hand, amount: i32)
         &mut LevelRandom(&mut *ctx.level),
     );
     let creative = ctx.actor.creative();
-    let damage = item_damage_event(ctx, stack, damage, amount, creative);
+    let damage = item_damage_event(ctx, &stack, damage, amount, creative);
     let slot = match hand {
         Hand::MainHand => ctx.inventory.selected_item_mut(),
         Hand::OffHand => Some(&mut ctx.inventory.offhand),
@@ -46,7 +46,7 @@ pub(super) fn hurt_and_break(ctx: &mut PlayContext<'_>, hand: Hand, amount: i32)
 /// (`original` before Unbreaking): the damage to apply.
 pub(super) fn item_damage_event(
     ctx: &PlayContext<'_>,
-    stack: ItemStack,
+    stack: &ItemStack,
     damage: i32,
     original: i32,
     infinite: bool,
@@ -54,7 +54,7 @@ pub(super) fn item_damage_event(
     if infinite
         || original <= 0
         || stack.is_empty()
-        || !item::is_damageable(&stack)
+        || !item::is_damageable(stack)
         || !ctx
             .hooks
             .wants(soulshale_abi::v2::events::event::ITEM_DAMAGE)
@@ -66,7 +66,7 @@ pub(super) fn item_damage_event(
         ctx.level.hook_world(),
         ctx.actor.uuid,
     );
-    crate::gameplay_events::item_damage(Some(owner), &stack, damage, original)
+    crate::gameplay_events::item_damage(Some(owner), stack, damage, original)
 }
 
 /// The stack before it may break while a plugin listens to `PlayerItemBreakEvent`.
