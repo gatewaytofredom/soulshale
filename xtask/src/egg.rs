@@ -488,18 +488,20 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
              Vanilla in game; fast, multithreaded and low on RAM. The startup page shows the \
              essential settings first, then every server.properties and soulshale.toml \
              setting, grouped by area. For only the basic settings use the egg \
-             \"Soulshale (Simple)\". The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new \
-             versions on the next restart, other new versions appear after re-importing this \
-             egg. https://github.com/hthoene/soulshale",
+             \"Soulshale (Simple)\". The image (Startup page) picks the Minecraft version; the default \
+             \"Latest Minecraft\" always runs the newest release (the newest beta while no \
+             release exists) and follows new versions on the next restart, other new versions \
+             appear after re-importing this egg. https://github.com/hthoene/soulshale",
         ),
         Egg::Simple => (
             "Soulshale (Simple)",
             "Soulshale: a Minecraft Java Edition server that plays exactly like the official \
              one, but is faster and needs less memory. This egg shows only the basic \
              settings; everything else uses the defaults of the chosen server type. For every \
-             setting use the egg \"Soulshale\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new \
-             versions on the next restart, other new versions appear after re-importing this \
-             egg. \
+             setting use the egg \"Soulshale\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; the default \
+             \"Latest Minecraft\" always runs the newest release (the newest beta while no \
+             release exists) and follows new versions on the next restart, other new versions \
+             appear after re-importing this egg. \
              https://github.com/hthoene/soulshale",
         ),
     };
@@ -535,9 +537,10 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
     Ok(out)
 }
 
-/// The images the panel offers, the default first: one entry per Minecraft version of
-/// [`VERSIONS_PATH`] (the version of the sources first, then newest first), then the moving tags
-/// that follow new Minecraft versions. Tags as `scripts/release/meta.sh` pushes them.
+/// The images the panel offers, the default first: "Latest Minecraft" (`latest`: the newest stable
+/// release, or the newest beta while no stable release exists), then one entry per Minecraft
+/// version of [`VERSIONS_PATH`] (the version of the sources first, then newest first), then
+/// `beta`, which follows every new build. Tags as `scripts/release/meta.sh` pushes them.
 fn docker_images(root: &Path) -> Result<Value> {
     let mut versions = minecraft_versions(root)?;
     let current = current_version(root)?.id;
@@ -546,6 +549,10 @@ fn docker_images(root: &Path) -> Result<Value> {
         versions.insert(0, v);
     }
     let mut images = serde_json::Map::new();
+    images.insert(
+        "Latest Minecraft".to_owned(),
+        format!("{REPOSITORY}:latest").into(),
+    );
     for v in &versions {
         let (name, tag) = if v.channel == STABLE {
             (format!("Minecraft {}", v.id), format!("mc{}", v.id))
@@ -556,12 +563,6 @@ fn docker_images(root: &Path) -> Result<Value> {
             )
         };
         images.insert(name, format!("{REPOSITORY}:{tag}").into());
-    }
-    if versions.iter().any(|v| v.channel == STABLE) {
-        images.insert(
-            "Latest Minecraft".to_owned(),
-            format!("{REPOSITORY}:latest").into(),
-        );
     }
     // Stable releases move the beta tags too, so `beta` always holds the newest build.
     images.insert(
