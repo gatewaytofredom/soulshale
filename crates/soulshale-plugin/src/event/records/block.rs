@@ -476,7 +476,7 @@ impl<'a> DispenseEvent<'a> {
     }
 }
 
-///  `BLOCK_RECEIVE_GAME_EVENT`. Since 2.2.
+///  `BLOCK_RECEIVE_GAME_EVENT`. Since 2.3.
 ///
 /// The record of [`BlockReceiveGameEvent`](super::super::BlockReceiveGameEvent).
 #[derive(Debug)]

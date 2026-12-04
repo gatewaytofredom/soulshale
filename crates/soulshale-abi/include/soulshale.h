@@ -1936,7 +1936,7 @@ struct SsCustomClickEvent {
 };
 
 /**
- * `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.2.
+ * `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.3.
  */
 struct SsFoodLevelEvent {
     /**
@@ -1959,7 +1959,7 @@ struct SsFoodLevelEvent {
 };
 
 /**
- * `PLAYER_BUCKET`. Since 2.2.
+ * `PLAYER_BUCKET`. Since 2.3.
  */
 struct SsBucketEvent {
     /**
@@ -2006,7 +2006,7 @@ struct SsBucketEvent {
 };
 
 /**
- * `PLAYER_LOCALE_CHANGE`. Since 2.2.
+ * `PLAYER_LOCALE_CHANGE`. Since 2.3.
  */
 struct SsLocaleChangeEvent {
     /**
@@ -2024,7 +2024,7 @@ struct SsLocaleChangeEvent {
 };
 
 /**
- * `PLAYER_PICKUP_ARROW`. Since 2.2.
+ * `PLAYER_PICKUP_ARROW`. Since 2.3.
  */
 struct SsPickupArrowEvent {
     /**
@@ -2050,7 +2050,7 @@ struct SsPickupArrowEvent {
 };
 
 /**
- * `PLAYER_EGG_THROW`. Since 2.2.
+ * `PLAYER_EGG_THROW`. Since 2.3.
  */
 struct SsEggThrowEvent {
     /**
@@ -2085,7 +2085,7 @@ struct SsEggThrowEvent {
 };
 
 /**
- * `PLAYER_RECIPE_BOOK_CLICK`. Since 2.2.
+ * `PLAYER_RECIPE_BOOK_CLICK`. Since 2.3.
  */
 struct SsRecipeBookClickEvent {
     /**
@@ -2107,7 +2107,7 @@ struct SsRecipeBookClickEvent {
 };
 
 /**
- * `PLAYER_ADVANCEMENT_CRITERION`. Since 2.2.
+ * `PLAYER_ADVANCEMENT_CRITERION`. Since 2.3.
  */
 struct SsAdvancementCriterionEvent {
     /**
@@ -2643,7 +2643,7 @@ struct SsVehicleEvent {
 };
 
 /**
- * `ENTITY_REGAIN_HEALTH`. Since 2.2.
+ * `ENTITY_REGAIN_HEALTH`. Since 2.3.
  */
 struct SsRegainHealthEvent {
     /**
@@ -2669,7 +2669,7 @@ struct SsRegainHealthEvent {
 };
 
 /**
- * `ENTITY_COMBUST`. Since 2.2.
+ * `ENTITY_COMBUST`. Since 2.3.
  */
 struct SsCombustEvent {
     /**
@@ -2703,7 +2703,7 @@ struct SsCombustEvent {
 };
 
 /**
- * `ENTITY_SHOOT_BOW`. Since 2.2.
+ * `ENTITY_SHOOT_BOW`. Since 2.3.
  */
 struct SsShootBowEvent {
     /**
@@ -2745,7 +2745,7 @@ struct SsShootBowEvent {
 };
 
 /**
- * `ENTITY_CHANGE_BLOCK`. Since 2.2.
+ * `ENTITY_CHANGE_BLOCK`. Since 2.3.
  */
 struct SsChangeBlockEvent {
     /**
@@ -2775,7 +2775,7 @@ struct SsChangeBlockEvent {
 };
 
 /**
- * `POTION_SPLASH`. Since 2.2.
+ * `POTION_SPLASH`. Since 2.3.
  */
 struct SsPotionSplashEvent {
     /**
@@ -3052,7 +3052,7 @@ struct SsDispenseEvent {
 };
 
 /**
- * `BLOCK_RECEIVE_GAME_EVENT`. Since 2.2.
+ * `BLOCK_RECEIVE_GAME_EVENT`. Since 2.3.
  */
 struct SsBlockGameEvent {
     /**
@@ -9258,7 +9258,7 @@ struct SsMaps {
 #define SS_SUBSCRIBE_FLAG_NESTED 2u
 
 /**
- * What a player does with a bucket (`BucketEvent::action`). Since 2.2.
+ * What a player does with a bucket (`BucketEvent::action`). Since 2.3.
  */
 #define SS_BUCKET_ACTION_EMPTY 0u
 #define SS_BUCKET_ACTION_FILL 1u

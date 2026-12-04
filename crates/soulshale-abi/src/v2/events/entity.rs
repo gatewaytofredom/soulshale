@@ -403,7 +403,7 @@ decl! {
             /// The vehicle.
             pub vehicle: Uuid,
         }
-        /// `ENTITY_REGAIN_HEALTH`. Since 2.2.
+        /// `ENTITY_REGAIN_HEALTH`. Since 2.3.
         pub struct RegainHealthEvent {
             /// Header; cancellable: no health is regained.
             pub header: EventHeader,
@@ -416,7 +416,7 @@ decl! {
             /// One of [`regain_reason`].
             pub reason: u32,
         }
-        /// `ENTITY_COMBUST`. Since 2.2.
+        /// `ENTITY_COMBUST`. Since 2.3.
         pub struct CombustEvent {
             /// Header; cancellable: the entity does not catch fire.
             pub header: EventHeader,
@@ -433,7 +433,7 @@ decl! {
             /// The block that sets it on fire (for the cause block).
             pub pos: BlockPos,
         }
-        /// `ENTITY_SHOOT_BOW`. Since 2.2.
+        /// `ENTITY_SHOOT_BOW`. Since 2.3.
         pub struct ShootBowEvent {
             /// Header; cancellable: no projectile, the ammunition stays.
             pub header: EventHeader,
@@ -454,7 +454,7 @@ decl! {
             /// The force: a bow's draw (0 to 1), a crossbow's projectile speed.
             pub force: f32,
         }
-        /// `ENTITY_CHANGE_BLOCK`. Since 2.2.
+        /// `ENTITY_CHANGE_BLOCK`. Since 2.3.
         pub struct ChangeBlockEvent {
             /// Header; cancellable: the block stays.
             pub header: EventHeader,
@@ -469,7 +469,7 @@ decl! {
             /// The state the block is about to get.
             pub state: BlockState,
         }
-        /// `POTION_SPLASH`. Since 2.2.
+        /// `POTION_SPLASH`. Since 2.3.
         pub struct PotionSplashEvent {
             /// Header; cancellable: no effects are applied (the potion breaks anyway).
             pub header: EventHeader,

@@ -324,7 +324,7 @@ impl EventKind for PlayerCustomClick {
     type Event<'a> = CustomClickEvent<'a>;
 }
 
-///  Since 2.2. A player's food level is about to change: eating, exhaustion, the
+///  Since 2.3. A player's food level is about to change: eating, exhaustion, the
 ///  Saturation effect, cake (`FoodLevelEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerFoodLevelChange {}
@@ -334,7 +334,7 @@ impl EventKind for PlayerFoodLevelChange {
     type Event<'a> = FoodLevelEvent<'a>;
 }
 
-///  Since 2.2. A player is about to empty or fill a bucket
+///  Since 2.3. A player is about to empty or fill a bucket
 ///  (`BucketEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerBucket {}
@@ -344,7 +344,7 @@ impl EventKind for PlayerBucket {
     type Event<'a> = BucketEvent<'a>;
 }
 
-///  Since 2.2. A player's client reported another language
+///  Since 2.3. A player's client reported another language
 ///  (`LocaleChangeEvent`).
 #[derive(Debug)]
 pub enum PlayerLocaleChange {}
@@ -354,7 +354,7 @@ impl EventKind for PlayerLocaleChange {
     type Event<'a> = LocaleChangeEvent<'a>;
 }
 
-///  Since 2.2. A player is about to pick up an arrow or trident from the ground
+///  Since 2.3. A player is about to pick up an arrow or trident from the ground
 ///  (`PickupArrowEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerPickupArrow {}
@@ -364,7 +364,7 @@ impl EventKind for PlayerPickupArrow {
     type Event<'a> = PickupArrowEvent<'a>;
 }
 
-///  Since 2.2. An egg a player threw hit something and may hatch
+///  Since 2.3. An egg a player threw hit something and may hatch
 ///  (`EggThrowEvent`).
 #[derive(Debug)]
 pub enum PlayerEggThrow {}
@@ -374,7 +374,7 @@ impl EventKind for PlayerEggThrow {
     type Event<'a> = EggThrowEvent<'a>;
 }
 
-///  Since 2.2. A player clicked a recipe in the recipe book
+///  Since 2.3. A player clicked a recipe in the recipe book
 ///  (`RecipeBookClickEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerRecipeBookClick {}
@@ -384,7 +384,7 @@ impl EventKind for PlayerRecipeBookClick {
     type Event<'a> = RecipeBookClickEvent<'a>;
 }
 
-///  Since 2.2. A player is about to be granted a criterion of an advancement
+///  Since 2.3. A player is about to be granted a criterion of an advancement
 ///  (`AdvancementCriterionEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerAdvancementCriterion {}
@@ -634,7 +634,7 @@ impl EventKind for EntityAttributeChange {
     type Event<'a> = AttributeChangeEvent<'a>;
 }
 
-///  Since 2.2. A living entity is about to regain health
+///  Since 2.3. A living entity is about to regain health
 ///  (`RegainHealthEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityRegainHealth {}
@@ -644,7 +644,7 @@ impl EventKind for EntityRegainHealth {
     type Event<'a> = RegainHealthEvent<'a>;
 }
 
-///  Since 2.2. An entity is about to be set on fire
+///  Since 2.3. An entity is about to be set on fire
 ///  (`CombustEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityCombust {}
@@ -654,7 +654,7 @@ impl EventKind for EntityCombust {
     type Event<'a> = CombustEvent<'a>;
 }
 
-///  Since 2.2. An entity is about to shoot a bow or crossbow
+///  Since 2.3. An entity is about to shoot a bow or crossbow
 ///  (`ShootBowEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityShootBow {}
@@ -664,7 +664,7 @@ impl EventKind for EntityShootBow {
     type Event<'a> = ShootBowEvent<'a>;
 }
 
-///  Since 2.2. An entity is about to change a block (players only where Bukkit fires it
+///  Since 2.3. An entity is about to change a block (players only where Bukkit fires it
 ///  for them: melting powder snow, trampling farmland)
 ///  (`ChangeBlockEvent`); cancellable.
 #[derive(Debug)]
@@ -693,7 +693,7 @@ impl EventKind for ProjectileHit {
     type Event<'a> = ProjectileHitEvent<'a>;
 }
 
-///  Since 2.2. A splash potion is about to apply its effects
+///  Since 2.3. A splash potion is about to apply its effects
 ///  (`PotionSplashEvent`); cancellable.
 #[derive(Debug)]
 pub enum PotionSplash {}
@@ -944,7 +944,7 @@ impl EventKind for BlockDispense {
     type Event<'a> = DispenseEvent<'a>;
 }
 
-///  Since 2.2. A sculk sensor or shrieker is about to receive a game event
+///  Since 2.3. A sculk sensor or shrieker is about to receive a game event
 ///  (`BlockGameEvent`); cancellable.
 #[derive(Debug)]
 pub enum BlockReceiveGameEvent {}
