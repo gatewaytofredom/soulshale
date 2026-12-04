@@ -201,6 +201,18 @@ decl! {
             /// The arguments.
             pub args: Items<CommandArg>,
         }
+        /// What a command [`Commands::run`] ran ended with.
+        pub struct CommandResult {
+            /// Non-zero when the line's first word names a command the sender may use.
+            pub known: Bool,
+            /// Non-zero when the whole line parsed (else it did not run; the sender got the
+            /// error).
+            pub parsed: Bool,
+            /// The number of its successful results (more than one through `execute` forks).
+            pub successes: i32,
+            /// The sum of its result values (what `execute store result` stores of one result).
+            pub result: i32,
+        }
         /// A request for suggestions of a custom provider.
         pub struct SuggestRequest {
             /// Size of this record in bytes.
@@ -217,9 +229,11 @@ decl! {
     }
 }
 
+output_by_pointer!(CommandResult);
+
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (2, 0), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (2, 1), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
         /// name of a server command replaces it (the server's stays as `minecraft:<name>`), one
@@ -237,6 +251,18 @@ interface! {
         /// Whether a player has a permission node (0 or 1): the permission provider's answer,
         /// else the node's default.
         fn has_permission(plugin: PluginId, player: Uuid, node: Str) -> Bool [host];
+        /// (2.1) Runs a command line (without `/`) now, in the calling context, on `world` as
+        /// `sender` and answers how it ended, like Paper's `dispatchCommand`. The console
+        /// (`world` the overworld) runs at the world spawn with level 4, a player with its own
+        /// level, another entity with level 0, a command block with level 2 at its position.
+        /// The line runs on `world` only: what `execute in` sends to another world continues
+        /// there in that world's next tick. The sender's feedback goes out as usual; no
+        /// `ServerCommandEvent` fires. A command run from inside a running command nests at
+        /// most 16 deep, then [`status::ERROR`]. [`status::WRONG_OWNER`] when the context
+        /// does not own `world` (e.g. the read-only view of an event while the world ticks;
+        /// [`Commands::run_console`] queues instead); [`status::NOT_FOUND`] for a player or
+        /// entity sender that is not in `world`.
+        fn run(ctx: Ctx, world: WorldHandle, sender: In<Sender>, line: Str) -> CommandResult [write(world)];
     }
 }
 

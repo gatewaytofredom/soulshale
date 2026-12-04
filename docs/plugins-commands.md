@@ -28,7 +28,10 @@ load.command(
   `inv.sender()` tells who runs it (console, player, command block, entity), `inv.player()`
   fails for anything but a player.
 - `requires_level(2)` asks for an operator level, `requires("node")` for a permission node.
-- `soulshale_plugin::run_console("say hi")` runs any command as the console.
+- `soulshale_plugin::run_console("say hi")` runs any command as the console in the next
+  global phase. `WorldMut::run_command(Sender::Console, "say hi")` runs it now, in the
+  callback's context, and tells whether it parsed, its successes and its result value (Paper's
+  `dispatchCommand`); a world the context does not own answers `WRONG_OWNER`.
 
 ## Permissions
 

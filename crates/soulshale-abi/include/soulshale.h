@@ -206,6 +206,7 @@ typedef struct SsCommandSpec SsCommandSpec;
 typedef struct SsSender SsSender;
 typedef struct SsCommandArg SsCommandArg;
 typedef struct SsCommandInvocation SsCommandInvocation;
+typedef struct SsCommandResult SsCommandResult;
 typedef struct SsSuggestRequest SsSuggestRequest;
 typedef struct SsTitleSpec SsTitleSpec;
 typedef struct SsSoundSpec SsSoundSpec;
@@ -6123,6 +6124,29 @@ struct SsCommandInvocation {
 };
 
 /**
+ * What a command `Commands::run` ran ended with.
+ */
+struct SsCommandResult {
+    /**
+     * Non-zero when the line's first word names a command the sender may use.
+     */
+    SsBool known;
+    /**
+     * Non-zero when the whole line parsed (else it did not run; the sender got the
+     * error).
+     */
+    SsBool parsed;
+    /**
+     * The number of its successful results (more than one through `execute` forks).
+     */
+    int32_t successes;
+    /**
+     * The sum of its result values (what `execute store result` stores of one result).
+     */
+    int32_t result;
+};
+
+/**
  * A request for suggestions of a custom provider.
  */
 struct SsSuggestRequest {
@@ -8932,7 +8956,7 @@ struct SsEvents {
  */
 #define SS_COMMANDS_NAME "soulshale.commands"
 #define SS_COMMANDS_MAJOR 2
-#define SS_COMMANDS_MINOR 0
+#define SS_COMMANDS_MINOR 1
 struct SsCommands {
     uint32_t size;
     uint16_t major;
@@ -8964,6 +8988,20 @@ struct SsCommands {
      * else the node's default.
      */
     SsStatus (*has_permission)(SsPluginId plugin, SsUuid player, SsStr node, SsBool *out);
+    /**
+     * (2.1) Runs a command line (without `/`) now, in the calling context, on `world` as
+     * `sender` and answers how it ended, like Paper's `dispatchCommand`. The console
+     * (`world` the overworld) runs at the world spawn with level 4, a player with its own
+     * level, another entity with level 0, a command block with level 2 at its position.
+     * The line runs on `world` only: what `execute in` sends to another world continues
+     * there in that world's next tick. The sender's feedback goes out as usual; no
+     * `ServerCommandEvent` fires. A command run from inside a running command nests at
+     * most 16 deep, then `status::ERROR`. `status::WRONG_OWNER` when the context
+     * does not own `world` (e.g. the read-only view of an event while the world ticks;
+     * `Commands::run_console` queues instead); `status::NOT_FOUND` for a player or
+     * entity sender that is not in `world`.
+     */
+    SsStatus (*run)(SsContext *ctx, SsWorldHandle world, const SsSender *sender, SsStr line, SsCommandResult *out);
 };
 
 /**

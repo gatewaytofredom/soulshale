@@ -28,6 +28,7 @@ mod operator;
 mod pack_cmd;
 mod particle;
 mod player_data;
+pub(crate) mod plugin_run;
 pub(crate) mod plugin_manager;
 pub(crate) mod plugins_cmd;
 mod schedule;
