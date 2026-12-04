@@ -51,6 +51,13 @@
 //! of Bedrock players alone is not replayed at all (`bedrock-only`), the text of the others
 //! names them.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test harness: a broken scenario or golden must stop the test run loudly"
+)]
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;

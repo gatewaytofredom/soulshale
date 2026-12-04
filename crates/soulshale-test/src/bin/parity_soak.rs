@@ -15,6 +15,13 @@
 //! `--heap` is each recorder JVM's `-Xmx` (default 4G); the 6 GiB nightly host runs the world
 //! scenarios with less (#347).
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test harness: a broken scenario or golden must stop the test run loudly"
+)]
+
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Mutex;

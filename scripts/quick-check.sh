@@ -19,9 +19,9 @@ fmt=$!
 step cargo xtask codegen --check
 step cargo xtask egg --check
 step cargo xtask golden check
-# Clippy runs beside the parity tests once their build is done (#400).
-step cargo xtask parity quick -- \
-    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+# Clippy with the clean-code ratchet (#502) runs beside the parity tests once their build is
+# done (#400).
+step cargo xtask parity quick -- cargo xtask lints
 wait "$fmt" || status=1
 cat "$fmt_log"
 rm -f "$fmt_log"
