@@ -19,11 +19,12 @@
 <p align="center">
   <a href="https://soulshale.org">Website</a> ·
   <a href="https://docs.soulshale.org">Documentation</a> ·
-  <a href="https://github.com/hthoene/soulshale/releases">Downloads</a>
+  <a href="https://github.com/hthoene/soulshale/releases">Downloads</a> ·
+  <a href="https://discord.gg/WGErnQWZ9u">Discord</a>
 </p>
 
 > **Beta.** Soulshale `0.1.0-beta.8` is a beta. Back up your worlds and report problems in the
-> [issues](https://github.com/hthoene/soulshale/issues).
+> [issues](https://github.com/hthoene/soulshale/issues) or on [Discord](https://discord.gg/WGErnQWZ9u).
 
 ## Try it
 
