@@ -3442,6 +3442,27 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     if (inside.cobweb || inside.berry_bush.is_some() || feet_in_snow) && !player.survival.flying {
         crate::advancements::tracking::reset_fall_distance(player);
     }
+    if let Some(snow) = inside.powder_snow.filter(|_| feet_in_snow) {
+        // `PowderSnowBlock.entityInside`: the snowflakes of a player whose client reports a
+        // horizontal movement (`getKnownMovement`), with the level random.
+        let moved = player.connection.movement.known_movement;
+        if (moved.x != 0.0 || moved.z != 0.0) && env.random.next_boolean() {
+            let r = &mut *env.random;
+            let vx = f64::from((r.next_float() * 2.0 - 1.0) * 0.083_333_336);
+            let vz = f64::from((r.next_float() * 2.0 - 1.0) * 0.083_333_336);
+            let packet = crate::level::particles::packet(
+                crate::level::particles::simple("minecraft:snowflake"),
+                Vec3::new(pos.x, f64::from(snow.y + 1), pos.z),
+                0,
+                Vec3::new(vx, f64::from(0.05_f32), vz),
+                1.0,
+            );
+            player
+                .survival
+                .world_actions
+                .push(crate::mob::WorldAction::Particles(Box::new(packet)));
+        }
+    }
     // The `entityInside` effects that act at once.
     if inside.cactus {
         let source = DamageSource::of(env.types.cactus);

@@ -52,9 +52,11 @@ pub(super) fn tick_freezing(
     if !s.in_powder_snow || !freezes {
         s.ticks_frozen = (s.ticks_frozen - 2).max(0);
     }
-    // `removeFrost`, then `tryAddFrost` on a block that is not air: the speed penalty.
-    let mut changed = s
-        .effects
+    // `removeFrost`, then `tryAddFrost` on a block that is not air: the speed penalty. It
+    // stays dirty until the next sync (the next tick's `tickEffects`), as Vanilla's reaches
+    // the client with the next tracker pass (`ServerEntity.sendDirtyEntityData`), which runs
+    // before the players' connection tick.
+    s.effects
         .modifiers
         .remove(Attribute::MOVEMENT_SPEED, POWDER_SNOW_SPEED);
     let pos = entity.as_ref().pos();
@@ -77,10 +79,6 @@ pub(super) fn tick_freezing(
             f64::from(-0.05_f32 * percent),
             crate::effect::Operation::AddValue,
         );
-        changed = true;
-    }
-    if changed {
-        crate::effect::living::sync_player(entity, player, env);
     }
     let s = &mut player.survival;
     if s.tick_count % 40 == 0 && s.ticks_frozen >= crate::mob::living::TICKS_TO_FREEZE && freezes {
