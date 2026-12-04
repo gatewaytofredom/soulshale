@@ -1,0 +1,308 @@
+//! `soulshale.entities`: entities (players too) on their owner: where they are, spawning and
+//! removing them, properties, names, passengers, attributes, effects, persistent data.
+
+use super::prelude::*;
+
+decl! {
+    types {}
+    consts {
+        /// Properties of entities for `get` and `set` (players too; the `PLAYER_*` ones only
+        /// players). Flags are [`value_tag::BOOL`], counts [`value_tag::INT`], the others
+        /// [`value_tag::FLOAT`] unless they say otherwise; `set` converts numbers.
+        pub mod prop: u32 {
+            /// Health of a living entity (0 kills it).
+            HEALTH = 1,
+            /// Its maximum health (read only; the `max_health` attribute).
+            MAX_HEALTH = 2,
+            /// Absorption hearts.
+            ABSORPTION = 3,
+            /// Ticks it still burns.
+            FIRE_TICKS = 4,
+            /// Ticks it froze in powder snow.
+            FREEZE_TICKS = 5,
+            /// Air supply in ticks.
+            AIR = 6,
+            /// Fall distance in blocks.
+            FALL_DISTANCE = 7,
+            /// Without gravity.
+            NO_GRAVITY = 8,
+            /// Silent.
+            SILENT = 9,
+            /// Glowing (the flag of its data, not the effect).
+            GLOWING = 10,
+            /// Invulnerable (except to creative players and the void).
+            INVULNERABLE = 11,
+            /// A mob without AI.
+            NO_AI = 12,
+            /// A mob that never despawns.
+            PERSISTENT = 13,
+            /// Its custom name is always shown.
+            CUSTOM_NAME_VISIBLE = 14,
+            /// Invisible (the shared flag, not the effect).
+            INVISIBLE = 15,
+            /// On the ground (read only).
+            ON_GROUND = 16,
+            /// The age of an animal or villager (negative: a baby).
+            AGE = 17,
+            /// Ticks it exists (read only for players).
+            TICKS_LIVED = 18,
+            /// Ticks before it may use a portal again.
+            PORTAL_COOLDOWN = 19,
+            /// Sneaking (read only).
+            SNEAKING = 20,
+            /// Sprinting (read only).
+            SPRINTING = 21,
+            /// The entity's network id in packets (read only).
+            NETWORK_ID = 22,
+            /// The width of its bounding box in blocks, for its current pose and size (read
+            /// only).
+            WIDTH = 23,
+            /// The height of its bounding box in blocks (read only).
+            HEIGHT = 24,
+            /// Its yaw (`yRot`) in degrees; setting it turns it in place without a teleport.
+            YAW = 25,
+            /// Its pitch (`xRot`) in degrees, -90 to 90.
+            PITCH = 26,
+            /// The yaw of its head (`yHeadRot`) in degrees.
+            HEAD_YAW = 27,
+            /// The yaw of a living entity's body (`yBodyRot`) in degrees.
+            BODY_YAW = 28,
+            /// Its pose (`Pose` in protocol order: 0 standing, 1 fall flying, 2 sleeping, 3
+            /// swimming, 5 crouching, ...); set only for an NPC or a mannequin.
+            POSE = 29,
+            /// An NPC's Vanilla AI (its goals, target selection and kind-specific AI); its
+            /// navigation and movement run either way. [`status::INVALID_ARGUMENT`] for an
+            /// entity that is no NPC.
+            NPC_AI = 30,
+            /// Whether a mob follows a path of its navigation (read only).
+            NAVIGATING = 31,
+            /// Setting it makes a mob jump with its next AI tick; reads false.
+            JUMP = 32,
+            /// Whether a player NPC is shown in the tab list.
+            NPC_LISTED = 33,
+            /// The hand ([`hand`]) whose item a living entity uses now, -1 while it uses none
+            /// (read only).
+            ITEM_USE_HAND = 34,
+            /// Ticks the item use still takes (0 while none goes on). Set (players): the use
+            /// going on ends that many ticks from now.
+            ITEM_USE_REMAINING = 35,
+            /// Setting it to a hand ([`hand`]) starts using the item in that hand as
+            /// `LivingEntity.startUsingItem` does (players; reads 0).
+            ITEM_USE_START = 36,
+            /// Setting it ends the item use as one of [`item_use_end`] says; mobs take only
+            /// `STOP` (reads 0).
+            ITEM_USE_END = 37,
+            /// Ticks left in which hits only count by what they deal above the last one
+            /// (`invulnerableTime`).
+            NO_DAMAGE_TICKS = 38,
+            /// Players: food level, 0 to 20.
+            PLAYER_FOOD = 64,
+            /// Players: saturation, 0 to the food level.
+            PLAYER_SATURATION = 65,
+            /// Players: exhaustion, 0 to 40.
+            PLAYER_EXHAUSTION = 66,
+            /// Players: experience level.
+            PLAYER_XP_LEVEL = 67,
+            /// Players: progress to the next level, 0 to 1.
+            PLAYER_XP_PROGRESS = 68,
+            /// Players: total experience points (read only).
+            PLAYER_XP_TOTAL = 69,
+            /// Players: game mode, one of [`game_mode`] (set: as `/gamemode`, with its event).
+            PLAYER_GAME_MODE = 70,
+            /// Players: flying now.
+            PLAYER_FLYING = 71,
+            /// Players: may fly (a game mode change sets it again; taking it away ends the
+            /// flight).
+            PLAYER_MAY_FLY = 72,
+            /// Players: flying speed, -1 to 1 (Vanilla's default 0.05).
+            PLAYER_FLY_SPEED = 73,
+            /// Players: walking speed, -1 to 1 (Vanilla's default 0.1; set: the
+            /// `movement_speed` base too).
+            PLAYER_WALK_SPEED = 74,
+            /// Players: the selected hotbar slot, 0 to 8.
+            PLAYER_SELECTED_SLOT = 75,
+            /// Players: ignored by the night skip: counts as sleeping while another player
+            /// sleeps (not saved).
+            PLAYER_SLEEPING_IGNORED = 76,
+            /// Players: an own time, only sent to the player (not saved). Set: an own time that
+            /// runs on with the world's, this many ticks ahead (0: the world's time again).
+            /// Get: the offset, 0 without one.
+            PLAYER_TIME = 77,
+            /// Players: set: an own time that stands still at the world's day start plus this
+            /// many ticks. Get: whether the own time stands still.
+            PLAYER_TIME_FIXED = 78,
+            /// Players: an own weather, only sent to the player (not saved): 0 the world's, 1
+            /// clear, 2 downfall.
+            PLAYER_WEATHER = 79,
+        }
+        /// How [`prop::ITEM_USE_END`] ends an item use.
+        pub mod item_use_end: u32 {
+            /// `stopUsingItem`: the use stops without its effect.
+            STOP = 0,
+            /// `releaseUsingItem`, as when the client lets go: a drawn bow shoots, a trident is
+            /// thrown.
+            RELEASE = 1,
+            /// `completeUsingItem`: the use finishes now, a consumable is consumed.
+            COMPLETE = 2,
+        }
+        /// Flags of [`EffectSpec::flags`].
+        pub mod effect_flag: u32 {
+            /// Ambient (as from a beacon).
+            AMBIENT = 1,
+            /// Without particles.
+            HIDE_PARTICLES = 2,
+            /// Without the icon in the inventory and HUD.
+            HIDE_ICON = 4,
+        }
+        /// Attribute modifier operations, as `/attribute`.
+        pub mod attribute_op: u32 {
+            /// `add_value`.
+            ADD_VALUE = 0,
+            /// `add_multiplied_base`.
+            ADD_MULTIPLIED_BASE = 1,
+            /// `add_multiplied_total`.
+            ADD_MULTIPLIED_TOTAL = 2,
+        }
+        /// Limits of entity queries.
+        pub mod entity_limits: u32 {
+            /// The longest side of a box `in_box` takes, in blocks.
+            MAX_BOX_SIDE = 2048,
+        }
+    }
+    structs {
+        /// An entity to spawn (`spawn`).
+        pub struct SpawnSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Its type, e.g. the key of `minecraft:zombie`.
+            pub kind: Key,
+            /// Where.
+            pub pos: Vec3,
+            /// Yaw in degrees.
+            pub yaw: f32,
+            /// Pitch in degrees.
+            pub pitch: f32,
+            /// Data as `/summon` takes it (SNBT); empty for none.
+            pub nbt: Str,
+        }
+        /// An entity as `in_box` reports it.
+        pub struct EntityInfo {
+            /// Its UUID.
+            pub uuid: Uuid,
+            /// Its position.
+            pub pos: Vec3,
+            /// Yaw in degrees.
+            pub yaw: f32,
+            /// Pitch in degrees.
+            pub pitch: f32,
+            /// Its type.
+            pub kind: Key,
+        }
+        /// An attribute's base and its value with modifiers.
+        pub struct AttributeValue {
+            /// The base value.
+            pub base: f64,
+            /// The value with every modifier.
+            pub value: f64,
+        }
+        /// An attribute modifier.
+        pub struct AttributeModifier {
+            /// Its id (`namespace:path`; without a namespace the plugin's id).
+            pub id: Str,
+            /// Its amount.
+            pub amount: f64,
+            /// One of [`attribute_op`].
+            pub operation: u32,
+        }
+        /// An effect to give (`add_effect`).
+        pub struct EffectSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The effect, e.g. the key of `minecraft:speed`.
+            pub effect: Key,
+            /// Duration in ticks (-1: infinite).
+            pub duration_ticks: i32,
+            /// Amplifier (0 is level I).
+            pub amplifier: i32,
+            /// Bits of [`effect_flag`].
+            pub flags: u32,
+        }
+    }
+}
+
+output_by_pointer!(AttributeValue);
+
+interface! {
+    /// Entities on their owner.
+    pub interface Entities = "soulshale.entities" (2, 0), export soulshale_entities {
+        /// Where the entity is.
+        fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
+        /// Its type.
+        fn kind(ctx: Ctx, entity: Uuid) -> Key [read(entity)];
+        /// Teleports the entity; players may go to another world, other entities only within
+        /// theirs.
+        fn teleport(ctx: Ctx, entity: Uuid, to: In<Location>) [write(entity)];
+        /// Sets the entity's motion in blocks per tick (at most 10 per axis).
+        fn set_velocity(ctx: Ctx, entity: Uuid, velocity: Vec3) [write(entity)];
+        /// Spawns an entity as `/summon` does; writes its UUID.
+        fn spawn(ctx: Ctx, world: WorldHandle, spec: In<SpawnSpec>) -> Uuid [write(world)];
+        /// Removes an entity (not a player).
+        fn remove(ctx: Ctx, entity: Uuid) [write(entity)];
+        /// The entities within a radius of a position, nearest first, of one type
+        /// ([`key::NONE`]: any).
+        fn near(ctx: Ctx, world: WorldHandle, center: Vec3, radius: f64, kind: Key) -> Each<Uuid> [read(world)];
+        /// The entities whose bounding box intersects a box (each side at most
+        /// [`entity_limits::MAX_BOX_SIDE`]), in the order of the world's entity sections, of
+        /// one type ([`key::NONE`]: any).
+        fn in_box(ctx: Ctx, world: WorldHandle, area: Aabb, kind: Key) -> Each<EntityInfo> [read(world)];
+        /// A property ([`prop`]).
+        fn get(ctx: Ctx, entity: Uuid, prop: u32) -> Value [read(entity)];
+        /// Changes a property ([`prop`]).
+        fn set(ctx: Ctx, entity: Uuid, prop: u32, value: In<Value>) [write(entity)];
+        /// The custom name as JSON text; [`status::NOT_FOUND`] without one.
+        fn name(ctx: Ctx, entity: Uuid) -> Str [read(entity)];
+        /// Sets the custom name; an empty text removes it.
+        fn set_name(ctx: Ctx, entity: Uuid, name: Text) [write(entity)];
+        /// The passengers, first the controlling one.
+        fn passengers(ctx: Ctx, entity: Uuid) -> Each<Uuid> [read(entity)];
+        /// The vehicle; [`status::NOT_FOUND`] when it rides nothing.
+        fn vehicle(ctx: Ctx, entity: Uuid) -> Uuid [read(entity)];
+        /// Mounts the entity on a vehicle as `/ride mount` (it leaves its old vehicle).
+        fn mount(ctx: Ctx, entity: Uuid, vehicle: Uuid) [write(entity)];
+        /// Dismounts the entity as `/ride dismount`.
+        fn dismount(ctx: Ctx, entity: Uuid) [write(entity)];
+        /// An attribute of a living entity, e.g. the key of `minecraft:movement_speed`.
+        fn attribute(ctx: Ctx, entity: Uuid, attribute: Key) -> AttributeValue [read(entity)];
+        /// Sets an attribute's base value as `/attribute ... base set`.
+        fn set_attribute_base(ctx: Ctx, entity: Uuid, attribute: Key, base: f64) [write(entity)];
+        /// The modifiers of an attribute, its own then those of a player's equipment.
+        fn modifiers(ctx: Ctx, entity: Uuid, attribute: Key) -> Each<AttributeModifier> [read(entity)];
+        /// Adds an attribute modifier as `/attribute ... modifier add`.
+        fn add_modifier(ctx: Ctx, entity: Uuid, attribute: Key, modifier: In<AttributeModifier>) [write(entity)];
+        /// Removes an attribute modifier by its id.
+        fn remove_modifier(ctx: Ctx, entity: Uuid, attribute: Key, id: Str) [write(entity)];
+        /// Gives a living entity an effect.
+        fn add_effect(ctx: Ctx, entity: Uuid, effect: In<EffectSpec>) [write(entity)];
+        /// Removes an effect ([`key::NONE`]: all).
+        fn remove_effect(ctx: Ctx, entity: Uuid, effect: Key) [write(entity)];
+        /// The entity's data as `/data get entity` shows it, as SNBT.
+        fn nbt(ctx: Ctx, entity: Uuid) -> Str [read(entity)];
+        /// Merges SNBT into the entity's data as `/data merge entity` (not players).
+        fn merge_nbt(ctx: Ctx, entity: Uuid, snbt: Str) [write(entity)];
+        /// A persistent data value (one element); [`status::NOT_FOUND`] when there is none.
+        /// Keys are `namespace:path`; without a namespace the plugin's id. Saved with the
+        /// entity.
+        fn data(ctx: Ctx, entity: Uuid, key: Str) -> Each<DataValue> [read(entity)];
+        /// Sets a persistent data value (at most [`data_limits::MAX_VALUE`] bytes and
+        /// [`data_limits::MAX_KEYS`] keys).
+        fn set_data(ctx: Ctx, entity: Uuid, key: Str, value: In<DataValue>) [write(entity)];
+        /// Removes a persistent data value; OK when there is none.
+        fn remove_data(ctx: Ctx, entity: Uuid, key: Str) [write(entity)];
+        /// The persistent data keys.
+        fn data_keys(ctx: Ctx, entity: Uuid) -> Each<Str> [read(entity)];
+        /// The players the entity is shown to.
+        fn viewers(ctx: Ctx, entity: Uuid) -> Each<Uuid> [read(entity)];
+    }
+}
+
+unit!(Entities);
