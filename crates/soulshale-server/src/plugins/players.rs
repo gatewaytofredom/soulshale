@@ -539,6 +539,42 @@ pub(super) fn set_statistic(
     Ok(())
 }
 
+/// The most entities one player is told to see otherwise than by their default.
+const MAX_ENTITY_OVERRIDES: usize = 65_536;
+
+/// `Player.hideEntity` / `showEntity`: an entity of this world whose default already says so
+/// drops the override; the player's views are checked again with the next tracker update.
+pub(super) fn set_entity_hidden(
+    w: &mut PluginWorld<'_>,
+    player: u128,
+    entity: u128,
+    hidden: bool,
+) -> Result<()> {
+    let entities = w.0.entities_mut();
+    let id = entities
+        .player_by_uuid(player)
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let by_default = entities
+        .store
+        .by_uuid(entity)
+        .and_then(|e| entities.store.get(e))
+        .map(|e| !e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT));
+    let p = entities
+        .player_mut(id)
+        .ok_or_else(|| Error::not_found("no such player"))?;
+    let overrides = &mut p.connection.chunks.entity_overrides;
+    if by_default == Some(!hidden) {
+        overrides.remove(&entity);
+    } else if overrides.len() < MAX_ENTITY_OVERRIDES || overrides.contains_key(&entity) {
+        overrides.insert(entity, !hidden);
+    } else {
+        return Err(Error::invalid("too many hidden entities"));
+    }
+    // `ChunkMap.updatePlayer` for every entity, as after a move to another chunk.
+    p.connection.movement.chunk_move = true;
+    Ok(())
+}
+
 /// `/advancement (grant|revoke) <player> only <advancement> [<criterion>]`, with the rewards
 /// of what it completes; an empty criterion means all of them.
 pub(super) fn set_advancement(
@@ -626,6 +662,10 @@ impl PlayersWrite for PluginWorld<'_> {
         granted: bool,
     ) -> Result<()> {
         set_advancement(self, player.to_u128(), advancement, criterion, granted)
+    }
+
+    fn set_entity_hidden(&mut self, player: AbiUuid, entity: AbiUuid, hidden: bool) -> Result<()> {
+        set_entity_hidden(self, player.to_u128(), entity.to_u128(), hidden)
     }
 }
 

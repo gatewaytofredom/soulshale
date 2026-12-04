@@ -229,7 +229,7 @@ output_by_pointer!(PlayerInfo, PlayerState);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 0), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 1), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -286,6 +286,11 @@ interface! {
         /// Grants (non-zero) or revokes an advancement's criterion (empty: all of it), as
         /// `/advancement only`.
         fn set_advancement(ctx: Ctx, player: Uuid, advancement: Str, criterion: Str, granted: Bool) [write(player)];
+        /// Since 2.1. Hides an entity from the player (non-zero) or shows it again
+        /// (`Player.hideEntity` / `showEntity`), in any world, also one whose
+        /// [`super::entities::prop::VISIBLE_BY_DEFAULT`] is off. Kept with the player while it
+        /// is online; the entity leaves or enters the player's view with the next tick.
+        fn set_entity_hidden(ctx: Ctx, player: Uuid, entity: Uuid, hidden: Bool) [write(player)];
     }
 }
 

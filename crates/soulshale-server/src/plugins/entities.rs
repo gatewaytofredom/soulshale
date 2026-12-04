@@ -137,7 +137,8 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_FLYING
         | prop::PLAYER_MAY_FLY
         | prop::PLAYER_SLEEPING_IGNORED
-        | prop::PLAYER_TIME_FIXED => value_tag::BOOL,
+        | prop::PLAYER_TIME_FIXED
+        | prop::VISIBLE_BY_DEFAULT => value_tag::BOOL,
         prop::FIRE_TICKS
         | prop::FREEZE_TICKS
         | prop::AIR
@@ -151,6 +152,7 @@ fn prop_tag(p: u32) -> u32 {
         | prop::ITEM_USE_START
         | prop::ITEM_USE_END
         | prop::NO_DAMAGE_TICKS
+        | prop::MAX_NO_DAMAGE_TICKS
         | prop::PLAYER_FOOD
         | prop::PLAYER_XP_LEVEL
         | prop::PLAYER_XP_TOTAL
@@ -600,6 +602,12 @@ impl EntitiesWrite for PluginWorld<'_> {
         let id = persistent::key(unsafe { str_of(modifier.id) }?)?;
         let change = Some((modifier.amount, modifier.operation));
         entity_props::attribute_modifier(self, entity.to_u128(), name, &id, change).map_err(err)
+    }
+
+    fn register_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<bool> {
+        let name = keys::require(attribute)?;
+        entity_props::register_attribute(self, entity.to_u128(), name).map_err(err)?;
+        Ok(true)
     }
 
     fn remove_modifier(&mut self, entity: Uuid, attribute: Key, id: &str) -> Result<()> {
