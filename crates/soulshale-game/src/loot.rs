@@ -6104,7 +6104,7 @@ fn set_enchantment(list: &mut Vec<(u32, i32)>, id: u32, level: i32) {
 }
 
 /// `ItemStack.enchant(enchantment, level)`: `ItemEnchantments.Mutable.upgrade`.
-fn upgrade_enchantment(stack: &mut ItemStack, id: u32, level: i32) {
+pub(crate) fn upgrade_enchantment(stack: &mut ItemStack, id: u32, level: i32) {
     let component = enchantment_component(stack);
     let mut list = crate::enchant::read(stack.component(component));
     let current = list.iter().find(|(e, _)| *e == id).map_or(0, |e| e.1);

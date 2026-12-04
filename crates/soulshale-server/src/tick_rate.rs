@@ -22,6 +22,8 @@ pub struct TickRateManager {
     frozen_before_sprint: bool,
     /// The report of a sprint that ended in the server loop, for its announcement.
     finished_sprint: Option<SprintReport>,
+    /// The plugins that forbid the empty server to pause (Paper's `allowPausing`).
+    pause_blockers: Vec<String>,
 }
 
 /// `commands.tick.sprint.report`'s arguments.
@@ -47,11 +49,25 @@ impl Default for TickRateManager {
             sprint_time_spent: 0,
             frozen_before_sprint: false,
             finished_sprint: None,
+            pause_blockers: Vec::new(),
         }
     }
 }
 
 impl TickRateManager {
+    /// Whether the empty server may pause: no plugin forbids it.
+    pub fn pause_allowed(&self) -> bool {
+        self.pause_blockers.is_empty()
+    }
+
+    /// A plugin allows the empty server to pause or forbids it (Paper's `allowPausing`).
+    pub fn set_pause_allowed(&mut self, plugin: &str, allowed: bool) {
+        self.pause_blockers.retain(|p| p != plugin);
+        if !allowed {
+            self.pause_blockers.push(plugin.to_owned());
+        }
+    }
+
     /// The target ticks per second.
     pub fn tick_rate(&self) -> f32 {
         self.tick_rate

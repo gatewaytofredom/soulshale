@@ -80,6 +80,8 @@ pub struct Enderman {
     pub carried: Option<BlockState>,
     /// `DATA_CREEPY`.
     pub creepy: bool,
+    /// `DATA_STARED_AT` (only plugins set it: the server plays the stare sound itself).
+    pub stared_at: bool,
     /// `targetChangeTime`.
     pub target_change_time: i32,
     /// `SPEED_MODIFIER_ATTACKING` (+0.15) is on.
@@ -90,6 +92,7 @@ impl Enderman {
     const NEW: Enderman = Enderman {
         carried: None,
         creepy: false,
+        stared_at: false,
         target_change_time: 0,
         attack_speed: false,
     };

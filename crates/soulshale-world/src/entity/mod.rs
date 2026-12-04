@@ -114,6 +114,9 @@ impl EntityFlags {
     pub const VIEW_FILTERED: EntityFlags = EntityFlags(1 << 24);
     /// Hidden from players unless one is told to see it (`Entity.setVisibleByDefault(false)`).
     pub const HIDDEN_BY_DEFAULT: EntityFlags = EntityFlags(1 << 25);
+    /// A plugin fixed the pose (Paper's `setPose(pose, true)`): [`EntityMut::set_pose`] keeps
+    /// it, only [`EntityMut::set_fixed_pose`] changes it.
+    pub const POSE_FIXED: EntityFlags = EntityFlags(1 << 26);
 
     /// Shared flag `FLAG_ONFIRE`.
     pub const ON_FIRE: EntityFlags = EntityFlags(1 << 8);
@@ -940,8 +943,16 @@ impl EntityMut<'_> {
         }
     }
 
-    /// Sets the pose; a change marks the synched data dirty.
+    /// Sets the pose; a change marks the synched data dirty. A pose a plugin fixed stays.
     pub fn set_pose(&mut self, pose: Pose) {
+        if self.store.core.flags[self.row].contains(EntityFlags::POSE_FIXED) {
+            return;
+        }
+        self.set_fixed_pose(pose);
+    }
+
+    /// Sets the pose also when it is fixed ([`EntityFlags::POSE_FIXED`]).
+    pub fn set_fixed_pose(&mut self, pose: Pose) {
         let core = &mut self.store.core;
         if core.pose[self.row] != pose {
             core.pose[self.row] = pose;

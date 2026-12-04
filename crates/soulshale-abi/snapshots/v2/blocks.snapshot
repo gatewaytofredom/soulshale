@@ -1,4 +1,4 @@
-abi 2.4
+abi 2.5
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const block_limits::MAX_BOX_VOLUME: u32 = 16777216
@@ -24,7 +24,7 @@ struct BellState size=16 align=4
   shaking_ticks: i32 @4
   resonating: u32 @8
   resonating_ticks: i32 @12
-struct Blocks size=200 align=8
+struct Blocks size=232 align=8
   parse_state(plugin:PluginId,text:Str)->BlockState [global] @8
   state_text(plugin:PluginId,state:BlockState)->Str [global] @16
   state_type(plugin:PluginId,state:BlockState)->Key [global] @24
@@ -49,3 +49,7 @@ struct Blocks size=200 align=8
   add_bee(ctx:Ctx,world:WorldHandle,pos:BlockPos,bee:Uuid)->Bool [write(world,pos)] @176
   face_sturdy(plugin:PluginId,state:BlockState,face:u32,support:u32)->Bool [global] @184
   state_shape(plugin:PluginId,state:BlockState,pos:BlockPos)->Each<Aabb> [global] @192
+  dispense(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Bool [write(world,pos)] @200
+  stop_jukebox(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Bool [write(world,pos)] @208
+  destroy_progress(ctx:Ctx,world:WorldHandle,pos:BlockPos,player:Uuid)->f32 [read(world,pos)] @216
+  is_suffocating(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Bool [read(world,pos)] @224

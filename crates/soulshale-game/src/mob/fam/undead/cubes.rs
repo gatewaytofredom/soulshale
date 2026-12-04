@@ -1294,7 +1294,7 @@ fn is_primed(m: &MobData) -> bool {
 }
 
 /// `canExplode`.
-fn can_explode(m: &MobData) -> bool {
+pub fn can_explode(m: &MobData) -> bool {
     cs(m).is_some_and(|c| c.traits.explosion.is_some()) && m.is_alive() && !is_primed(m)
 }
 

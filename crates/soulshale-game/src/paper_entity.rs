@@ -58,6 +58,12 @@ pub struct PaperState {
     pub moves: bool,
     /// A minecart's speed and motion factors.
     pub cart: CartMods,
+    /// `Entity.noPhysics` a plugin set: a mob moves through blocks without collisions.
+    pub no_physics: bool,
+    /// Paper's `setRiptiding`: the riptide spin flag (living flag 4) without a spin.
+    pub riptide: bool,
+    /// A fishing hook's wait times and lure angles.
+    pub hook: crate::paper_extra::HookMods,
 }
 
 /// The speed and motion factors Bukkit adds to a minecart; the default is Vanilla's.
@@ -100,6 +106,9 @@ impl Default for PaperState {
             ticks: true,
             moves: true,
             cart: CartMods::default(),
+            no_physics: false,
+            riptide: false,
+            hook: crate::paper_extra::HookMods::default(),
         }
     }
 }

@@ -52,7 +52,7 @@ pub struct Global {
     /// `ClientboundUpdateRecipesPacket` of the loaded recipes, encoded once.
     pub(crate) recipes_packet: std::sync::RwLock<Arc<soulshale_protocol::SharedPacket>>,
     /// `spawn-protection` radius in blocks.
-    pub(crate) spawn_protection: i32,
+    pub(crate) spawn_protection: std::sync::atomic::AtomicI32,
     /// `allow-flight`: nobody is kicked for floating too long.
     pub(crate) allow_flight: bool,
     /// Scoreboard, command storage, functions and tags.

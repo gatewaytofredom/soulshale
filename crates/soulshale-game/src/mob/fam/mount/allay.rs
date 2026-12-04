@@ -39,6 +39,8 @@ pub struct Allay {
     /// `DATA_DANCING`.
     pub dancing: bool,
     pub jukebox_pos: Option<BlockPos>,
+    /// Paper's `forceDancing`: dances without a jukebox until a plugin stops it.
+    pub force_dancing: bool,
     /// `vibrationData`.
     pub vibration: VibrationData,
     /// The source and projectile owner UUIDs of its vibrations (`VibrationInfo`).
@@ -300,8 +302,11 @@ fn set_dancing(m: &mut MobData, dancing: bool) {
     allay_mut(m).dancing = dancing;
 }
 
-/// `shouldStopDancing`: the jukebox is gone or too far.
+/// `shouldStopDancing`: the jukebox is gone or too far (never while a plugin forces it).
 fn should_stop_dancing(t: &Tick<'_, '_>, a: &Allay) -> bool {
+    if a.force_dancing {
+        return false;
+    }
     let Some(j) = a.jukebox_pos else {
         return true;
     };
@@ -312,6 +317,20 @@ fn should_stop_dancing(t: &Tick<'_, '_>, a: &Allay) -> bool {
     );
     center.distance_to_sqr(t.pos()) >= JUKEBOX_RADIUS * JUKEBOX_RADIUS
         || t.level.block(j).block().name() != "minecraft:jukebox"
+}
+
+/// Paper's `startDancing()` (`on`: dances without a jukebox) and `stopDancing()` (the
+/// jukebox forgotten too). The caller marks the data dirty.
+pub fn force_dancing(m: &mut MobData, on: bool) {
+    if on {
+        allay_mut(m).force_dancing = true;
+        set_dancing(m, true);
+    } else {
+        let a = allay_mut(m);
+        a.force_dancing = false;
+        a.jukebox_pos = None;
+        set_dancing(m, false);
+    }
 }
 
 /// `setJukeboxPlaying(pos, playing)` (the jukebox listener).
@@ -598,32 +617,46 @@ fn broadcast_equipment(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
     });
 }
 
-/// `duplicateAllay`: a new persistent allay at the same place; both wait 5 minutes.
+/// The duplication of `mobInteract`: a new persistent allay; both wait 5 minutes.
 fn duplicate(ix: &mut Interact<'_, '_>) {
-    let Some(pos) = ix.ents.store.get(ix.target).map(|e| e.pos()) else {
-        return;
-    };
+    duplicate_allay(ix.level, ix.ents, ix.target);
+}
+
+/// `duplicateAllay`: a persistent copy at the allay's position; both start their duplication
+/// cooldown. Returns the new allay (Paper's spawn reason `DUPLICATION`, here `BREEDING`).
+pub fn duplicate_allay(
+    level: &crate::level::Level,
+    ents: &mut crate::entities::Entities,
+    target: EntityId,
+) -> Option<EntityId> {
+    let pos = ents.store.get(target).map(|e| e.pos())?;
     let seed = crate::mob::new_entity_seed();
     let mut child = MobData::new(Kind::Allay, seed);
     child.persistent = true;
     allay_mut(&mut child).duplication_cooldown = DUPLICATION_COOLDOWN_TICKS;
-    if let Some(m) = ix.ents.mob_mut(ix.target) {
+    if let Some(m) = ents.mob_mut(target) {
         allay_mut(m).duplication_cooldown = DUPLICATION_COOLDOWN_TICKS;
     }
-    if let Some(mut e) = ix.ents.store.get_mut(ix.target) {
+    if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();
     }
     let uuid = crate::mob::new_uuid();
     let id = crate::mob::spawn(
-        ix.ents,
-        ix.level.network_ids(),
+        ents,
+        level.network_ids(),
         uuid,
         pos,
         soulshale_world::entity::Rotation::default(),
         child,
     );
-    let parent = ix.ents.store.get(ix.target).map_or(0, |e| e.uuid());
-    ix.spawned(id, soulshale_abi::spawn_reason::BREEDING, parent);
+    let parent = ents.store.get(target).map_or(0, |e| e.uuid());
+    ents.spawned(
+        Some(level),
+        id,
+        soulshale_abi::spawn_reason::BREEDING,
+        parent,
+    )
+    .then_some(id)
 }
 
 /// The synched data: dancing 16, can duplicate 17.

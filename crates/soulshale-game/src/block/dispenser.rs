@@ -97,6 +97,17 @@ impl Source {
     }
 }
 
+/// `dispenseFrom` of the dispenser or dropper at `pos` (Bukkit's `Dispenser.dispense`,
+/// `Dropper.drop`): one dispense as on a redstone pulse. False for another block.
+pub fn dispense_from(level: &mut Level, pos: BlockPos) -> bool {
+    let state = level.block(pos);
+    if state.block() != ids::DISPENSER && state.block() != ids::DROPPER {
+        return false;
+    }
+    tick(level, state, pos);
+    true
+}
+
 /// `DispenserBlock.tick` / `dispenseFrom` and `DropperBlock.dispenseFrom`.
 fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let dropper = state.block() == ids::DROPPER;

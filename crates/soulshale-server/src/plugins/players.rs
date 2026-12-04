@@ -754,6 +754,10 @@ impl PlayersWrite for PluginWorld<'_> {
         set_advancement(self, player.to_u128(), advancement, criterion, granted)
     }
 
+    fn set_profile(&mut self, player: AbiUuid, name: &str, properties: &str) -> Result<()> {
+        super::player_profile::set_profile(self, player.to_u128(), name, properties)
+    }
+
     fn set_entity_hidden(&mut self, player: AbiUuid, entity: AbiUuid, hidden: bool) -> Result<()> {
         set_entity_hidden(self, player.to_u128(), entity.to_u128(), hidden)
     }

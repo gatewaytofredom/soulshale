@@ -57,7 +57,7 @@ const MANNEQUIN_POSES: [Pose; 5] = [
 ];
 
 /// Profile properties from their JSON (`[{"name", "value", "signature"}]`).
-fn parse_properties(json: &str) -> Result<Vec<ProfileProperty>> {
+pub(super) fn parse_properties(json: &str) -> Result<Vec<ProfileProperty>> {
     if json.trim().is_empty() {
         return Ok(Vec::new());
     }
@@ -345,6 +345,22 @@ pub(super) fn get(entities: &Entities, id: EntityId, prop: u32) -> Option<Result
     })
 }
 
+/// Paper's `setPose(pose, true)` of any entity whose pose a plugin fixed: the pose, and a
+/// mob's dimensions with it.
+fn set_fixed_pose(entities: &mut Entities, id: EntityId, pose: Pose) -> Result<()> {
+    let dims = entities
+        .mob(id)
+        .map(soulshale_game::mob::kinds::mob_dimensions);
+    let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
+    e.set_fixed_pose(pose);
+    if let Some(dims) = dims
+        && e.as_ref().dims() != dims
+    {
+        e.set_dims(dims);
+    }
+    Ok(())
+}
+
 /// The ABI 1.27 properties of `entity_set`; `None` for the others.
 pub(super) fn set(
     w: &mut PluginWorld<'_>,
@@ -403,6 +419,13 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
                 .ok()
                 .and_then(|i| POSES.get(i).copied())
                 .ok_or(status::INVALID_ARGUMENT)?;
+            let fixed = entities.store.get(id).is_some_and(|e| {
+                e.flags()
+                    .contains(soulshale_world::entity::EntityFlags::POSE_FIXED)
+            });
+            if fixed {
+                return set_fixed_pose(entities, id, pose);
+            }
             let mannequin = entities.mob(id).is_some_and(|m| m.kind == Kind::Mannequin);
             if entities.npc(id).is_none() && !mannequin {
                 return Err(status::INVALID_ARGUMENT);

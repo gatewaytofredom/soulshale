@@ -140,6 +140,59 @@ fn eating(m: &MobData) -> bool {
     st(m).eat > 0
 }
 
+/// A panda state plugins read and set: eating (`eat`), on its back, rolling, sneezing
+/// (`sneeze(false)` also resets the counter); `None` for other mobs.
+pub fn plugin_state(m: &MobData, which: PandaState) -> Option<bool> {
+    (m.kind == Kind::Panda).then(|| match which {
+        PandaState::Eating => eating(m),
+        PandaState::OnBack => has(m, ON_BACK),
+        PandaState::Rolling => has(m, ROLLING),
+        PandaState::Sneezing => has(m, SNEEZING),
+    })
+}
+
+/// Sets a [`plugin_state`]; `false` for other mobs. The caller marks the data dirty.
+pub fn set_plugin_state(m: &mut MobData, which: PandaState, on: bool) -> bool {
+    if m.kind != Kind::Panda {
+        return false;
+    }
+    let s = st_mut(m);
+    let flag = match which {
+        PandaState::Eating => {
+            s.eat = i32::from(on);
+            return true;
+        }
+        PandaState::OnBack => ON_BACK,
+        PandaState::Rolling => ROLLING,
+        PandaState::Sneezing => {
+            if !on {
+                s.sneeze = 0;
+            }
+            SNEEZING
+        }
+    };
+    if on {
+        s.panda_flags |= flag;
+    } else {
+        s.panda_flags &= !flag;
+    }
+    true
+}
+
+/// The panda states of [`plugin_state`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PandaState {
+    Eating,
+    OnBack,
+    Rolling,
+    Sneezing,
+}
+
+/// `isScared` with the level `thundering`; `None` for other mobs.
+pub fn is_scared(m: &MobData, thundering: bool) -> Option<bool> {
+    (m.kind == Kind::Panda).then(|| kind_gene(m) == gene::WORRIED && thundering)
+}
+
 /// `canPerformAction`.
 pub(crate) fn can_perform(t: &Tick<'_, '_>) -> bool {
     let m = t.mob_ref();

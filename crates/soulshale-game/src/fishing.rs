@@ -786,11 +786,12 @@ fn catching_fish(
             }
         }
         if b.time_until_lured <= 0 {
-            b.fish_angle = own.next_float() * 360.0;
-            b.time_until_hooked = own.next_int_between_inclusive(20, 80);
+            let mods = t.ents.hook_mods(t.id);
+            b.fish_angle = mods.fish_angle(own);
+            b.time_until_hooked = mods.bite_time(own);
         }
     } else {
-        b.time_until_lured = own.next_int_between_inclusive(100, 600) - b.lure_speed;
+        b.time_until_lured = t.ents.hook_mods(t.id).wait_time(own, b.lure_speed);
     }
     false
 }

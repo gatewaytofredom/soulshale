@@ -115,7 +115,7 @@ interface! {
     /// manager; after a change every player gets the recipes and the recipe book again
     /// (changes are applied together at the next tick). A plugin's recipes go when it is
     /// disabled. From any thread.
-    pub interface Recipes = "soulshale.recipes" (2, 0), export soulshale_recipes {
+    pub interface Recipes = "soulshale.recipes" (2, 1), export soulshale_recipes {
         /// The ids of all loaded recipes.
         fn list(plugin: PluginId) -> Each<Str> [global];
         /// A recipe (one element); [`status::NOT_FOUND`] for an unknown id. Special recipes
@@ -125,13 +125,18 @@ interface! {
         /// when a recipe of that id exists. [`status::INVALID_ARGUMENT`] for a recipe the
         /// recipe manager rejects.
         fn add(plugin: PluginId, recipe: In<Recipe>) -> Bool [global];
-        /// Removes a recipe a plugin added; false when there is none of that id.
+        /// Removes a recipe a plugin added; false when there is none of that id. Since 2.1 also
+        /// a data pack's recipe (Bukkit's `removeRecipe`), until the server stops; a key
+        /// without a namespace names the plugin's recipe first, then the `minecraft` one.
         fn remove(plugin: PluginId, key: Str) -> Bool [global];
         /// Discovers (non-zero) or forgets a recipe for a player, as `/recipe give` and
         /// `/recipe take`; false when it changed nothing.
         fn discover(ctx: Ctx, player: Uuid, key: Str, discovered: Bool) -> Bool [write(player)];
         /// The ids of the recipes a player has discovered.
         fn discovered(ctx: Ctx, player: Uuid) -> Each<Str> [read(player)];
+        /// Since 2.1. Removes every recipe, the data packs' and the plugins' (Bukkit's
+        /// `clearRecipes`), until the server stops; recipes added after it stay.
+        fn clear(plugin: PluginId) [global];
     }
 }
 

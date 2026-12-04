@@ -351,6 +351,20 @@ pub struct Message {
     viewers_len: u32,
 }
 
+impl Message {
+    /// A message without viewers, for code that sends it itself (a plugin's respawn of an
+    /// entity for the players that see it).
+    pub fn unaddressed(entity: EntityId, network_id: NetworkId, update: EntityUpdate) -> Message {
+        Message {
+            entity,
+            network_id,
+            update,
+            viewers_start: 0,
+            viewers_len: 0,
+        }
+    }
+}
+
 /// A range of viewers in a [`TrackerOutput`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ViewerSpan {

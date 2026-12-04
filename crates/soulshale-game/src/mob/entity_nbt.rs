@@ -596,6 +596,10 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         Tag::Byte(i8::from(e.flags().contains(EntityFlags::ON_GROUND))),
     );
     save_flags(e.flags(), &mut out);
+    // `Player.addAdditionalSaveData`: the entities on the shoulders.
+    if let Some(p) = entities.player(id) {
+        p.survival.shoulders.save(&mut out);
+    }
     out.insert("PortalCooldown", Tag::Int(0));
     out.insert("UUID", uuid_tag(e.uuid()));
     save_base(entities, id, &mut out);

@@ -26,9 +26,9 @@ use crate::level::{BlockEntity, Level};
 use crate::player::PacketSink;
 use crate::recipe::{CookingKind, CraftingInput};
 
-mod data;
+pub mod data;
 mod kind;
-mod plugin;
+pub mod plugin;
 
 pub use data::{
     AnvilFields, DEFAULT_MAXIMUM_REPAIR_COST, anvil_fields, anvil_text, open_container,
@@ -1472,8 +1472,8 @@ pub fn close(
     }
     // `MerchantMenu.removed`: the merchant stops trading, the payment goes back (drops when
     // the player left).
-    if let Storage::Merchant(id) = menu.storage {
-        crate::mob::fam::village::merchant::stop_trading_in_level(level, id);
+    if menu.kind == MenuKind::Merchant {
+        super::merchant::removed(level, menu.storage);
         for stack in menu.local.drain(..).take(2) {
             give_back(inv, stack, who, drops);
         }

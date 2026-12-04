@@ -92,7 +92,7 @@ pub fn camel(m: &MobData) -> Option<&Camel> {
     }
 }
 
-fn camel_mut(m: &mut MobData) -> &mut Camel {
+pub(crate) fn camel_mut(m: &mut MobData) -> &mut Camel {
     let s = super::state_mut(m);
     if !matches!(s, State::Camel(_)) {
         *s = State::Camel(Camel::default());

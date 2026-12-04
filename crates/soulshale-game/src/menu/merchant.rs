@@ -2,18 +2,22 @@
 //! slots and the result of the selected or matching offer of a villager or wandering trader.
 //!
 //! The menu's slots are its own ([`super::container::ContainerMenu::local`]: payment A,
-//! payment B, result); the offers live in the merchant mob. What the merchant does about a
-//! trade (uses, experience, levels, sounds) is in `crate::mob::fam::village::merchant`.
+//! payment B, result); the offers live in the merchant mob, or in the menu for a plugin's
+//! merchant (Bukkit's `Server.createMerchant`). What the merchant does about a trade (uses,
+//! experience, levels, sounds) is in `crate::mob::fam::village::merchant`; a plugin's merchant
+//! only counts the offer's uses (Paper's custom merchant).
 
 use soulshale_abi::v2::events::event as v2;
 use soulshale_world::entity::EntityId;
 
-use super::container::{ContainerView, Storage};
+use super::container::{ContainerMenu, ContainerView, Storage};
 use super::{ClickContext, MenuSlots};
 use crate::inventory::Drop;
 use crate::inventory_events;
 use crate::item::{self, ItemStack};
+use crate::level::Level;
 use crate::mob::fam::village::{self as village, merchant};
+use crate::trading::MerchantOffers;
 
 /// The merchant part of a merchant menu (`MerchantContainer` and the menu's flags).
 #[derive(Clone, Debug, Default)]
@@ -30,9 +34,55 @@ pub struct MerchantMenu {
     pub send_offers: bool,
     /// The merchant changed its offers: `updateSellItem` before the next sync.
     pub update_sell: bool,
+    /// A plugin's merchant: its offers live here (`None` for a merchant mob's menu).
+    pub own: Option<Box<MerchantOffers>>,
     /// The outcome of the `PLAYER_TRADE` of a quick move of the result (reward experience,
     /// increase uses), for its `onTake`.
     pub trade: Option<(bool, bool)>,
+}
+
+/// The offers a merchant menu trades: the merchant mob's (made on first use) or a plugin's.
+fn offers_of<'a>(menu: &'a ContainerMenu, level: &'a mut Level) -> Option<&'a MerchantOffers> {
+    match (menu.storage, &menu.merchant.own) {
+        (_, Some(own)) => Some(own),
+        (Storage::Merchant(id), None) => merchant::offers_in_level(level, id),
+        _ => None,
+    }
+}
+
+/// The offers of a merchant menu, read-only (a mob's as they are).
+fn offers_ref<'a>(menu: &'a ContainerMenu, level: &'a Level) -> Option<&'a MerchantOffers> {
+    match (menu.storage, &menu.merchant.own) {
+        (_, Some(own)) => Some(own),
+        (Storage::Merchant(id), None) => level
+            .entities
+            .mob(id)
+            .and_then(|m| village::state(m).merchant.offers.as_ref()),
+        _ => None,
+    }
+}
+
+/// `MerchantMenu.removed` of the merchant: a mob stops trading.
+pub(super) fn removed(level: &mut Level, storage: Storage) {
+    if let Storage::Merchant(id) = storage {
+        merchant::stop_trading_in_level(level, id);
+    }
+}
+
+/// The merchant packet of a plugin's merchant (`sendMerchantOffers` of Paper's custom
+/// merchant: no level, no progress, no restock).
+fn own_offers_packet(
+    offers: &MerchantOffers,
+    container_id: i32,
+) -> soulshale_protocol::packets::play::clientbound::MerchantOffers {
+    soulshale_protocol::packets::play::clientbound::MerchantOffers {
+        container_id,
+        offers: crate::trading::nbt::to_wire(offers),
+        villager_level: 1,
+        villager_xp: 0,
+        show_progress: false,
+        can_restock: false,
+    }
 }
 
 /// `MerchantMenu` slot ids.
@@ -74,9 +124,10 @@ impl ContainerView<'_> {
 
     /// `MerchantContainer.updateSellItem`.
     pub fn merchant_update_sell(&mut self) {
-        let Some(id) = self.merchant_id() else {
+        let id = self.merchant_id();
+        if id.is_none() && self.menu.merchant.own.is_none() {
             return;
-        };
+        }
         self.menu.merchant.active_offer = None;
         let (a, b) = if self.m_local(PAYMENT_A).is_empty() {
             (self.m_local(PAYMENT_B), ItemStack::EMPTY)
@@ -90,8 +141,7 @@ impl ContainerView<'_> {
         }
         let hint = self.menu.merchant.selection_hint;
         let found = {
-            let level = &mut *self.level;
-            let Some(offers) = merchant::offers_in_level(level, id) else {
+            let Some(offers) = offers_of(self.menu, self.level) else {
                 return;
             };
             if offers.0.is_empty() {
@@ -115,7 +165,9 @@ impl ContainerView<'_> {
             self.menu.merchant.future_xp = xp;
         }
         let result = self.m_local(RESULT);
-        merchant::notify_trade_updated_in_level(self.level, id, &result);
+        if let Some(id) = id {
+            merchant::notify_trade_updated_in_level(self.level, id, &result);
+        }
     }
 
     /// `MerchantContainer.removeItem` and `MerchantResultSlot.remove`: the result goes as a
@@ -139,16 +191,10 @@ impl ContainerView<'_> {
 
     /// `MerchantResultSlot.mayPickup`.
     pub(super) fn merchant_may_pickup_result(&self) -> bool {
-        let (Some(id), Some(active)) = (self.merchant_id(), self.menu.merchant.active_offer) else {
+        let Some(active) = self.menu.merchant.active_offer else {
             return false;
         };
-        let Some(offer) = self
-            .level
-            .entities
-            .mob(id)
-            .and_then(|m| village::state(m).merchant.offers.as_ref())
-            .and_then(|o| o.0.get(active))
-        else {
+        let Some(offer) = offers_ref(self.menu, self.level).and_then(|o| o.0.get(active)) else {
             return false;
         };
         let (a, b) = (self.m_local(PAYMENT_A), self.m_local(PAYMENT_B));
@@ -186,23 +232,25 @@ impl ContainerView<'_> {
     pub(super) fn merchant_take_result(&mut self, taken: &mut ItemStack) {
         let crafted = std::mem::take(&mut self.menu.merchant.remove_count);
         let decided = self.menu.merchant.trade.take();
-        let (Some(id), Some(active)) = (self.merchant_id(), self.menu.merchant.active_offer) else {
+        let Some(active) = self.menu.merchant.active_offer else {
             return;
         };
-        let Some((reward_exp, increase_uses)) = decided.or_else(|| self.player_trade(id, active))
-        else {
-            *taken = ItemStack::EMPTY;
-            return;
+        let id = self.merchant_id();
+        // A plugin's merchant fires no `PLAYER_TRADE` (only merchant mobs do).
+        let (reward_exp, increase_uses) = match id {
+            Some(id) => {
+                let Some(flags) = decided.or_else(|| self.player_trade(id, active)) else {
+                    *taken = ItemStack::EMPTY;
+                    return;
+                };
+                flags
+            }
+            None => (true, true),
         };
         let mut a = self.m_local(PAYMENT_A);
         let mut b = self.m_local(PAYMENT_B);
         let (paid, result) = {
-            let Some(offer) = self
-                .level
-                .entities
-                .mob(id)
-                .and_then(|m| village::state(m).merchant.offers.as_ref())
-                .and_then(|o| o.0.get(active))
+            let Some(offer) = offers_ref(self.menu, self.level).and_then(|o| o.0.get(active))
             else {
                 return;
             };
@@ -218,7 +266,27 @@ impl ContainerView<'_> {
                     crafted,
                 ));
         }
-        if paid {
+        if paid && id.is_none() {
+            // Paper's custom merchant: `notifyTrade` counts the use.
+            if let Some(o) = self
+                .menu
+                .merchant
+                .own
+                .as_mut()
+                .and_then(|o| o.0.get_mut(active))
+            {
+                o.increase_uses();
+            }
+            self.menu.merchant.send_offers = true;
+            self.inv
+                .awards
+                .push(crate::advancements::award::Award::Stat(
+                    crate::stats::custom::TRADED_WITH_VILLAGER,
+                    1,
+                ));
+            self.merchant_set_item(PAYMENT_A, a);
+            self.merchant_set_item(PAYMENT_B, b);
+        } else if paid && let Some(id) = id {
             let pos = self.player_pos;
             let flags = (reward_exp, increase_uses);
             if merchant::notify_trade_in_level(self.level, id, active, pos, flags) {
@@ -318,17 +386,19 @@ impl ContainerView<'_> {
 
     /// `handleSelectTrade`: `setSelectionHint` and `tryMoveItems`.
     pub fn merchant_select(&mut self, index: i32) {
-        let Some(id) = self.merchant_id() else {
+        if self.merchant_id().is_none() && self.menu.merchant.own.is_none() {
             return;
-        };
-        if !self.trade_select(id, index) {
+        }
+        if let Some(id) = self.merchant_id()
+            && !self.trade_select(id, index)
+        {
             return;
         }
         self.menu.merchant.selection_hint = index;
         self.merchant_update_sell();
         // `tryMoveItems(newTradeIndex)`.
         let costs = {
-            let Some(offers) = merchant::offers_in_level(self.level, id) else {
+            let Some(offers) = offers_of(self.menu, self.level) else {
                 return;
             };
             let Ok(i) = usize::try_from(index) else {
@@ -386,8 +456,12 @@ impl ContainerView<'_> {
         if std::mem::take(&mut self.menu.merchant.update_sell) {
             self.merchant_update_sell();
         }
-        if std::mem::take(&mut self.menu.merchant.send_offers)
-            && let Some(id) = self.merchant_id()
+        if !std::mem::take(&mut self.menu.merchant.send_offers) {
+            return;
+        }
+        if let Some(own) = &self.menu.merchant.own {
+            sink.send(&own_offers_packet(own, self.menu.state.container_id));
+        } else if let Some(id) = self.merchant_id()
             && let Some(packet) =
                 merchant::offers_packet(self.level, id, self.menu.state.container_id)
         {

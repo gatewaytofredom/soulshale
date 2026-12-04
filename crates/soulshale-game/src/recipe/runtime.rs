@@ -11,6 +11,15 @@ use crate::player::play::GameData;
 /// Adds plugin recipes to the parsed recipe files; a plugin recipe never replaces one of the
 /// data packs.
 pub(super) fn add_extra(parsed: &mut Vec<(String, Value)>, extra: &[(String, Value)]) {
+    // Removals a plugin asked for (`null`): one recipe of the packs, or all of them (`*`).
+    for (id, _) in extra.iter().filter(|(_, j)| j.is_null()) {
+        if id == "*" {
+            parsed.clear();
+        } else {
+            parsed.retain(|(own, _)| own != id);
+        }
+    }
+    let extra = extra.iter().filter(|(_, j)| !j.is_null());
     let known: std::collections::HashSet<String> =
         parsed.iter().map(|(id, _)| id.clone()).collect();
     for (id, json) in extra {

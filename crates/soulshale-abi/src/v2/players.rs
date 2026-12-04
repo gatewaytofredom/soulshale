@@ -319,7 +319,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 5), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 6), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -435,6 +435,13 @@ interface! {
         /// the calling thread); [`status::NOT_FOUND`] for an offline player without saved data
         /// (one that never played).
         fn play_times(plugin: PluginId, player: Uuid) -> PlayTimes [global];
+        /// Since 2.6. Changes the player's profile name and properties (Paper's
+        /// `setPlayerProfile`; `properties` a JSON array of `{"name", "value", "signature"}`,
+        /// `textures` carries the skin, as for NPCs): everyone gets the player's tab list entry
+        /// again and the players that see it see it spawn again with the new skin. Its own
+        /// client keeps the skin it shows the player in third person until it changes worlds
+        /// or joins again. Not saved; the UUID stays.
+        fn set_profile(ctx: Ctx, player: Uuid, name: Str, properties: Str) [write(player)];
     }
 }
 

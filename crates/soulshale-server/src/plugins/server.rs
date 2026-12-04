@@ -1,8 +1,8 @@
 //! `soulshale.server` for plugins (ABI 2): tick statistics, the server list's message, messages
 //! to everyone and the access lists, as `/op`, `/whitelist`, `/ban` and `/ban-ip` change them.
 
-use soulshale_abi::v2::server::{AccessEntry, ServerStats, access_list};
-use soulshale_abi::v2::{Uuid as AbiUuid, status};
+use soulshale_abi::v2::server::{AccessEntry, ServerStats, access_list, tick_flag};
+use soulshale_abi::v2::{Uuid as AbiUuid, WorldHandle, status};
 use soulshale_plugin_host::Text;
 use soulshale_plugin_host::v2::{Caller, Error, Result, ServerGlobal, record_str};
 use soulshale_protocol::text::Component;
@@ -190,5 +190,71 @@ impl ServerGlobal for Services {
             out(&AbiUuid::from_u128(player));
         }
         Ok(())
+    }
+
+    fn tick_state(&self, _caller: &Caller<'_>) -> Result<u32> {
+        let global = self.live()?;
+        let rate = global.tick_rate();
+        let flag = |on: bool, bit: u32| if on { bit } else { 0 };
+        Ok(flag(rate.is_frozen(), tick_flag::FROZEN)
+            | flag(rate.is_sprinting(), tick_flag::SPRINTING)
+            | flag(rate.is_stepping(), tick_flag::STEPPING))
+    }
+
+    fn set_pause_allowed(&self, caller: &Caller<'_>, allowed: bool) -> Result<()> {
+        self.live()?
+            .tick_rate()
+            .set_pause_allowed(caller.id(), allowed);
+        Ok(())
+    }
+
+    fn save_players(&self, _caller: &Caller<'_>) -> Result<()> {
+        let global = self.live()?;
+        for index in global.dimensions.worlds().map(|w| w.0) {
+            global.run_in_world(crate::world::WorldId(index), |w| {
+                w.players.save_all(w.level());
+            });
+        }
+        Ok(())
+    }
+
+    fn whitelist_enforced(&self, _caller: &Caller<'_>) -> Result<bool> {
+        Ok(self.live()?.access.enforce_whitelist())
+    }
+
+    fn set_whitelist_enforced(&self, _caller: &Caller<'_>, enforced: bool) -> Result<()> {
+        let global = self.live()?;
+        global.access.set_enforce_whitelist(enforced);
+        crate::commands::exec::kick_unlisted(&global);
+        Ok(())
+    }
+
+    fn spawn_protection(&self, _caller: &Caller<'_>) -> Result<i32> {
+        Ok(self
+            .live()?
+            .spawn_protection
+            .load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn set_spawn_protection(&self, _caller: &Caller<'_>, radius: i32) -> Result<()> {
+        if radius < 0 {
+            return Err(Error::invalid("the radius is negative"));
+        }
+        self.live()?
+            .spawn_protection
+            .store(radius, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn respawn_world(&self, _caller: &Caller<'_>) -> Result<WorldHandle> {
+        let global = self.live()?;
+        // `MinecraftServer.findRespawnDimension`: the respawn data's world when it is loaded.
+        let world = global
+            .level
+            .spawn()
+            .and_then(|s| global.dimensions.world(&s.dimension))
+            .unwrap_or(crate::world::WorldId(0));
+        super::owners::handle_of(&global, u32::from(world.0))
+            .ok_or_else(|| Error::not_found("the world is not loaded"))
     }
 }

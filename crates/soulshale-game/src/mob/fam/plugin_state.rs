@@ -3,7 +3,8 @@
 //! state as the Vanilla setter does; the mob's own next tick may change it again as in Vanilla.
 //! The caller marks the entity data dirty.
 
-use super::{brainy, companion, illager, wildlife};
+use super::companion::panda::{self, PandaState};
+use super::{brainy, classic, companion, illager, mount, wildlife};
 use crate::mob::MobData;
 use crate::mob::kinds::Kind;
 
@@ -18,6 +19,18 @@ pub enum Flag {
     Shivering,
     /// `Vex.isCharging`, `Ghast.isCharging`.
     Charging,
+    /// A panda's eating, on back, rolling or sneezing state.
+    Panda(PandaState),
+    /// `EnderMan` `DATA_CREEPY`.
+    Screaming,
+    /// `EnderMan` `DATA_STARED_AT`.
+    StaredAt,
+    /// `Camel` `DASH`.
+    Dashing,
+    /// `LivingEntity.jumping` (any mob).
+    Jumping,
+    /// `Mob.isAggressive` (mobs, not armor stands).
+    Aggressive,
 }
 
 /// `TamableAnimal` kinds (with `Sitting`) and the horses.
@@ -36,6 +49,12 @@ pub fn get(m: &MobData, flag: Flag) -> Option<bool> {
         (Flag::Shivering, Kind::Strider) => wildlife::st(m).suffocating,
         (Flag::Charging, Kind::Vex) => illager::st(m).vex_flags & 1 != 0,
         (Flag::Charging, Kind::Ghast) => illager::st(m).ghast_charging,
+        (Flag::Panda(p), _) => return panda::plugin_state(m, p),
+        (Flag::Screaming, Kind::Enderman) => classic::enderman(m).creepy,
+        (Flag::StaredAt, Kind::Enderman) => classic::enderman(m).stared_at,
+        (Flag::Dashing, Kind::Camel | Kind::CamelHusk) => mount::camel::camel(m)?.dash,
+        (Flag::Jumping, _) => m.jumping,
+        (Flag::Aggressive, k) if k.family() != crate::mob::Family::Decor => m.aggressive,
         _ => return None,
     })
 }
@@ -65,6 +84,12 @@ pub fn set(m: &mut MobData, flag: Flag, on: bool) -> bool {
             };
         }
         (Flag::Charging, Kind::Ghast) => illager::st_mut(m).ghast_charging = on,
+        (Flag::Panda(p), _) => return panda::set_plugin_state(m, p, on),
+        (Flag::Screaming, Kind::Enderman) => classic::enderman_mut(m).creepy = on,
+        (Flag::StaredAt, Kind::Enderman) => classic::enderman_mut(m).stared_at = on,
+        (Flag::Dashing, Kind::Camel | Kind::CamelHusk) => mount::camel::camel_mut(m).dash = on,
+        (Flag::Jumping, _) => m.jumping = on,
+        (Flag::Aggressive, k) if k.family() != crate::mob::Family::Decor => m.aggressive = on,
         _ => return false,
     }
     true
@@ -113,4 +138,36 @@ pub fn set_anger_end(m: &mut MobData, end: i64) -> bool {
     }
     m.anger_end = end;
     true
+}
+
+/// Paper's `Piglin.setDancing`: the `dancing` memory for `ticks` ticks (`None`: without
+/// expiry; 0 or less erases it, as `false` does) and the dancing data with it. `false` for
+/// other mobs. The piglin's next tick erases the memory again without a celebration, as in
+/// Vanilla.
+pub fn set_piglin_dancing(t: &mut crate::mob::Tick<'_, '_>, on: bool, ticks: Option<i64>) -> bool {
+    use crate::mob::brain::{self, MemValue, MemoryType};
+    if t.mob_ref().kind != Kind::Piglin {
+        return false;
+    }
+    let dance = on && ticks.is_none_or(|n| n > 0);
+    let b = brain::brain(t);
+    match ticks {
+        _ if !dance => b.erase(MemoryType::Dancing),
+        Some(n) => b.set_with_expiry(MemoryType::Dancing, MemValue::Bool(true), n),
+        None => b.set(MemoryType::Dancing, MemValue::Bool(true)),
+    }
+    brainy::state_mut(t.mob()).dancing = dance;
+    t.core_mut().mark_data_dirty();
+    true
+}
+
+/// `isDancing` of an allay or piglin (a parrot's party is only its client's: false); `None`
+/// for other mobs.
+pub fn dancing(m: &MobData) -> Option<bool> {
+    match m.kind {
+        Kind::Allay => Some(mount::allay::allay(m).dancing),
+        Kind::Piglin => Some(brainy::state(m).dancing),
+        Kind::Parrot => Some(false),
+        _ => None,
+    }
 }

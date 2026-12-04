@@ -972,7 +972,7 @@ pub(crate) fn deop(
 
 /// `PlayerList.kickUnlistedPlayers` when `enforce-whitelist` is on.
 pub(crate) fn kick_unlisted(global: &Global) {
-    if !global.access.enforce_whitelist || !global.access.whitelist_enabled() {
+    if !global.access.enforce_whitelist() || !global.access.whitelist_enabled() {
         return;
     }
     for p in global.players.snapshot() {

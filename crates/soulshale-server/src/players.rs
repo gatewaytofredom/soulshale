@@ -55,6 +55,7 @@ use pearls::PEARLS_TAG;
 mod arrival;
 mod connection_tick;
 mod orbs;
+mod protection;
 use orbs::touch_orb;
 mod menus;
 pub(crate) use arrival::SpawnAt;
@@ -567,6 +568,7 @@ impl WorldPlayers {
         if let Some((_, presence)) = global.players.presence(Uuid(arrival.uuid)) {
             data.connection.presence = presence;
         }
+        data.connection.paper.transferred = arrival.transferred;
         let id = entities.spawn_player(
             &global.network_ids,
             arrival.uuid,
@@ -992,7 +994,10 @@ impl WorldPlayers {
             }
             let view = ChunkView {
                 center: chunk_of(body.pos),
-                view_distance: effective_view_distance(&player.client, self.view_distance),
+                view_distance: player
+                    .connection
+                    .paper
+                    .view_distance(&player.client, self.view_distance),
             };
             if view != player.chunk_view {
                 player.chunk_view = view;
@@ -1158,19 +1163,6 @@ impl WorldPlayers {
         }
     }
 
-    /// Spawn protection of this world for this tick (`isUnderSpawnProtection`).
-    fn spawn_protection(&self, global: &Global, level: &Level) -> SpawnProtection {
-        let spawn = crate::world::effective_spawn(level, self.level.spawn).0;
-        SpawnProtection {
-            active: self.level.dimension.as_str() == "minecraft:overworld"
-                && global.spawn_protection > 0
-                && !global.access.ops().is_empty(),
-            x: soulshale_base::math::floor(spawn.x),
-            z: soulshale_base::math::floor(spawn.z),
-            radius: global.spawn_protection,
-        }
-    }
-
     /// The player part of the entity tick (`ServerPlayer.tick`).
     pub(crate) fn tick_entities(&mut self, entities: &mut Entities) {
         for (_, player) in entities.players.iter_mut() {
@@ -1321,6 +1313,10 @@ impl WorldPlayers {
                     cooldowns: Some(&mut player.survival.cooldowns),
                 };
                 player.connection.play.tick(&mut play, sink.as_ref());
+                for pos in std::mem::take(&mut player.connection.paper.breaks) {
+                    let dig = &mut player.connection.play;
+                    dig.destroy_block(&mut play, pos, sink.as_ref());
+                }
             }
             // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
             // the player's server-side travel took it (as its push and the cubes' touch,

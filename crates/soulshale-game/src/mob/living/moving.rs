@@ -1,13 +1,22 @@
 //! `Entity.move` of a mob by itself and by a piston. Paper's `ArmorStand.canMove` false skips
-//! both (`ArmorStand.move`).
+//! both (`ArmorStand.move`); a plugin's `noPhysics` moves without collisions.
 
 use soulshale_base::Vec3;
 
 use crate::mob::Tick;
 
-/// `Entity.move(MoverType.SELF, delta)`.
+/// `Entity.move(MoverType.SELF, delta)`. With a plugin's `noPhysics` the mob only moves:
+/// no collisions, the collision flags cleared.
 pub fn move_self(t: &mut Tick<'_, '_>, delta: Vec3) {
     if !t.ents.moves(t.id) {
+        return;
+    }
+    if t.ents.no_physics(t.id) {
+        let p = t.pos();
+        t.core_mut().set_pos(p + delta);
+        let m = t.mob();
+        m.horizontal_collision = false;
+        m.vertical_collision = false;
         return;
     }
     let mut delta = delta;

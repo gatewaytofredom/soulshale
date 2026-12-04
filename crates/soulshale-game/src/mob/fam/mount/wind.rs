@@ -326,6 +326,36 @@ fn on_hit_entity(t: &mut MissileTick<'_, '_>, target: EntityId, owner: Option<En
     burst(t, pos);
 }
 
+/// Paper's `AbstractWindCharge.explode()`: the burst where the charge is, then it goes.
+/// `false` when `id` is no wind charge.
+pub fn explode_now(
+    level: &crate::level::Level,
+    ents: &mut crate::entities::Entities,
+    env: &mut crate::survival::player::Env<'_>,
+    cx: &mut crate::mob::MobContext,
+    id: EntityId,
+) -> bool {
+    let charge = ents.missile(id).is_some_and(|d| {
+        matches!(
+            d.kind,
+            MissileKind::WindCharge | MissileKind::BreezeWindCharge
+        )
+    });
+    let Some(pos) = ents.store.get(id).map(|e| e.pos()).filter(|_| charge) else {
+        return false;
+    };
+    let mut t = MissileTick {
+        level,
+        ents,
+        env,
+        cx,
+        id,
+    };
+    burst(&mut t, pos);
+    t.cx.discarded.push(id);
+    true
+}
+
 /// `explode(position)`: the knockback-only burst.
 fn burst(t: &mut MissileTick<'_, '_>, pos: Vec3) {
     let breeze = t

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use soulshale_abi::v2::inventories::{AnvilState, MenuSpec, SlotItem};
-use soulshale_abi::v2::{ItemStack as Handle, Uuid, status};
+use soulshale_abi::v2::inventories::{AnvilState, MenuSpec, MerchantMenuInfo, SlotItem};
+use soulshale_abi::v2::{ItemStack as Handle, Key, Uuid, status};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -18,7 +18,7 @@ use soulshale_protocol::packets::play::clientbound::ContainerSetSlot;
 use soulshale_world::entity::EntityId;
 
 use super::items::Stacks;
-use super::{LevelView, PluginWorld, ReadWorld};
+use super::{LevelView, PluginWorld, ReadWorld, menu_extras};
 use crate::commands::items::{self, EntitySlot};
 
 /// The longest menu title in bytes.
@@ -137,6 +137,15 @@ pub(super) fn give_stack(w: &mut PluginWorld<'_>, uuid: u128, stack: &ItemStack)
     Ok(())
 }
 
+/// A menu type with the `minecraft` namespace when it has none.
+fn qualified_menu(menu_type: &str) -> String {
+    if menu_type.contains(':') {
+        menu_type.to_owned()
+    } else {
+        format!("minecraft:{menu_type}")
+    }
+}
+
 /// Opens a plugin menu like `ServerPlayer.openMenu`; returns the container id. `items` holds
 /// the stacks by slot.
 pub(super) fn open_menu(
@@ -150,11 +159,7 @@ pub(super) fn open_menu(
     if title.as_str().len() > MAX_TITLE {
         return Err(Error::invalid("the title is too long"));
     }
-    let name = if menu_type.contains(':') {
-        menu_type.to_owned()
-    } else {
-        format!("minecraft:{menu_type}")
-    };
+    let name = qualified_menu(menu_type);
     let kind = container::plugin_kind(&name)
         .ok_or_else(|| Error::invalid(format!("{menu_type} is no plugin menu type")))?;
     if let Some(shared) = shared {
@@ -332,6 +337,18 @@ impl InventoriesRead for PluginWorld<'_> {
     fn anvil(&self, player: Uuid) -> Result<AnvilState> {
         anvil_state(self, player)
     }
+
+    fn menu_recipe(&self, player: Uuid) -> Result<Key> {
+        menu_extras::menu_recipe(self, player)
+    }
+
+    fn merchant(&self, player: Uuid) -> Result<MerchantMenuInfo> {
+        menu_extras::merchant(self, player)
+    }
+
+    fn menu_offers(&self, player: Uuid) -> Result<String> {
+        menu_extras::menu_offers(self, player)
+    }
 }
 
 impl InventoriesWrite for PluginWorld<'_> {
@@ -351,7 +368,7 @@ impl InventoriesWrite for PluginWorld<'_> {
             return Err(Error::invalid("the menu record is too small"));
         }
         // 2.0 records end before the container.
-        let handle = if size >= size_of::<MenuSpec>() {
+        let handle = if size >= std::mem::offset_of!(MenuSpec, bound) {
             spec.container
         } else {
             0
@@ -360,6 +377,29 @@ impl InventoriesWrite for PluginWorld<'_> {
             0 => None,
             h => Some(self.1.item_stacks.containers.get(h)?),
         };
+        // Since 2.3: a workstation bound to its block, a plugin merchant.
+        if size >= size_of::<MenuSpec>() {
+            // SAFETY: the plugin's strings are valid for the call.
+            let (menu_type, title, offers) = unsafe {
+                (
+                    generate::str_arg(spec.menu_type)?,
+                    generate::text_arg(spec.title)?,
+                    generate::str_arg(spec.offers)?,
+                )
+            };
+            let name = qualified_menu(menu_type);
+            if title.as_str().len() > MAX_TITLE {
+                return Err(Error::invalid("the title is too long"));
+            }
+            if spec.bound != 0 {
+                let title = super::component(title);
+                return menu_extras::open_bound(self, player.to_u128(), &name, title, spec.block);
+            }
+            if name == "minecraft:merchant" {
+                let title = super::component(title);
+                return menu_extras::open_merchant(self, player.to_u128(), title, offers);
+            }
+        }
         // SAFETY: the plugin's strings and items are valid for the call.
         let (menu_type, title, items) = unsafe {
             (
@@ -494,6 +534,18 @@ impl InventoriesRead for LevelView<'_> {
 
     fn anvil(&self, player: Uuid) -> Result<AnvilState> {
         anvil_state(self, player)
+    }
+
+    fn menu_recipe(&self, player: Uuid) -> Result<Key> {
+        menu_extras::menu_recipe(self, player)
+    }
+
+    fn merchant(&self, player: Uuid) -> Result<MerchantMenuInfo> {
+        menu_extras::merchant(self, player)
+    }
+
+    fn menu_offers(&self, player: Uuid) -> Result<String> {
+        menu_extras::menu_offers(self, player)
     }
 }
 

@@ -94,12 +94,23 @@ decl! {
             /// Passed to `run` and `drop`.
             pub user: *mut c_void,
         }
+        /// Since 2.3. A structure that reaches into a chunk (`structures`).
+        pub struct StructureRef {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The structure (`minecraft:worldgen/structure`).
+            pub structure: Key,
+            /// The lowest corner of the box around its pieces.
+            pub min: BlockPos,
+            /// The highest corner of the box around its pieces (inclusive).
+            pub max: BlockPos,
+        }
     }
 }
 
 interface! {
     /// Chunks of a world.
-    pub interface Chunks = "soulshale.chunks" (2, 2), export soulshale_chunks {
+    pub interface Chunks = "soulshale.chunks" (2, 3), export soulshale_chunks {
         /// How far a chunk is loaded ([`chunk_state`]).
         fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
         /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
@@ -158,6 +169,23 @@ interface! {
         /// Since 2.2. Sends a chunk again to the players that see it (`World.refreshChunk`),
         /// with their next chunk batch. Answers whether the chunk is loaded.
         fn refresh(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bool [write(world)];
+        /// Since 2.3. The structures whose starts reach into a chunk (Bukkit's
+        /// `Chunk.getStructures`: the chunk's structure references), each with the box of its
+        /// pieces; only starts in loaded chunks. [`status::NOT_LOADED`] for a chunk that is not
+        /// loaded.
+        fn structures(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Each<StructureRef> [read(world)];
+        /// Since 2.3. Sets the ticks players spent in a loaded chunk (`InhabitedTime`, which
+        /// makes local difficulty grow); saved with the chunk. [`status::NOT_LOADED`] for a
+        /// chunk that is not loaded, [`status::INVALID_ARGUMENT`] for a negative time.
+        fn set_inhabited_time(ctx: Ctx, world: WorldHandle, x: i32, z: i32, ticks: i64) [write(world)];
+        /// Since 2.3. The light of a loaded chunk: for each section from the bottom up 2048
+        /// bytes of sky light, then for each section 2048 bytes of block light, as Vanilla's
+        /// `DataLayer` packs them (index `y << 8 | z << 4 | x`, the low nibble first). Sky
+        /// light reads as the client reads it (full light above the highest data, none in a
+        /// world without sky). [`status::NOT_LOADED`] for a chunk that is not loaded.
+        fn light(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bytes [read(world)];
+        /// Since 2.3. The loaded (full) chunks, packed as [`Chunks::force_loaded`] packs them.
+        fn loaded(ctx: Ctx, world: WorldHandle) -> Each<i64> [read(world)];
     }
 }
 

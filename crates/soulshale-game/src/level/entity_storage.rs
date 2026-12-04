@@ -191,6 +191,7 @@ impl Level {
             .entities
             .spawn_event(crate::hooks::HookWorld::of(self), id, reason, parent)
         {
+            self.entities.record_spawn(id, reason);
             return true;
         }
         self.entities.despawn(id);
@@ -233,6 +234,10 @@ impl Level {
                 if !self.spawned(id, reason, 0) {
                     self.entity_nbt.remove(&id);
                 }
+            }
+        } else {
+            for id in loaded {
+                self.entities.record_spawn(id, reason);
             }
         }
         ok
@@ -779,6 +784,7 @@ impl Level {
                 nbt.insert(key, value.clone());
             }
         }
+        self.entities.save_spawn_info(id, &mut nbt);
         Some(nbt)
     }
 
