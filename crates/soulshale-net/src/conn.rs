@@ -681,6 +681,13 @@ impl Conn {
 
     fn tick(&mut self) -> Result<()> {
         let now = Instant::now();
+        // A client whose join the world has not taken yet (a slow server) has nothing to send:
+        // its read timeout starts when the game writes to it (#601).
+        if let Some(mark) = self.keepalive.login_mark
+            && self.out.sent_log().written() == mark
+        {
+            self.last_read = now;
+        }
         if self.deadline.is_some_and(|d| now >= d)
             || self
                 .last_read
