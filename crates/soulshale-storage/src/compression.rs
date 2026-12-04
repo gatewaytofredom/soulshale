@@ -84,14 +84,35 @@ impl Compression {
     }
 }
 
+thread_local! {
+    /// This thread's zstd compression context and its level ([`zstd_compress`]).
+    static ZSTD_PACK: std::cell::RefCell<Option<(i32, zstd::bulk::Compressor<'static>)>> =
+        const { std::cell::RefCell::new(None) };
+    /// This thread's zstd decompression context ([`zstd_decompress`]).
+    static ZSTD_UNPACK: std::cell::RefCell<Option<zstd::bulk::Decompressor<'static>>> =
+        const { std::cell::RefCell::new(None) };
+    /// This thread's deflate compressor ([`deflate`]).
+    static DEFLATE: std::cell::RefCell<Option<libdeflater::Compressor>> =
+        const { std::cell::RefCell::new(None) };
+    /// This thread's inflate state and scratch ([`inflate`]).
+    static INFLATE: std::cell::RefCell<Option<(libdeflater::Decompressor, Vec<u8>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Frees this thread's compression contexts and inflate scratch (a few MiB with a large
+/// scratch); the next record makes them again. For idle points, when the server hands memory
+/// back.
+pub fn release_thread_contexts() {
+    let _ = ZSTD_PACK.try_with(|c| c.try_borrow_mut().map(|mut c| *c = None));
+    let _ = ZSTD_UNPACK.try_with(|c| c.try_borrow_mut().map(|mut c| *c = None));
+    let _ = DEFLATE.try_with(|c| c.try_borrow_mut().map(|mut c| *c = None));
+    let _ = INFLATE.try_with(|c| c.try_borrow_mut().map(|mut c| *c = None));
+}
+
 /// Compresses one record of the own format with zstd at `level` (no dictionary). Every
 /// thread keeps its compression context, so a record costs no context setup.
 pub fn zstd_compress(data: &[u8], level: i32) -> io::Result<Vec<u8>> {
-    thread_local! {
-        static CONTEXT: std::cell::RefCell<Option<(i32, zstd::bulk::Compressor<'static>)>> =
-            const { std::cell::RefCell::new(None) };
-    }
-    CONTEXT.with_borrow_mut(|context| {
+    ZSTD_PACK.with_borrow_mut(|context| {
         let compressor = match context {
             Some((current, compressor)) if *current == level => compressor,
             _ => {
@@ -107,10 +128,6 @@ pub fn zstd_compress(data: &[u8], level: i32) -> io::Result<Vec<u8>> {
 /// Decompresses one zstd record; its frame must state its size, at most
 /// [`MAX_DECOMPRESSED`].
 pub fn zstd_decompress(data: &[u8]) -> io::Result<Vec<u8>> {
-    thread_local! {
-        static CONTEXT: std::cell::RefCell<Option<zstd::bulk::Decompressor<'static>>> =
-            const { std::cell::RefCell::new(None) };
-    }
     let size = match zstd::zstd_safe::get_frame_content_size(data) {
         Ok(Some(size)) => usize::try_from(size).unwrap_or(usize::MAX),
         _ => return Err(invalid("zstd: no frame size")),
@@ -118,7 +135,7 @@ pub fn zstd_decompress(data: &[u8]) -> io::Result<Vec<u8>> {
     if size > MAX_DECOMPRESSED {
         return Err(too_large());
     }
-    CONTEXT.with_borrow_mut(|context| {
+    ZSTD_UNPACK.with_borrow_mut(|context| {
         let decompressor = match context {
             Some(decompressor) => decompressor,
             None => context.insert(zstd::bulk::Decompressor::new()?),
@@ -145,11 +162,7 @@ const DEFLATE_LEVEL: i32 = 6;
 /// Deflates a whole record into a zlib stream with libdeflate (one call, no streaming state).
 /// Every thread keeps its compressor, so a record costs no table setup.
 fn deflate(data: &[u8]) -> io::Result<Vec<u8>> {
-    thread_local! {
-        static COMPRESSOR: std::cell::RefCell<Option<libdeflater::Compressor>> =
-            const { std::cell::RefCell::new(None) };
-    }
-    COMPRESSOR.with_borrow_mut(|compressor| {
+    DEFLATE.with_borrow_mut(|compressor| {
         let compressor = compressor.get_or_insert_with(|| {
             libdeflater::Compressor::new(
                 libdeflater::CompressionLvl::new(DEFLATE_LEVEL).unwrap_or_default(),
@@ -171,10 +184,6 @@ const INFLATE_SCRATCH_KEEP: usize = 4 << 20;
 /// it inflates into a reused per-thread scratch buffer (doubled while too small) and copies the
 /// result out at its exact size.
 fn inflate(data: &[u8]) -> io::Result<Vec<u8>> {
-    thread_local! {
-        static INFLATE: std::cell::RefCell<Option<(libdeflater::Decompressor, Vec<u8>)>> =
-            const { std::cell::RefCell::new(None) };
-    }
     INFLATE.with_borrow_mut(|state| {
         let (decompressor, scratch) =
             state.get_or_insert_with(|| (libdeflater::Decompressor::new(), Vec::new()));

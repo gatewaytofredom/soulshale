@@ -375,9 +375,7 @@ impl ServerBuilder {
         if let Some(release) = self.memory_release {
             budget.set_memory_release(release);
         }
-        if let Some(release) = self.thread_memory_release {
-            budget.set_thread_memory_release(release);
-        }
+        budget.set_thread_memory_release(self.thread_memory_release.unwrap_or(|| {}));
         log::info!("Hardware budget: {}", budget.describe());
         let workers = match config.server.threads.compute {
             0 => budget.limits().default_workers(),
@@ -522,16 +520,7 @@ impl ServerBuilder {
         let storage_rules = &config.server.storage;
         let io = IoPool::new(usize::from(storage_rules.io_threads))
             .map_err(|e| StartError::Io(format!("cannot start the storage IO threads: {e}")))?;
-        if budget.thread_release().is_some() {
-            let hook = Arc::clone(&budget);
-            io.set_idle_hook(Box::new(move || hook.release_thread_memory()));
-            let wake = io.clone();
-            budget.add_idle_waker(Box::new(move || wake.wake_idle()));
-            if let Some(release) = budget.thread_release() {
-                let writer = writer.clone();
-                budget.add_idle_waker(Box::new(move || writer.submit(release)));
-            }
-        }
+        crate::budget::hook_storage_threads(&budget, &io, &writer);
         let store_settings = StoreSettings {
             sync: config.properties.sync_chunk_writes,
             read_ahead: storage_rules.read_ahead,

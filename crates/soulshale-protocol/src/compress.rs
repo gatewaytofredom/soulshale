@@ -22,6 +22,16 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Frees this thread's compressors (about 650 KB each); the next compression makes one again.
+/// For idle points, when the server hands memory back.
+pub fn release_thread_compressors() {
+    let _ = COMPRESSORS.try_with(|compressors| {
+        if let Ok(mut compressors) = compressors.try_borrow_mut() {
+            *compressors = Vec::new();
+        }
+    });
+}
+
 impl std::fmt::Debug for Codec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("compress::Codec")
