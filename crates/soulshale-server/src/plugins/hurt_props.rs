@@ -108,3 +108,78 @@ fn set_hurt(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result
     }
     Ok(())
 }
+
+/// `Damageable.damage`: `hurtServer` with a source as the plugin describes it, on this world's
+/// thread as `/damage` hurts. Whether the entity was hurt.
+pub(super) fn damage(
+    w: &mut PluginWorld<'_>,
+    entity: u128,
+    amount: f32,
+    spec: &soulshale_abi::v2::entities::DamageSpec,
+) -> soulshale_plugin_host::v2::Result<bool> {
+    use soulshale_plugin_host::v2::{Error, keys};
+    if (spec.size as usize) < size_of::<soulshale_abi::v2::entities::DamageSpec>() {
+        return Err(Error::invalid("the damage record is too small"));
+    }
+    let position =
+        (spec.has_pos != 0).then(|| soulshale_base::Vec3::new(spec.pos.x, spec.pos.y, spec.pos.z));
+    if !amount.is_finite()
+        || position.is_some_and(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))
+    {
+        return Err(Error::invalid("the amount or the position is not finite"));
+    }
+    let global = w.1;
+    let types = &global.level.damage_types;
+    let kind = match keys::name(spec.kind) {
+        None => types.generic,
+        Some(name) => types
+            .kind(name)
+            .ok_or_else(|| Error::not_found(format!("no damage type {name}")))?,
+    };
+    let entities = w.0.entities();
+    let find =
+        |uuid: soulshale_abi::v2::Uuid| -> soulshale_plugin_host::v2::Result<Option<EntityId>> {
+            if uuid.is_nil() {
+                return Ok(None);
+            }
+            entities
+                .store
+                .by_uuid(uuid.to_u128())
+                .map(Some)
+                .ok_or_else(|| {
+                    Error::not_found("the causing or direct entity is not in this world")
+                })
+        };
+    let target = entities
+        .store
+        .by_uuid(entity)
+        .ok_or_else(|| Error::not_found("the entity is not in this world"))?;
+    let (direct, cause) = (find(spec.direct)?, find(spec.causing)?);
+    // The causing mob's kind (difficulty scaling, the death message's killer).
+    let cause_kind = cause
+        .or(direct)
+        .and_then(|id| entities.store.get(id))
+        .and_then(|e| soulshale_game::mob::Kind::by_name(e.kind().name()));
+    let source = soulshale_game::survival::damage::DamageSource {
+        kind,
+        cause: cause.or(direct),
+        direct,
+        position: position.or_else(|| {
+            direct
+                .and_then(|id| entities.store.get(id))
+                .map(|e| e.pos())
+        }),
+        cause_is_mob: cause_kind.is_some(),
+        cause_name: cause_kind.map(soulshale_game::mob::Kind::translation_key),
+        ..soulshale_game::survival::damage::DamageSource::of(kind)
+    };
+    let dimension = global.dimensions.name_or_overworld(w.0.id()).to_owned();
+    Ok(crate::commands::hurt_any(
+        w.0.level_mut(),
+        global,
+        &dimension,
+        target,
+        source,
+        amount,
+    ))
+}

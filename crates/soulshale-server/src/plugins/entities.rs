@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 
 use soulshale_abi::v2::entities::{
-    ActionSpec, AttributeModifier, AttributeValue, EffectSpec, EntityInfo, SpawnSpec,
+    ActionSpec, AttributeModifier, AttributeValue, DamageSpec, EffectSpec, EntityInfo, SpawnSpec,
     entity_limits, prop,
 };
 use soulshale_abi::v2::{
@@ -610,6 +610,10 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn act(&mut self, entity: Uuid, spec: &ActionSpec) -> Result<Value> {
         entity_actions::act(self, entity.to_u128(), spec).map_err(err)
+    }
+
+    fn damage(&mut self, entity: Uuid, amount: f32, source: &DamageSpec) -> Result<bool> {
+        super::hurt_props::damage(self, entity.to_u128(), amount, source)
     }
 
     fn register_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<bool> {

@@ -128,6 +128,7 @@ typedef struct SsBossBarState SsBossBarState;
 typedef struct SsBossBarInfo SsBossBarInfo;
 typedef struct SsServerStats SsServerStats;
 typedef struct SsAccessEntry SsAccessEntry;
+typedef struct SsDamageSpec SsDamageSpec;
 typedef struct SsSpawnSpec SsSpawnSpec;
 typedef struct SsEntityInfo SsEntityInfo;
 typedef struct SsAttributeValue SsAttributeValue;
@@ -3747,6 +3748,36 @@ struct SsAccessEntry {
 };
 
 /**
+ * Where `damage` comes from (Vanilla's `DamageSource`). Since 2.3.
+ */
+struct SsDamageSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The damage type (`minecraft:damage_type`); `key::NONE`: `minecraft:generic`.
+     */
+    SsKey kind;
+    /**
+     * The responsible entity (`causingEntity`), nil for none.
+     */
+    SsUuid causing;
+    /**
+     * The entity that hit (`directEntity`), nil for none.
+     */
+    SsUuid direct;
+    /**
+     * Whether `pos` is set.
+     */
+    uint32_t has_pos;
+    /**
+     * Where it came from (`sourcePosition`), else the direct entity's position.
+     */
+    SsVec3 pos;
+};
+
+/**
  * An entity to spawn (`spawn`).
  */
 struct SsSpawnSpec {
@@ -5905,7 +5936,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 2
+#define SS_ENTITIES_MINOR 3
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -6049,6 +6080,12 @@ struct SsEntities {
      * says. `status::INVALID_ARGUMENT` for an entity the action is not for.
      */
     SsStatus (*act)(SsContext *ctx, SsUuid entity, const SsActionSpec *spec, SsValue *out);
+    /**
+     * Since 2.3. Hurts the entity as `hurtServer` (Bukkit's `Damageable.damage`): armour,
+     * effects, invulnerability and the hurt events as for any damage. Writes whether it
+     * was hurt. The causing and direct entities must be in the same world.
+     */
+    SsStatus (*damage)(SsContext *ctx, SsUuid entity, float amount, const SsDamageSpec *source, SsBool *out);
 };
 
 /**
@@ -7608,6 +7645,8 @@ struct SsRaids {
 #define SS_PROP_MAX_NO_DAMAGE_TICKS 40u
 #define SS_PROP_VISIBLE_BY_DEFAULT 41u
 #define SS_PROP_READY_TO_SHEAR 42u
+#define SS_PROP_GLIDING 43u
+#define SS_PROP_SWIMMING 44u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u
