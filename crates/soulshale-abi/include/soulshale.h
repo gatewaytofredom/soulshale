@@ -66,6 +66,13 @@ typedef struct SsGameModeEvent SsGameModeEvent;
 typedef struct SsAdvancementEvent SsAdvancementEvent;
 typedef struct SsPluginMessageEvent SsPluginMessageEvent;
 typedef struct SsCustomClickEvent SsCustomClickEvent;
+typedef struct SsFoodLevelEvent SsFoodLevelEvent;
+typedef struct SsBucketEvent SsBucketEvent;
+typedef struct SsLocaleChangeEvent SsLocaleChangeEvent;
+typedef struct SsPickupArrowEvent SsPickupArrowEvent;
+typedef struct SsEggThrowEvent SsEggThrowEvent;
+typedef struct SsRecipeBookClickEvent SsRecipeBookClickEvent;
+typedef struct SsAdvancementCriterionEvent SsAdvancementCriterionEvent;
 typedef struct SsEntityDamageEvent SsEntityDamageEvent;
 typedef struct SsEntityDeathEvent SsEntityDeathEvent;
 typedef struct SsEntitySpawnEvent SsEntitySpawnEvent;
@@ -84,6 +91,21 @@ typedef struct SsAttributeChangeEvent SsAttributeChangeEvent;
 typedef struct SsProjectileLaunchEvent SsProjectileLaunchEvent;
 typedef struct SsProjectileHitEvent SsProjectileHitEvent;
 typedef struct SsVehicleEvent SsVehicleEvent;
+typedef struct SsRegainHealthEvent SsRegainHealthEvent;
+typedef struct SsCombustEvent SsCombustEvent;
+typedef struct SsShootBowEvent SsShootBowEvent;
+typedef struct SsChangeBlockEvent SsChangeBlockEvent;
+typedef struct SsPotionSplashEvent SsPotionSplashEvent;
+typedef struct SsExhaustionEvent SsExhaustionEvent;
+typedef struct SsItemDamageEvent SsItemDamageEvent;
+typedef struct SsEntityItemEvent SsEntityItemEvent;
+typedef struct SsItemMendEvent SsItemMendEvent;
+typedef struct SsLevelChangeEvent SsLevelChangeEvent;
+typedef struct SsEntityToggleEvent SsEntityToggleEvent;
+typedef struct SsMergeEvent SsMergeEvent;
+typedef struct SsPreSpawnEvent SsPreSpawnEvent;
+typedef struct SsPotionEffectEvent SsPotionEffectEvent;
+typedef struct SsActionEvent SsActionEvent;
 typedef struct SsBlockDropEvent SsBlockDropEvent;
 typedef struct SsBlockChangeEvent SsBlockChangeEvent;
 typedef struct SsFluidFlowEvent SsFluidFlowEvent;
@@ -92,6 +114,32 @@ typedef struct SsStructureGrowEvent SsStructureGrowEvent;
 typedef struct SsPistonEvent SsPistonEvent;
 typedef struct SsSignChangeEvent SsSignChangeEvent;
 typedef struct SsDispenseEvent SsDispenseEvent;
+typedef struct SsRedstoneEvent SsRedstoneEvent;
+typedef struct SsNotePlayEvent SsNotePlayEvent;
+typedef struct SsBellRingEvent SsBellRingEvent;
+typedef struct SsBellResonateEvent SsBellResonateEvent;
+typedef struct SsTntPrimeEvent SsTntPrimeEvent;
+typedef struct SsSpongeAbsorbEvent SsSpongeAbsorbEvent;
+typedef struct SsCauldronEvent SsCauldronEvent;
+typedef struct SsPhysicsEvent SsPhysicsEvent;
+typedef struct SsBlockDamageEvent SsBlockDamageEvent;
+typedef struct SsCanBuildEvent SsCanBuildEvent;
+typedef struct SsDispenseEntityEvent SsDispenseEntityEvent;
+typedef struct SsLootEvent SsLootEvent;
+typedef struct SsGameSignalEvent SsGameSignalEvent;
+typedef struct SsEntityBlockFormEvent SsEntityBlockFormEvent;
+typedef struct SsSculkBloomEvent SsSculkBloomEvent;
+typedef struct SsBlockItemEvent SsBlockItemEvent;
+typedef struct SsPlayerBlockChangeEvent SsPlayerBlockChangeEvent;
+typedef struct SsBeaconApplyEvent SsBeaconApplyEvent;
+typedef struct SsBlockBreakBlockEvent SsBlockBreakBlockEvent;
+typedef struct SsBreakProgressEvent SsBreakProgressEvent;
+typedef struct SsPreDispenseEvent SsPreDispenseEvent;
+typedef struct SsShearBlockEvent SsShearBlockEvent;
+typedef struct SsTargetHitEvent SsTargetHitEvent;
+typedef struct SsBlockDestroyEvent SsBlockDestroyEvent;
+typedef struct SsCompostEvent SsCompostEvent;
+typedef struct SsBlockGameEvent SsBlockGameEvent;
 typedef struct SsMenuEvent SsMenuEvent;
 typedef struct SsClickEvent SsClickEvent;
 typedef struct SsDragEvent SsDragEvent;
@@ -104,6 +152,29 @@ typedef struct SsFurnaceExtractEvent SsFurnaceExtractEvent;
 typedef struct SsItemMoveEvent SsItemMoveEvent;
 typedef struct SsEnchantEvent SsEnchantEvent;
 typedef struct SsBrewEvent SsBrewEvent;
+typedef struct SsResultPrepareEvent SsResultPrepareEvent;
+typedef struct SsEnchantOffer SsEnchantOffer;
+typedef struct SsEnchantPrepareEvent SsEnchantPrepareEvent;
+typedef struct SsCookStartEvent SsCookStartEvent;
+typedef struct SsBrewFuelEvent SsBrewFuelEvent;
+typedef struct SsContainerPickupEvent SsContainerPickupEvent;
+typedef struct SsHopperSearchEvent SsHopperSearchEvent;
+typedef struct SsCrafterCraftEvent SsCrafterCraftEvent;
+typedef struct SsCreativeSlotEvent SsCreativeSlotEvent;
+typedef struct SsTradeSelectEvent SsTradeSelectEvent;
+typedef struct SsPlayerTradeEvent SsPlayerTradeEvent;
+typedef struct SsTradeEvent SsTradeEvent;
+typedef struct SsSlotChangeEvent SsSlotChangeEvent;
+typedef struct SsRecipeDiscoverEvent SsRecipeDiscoverEvent;
+typedef struct SsMenuSelectEvent SsMenuSelectEvent;
+typedef struct SsBeaconEffectEvent SsBeaconEffectEvent;
+typedef struct SsBundleSelectEvent SsBundleSelectEvent;
+typedef struct SsAnvilDamageEvent SsAnvilDamageEvent;
+typedef struct SsLecternEvent SsLecternEvent;
+typedef struct SsVehicleDamageEvent SsVehicleDamageEvent;
+typedef struct SsVehicleMoveEvent SsVehicleMoveEvent;
+typedef struct SsVehicleBlockEvent SsVehicleBlockEvent;
+typedef struct SsVehicleCollisionEvent SsVehicleCollisionEvent;
 typedef struct SsChunkEvent SsChunkEvent;
 typedef struct SsWorldEvent SsWorldEvent;
 typedef struct SsWeatherChangeEvent SsWeatherChangeEvent;
@@ -111,7 +182,23 @@ typedef struct SsTimeSkipEvent SsTimeSkipEvent;
 typedef struct SsPortalCreateEvent SsPortalCreateEvent;
 typedef struct SsWorldLoadEvent SsWorldLoadEvent;
 typedef struct SsOverloadEvent SsOverloadEvent;
+typedef struct SsSpawnChangeEvent SsSpawnChangeEvent;
+typedef struct SsDifficultyEvent SsDifficultyEvent;
+typedef struct SsGameRuleEvent SsGameRuleEvent;
+typedef struct SsBorderEvent SsBorderEvent;
+typedef struct SsLightningEvent SsLightningEvent;
+typedef struct SsRaidEvent SsRaidEvent;
 typedef struct SsFormResponseEvent SsFormResponseEvent;
+typedef struct SsClientOptionsEvent SsClientOptionsEvent;
+typedef struct SsClientLoadedEvent SsClientLoadedEvent;
+typedef struct SsInputEvent SsInputEvent;
+typedef struct SsArmSwingEvent SsArmSwingEvent;
+typedef struct SsUnknownEntityEvent SsUnknownEntityEvent;
+typedef struct SsRecipeBookSettingsEvent SsRecipeBookSettingsEvent;
+typedef struct SsConnectionCloseEvent SsConnectionCloseEvent;
+typedef struct SsSpawnLocationEvent SsSpawnLocationEvent;
+typedef struct SsServerCommandEvent SsServerCommandEvent;
+typedef struct SsUnknownCommandEvent SsUnknownCommandEvent;
 typedef struct SsCommandNode SsCommandNode;
 typedef struct SsCommandSpec SsCommandSpec;
 typedef struct SsSender SsSender;
@@ -486,7 +573,16 @@ typedef struct SsItems_u32 { const uint32_t *ptr; size_t len; } SsItems_u32;
 typedef struct SsItemsMut_BlockState { SsBlockState *ptr; size_t len; } SsItemsMut_BlockState;
 
 /** A caller-owned array the callee fills. */
+typedef struct SsItemsMut_Bool { SsBool *ptr; size_t len; } SsItemsMut_Bool;
+
+/** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_ChunkSection { SsChunkSection *ptr; size_t len; } SsItemsMut_ChunkSection;
+
+/** A caller-owned array the callee fills. */
+typedef struct SsItemsMut_EnchantOffer { SsEnchantOffer *ptr; size_t len; } SsItemsMut_EnchantOffer;
+
+/** A caller-owned array the callee fills. */
+typedef struct SsItemsMut_f64 { double *ptr; size_t len; } SsItemsMut_f64;
 
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_u16 { uint16_t *ptr; size_t len; } SsItemsMut_u16;
@@ -1722,6 +1818,26 @@ struct SsFishEvent {
      * One of `fish_state`.
      */
     uint32_t state;
+    /**
+     * Since 2.4. The bobber (`Uuid::NIL` when the rod is cast: it is not made yet).
+     */
+    SsUuid hook;
+    /**
+     * Since 2.4. The entity hooked or the item caught (`Uuid::NIL` for none).
+     */
+    SsUuid caught;
+    /**
+     * Since 2.4. The hand holding the rod, one of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * Since 2.4. The experience a fish drops; changeable.
+     */
+    int32_t experience;
+    /**
+     * Since 2.4. The item caught (`fish_state::CAUGHT_FISH`; empty otherwise).
+     */
+    SsItemStack item;
 };
 
 /**
@@ -1893,6 +2009,199 @@ struct SsCustomClickEvent {
      * The action's payload as SNBT (a dialog's inputs as a compound); empty without one.
      */
     SsStr payload;
+};
+
+/**
+ * `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.3.
+ */
+struct SsFoodLevelEvent {
+    /**
+     * Header; cancellable: the food level stays.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The new food level (may be above 20 when eating; the server clamps it);
+     * changeable.
+     */
+    int32_t food_level;
+    /**
+     * The food item eaten; empty for exhaustion, the Saturation effect and cake.
+     */
+    SsItemStack item;
+};
+
+/**
+ * `PLAYER_BUCKET`. Since 2.3.
+ */
+struct SsBucketEvent {
+    /**
+     * Header; cancellable: nothing changes and the client is corrected.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * One of `bucket_action`.
+     */
+    uint32_t action;
+    /**
+     * One of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * The block the fluid goes into (`EMPTY`) or comes from (`FILL`).
+     */
+    SsBlockPos pos;
+    /**
+     * The block clicked.
+     */
+    SsBlockPos clicked;
+    /**
+     * The face clicked, one of `face`.
+     */
+    uint32_t face;
+    /**
+     * The bucket in the hand.
+     */
+    SsItemStack bucket;
+    /**
+     * What the hand holds afterwards; changeable (write another stack, which the
+     * host copies, or change this one).
+     */
+    SsItemStack result;
+};
+
+/**
+ * `PLAYER_LOCALE_CHANGE`. Since 2.3.
+ */
+struct SsLocaleChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The new language, e.g. `en_us`.
+     */
+    SsStr locale;
+};
+
+/**
+ * `PLAYER_PICKUP_ARROW`. Since 2.3.
+ */
+struct SsPickupArrowEvent {
+    /**
+     * Header; cancellable: the arrow stays.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The arrow or trident.
+     */
+    SsUuid arrow;
+    /**
+     * The stack the player gets.
+     */
+    SsItemStack item;
+};
+
+/**
+ * `PLAYER_EGG_THROW`. Since 2.3.
+ */
+struct SsEggThrowEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player who threw it.
+     */
+    SsUuid player;
+    /**
+     * The egg.
+     */
+    SsUuid egg;
+    /**
+     * Whether mobs hatch; changeable.
+     */
+    SsBool hatching;
+    /**
+     * How many hatch; changeable.
+     */
+    uint32_t hatches;
+    /**
+     * The entity type that hatches, e.g. the key of `minecraft:chicken`; changeable
+     * (another mob hatches as an adult).
+     */
+    SsKey hatch_type;
+};
+
+/**
+ * `PLAYER_RECIPE_BOOK_CLICK`. Since 2.3.
+ */
+struct SsRecipeBookClickEvent {
+    /**
+     * Header; cancellable: nothing is placed.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The recipe, e.g. `minecraft:oak_planks`.
+     */
+    SsStr recipe;
+    /**
+     * Whether as many as possible are placed (shift click); changeable.
+     */
+    SsBool make_all;
+};
+
+/**
+ * `PLAYER_ADVANCEMENT_CRITERION`. Since 2.3.
+ */
+struct SsAdvancementCriterionEvent {
+    /**
+     * Header; cancellable: the criterion stays open.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The advancement, e.g. `minecraft:story/mine_stone`.
+     */
+    SsStr advancement;
+    /**
+     * The criterion's name.
+     */
+    SsStr criterion;
 };
 
 /**
@@ -2410,6 +2719,524 @@ struct SsVehicleEvent {
 };
 
 /**
+ * `ENTITY_REGAIN_HEALTH`. Since 2.3.
+ */
+struct SsRegainHealthEvent {
+    /**
+     * Header; cancellable: no health is regained.
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The health regained; changeable.
+     */
+    float amount;
+    /**
+     * One of `regain_reason`.
+     */
+    uint32_t reason;
+};
+
+/**
+ * `ENTITY_COMBUST`. Since 2.3.
+ */
+struct SsCombustEvent {
+    /**
+     * Header; cancellable: the entity does not catch fire.
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * How long it burns, in seconds; changeable.
+     */
+    float seconds;
+    /**
+     * One of `combust_cause`.
+     */
+    uint32_t cause;
+    /**
+     * The entity that sets it on fire (`Uuid::NIL` unless the cause is an entity).
+     */
+    SsUuid combuster;
+    /**
+     * The block that sets it on fire (for the cause block).
+     */
+    SsBlockPos pos;
+};
+
+/**
+ * `ENTITY_SHOOT_BOW`. Since 2.3.
+ */
+struct SsShootBowEvent {
+    /**
+     * Header; cancellable: no projectile, the ammunition stays.
+     */
+    SsEventHeader header;
+    /**
+     * The shooter.
+     */
+    SsUuid shooter;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The bow or crossbow.
+     */
+    SsItemStack bow;
+    /**
+     * The ammunition shot.
+     */
+    SsItemStack consumable;
+    /**
+     * The projectile (not in the world yet).
+     */
+    SsUuid projectile;
+    /**
+     * Its type.
+     */
+    SsKey projectile_kind;
+    /**
+     * The hand holding the bow (`hand`).
+     */
+    uint32_t hand;
+    /**
+     * The force: a bow's draw (0 to 1), a crossbow's projectile speed.
+     */
+    float force;
+};
+
+/**
+ * `ENTITY_CHANGE_BLOCK`. Since 2.3.
+ */
+struct SsChangeBlockEvent {
+    /**
+     * Header; cancellable: the block stays.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * The state the block is about to get.
+     */
+    SsBlockState state;
+};
+
+/**
+ * `POTION_SPLASH`. Since 2.3.
+ */
+struct SsPotionSplashEvent {
+    /**
+     * Header; cancellable: no effects are applied (the potion breaks anyway).
+     */
+    SsEventHeader header;
+    /**
+     * The potion.
+     */
+    SsUuid potion;
+    /**
+     * Its thrower (`Uuid::NIL` for none).
+     */
+    SsUuid shooter;
+    /**
+     * The entities in reach.
+     */
+    SsItems_Uuid entities;
+    /**
+     * Their intensities (0 to 1) in the order of `entities`; changeable (0 leaves the
+     * entity out).
+     */
+    SsItemsMut_f64 intensities;
+};
+
+/**
+ * `ENTITY_EXHAUSTION`. Since 2.4.
+ */
+struct SsExhaustionEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * One of `exhaustion_reason`.
+     */
+    uint32_t reason;
+    /**
+     * The exhaustion; changeable.
+     */
+    float amount;
+};
+
+/**
+ * `ITEM_DAMAGE`. Since 2.4.
+ */
+struct SsItemDamageEvent {
+    /**
+     * Header; cancellable: the item keeps its durability.
+     */
+    SsEventHeader header;
+    /**
+     * The entity holding or wearing it.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The item.
+     */
+    SsItemStack item;
+    /**
+     * The damage after Unbreaking; changeable.
+     */
+    int32_t damage;
+    /**
+     * The damage before Unbreaking.
+     */
+    int32_t original;
+};
+
+/**
+ * `ITEM_BREAK`. Since 2.4.
+ */
+struct SsEntityItemEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The item (before it broke).
+     */
+    SsItemStack item;
+};
+
+/**
+ * `PLAYER_ITEM_MEND`. Since 2.4.
+ */
+struct SsItemMendEvent {
+    /**
+     * Header; cancellable: the experience goes to the player instead.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The item.
+     */
+    SsItemStack item;
+    /**
+     * The equipment slot, one of `players::equipment_slot`.
+     */
+    uint32_t slot;
+    /**
+     * The orb.
+     */
+    SsUuid orb;
+    /**
+     * The durability it repairs; changeable.
+     */
+    int32_t repair;
+    /**
+     * The experience it uses for that.
+     */
+    int32_t experience;
+};
+
+/**
+ * `PLAYER_LEVEL_CHANGE`. Since 2.4.
+ */
+struct SsLevelChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The level before.
+     */
+    int32_t old_level;
+    /**
+     * The level now.
+     */
+    int32_t new_level;
+};
+
+/**
+ * `ENTITY_TOGGLE`. Since 2.4.
+ */
+struct SsEntityToggleEvent {
+    /**
+     * Header; cancellable: nothing changes.
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * One of `toggle_kind`.
+     */
+    uint32_t toggle;
+    /**
+     * Whether it starts.
+     */
+    SsBool on;
+};
+
+/**
+ * `ENTITY_MERGE`. Since 2.4.
+ */
+struct SsMergeEvent {
+    /**
+     * Header; cancellable: both stay.
+     */
+    SsEventHeader header;
+    /**
+     * The item or orb that merges into the other and goes.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The one that stays.
+     */
+    SsUuid target;
+};
+
+/**
+ * `PRE_CREATURE_SPAWN`. Since 2.4.
+ */
+struct SsPreSpawnEvent {
+    /**
+     * Header; cancellable: no mob is made.
+     */
+    SsEventHeader header;
+    /**
+     * The mob's type.
+     */
+    SsKey kind;
+    /**
+     * Where.
+     */
+    SsLocation at;
+    /**
+     * One of `spawn_reason`.
+     */
+    uint32_t reason;
+    /**
+     * The spawner (`spawn_reason::SPAWNER` only).
+     */
+    SsBlockPos spawner;
+    /**
+     * When cancelled: whether the spawner or the spawn cycle stops trying this tick;
+     * changeable.
+     */
+    SsBool abort;
+};
+
+/**
+ * `ENTITY_POTION_EFFECT`. Since 2.4.
+ */
+struct SsPotionEffectEvent {
+    /**
+     * Header; cancellable: nothing changes.
+     */
+    SsEventHeader header;
+    /**
+     * The living entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The effect, e.g. the key of `minecraft:speed`.
+     */
+    SsKey effect;
+    /**
+     * One of `effect_action`.
+     */
+    uint32_t action;
+    /**
+     * One of `effect_cause`.
+     */
+    uint32_t cause;
+    /**
+     * The entity that applies it (`Uuid::NIL` for none).
+     */
+    SsUuid source;
+    /**
+     * Whether there was an effect before; the `old_` fields are 0 otherwise.
+     */
+    SsBool had_old;
+    /**
+     * Its amplifier (0 is level I).
+     */
+    int32_t old_amplifier;
+    /**
+     * Its duration in ticks (-1: infinite).
+     */
+    int32_t old_duration;
+    /**
+     * Its bits of `effect_flag`.
+     */
+    uint32_t old_flags;
+    /**
+     * Whether there is an effect after; the `new_` fields are 0 otherwise.
+     */
+    SsBool has_new;
+    /**
+     * Its amplifier.
+     */
+    int32_t new_amplifier;
+    /**
+     * Its duration in ticks.
+     */
+    int32_t new_duration;
+    /**
+     * Its bits of `effect_flag`.
+     */
+    uint32_t new_flags;
+    /**
+     * `effect_action::CHANGED`: whether the new effect replaces the old one;
+     * changeable.
+     */
+    SsBool replace;
+};
+
+/**
+ * `GAMEPLAY_ACTION`, `ENTITY_AIR_CHANGE`, `ENTITY_WORLD_CHANGE`. Since 2.4. One record for the smaller actions of entities;
+ * `Self::action` says which and which fields it fills (the others are empty).
+ */
+struct SsActionEvent {
+    /**
+     * Header; cancellable where the action says so.
+     */
+    SsEventHeader header;
+    /**
+     * One of `gameplay_action`.
+     */
+    uint32_t action;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * A second entity (`Uuid::NIL` for none).
+     */
+    SsUuid other;
+    /**
+     * Its type.
+     */
+    SsKey other_kind;
+    /**
+     * A third entity (`Uuid::NIL` for none).
+     */
+    SsUuid holder;
+    /**
+     * A code of the action.
+     */
+    uint32_t cause;
+    /**
+     * An identifier of the action.
+     */
+    SsKey key;
+    /**
+     * An item.
+     */
+    SsItemStack item;
+    /**
+     * A second item.
+     */
+    SsItemStack other_item;
+    /**
+     * A block.
+     */
+    SsBlockPos pos;
+    /**
+     * Where from.
+     */
+    SsLocation from;
+    /**
+     * Where to, or a vector as its position; changeable where the action says so.
+     */
+    SsLocation to;
+    /**
+     * A number; changeable where the action says so.
+     */
+    double amount;
+    /**
+     * An integer; changeable where the action says so.
+     */
+    int32_t value;
+    /**
+     * A second integer.
+     */
+    int32_t extra;
+    /**
+     * Flags; changeable where the action says so.
+     */
+    uint32_t flags;
+};
+
+/**
  * `BLOCK_DROP`.
  */
 struct SsBlockDropEvent {
@@ -2657,6 +3484,814 @@ struct SsDispenseEvent {
      * The stack it dispenses; changeable.
      */
     SsItemStack item;
+};
+
+/**
+ * `BLOCK_REDSTONE`.
+ */
+struct SsRedstoneEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The component.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The power it had (0 to 15).
+     */
+    int32_t old_power;
+    /**
+     * The power it gets; changeable (0 to 15).
+     */
+    int32_t new_power;
+};
+
+/**
+ * `NOTE_PLAY`.
+ */
+struct SsNotePlayEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The note block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its instrument as the block state names it, e.g. `harp`.
+     */
+    SsStr instrument;
+    /**
+     * The note (0 to 24); changeable.
+     */
+    int32_t note;
+};
+
+/**
+ * `BELL_RING`.
+ */
+struct SsBellRingEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The bell.
+     */
+    SsBlockPos pos;
+    /**
+     * The side it was hit on, one of `face`.
+     */
+    uint32_t face;
+    /**
+     * Who rang it (`Uuid::NIL` for redstone).
+     */
+    SsUuid entity;
+};
+
+/**
+ * `BELL_RESONATE`.
+ */
+struct SsBellResonateEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The bell.
+     */
+    SsBlockPos pos;
+    /**
+     * The raiders it reveals.
+     */
+    SsItems_Uuid raiders;
+    /**
+     * Per raider: 1 reveals it; a handler sets 0 to keep it hidden.
+     */
+    SsItemsMut_Bool reveal;
+};
+
+/**
+ * `TNT_PRIME`.
+ */
+struct SsTntPrimeEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The TNT.
+     */
+    SsBlockPos pos;
+    /**
+     * One of `tnt_cause`.
+     */
+    uint32_t cause;
+    /**
+     * The entity that primed it (`Uuid::NIL` for none).
+     */
+    SsUuid entity;
+    /**
+     * Whether `source` is set.
+     */
+    SsBool has_source;
+    /**
+     * The block that primed it: the fire, the redstone source or the dispenser.
+     */
+    SsBlockPos source;
+};
+
+/**
+ * `SPONGE_ABSORB`.
+ */
+struct SsSpongeAbsorbEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The sponge.
+     */
+    SsBlockPos pos;
+    /**
+     * The water blocks it takes.
+     */
+    SsItems_BlockPos blocks;
+    /**
+     * Per block: 1 takes it; a handler sets 0 to leave it.
+     */
+    SsItemsMut_Bool keep;
+};
+
+/**
+ * `CAULDRON_LEVEL_CHANGE`.
+ */
+struct SsCauldronEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The cauldron.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state now.
+     */
+    SsBlockState old_state;
+    /**
+     * The state it gets; changeable.
+     */
+    SsBlockState new_state;
+    /**
+     * The entity behind it (`Uuid::NIL` for none).
+     */
+    SsUuid entity;
+    /**
+     * One of `cauldron_reason`.
+     */
+    uint32_t reason;
+};
+
+/**
+ * `BLOCK_PHYSICS`.
+ */
+struct SsPhysicsEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block that reacts.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The block that changed next to it.
+     */
+    SsBlockPos source;
+    /**
+     * That block's state.
+     */
+    SsBlockState source_state;
+};
+
+/**
+ * `BLOCK_DAMAGE` and `BLOCK_DAMAGE_ABORT`.
+ */
+struct SsBlockDamageEvent {
+    /**
+     * Header; cancellable (`BLOCK_DAMAGE`).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The side it is hit on, one of `face`.
+     */
+    uint32_t face;
+    /**
+     * The player's item.
+     */
+    SsItemStack item;
+    /**
+     * Whether it breaks at once; changeable (`BLOCK_DAMAGE`).
+     */
+    SsBool insta_break;
+};
+
+/**
+ * `BLOCK_CAN_BUILD`.
+ */
+struct SsCanBuildEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player (`Uuid::NIL` for none).
+     */
+    SsUuid player;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * The state to place.
+     */
+    SsBlockState state;
+    /**
+     * The hand, one of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * Whether it may be placed; changeable.
+     */
+    SsBool buildable;
+};
+
+/**
+ * `BLOCK_DISPENSE_ARMOR` and `BLOCK_SHEAR_ENTITY`.
+ */
+struct SsDispenseEntityEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The dispenser.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The armor or the shears.
+     */
+    SsItemStack item;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * What shearing drops.
+     */
+    SsItems_ItemStack drops;
+    /**
+     * Replaces the drops.
+     */
+    const SsItemsOut *drops_out;
+};
+
+/**
+ * `BLOCK_DISPENSE_LOOT` and `LOOT_GENERATE`.
+ */
+struct SsLootEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block (trial spawner, vault, container).
+     */
+    SsBlockPos pos;
+    /**
+     * The container entity, e.g. a chest minecart (`Uuid::NIL` for a block).
+     */
+    SsUuid entity;
+    /**
+     * The player behind it (`Uuid::NIL` for none).
+     */
+    SsUuid player;
+    /**
+     * The loot table, e.g. `minecraft:chests/simple_dungeon`.
+     */
+    SsStr loot_table;
+    /**
+     * The loot.
+     */
+    SsItems_ItemStack drops;
+    /**
+     * Replaces the loot.
+     */
+    const SsItemsOut *drops_out;
+};
+
+/**
+ * `GENERIC_GAME_EVENT`.
+ */
+struct SsGameSignalEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The game event, e.g. `minecraft:step`.
+     */
+    SsKey event;
+    /**
+     * Where it happened.
+     */
+    SsVec3 at;
+    /**
+     * The entity behind it (`Uuid::NIL` for none).
+     */
+    SsUuid entity;
+    /**
+     * How far it reaches in blocks; changeable (`GENERIC_GAME_EVENT`).
+     */
+    int32_t radius;
+};
+
+/**
+ * `ENTITY_BLOCK_FORM`.
+ */
+struct SsEntityBlockFormEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state now.
+     */
+    SsBlockState old_state;
+    /**
+     * The state it gets.
+     */
+    SsBlockState new_state;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+};
+
+/**
+ * `SCULK_BLOOM`.
+ */
+struct SsSculkBloomEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The catalyst.
+     */
+    SsBlockPos pos;
+    /**
+     * The charge it spreads; changeable.
+     */
+    int32_t charge;
+};
+
+/**
+ * `VAULT_DISPLAY_ITEM`.
+ */
+struct SsBlockItemEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The item; changeable.
+     */
+    SsItemStack item;
+};
+
+/**
+ * `VAULT_CHANGE_STATE`.
+ */
+struct SsPlayerBlockChangeEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player behind it (`Uuid::NIL` for none).
+     */
+    SsUuid player;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state now.
+     */
+    SsBlockState old_state;
+    /**
+     * The state it gets.
+     */
+    SsBlockState new_state;
+};
+
+/**
+ * `BEACON_APPLY_EFFECT`.
+ */
+struct SsBeaconApplyEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The beacon.
+     */
+    SsBlockPos pos;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The effect.
+     */
+    SsKey effect;
+    /**
+     * Its amplifier; changeable.
+     */
+    int32_t amplifier;
+    /**
+     * Its duration in ticks; changeable.
+     */
+    int32_t duration;
+    /**
+     * Whether it is the primary effect.
+     */
+    SsBool primary;
+};
+
+/**
+ * `BLOCK_BREAK_BLOCK`.
+ */
+struct SsBlockBreakBlockEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The broken block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The block that broke it.
+     */
+    SsBlockPos source;
+    /**
+     * The drops.
+     */
+    SsItems_ItemStack drops;
+    /**
+     * Replaces the drops.
+     */
+    const SsItemsOut *drops_out;
+};
+
+/**
+ * `BLOCK_BREAK_PROGRESS`.
+ */
+struct SsBreakProgressEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Who breaks it.
+     */
+    SsUuid entity;
+    /**
+     * The progress (0 to 1).
+     */
+    float progress;
+};
+
+/**
+ * `BLOCK_PRE_DISPENSE`.
+ */
+struct SsPreDispenseEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The dispenser or dropper.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The stack in the slot.
+     */
+    SsItemStack item;
+    /**
+     * The slot.
+     */
+    int32_t slot;
+};
+
+/**
+ * `PLAYER_SHEAR_BLOCK`.
+ */
+struct SsShearBlockEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The shears.
+     */
+    SsItemStack item;
+    /**
+     * The hand, one of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * The drops.
+     */
+    SsItems_ItemStack drops;
+    /**
+     * Replaces the drops.
+     */
+    const SsItemsOut *drops_out;
+};
+
+/**
+ * `TARGET_HIT`.
+ */
+struct SsTargetHitEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The target block.
+     */
+    SsBlockPos pos;
+    /**
+     * The projectile.
+     */
+    SsUuid projectile;
+    /**
+     * The side it hit, one of `face`.
+     */
+    uint32_t face;
+    /**
+     * The signal strength (1 to 15); changeable.
+     */
+    int32_t signal;
+};
+
+/**
+ * `BLOCK_DESTROY`.
+ */
+struct SsBlockDestroyEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState old_state;
+    /**
+     * The state it gets.
+     */
+    SsBlockState new_state;
+    /**
+     * Whether it drops; changeable.
+     */
+    SsBool drops;
+    /**
+     * Whether the break effect plays; changeable.
+     */
+    SsBool effect;
+};
+
+/**
+ * `COMPOST_ITEM`.
+ */
+struct SsCompostEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The composter.
+     */
+    SsBlockPos pos;
+    /**
+     * The villager (`Uuid::NIL` for a hopper).
+     */
+    SsUuid entity;
+    /**
+     * The item.
+     */
+    SsItemStack item;
+    /**
+     * Whether the level rises; changeable.
+     */
+    SsBool raise;
+};
+
+/**
+ * `BLOCK_RECEIVE_GAME_EVENT`. Since 2.3.
+ */
+struct SsBlockGameEvent {
+    /**
+     * Header; cancellable: the block ignores the game event.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The listening block.
+     */
+    SsBlockPos pos;
+    /**
+     * The game event, e.g. the key of `minecraft:step`.
+     */
+    SsKey event;
+    /**
+     * The entity that caused it (zero for none).
+     */
+    SsUuid source;
 };
 
 /**
@@ -3025,6 +4660,622 @@ struct SsBrewEvent {
 };
 
 /**
+ * Since 2.5. `PREPARE_RESULT`.
+ */
+struct SsResultPrepareEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The menu type, e.g. `minecraft:smithing`.
+     */
+    SsStr menu_type;
+    /**
+     * The result; changeable (write another stack, which the host copies, or change
+     * this one).
+     */
+    SsItemStack result;
+};
+
+/**
+ * One offer of an enchanting table (`EnchantPrepareEvent::offers`).
+ */
+struct SsEnchantOffer {
+    /**
+     * The enchantment shown as a hint (`key::NONE` for no offer).
+     */
+    SsKey enchantment;
+    /**
+     * Its level.
+     */
+    int32_t level;
+    /**
+     * The level cost (0 for no offer).
+     */
+    int32_t cost;
+};
+
+/**
+ * Since 2.5. `ENCHANT_PREPARE`.
+ */
+struct SsEnchantPrepareEvent {
+    /**
+     * Header; cancellable: no offers.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The enchanting table.
+     */
+    SsBlockPos pos;
+    /**
+     * The item.
+     */
+    SsItemStack item;
+    /**
+     * The bookshelves around the table (at most 15).
+     */
+    int32_t bonus;
+    /**
+     * The three offers; changeable in place.
+     */
+    SsItemsMut_EnchantOffer offers;
+};
+
+/**
+ * Since 2.5. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
+ */
+struct SsCookStartEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The item it starts on (a brewing stand's ingredient).
+     */
+    SsItemStack input;
+    /**
+     * The recipe, empty for brewing.
+     */
+    SsStr recipe;
+    /**
+     * The ticks it takes; changeable.
+     */
+    int32_t ticks;
+};
+
+/**
+ * Since 2.5. `BREWING_FUEL`.
+ */
+struct SsBrewFuelEvent {
+    /**
+     * Header; cancellable: the fuel stays.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The brewing stand.
+     */
+    SsBlockPos pos;
+    /**
+     * The fuel.
+     */
+    SsItemStack fuel;
+    /**
+     * The brews it gives; changeable.
+     */
+    int32_t power;
+    /**
+     * Whether the fuel is used up; changeable.
+     */
+    SsBool consume;
+};
+
+/**
+ * Since 2.5. `INVENTORY_PICKUP_ITEM`.
+ */
+struct SsContainerPickupEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The hopper's centre or the hopper minecart's position.
+     */
+    SsVec3 pos;
+    /**
+     * The hopper minecart (`Uuid::NIL` for a hopper).
+     */
+    SsUuid minecart;
+    /**
+     * The item entity.
+     */
+    SsUuid entity;
+    /**
+     * Its stack.
+     */
+    SsItemStack item;
+};
+
+/**
+ * Since 2.5. `HOPPER_SEARCH`.
+ */
+struct SsHopperSearchEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The hopper.
+     */
+    SsBlockPos pos;
+    /**
+     * The block searched; changeable: the container of another block is used.
+     */
+    SsBlockPos search;
+    /**
+     * Bits of `hopper_search`; `hopper_search::FOUND` is changeable.
+     */
+    uint32_t flags;
+};
+
+/**
+ * Since 2.5. `CRAFTER_CRAFT`.
+ */
+struct SsCrafterCraftEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The crafter.
+     */
+    SsBlockPos pos;
+    /**
+     * The recipe.
+     */
+    SsStr recipe;
+    /**
+     * The result; changeable.
+     */
+    SsItemStack result;
+};
+
+/**
+ * Since 2.5. `INVENTORY_CREATIVE`.
+ */
+struct SsCreativeSlotEvent {
+    /**
+     * Header; cancellable: the client is corrected.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The slot of the inventory menu (-1 drops the stack).
+     */
+    int32_t slot;
+    /**
+     * The stack; changeable.
+     */
+    SsItemStack item;
+};
+
+/**
+ * Since 2.5. `TRADE_SELECT`.
+ */
+struct SsTradeSelectEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The merchant (`Uuid::NIL` for a plugin's merchant).
+     */
+    SsUuid merchant;
+    /**
+     * The trade's index.
+     */
+    int32_t index;
+};
+
+/**
+ * Since 2.5. `PLAYER_TRADE`.
+ */
+struct SsPlayerTradeEvent {
+    /**
+     * Header; cancellable: nothing is traded.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The merchant.
+     */
+    SsUuid merchant;
+    /**
+     * The trade's index.
+     */
+    int32_t index;
+    /**
+     * The trade as Vanilla's offer SNBT (`buy`, `buyB`, `sell`, `uses`, `maxUses`,
+     * `rewardExp`, `xp`, `priceMultiplier`, `specialPrice`, `demand`).
+     */
+    SsStr trade;
+    /**
+     * Whether the trade gives experience; changeable.
+     */
+    SsBool reward_exp;
+    /**
+     * Whether the trade counts as a use; changeable.
+     */
+    SsBool increase_uses;
+};
+
+/**
+ * Since 2.5. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
+ */
+struct SsTradeEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The merchant.
+     */
+    SsUuid merchant;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The trade's index (the next one for a new trade).
+     */
+    int32_t index;
+    /**
+     * The trade as Vanilla's offer SNBT (`PlayerTradeEvent::trade`).
+     */
+    SsStr trade;
+    /**
+     * Replaces the trade (offer SNBT).
+     */
+    const SsTextOut *trade_out;
+};
+
+/**
+ * Since 2.5. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
+ */
+struct SsSlotChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The slot of the inventory menu (armour: 5 head to 8 feet).
+     */
+    int32_t slot;
+    /**
+     * The stack before.
+     */
+    SsItemStack old_item;
+    /**
+     * The stack now.
+     */
+    SsItemStack new_item;
+    /**
+     * Whether the change triggers advancements (`INVENTORY_SLOT_CHANGE`); changeable.
+     */
+    SsBool advancements;
+};
+
+/**
+ * Since 2.5. `RECIPE_DISCOVER`.
+ */
+struct SsRecipeDiscoverEvent {
+    /**
+     * Header; cancellable: the recipe stays locked.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The recipe.
+     */
+    SsStr recipe;
+    /**
+     * Whether the client shows a toast; changeable.
+     */
+    SsBool notify;
+};
+
+/**
+ * Since 2.5. `MENU_SELECT`.
+ */
+struct SsMenuSelectEvent {
+    /**
+     * Header; cancellable: the selection stays.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The menu type (`minecraft:stonecutter` or `minecraft:loom`).
+     */
+    SsStr menu_type;
+    /**
+     * The index selected.
+     */
+    int32_t index;
+    /**
+     * The recipe or banner pattern selected.
+     */
+    SsStr key;
+    /**
+     * Replaces the selection with another recipe or pattern of the menu's list.
+     */
+    const SsTextOut *key_out;
+};
+
+/**
+ * Since 2.5. `BEACON_EFFECT`.
+ */
+struct SsBeaconEffectEvent {
+    /**
+     * Header; cancellable: nothing changes and the payment stays.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The beacon.
+     */
+    SsBlockPos pos;
+    /**
+     * The primary effect (`key::NONE` for none); changeable.
+     */
+    SsKey primary;
+    /**
+     * The secondary effect; changeable.
+     */
+    SsKey secondary;
+    /**
+     * Whether the payment item is used up; changeable.
+     */
+    SsBool consume;
+};
+
+/**
+ * Since 2.5. `BUNDLE_SELECT`.
+ */
+struct SsBundleSelectEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The slot of the open menu holding the bundle.
+     */
+    int32_t slot;
+    /**
+     * The bundle.
+     */
+    SsItemStack bundle;
+    /**
+     * The index selected before (-1 for none).
+     */
+    int32_t previous;
+    /**
+     * The index selected (-1 for none); changeable.
+     */
+    int32_t selected;
+};
+
+/**
+ * Since 2.5. `ANVIL_DAMAGE`.
+ */
+struct SsAnvilDamageEvent {
+    /**
+     * Header; cancellable: the anvil stays as it is.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The anvil.
+     */
+    SsBlockPos pos;
+    /**
+     * Its state.
+     */
+    SsBlockState state;
+    /**
+     * The state it gets: 0 undamaged, 1 chipped, 2 damaged, 3 breaks; changeable.
+     */
+    int32_t damage;
+};
+
+/**
+ * Since 2.5. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
+ */
+struct SsLecternEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The lectern.
+     */
+    SsBlockPos pos;
+    /**
+     * The book; changeable for `LECTERN_INSERT`.
+     */
+    SsItemStack book;
+    /**
+     * The page shown.
+     */
+    int32_t page;
+    /**
+     * The page turned to (`LECTERN_PAGE`); changeable.
+     */
+    int32_t new_page;
+};
+
+/**
+ * Since 2.5. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
+ */
+struct SsVehicleDamageEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The vehicle.
+     */
+    SsUuid vehicle;
+    /**
+     * The entity responsible (`Uuid::NIL` for none).
+     */
+    SsUuid attacker;
+    /**
+     * The damage type, e.g. `minecraft:player_attack`.
+     */
+    SsKey damage_type;
+    /**
+     * The damage; changeable for `VEHICLE_DAMAGE`.
+     */
+    double damage;
+};
+
+/**
+ * Since 2.5. `VEHICLE_MOVE`.
+ */
+struct SsVehicleMoveEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The vehicle.
+     */
+    SsUuid vehicle;
+    /**
+     * Where it was at the start of the tick.
+     */
+    SsLocation from;
+    /**
+     * Where it is now.
+     */
+    SsLocation to;
+};
+
+/**
+ * Since 2.5. `VEHICLE_BLOCK_COLLISION`.
+ */
+struct SsVehicleBlockEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The vehicle.
+     */
+    SsUuid vehicle;
+    /**
+     * The block it ran into.
+     */
+    SsBlockPos pos;
+    /**
+     * Its velocity before the collision, in blocks per tick.
+     */
+    SsVec3 velocity;
+};
+
+/**
+ * Since 2.5. `VEHICLE_ENTITY_COLLISION`.
+ */
+struct SsVehicleCollisionEvent {
+    /**
+     * Header; cancellable: neither push nor pick-up.
+     */
+    SsEventHeader header;
+    /**
+     * The vehicle.
+     */
+    SsUuid vehicle;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Bits of `vehicle_collision`.
+     */
+    uint32_t flags;
+};
+
+/**
  * `CHUNK_LOAD` and `CHUNK_UNLOAD`.
  */
 struct SsChunkEvent {
@@ -3102,6 +5353,10 @@ struct SsTimeSkipEvent {
      * The ticks skipped; changeable.
      */
     int64_t ticks;
+    /**
+     * Since 2.7. One of `time_skip_reason`.
+     */
+    uint32_t reason;
 };
 
 /**
@@ -3183,6 +5438,191 @@ struct SsOverloadEvent {
 };
 
 /**
+ * `SPAWN_CHANGE`.
+ */
+struct SsSpawnChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The old spawn point.
+     */
+    SsLocation from;
+    /**
+     * The new spawn point.
+     */
+    SsLocation to;
+};
+
+/**
+ * `DIFFICULTY_CHANGE`.
+ */
+struct SsDifficultyEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The new difficulty (0 peaceful to 3 hard).
+     */
+    uint32_t difficulty;
+    /**
+     * The old difficulty.
+     */
+    uint32_t previous;
+};
+
+/**
+ * `GAME_RULE_CHANGE`.
+ */
+struct SsGameRuleEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The player that changed it (`Uuid::NIL` for the console and others).
+     */
+    SsUuid player;
+    /**
+     * The rule, e.g. `minecraft:keep_inventory`.
+     */
+    SsStr rule;
+    /**
+     * The new value as text.
+     */
+    SsStr value;
+    /**
+     * Replaces the value (plain text).
+     */
+    const SsTextOut *value_out;
+};
+
+/**
+ * `BORDER_SIZE_CHANGE`, `BORDER_SIZE_FINISH` and `BORDER_CENTER_CHANGE`.
+ */
+struct SsBorderEvent {
+    /**
+     * Header; cancellable where the kind says so.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The size before.
+     */
+    double old_size;
+    /**
+     * The size after; changeable (`BORDER_SIZE_CHANGE`).
+     */
+    double new_size;
+    /**
+     * How long the change takes in ticks (0: at once); changeable
+     * (`BORDER_SIZE_CHANGE`).
+     */
+    int64_t duration;
+    /**
+     * The center before (X).
+     */
+    double old_x;
+    /**
+     * The center before (Z).
+     */
+    double old_z;
+    /**
+     * The center after (X); changeable (`BORDER_CENTER_CHANGE`).
+     */
+    double new_x;
+    /**
+     * The center after (Z); changeable (`BORDER_CENTER_CHANGE`).
+     */
+    double new_z;
+};
+
+/**
+ * `LIGHTNING_STRIKE`.
+ */
+struct SsLightningEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The bolt (not in the world yet).
+     */
+    SsUuid bolt;
+    /**
+     * Where it strikes.
+     */
+    SsVec3 pos;
+    /**
+     * Whether it is only an effect (no fire, no damage).
+     */
+    SsBool visual;
+    /**
+     * One of `lightning_cause`.
+     */
+    uint32_t cause;
+};
+
+/**
+ * `RAID_TRIGGER`, `RAID_SPAWN_WAVE`, `RAID_FINISH` and `RAID_STOP`.
+ */
+struct SsRaidEvent {
+    /**
+     * Header; cancellable for `RAID_TRIGGER`.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The raid's id.
+     */
+    int32_t raid;
+    /**
+     * Its center.
+     */
+    SsBlockPos center;
+    /**
+     * The player that triggered it (`RAID_TRIGGER`).
+     */
+    SsUuid player;
+    /**
+     * The wave's leader (`RAID_SPAWN_WAVE`; `Uuid::NIL` for none).
+     */
+    SsUuid leader;
+    /**
+     * The wave's raiders (`RAID_SPAWN_WAVE`) or the heroes (`RAID_FINISH`).
+     */
+    SsItems_Uuid entities;
+    /**
+     * One of `raid_stop_reason` (`RAID_STOP`).
+     */
+    uint32_t reason;
+};
+
+/**
  * `BEDROCK_FORM_RESPONSE`.
  */
 struct SsFormResponseEvent {
@@ -3206,6 +5646,265 @@ struct SsFormResponseEvent {
      * The client's answer as JSON text, as the Bedrock form protocol defines it.
      */
     SsStr data;
+};
+
+/**
+ * `PLAYER_CLIENT_OPTIONS`. Since 2.3.
+ */
+struct SsClientOptionsEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The language, e.g. `en_us`.
+     */
+    SsStr locale;
+    /**
+     * The view distance in chunks.
+     */
+    int32_t view_distance;
+    /**
+     * The chat visibility, Vanilla's id: 0 full, 1 system messages only, 2 hidden.
+     */
+    uint32_t chat_visibility;
+    /**
+     * Whether chat colors are shown.
+     */
+    SsBool chat_colors;
+    /**
+     * The shown skin parts, Vanilla's bit mask (cape 1, jacket 2, left sleeve 4,
+     * right sleeve 8, left pants 16, right pants 32, hat 64).
+     */
+    uint32_t skin_parts;
+    /**
+     * The main hand, Vanilla's id: 0 left, 1 right.
+     */
+    uint32_t main_hand;
+    /**
+     * Whether text filtering is on.
+     */
+    SsBool text_filtering;
+    /**
+     * Whether the player may be listed in the server list's player sample.
+     */
+    SsBool server_listings;
+    /**
+     * The particle status, Vanilla's id: 0 all, 1 decreased, 2 minimal.
+     */
+    uint32_t particle_status;
+};
+
+/**
+ * `PLAYER_CLIENT_LOADED`. Since 2.3.
+ */
+struct SsClientLoadedEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Whether the server stopped waiting for the client (no `player_loaded` in time).
+     */
+    SsBool timed_out;
+};
+
+/**
+ * `PLAYER_INPUT`. Since 2.3.
+ */
+struct SsInputEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The keys held now (`input_key` bits).
+     */
+    uint32_t keys;
+};
+
+/**
+ * `PLAYER_ARM_SWING`. Since 2.3.
+ */
+struct SsArmSwingEvent {
+    /**
+     * Header; cancellable: nobody sees the swing.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The hand, one of `hand`.
+     */
+    uint32_t hand;
+};
+
+/**
+ * `PLAYER_USE_UNKNOWN_ENTITY`. Since 2.3.
+ */
+struct SsUnknownEntityEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The entity id the client sent (no entity of the server has it, e.g. one a
+     * plugin only sent to the client).
+     */
+    int32_t entity_id;
+    /**
+     * Whether the player attacked it (else it interacted).
+     */
+    SsBool attack;
+    /**
+     * The hand, one of `hand` (the main hand for an attack).
+     */
+    uint32_t hand;
+    /**
+     * Where the player clicked, relative to the entity's position; zero for an attack.
+     */
+    SsVec3 point;
+};
+
+/**
+ * `PLAYER_RECIPE_BOOK_SETTINGS`. Since 2.3.
+ */
+struct SsRecipeBookSettingsEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The book, Vanilla's id: 0 crafting, 1 furnace, 2 blast furnace, 3 smoker.
+     */
+    uint32_t book;
+    /**
+     * Whether the book is open.
+     */
+    SsBool open;
+    /**
+     * Whether it shows only craftable recipes.
+     */
+    SsBool filtering;
+};
+
+/**
+ * `PLAYER_CONNECTION_CLOSE`. Since 2.3.
+ */
+struct SsConnectionCloseEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Its IP address.
+     */
+    SsStr address;
+};
+
+/**
+ * `PLAYER_SPAWN_LOCATION`. Since 2.3.
+ */
+struct SsSpawnLocationEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Whether the server has no saved data of the player (its first join).
+     */
+    SsBool new_player;
+    /**
+     * Where the player appears: its saved place, else the world spawn (a new player
+     * then lands around it); changeable (a new player lands exactly there).
+     */
+    SsLocation location;
+};
+
+/**
+ * `SERVER_COMMAND`. Since 2.3.
+ */
+struct SsServerCommandEvent {
+    /**
+     * Header; cancellable: the command does not run.
+     */
+    SsEventHeader header;
+    /**
+     * Who runs it, one of `command_sender`.
+     */
+    uint32_t sender;
+    /**
+     * The command line without `/`.
+     */
+    SsStr command;
+    /**
+     * Replaces the command line that runs (plain).
+     */
+    const SsTextOut *command_out;
+};
+
+/**
+ * `UNKNOWN_COMMAND`. Since 2.3.
+ */
+struct SsUnknownCommandEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player who ran it; nil for the console.
+     */
+    SsUuid player;
+    /**
+     * The command line without `/`.
+     */
+    SsStr command;
+    /**
+     * The error message as a JSON text component.
+     */
+    SsStr message;
+    /**
+     * Replaces the error message; an empty text sends none.
+     */
+    const SsTextOut *message_out;
 };
 
 /**
@@ -6105,7 +8804,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 2
+#define SS_EVENTS_MINOR 7
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -8247,6 +10946,25 @@ struct SsMaps {
 #define SS_EVENT_PLAYER_ADVANCEMENT_DONE 288u
 #define SS_EVENT_PLAYER_PLUGIN_MESSAGE 289u
 #define SS_EVENT_PLAYER_CUSTOM_CLICK 290u
+#define SS_EVENT_PLAYER_ADVANCEMENT_CRITERION_REVOKE 321u
+#define SS_EVENT_PLAYER_ADVANCEMENT_REVOKE 322u
+#define SS_EVENT_PLAYER_FOOD_LEVEL_CHANGE 291u
+#define SS_EVENT_PLAYER_BUCKET 292u
+#define SS_EVENT_PLAYER_LOCALE_CHANGE 293u
+#define SS_EVENT_PLAYER_PICKUP_ARROW 294u
+#define SS_EVENT_PLAYER_EGG_THROW 295u
+#define SS_EVENT_PLAYER_RECIPE_BOOK_CLICK 296u
+#define SS_EVENT_PLAYER_ADVANCEMENT_CRITERION 297u
+#define SS_EVENT_PLAYER_CLIENT_OPTIONS 298u
+#define SS_EVENT_PLAYER_CLIENT_LOADED 299u
+#define SS_EVENT_PLAYER_INPUT 300u
+#define SS_EVENT_PLAYER_ARM_SWING 301u
+#define SS_EVENT_PLAYER_USE_UNKNOWN_ENTITY 302u
+#define SS_EVENT_PLAYER_RECIPE_BOOK_SETTINGS 303u
+#define SS_EVENT_PLAYER_CONNECTION_CLOSE 304u
+#define SS_EVENT_PLAYER_SPAWN_LOCATION 305u
+#define SS_EVENT_SERVER_COMMAND 306u
+#define SS_EVENT_UNKNOWN_COMMAND 307u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -8262,10 +10980,38 @@ struct SsMaps {
 #define SS_EVENT_SHEEP_DYE_WOOL 525u
 #define SS_EVENT_ENTITY_DROP_ITEM 526u
 #define SS_EVENT_ENTITY_ATTRIBUTE_CHANGE 527u
+#define SS_EVENT_ENTITY_PORTAL_ENTER 576u
+#define SS_EVENT_ENTITY_PORTAL_READY 577u
+#define SS_EVENT_ENTITY_PORTAL_EXIT 578u
+#define SS_EVENT_ENTITY_REGAIN_HEALTH 528u
+#define SS_EVENT_ENTITY_COMBUST 529u
+#define SS_EVENT_ENTITY_SHOOT_BOW 530u
+#define SS_EVENT_ENTITY_CHANGE_BLOCK 531u
+#define SS_EVENT_ENTITY_EXHAUSTION 532u
+#define SS_EVENT_ITEM_DAMAGE 533u
+#define SS_EVENT_ITEM_BREAK 534u
+#define SS_EVENT_PLAYER_ITEM_MEND 535u
+#define SS_EVENT_PLAYER_LEVEL_CHANGE 536u
+#define SS_EVENT_ENTITY_TOGGLE 537u
+#define SS_EVENT_ITEM_DESPAWN 538u
+#define SS_EVENT_ENTITY_MERGE 539u
+#define SS_EVENT_PRE_CREATURE_SPAWN 540u
+#define SS_EVENT_ENTITY_POTION_EFFECT 541u
+#define SS_EVENT_GAMEPLAY_ACTION 542u
+#define SS_EVENT_ENTITY_AIR_CHANGE 543u
+#define SS_EVENT_ENTITY_WORLD_CHANGE 544u
 #define SS_EVENT_PROJECTILE_LAUNCH 769u
 #define SS_EVENT_PROJECTILE_HIT 770u
+#define SS_EVENT_POTION_SPLASH 771u
 #define SS_EVENT_VEHICLE_ENTER 1025u
 #define SS_EVENT_VEHICLE_EXIT 1026u
+#define SS_EVENT_VEHICLE_CREATE 1027u
+#define SS_EVENT_VEHICLE_DAMAGE 1028u
+#define SS_EVENT_VEHICLE_DESTROY 1029u
+#define SS_EVENT_VEHICLE_MOVE 1030u
+#define SS_EVENT_VEHICLE_UPDATE 1031u
+#define SS_EVENT_VEHICLE_BLOCK_COLLISION 1032u
+#define SS_EVENT_VEHICLE_ENTITY_COLLISION 1033u
 #define SS_EVENT_BLOCK_BREAK 1281u
 #define SS_EVENT_BLOCK_PLACE 1282u
 #define SS_EVENT_BLOCK_DROP 1283u
@@ -8282,6 +11028,39 @@ struct SsMaps {
 #define SS_EVENT_BLOCK_PISTON 1294u
 #define SS_EVENT_SIGN_CHANGE 1295u
 #define SS_EVENT_BLOCK_DISPENSE 1296u
+#define SS_EVENT_BLOCK_RECEIVE_GAME_EVENT 1297u
+#define SS_EVENT_NOTE_PLAY 1298u
+#define SS_EVENT_BELL_RING 1299u
+#define SS_EVENT_BELL_RESONATE 1300u
+#define SS_EVENT_TNT_PRIME 1301u
+#define SS_EVENT_SPONGE_ABSORB 1302u
+#define SS_EVENT_MOISTURE_CHANGE 1303u
+#define SS_EVENT_CAULDRON_LEVEL_CHANGE 1304u
+#define SS_EVENT_FLUID_LEVEL_CHANGE 1305u
+#define SS_EVENT_BLOCK_PHYSICS 1306u
+#define SS_EVENT_BLOCK_DAMAGE 1307u
+#define SS_EVENT_BLOCK_DAMAGE_ABORT 1308u
+#define SS_EVENT_BLOCK_CAN_BUILD 1309u
+#define SS_EVENT_BLOCK_DISPENSE_ARMOR 1310u
+#define SS_EVENT_BLOCK_SHEAR_ENTITY 1311u
+#define SS_EVENT_BLOCK_DISPENSE_LOOT 1312u
+#define SS_EVENT_BLOCK_REDSTONE 1313u
+#define SS_EVENT_ENTITY_BLOCK_FORM 1314u
+#define SS_EVENT_SCULK_BLOOM 1315u
+#define SS_EVENT_VAULT_DISPLAY_ITEM 1316u
+#define SS_EVENT_VAULT_CHANGE_STATE 1317u
+#define SS_EVENT_BEACON_ACTIVATE 1318u
+#define SS_EVENT_BEACON_DEACTIVATE 1319u
+#define SS_EVENT_BEACON_APPLY_EFFECT 1320u
+#define SS_EVENT_BLOCK_BREAK_BLOCK 1321u
+#define SS_EVENT_BLOCK_BREAK_PROGRESS 1322u
+#define SS_EVENT_BLOCK_FAILED_DISPENSE 1323u
+#define SS_EVENT_BLOCK_PRE_DISPENSE 1324u
+#define SS_EVENT_DRAGON_EGG_FORM 1325u
+#define SS_EVENT_PLAYER_SHEAR_BLOCK 1326u
+#define SS_EVENT_TARGET_HIT 1327u
+#define SS_EVENT_BLOCK_DESTROY 1328u
+#define SS_EVENT_COMPOST_ITEM 1329u
 #define SS_EVENT_INVENTORY_OPEN 1537u
 #define SS_EVENT_INVENTORY_CLICK 1538u
 #define SS_EVENT_INVENTORY_DRAG 1539u
@@ -8295,6 +11074,31 @@ struct SsMaps {
 #define SS_EVENT_INVENTORY_MOVE_ITEM 1547u
 #define SS_EVENT_ENCHANT_ITEM 1548u
 #define SS_EVENT_BREW 1549u
+#define SS_EVENT_PREPARE_RESULT 1550u
+#define SS_EVENT_ENCHANT_PREPARE 1551u
+#define SS_EVENT_FURNACE_START_SMELT 1552u
+#define SS_EVENT_CAMPFIRE_START 1553u
+#define SS_EVENT_BREWING_START 1554u
+#define SS_EVENT_CAMPFIRE_COOK 1555u
+#define SS_EVENT_BREWING_FUEL 1556u
+#define SS_EVENT_INVENTORY_PICKUP_ITEM 1557u
+#define SS_EVENT_HOPPER_SEARCH 1558u
+#define SS_EVENT_CRAFTER_CRAFT 1559u
+#define SS_EVENT_INVENTORY_CREATIVE 1560u
+#define SS_EVENT_TRADE_SELECT 1561u
+#define SS_EVENT_PLAYER_TRADE 1562u
+#define SS_EVENT_VILLAGER_ACQUIRE_TRADE 1563u
+#define SS_EVENT_VILLAGER_REPLENISH_TRADE 1564u
+#define SS_EVENT_INVENTORY_SLOT_CHANGE 1565u
+#define SS_EVENT_ARMOR_CHANGE 1566u
+#define SS_EVENT_RECIPE_DISCOVER 1568u
+#define SS_EVENT_MENU_SELECT 1569u
+#define SS_EVENT_BEACON_EFFECT 1570u
+#define SS_EVENT_BUNDLE_SELECT 1571u
+#define SS_EVENT_ANVIL_DAMAGE 1572u
+#define SS_EVENT_LECTERN_TAKE 1573u
+#define SS_EVENT_LECTERN_INSERT 1574u
+#define SS_EVENT_LECTERN_PAGE 1575u
 #define SS_EVENT_CHUNK_LOAD 1793u
 #define SS_EVENT_CHUNK_UNLOAD 1794u
 #define SS_EVENT_WORLD_SAVE 1795u
@@ -8304,6 +11108,19 @@ struct SsMaps {
 #define SS_EVENT_WORLD_LOAD 1799u
 #define SS_EVENT_WORLD_UNLOAD 1800u
 #define SS_EVENT_WORLD_OVERLOAD 1801u
+#define SS_EVENT_GENERIC_GAME_EVENT 1802u
+#define SS_EVENT_LOOT_GENERATE 1803u
+#define SS_EVENT_SPAWN_CHANGE 1804u
+#define SS_EVENT_DIFFICULTY_CHANGE 1805u
+#define SS_EVENT_GAME_RULE_CHANGE 1806u
+#define SS_EVENT_BORDER_SIZE_CHANGE 1807u
+#define SS_EVENT_BORDER_SIZE_FINISH 1808u
+#define SS_EVENT_BORDER_CENTER_CHANGE 1809u
+#define SS_EVENT_LIGHTNING_STRIKE 1810u
+#define SS_EVENT_RAID_TRIGGER 2049u
+#define SS_EVENT_RAID_SPAWN_WAVE 2050u
+#define SS_EVENT_RAID_FINISH 2051u
+#define SS_EVENT_RAID_STOP 2052u
 #define SS_EVENT_BEDROCK_FORM_RESPONSE 2305u
 #define SS_EVENT_FIRST_CUSTOM 65536u
 
@@ -8312,6 +11129,12 @@ struct SsMaps {
  */
 #define SS_SUBSCRIBE_FLAG_IGNORE_CANCELLED 1u
 #define SS_SUBSCRIBE_FLAG_NESTED 2u
+
+/**
+ * What a player does with a bucket (`BucketEvent::action`). Since 2.3.
+ */
+#define SS_BUCKET_ACTION_EMPTY 0u
+#define SS_BUCKET_ACTION_FILL 1u
 
 /**
  * Why a login was refused (`LoginEvent::reason`).
@@ -8437,6 +11260,177 @@ struct SsMaps {
 #define SS_ATTRIBUTE_CHANGE_MODIFIER_REMOVE 2u
 
 /**
+ * Why a living entity regains health (`RegainHealthEvent::reason`).
+ */
+#define SS_REGAIN_REASON_REGEN 0u
+#define SS_REGAIN_REASON_SATIATED 1u
+#define SS_REGAIN_REASON_EATING 2u
+#define SS_REGAIN_REASON_ENDER_CRYSTAL 3u
+#define SS_REGAIN_REASON_MAGIC 4u
+#define SS_REGAIN_REASON_MAGIC_REGEN 5u
+#define SS_REGAIN_REASON_WITHER_SPAWN 6u
+#define SS_REGAIN_REASON_WITHER 7u
+#define SS_REGAIN_REASON_CUSTOM 8u
+
+/**
+ * What sets an entity on fire (`CombustEvent::cause`).
+ */
+#define SS_COMBUST_CAUSE_OTHER 0u
+#define SS_COMBUST_CAUSE_ENTITY 1u
+#define SS_COMBUST_CAUSE_BLOCK 2u
+
+/**
+ * Since 2.4. What makes a player exhausted (`ExhaustionEvent::reason`).
+ */
+#define SS_EXHAUSTION_REASON_UNKNOWN 0u
+#define SS_EXHAUSTION_REASON_BLOCK_MINED 1u
+#define SS_EXHAUSTION_REASON_HUNGER_EFFECT 2u
+#define SS_EXHAUSTION_REASON_DAMAGED 3u
+#define SS_EXHAUSTION_REASON_ATTACK 4u
+#define SS_EXHAUSTION_REASON_JUMP_SPRINT 5u
+#define SS_EXHAUSTION_REASON_JUMP 6u
+#define SS_EXHAUSTION_REASON_SWIM 7u
+#define SS_EXHAUSTION_REASON_WALK_UNDERWATER 8u
+#define SS_EXHAUSTION_REASON_WALK_ON_WATER 9u
+#define SS_EXHAUSTION_REASON_CROUCH 10u
+#define SS_EXHAUSTION_REASON_WALK 11u
+#define SS_EXHAUSTION_REASON_REGEN 12u
+#define SS_EXHAUSTION_REASON_SPRINT 13u
+
+/**
+ * Since 2.4. What `EntityToggleEvent::toggle` toggles.
+ */
+#define SS_TOGGLE_KIND_GLIDE 0u
+#define SS_TOGGLE_KIND_SWIM 1u
+#define SS_TOGGLE_KIND_SIT 2u
+
+/**
+ * Since 2.4. What happens to a status effect (`PotionEffectEvent::action`).
+ */
+#define SS_EFFECT_ACTION_ADDED 0u
+#define SS_EFFECT_ACTION_CHANGED 1u
+#define SS_EFFECT_ACTION_CLEARED 2u
+#define SS_EFFECT_ACTION_REMOVED 3u
+
+/**
+ * Since 2.4. Why a status effect changes (`PotionEffectEvent::cause`).
+ */
+#define SS_EFFECT_CAUSE_UNKNOWN 0u
+#define SS_EFFECT_CAUSE_AREA_EFFECT_CLOUD 1u
+#define SS_EFFECT_CAUSE_ARROW 2u
+#define SS_EFFECT_CAUSE_ATTACK 3u
+#define SS_EFFECT_CAUSE_AXOLOTL 4u
+#define SS_EFFECT_CAUSE_BEACON 5u
+#define SS_EFFECT_CAUSE_COMMAND 6u
+#define SS_EFFECT_CAUSE_CONDUIT 7u
+#define SS_EFFECT_CAUSE_CONVERSION 8u
+#define SS_EFFECT_CAUSE_DEATH 9u
+#define SS_EFFECT_CAUSE_DOLPHIN 10u
+#define SS_EFFECT_CAUSE_EXPIRATION 11u
+#define SS_EFFECT_CAUSE_FOOD 12u
+#define SS_EFFECT_CAUSE_ILLUSION 13u
+#define SS_EFFECT_CAUSE_MILK 14u
+#define SS_EFFECT_CAUSE_POTION_DRINK 15u
+#define SS_EFFECT_CAUSE_POTION_SPLASH 16u
+#define SS_EFFECT_CAUSE_SPIDER_SPAWN 17u
+#define SS_EFFECT_CAUSE_TOTEM 18u
+#define SS_EFFECT_CAUSE_TURTLE_HELMET 19u
+#define SS_EFFECT_CAUSE_VILLAGER_TRADE 20u
+#define SS_EFFECT_CAUSE_WARDEN 21u
+#define SS_EFFECT_CAUSE_WITHER_ROSE 22u
+#define SS_EFFECT_CAUSE_NAUTILUS 23u
+#define SS_EFFECT_CAUSE_PATROL_CAPTAIN 24u
+
+/**
+ * Since 2.4. What an `ActionEvent` is; each names the fields it fills. The kind is
+ * `GAMEPLAY_ACTION` but for `AIR_CHANGE` (`ENTITY_AIR_CHANGE`) and `ADD_TO_WORLD` /
+ * `REMOVE_FROM_WORLD` (`ENTITY_WORLD_CHANGE`).
+ */
+#define SS_GAMEPLAY_ACTION_EXPLOSION_PRIME 0u
+#define SS_GAMEPLAY_ACTION_ENTITY_TELEPORT 1u
+#define SS_GAMEPLAY_ACTION_CREEPER_POWER 2u
+#define SS_GAMEPLAY_ACTION_SLIME_SPLIT 3u
+#define SS_GAMEPLAY_ACTION_ENTER_LOVE_MODE 4u
+#define SS_GAMEPLAY_ACTION_SHEAR_ENTITY 5u
+#define SS_GAMEPLAY_ACTION_LEASH_ENTITY 6u
+#define SS_GAMEPLAY_ACTION_UNLEASH_ENTITY 7u
+#define SS_GAMEPLAY_ACTION_EXP_BOTTLE 8u
+#define SS_GAMEPLAY_ACTION_FIREWORK_EXPLODE 9u
+#define SS_GAMEPLAY_ACTION_PICKUP_EXPERIENCE 10u
+#define SS_GAMEPLAY_ACTION_ARMOR_CHANGE 11u
+#define SS_GAMEPLAY_ACTION_ITEM_COOLDOWN 12u
+#define SS_GAMEPLAY_ACTION_KNOCKBACK 13u
+#define SS_GAMEPLAY_ACTION_AIR_CHANGE 14u
+#define SS_GAMEPLAY_ACTION_ELYTRA_BOOST 15u
+#define SS_GAMEPLAY_ACTION_RIPTIDE 16u
+#define SS_GAMEPLAY_ACTION_BREAK_DOOR 17u
+#define SS_GAMEPLAY_ACTION_SHEEP_REGROW_WOOL 18u
+#define SS_GAMEPLAY_ACTION_BAT_TOGGLE_SLEEP 19u
+#define SS_GAMEPLAY_ACTION_ADD_TO_WORLD 20u
+#define SS_GAMEPLAY_ACTION_REMOVE_FROM_WORLD 21u
+#define SS_GAMEPLAY_ACTION_DRAGON_PHASE 22u
+#define SS_GAMEPLAY_ACTION_NAME_ENTITY 23u
+#define SS_GAMEPLAY_ACTION_STOP_USING_ITEM 24u
+#define SS_GAMEPLAY_ACTION_ENDERMAN_ESCAPE 25u
+#define SS_GAMEPLAY_ACTION_CREEPER_IGNITE 26u
+#define SS_GAMEPLAY_ACTION_EGG_HATCH 27u
+#define SS_GAMEPLAY_ACTION_PLAYER_JUMP 28u
+
+/**
+ * Since 2.4. Why a creeper is charged (`gameplay_action::CREEPER_POWER`).
+ */
+#define SS_POWER_CAUSE_LIGHTNING 0u
+#define SS_POWER_CAUSE_SET_ON 1u
+#define SS_POWER_CAUSE_SET_OFF 2u
+
+/**
+ * Since 2.4. Why a lead comes off (`gameplay_action::UNLEASH_ENTITY`).
+ */
+#define SS_UNLEASH_REASON_HOLDER_GONE 0u
+#define SS_UNLEASH_REASON_PLAYER_UNLEASH 1u
+#define SS_UNLEASH_REASON_DISTANCE 2u
+#define SS_UNLEASH_REASON_LEASHED_GONE 3u
+#define SS_UNLEASH_REASON_UNKNOWN 4u
+
+/**
+ * Since 2.4. Why an entity is pushed (`gameplay_action::KNOCKBACK`).
+ */
+#define SS_KNOCKBACK_CAUSE_DAMAGE 0u
+#define SS_KNOCKBACK_CAUSE_ENTITY_ATTACK 1u
+#define SS_KNOCKBACK_CAUSE_EXPLOSION 2u
+#define SS_KNOCKBACK_CAUSE_SHIELD_BLOCK 3u
+#define SS_KNOCKBACK_CAUSE_SWEEP_ATTACK 4u
+#define SS_KNOCKBACK_CAUSE_PUSH 5u
+#define SS_KNOCKBACK_CAUSE_UNKNOWN 6u
+
+/**
+ * Since 2.4. Why an entity leaves the world (`gameplay_action::REMOVE_FROM_WORLD`).
+ */
+#define SS_REMOVE_CAUSE_DEATH 0u
+#define SS_REMOVE_CAUSE_DESPAWN 1u
+#define SS_REMOVE_CAUSE_DROP 2u
+#define SS_REMOVE_CAUSE_ENTER_BLOCK 3u
+#define SS_REMOVE_CAUSE_EXPLODE 4u
+#define SS_REMOVE_CAUSE_HIT 5u
+#define SS_REMOVE_CAUSE_MERGE 6u
+#define SS_REMOVE_CAUSE_OUT_OF_WORLD 7u
+#define SS_REMOVE_CAUSE_PICKUP 8u
+#define SS_REMOVE_CAUSE_PLAYER_QUIT 9u
+#define SS_REMOVE_CAUSE_PLUGIN 10u
+#define SS_REMOVE_CAUSE_TRANSFORMATION 11u
+#define SS_REMOVE_CAUSE_UNLOAD 12u
+#define SS_REMOVE_CAUSE_DISCARD 13u
+
+/**
+ * Since 2.4. Why an enderman teleports away (`gameplay_action::ENDERMAN_ESCAPE`).
+ */
+#define SS_ESCAPE_REASON_RUNAWAY 0u
+#define SS_ESCAPE_REASON_INDIRECT 1u
+#define SS_ESCAPE_REASON_CRITICAL_HIT 2u
+#define SS_ESCAPE_REASON_STARE 3u
+#define SS_ESCAPE_REASON_DROWN 4u
+
+/**
  * What set a block on fire (`IgniteEvent::cause`).
  */
 #define SS_IGNITE_CAUSE_UNKNOWN 0u
@@ -8447,6 +11441,32 @@ struct SsMaps {
 #define SS_IGNITE_CAUSE_FIREBALL 5u
 #define SS_IGNITE_CAUSE_EXPLOSION 6u
 #define SS_IGNITE_CAUSE_ARROW 7u
+
+/**
+ * What primed TNT (`TntPrimeEvent::cause`).
+ */
+#define SS_TNT_CAUSE_FIRE 0u
+#define SS_TNT_CAUSE_REDSTONE 1u
+#define SS_TNT_CAUSE_PLAYER 2u
+#define SS_TNT_CAUSE_EXPLOSION 3u
+#define SS_TNT_CAUSE_PROJECTILE 4u
+#define SS_TNT_CAUSE_BLOCK_BREAK 5u
+#define SS_TNT_CAUSE_DISPENSER 6u
+
+/**
+ * Why a cauldron changes (`CauldronEvent::reason`).
+ */
+#define SS_CAULDRON_REASON_UNKNOWN 0u
+#define SS_CAULDRON_REASON_BUCKET_FILL 1u
+#define SS_CAULDRON_REASON_BUCKET_EMPTY 2u
+#define SS_CAULDRON_REASON_BOTTLE_FILL 3u
+#define SS_CAULDRON_REASON_BOTTLE_EMPTY 4u
+#define SS_CAULDRON_REASON_BANNER_WASH 5u
+#define SS_CAULDRON_REASON_ARMOR_WASH 6u
+#define SS_CAULDRON_REASON_SHULKER_WASH 7u
+#define SS_CAULDRON_REASON_EXTINGUISH 8u
+#define SS_CAULDRON_REASON_EVAPORATE 9u
+#define SS_CAULDRON_REASON_NATURAL_FILL 10u
 
 /**
  * Click types of menus (`ClickEvent::click`), Vanilla's ids.
@@ -8472,9 +11492,73 @@ struct SsMaps {
 #define SS_MENU_FLAG_PLUGIN 1u
 
 /**
+ * Recipe books, Vanilla's `RecipeBookType` ids.
+ */
+#define SS_RECIPE_BOOK_CRAFTING 0u
+#define SS_RECIPE_BOOK_FURNACE 1u
+#define SS_RECIPE_BOOK_BLAST_FURNACE 2u
+#define SS_RECIPE_BOOK_SMOKER 3u
+
+/**
+ * Which container a hopper looks for (`HopperSearchEvent::flags`).
+ */
+#define SS_HOPPER_SEARCH_DESTINATION 1u
+#define SS_HOPPER_SEARCH_FOUND 2u
+
+/**
  * Special slots.
  */
 #define SS_SLOT_OUTSIDE -999
+
+/**
+ * Flags of `VehicleCollisionEvent::flags`.
+ */
+#define SS_VEHICLE_COLLISION_NO_PICKUP 1u
+#define SS_VEHICLE_COLLISION_NO_COLLISION 2u
+
+/**
+ * What caused lightning (`LightningEvent::cause`).
+ */
+#define SS_LIGHTNING_CAUSE_UNKNOWN 0u
+#define SS_LIGHTNING_CAUSE_WEATHER 1u
+#define SS_LIGHTNING_CAUSE_TRIDENT 2u
+#define SS_LIGHTNING_CAUSE_COMMAND 3u
+#define SS_LIGHTNING_CAUSE_TRAP 4u
+#define SS_LIGHTNING_CAUSE_CUSTOM 5u
+
+/**
+ * Why a raid stopped (`RaidEvent::reason` of `RAID_STOP`).
+ */
+#define SS_RAID_STOP_REASON_PEACE 0u
+#define SS_RAID_STOP_REASON_TIMEOUT 1u
+#define SS_RAID_STOP_REASON_FINISHED 2u
+#define SS_RAID_STOP_REASON_UNSPAWNABLE 3u
+#define SS_RAID_STOP_REASON_NOT_IN_VILLAGE 4u
+
+/**
+ * Why time skips (`TimeSkipEvent::reason`).
+ */
+#define SS_TIME_SKIP_REASON_NIGHT_SKIP 0u
+#define SS_TIME_SKIP_REASON_COMMAND 1u
+#define SS_TIME_SKIP_REASON_CUSTOM 2u
+
+/**
+ * The keys a player holds (`InputEvent::keys`), as the client's `player_input`
+ * reports them. Since 2.3.
+ */
+#define SS_INPUT_KEY_FORWARD 1u
+#define SS_INPUT_KEY_BACKWARD 2u
+#define SS_INPUT_KEY_LEFT 4u
+#define SS_INPUT_KEY_RIGHT 8u
+#define SS_INPUT_KEY_JUMP 16u
+#define SS_INPUT_KEY_SNEAK 32u
+#define SS_INPUT_KEY_SPRINT 64u
+
+/**
+ * Who runs a server command (`ServerCommandEvent::sender`). Since 2.3.
+ */
+#define SS_COMMAND_SENDER_CONSOLE 0u
+#define SS_COMMAND_SENDER_RCON 1u
 
 /**
  * Command node kinds (`CommandNode::kind`).

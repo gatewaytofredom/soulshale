@@ -721,7 +721,7 @@ impl ServerWorld {
         let state = crate::border::level_packets(&self.level.border, global);
         // `PrepareSpawnTask`: a new player lands around the world spawn
         // (`PlayerSpawnFinder.findSpawn`).
-        let fresh = arrival.saved.is_none().then(|| {
+        let fresh = (arrival.saved.is_none() && arrival.spawn_at.is_none()).then(|| {
             let (spawn, _) = effective_spawn(&self.level, self.players.level.spawn);
             let radius = global
                 .level
@@ -1006,7 +1006,7 @@ impl ServerWorld {
         if ctx.runs_normally {
             // `advanceWeatherCycle`, then `tickTime`: the overworld advances the shared game
             // time, every world runs on it. The world border moves first.
-            self.level.border.tick();
+            self.level.tick_border();
             self.survival
                 .tick_level(&mut self.level, ctx.global, &self.dimension);
             self.level.set_weather(self.survival.weather);

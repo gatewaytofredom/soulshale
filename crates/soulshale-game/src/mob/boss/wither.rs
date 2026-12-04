@@ -968,15 +968,20 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         if new_count <= 0 {
             let p = t.pos();
             let eye = t.eye_y();
-            t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
-                source: Some(t.id),
-                indirect: None,
-                pos: Vec3::new(p.x, eye, p.z),
-                radius: 7.0,
-                mob: true,
-                resistance: BlockResistance::Default,
-                fire: false,
-            }));
+            // Bukkit's `ExplosionPrimeEvent` of the wither's birth blast.
+            if let Some((radius, fire)) =
+                crate::gameplay_actions::explosion_prime(t.ents, t.id, 7.0, false)
+            {
+                t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
+                    source: Some(t.id),
+                    indirect: None,
+                    pos: Vec3::new(p.x, eye, p.z),
+                    radius,
+                    mob: true,
+                    resistance: BlockResistance::Default,
+                    fire,
+                }));
+            }
             if !t.mob_ref().silent {
                 global_spawn_event(t);
             }
@@ -986,7 +991,7 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         }
         t.core_mut().mark_data_dirty();
         if t.mob_ref().tick_count % 10 == 0 {
-            living::heal(t, 10.0);
+            living::heal_for(t, 10.0, crate::hook_events::regain_reason::WITHER_SPAWN);
         }
         return;
     }
@@ -1068,7 +1073,7 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         }
     }
     if t.mob_ref().tick_count % 20 == 0 {
-        living::heal(t, 1.0);
+        living::heal_for(t, 1.0, crate::hook_events::regain_reason::REGEN);
     }
     let progress = {
         let m = t.mob_ref();
@@ -1090,7 +1095,7 @@ fn destroy_blocks(t: &mut Tick<'_, '_>) {
             for x in b.x - width..=b.x + width {
                 let pos = BlockPos::new(x, y, z);
                 let state = t.level.block(pos);
-                if can_destroy(state) {
+                if can_destroy(state) && t.may_change_block(pos, BlockState::AIR) {
                     // `destroyBlock` changes nothing for a fluid's own block.
                     let fluid_block = !state.fluid_state().is_empty()
                         && (state.is(block_ids::WATER) || state.is(block_ids::LAVA));
@@ -1457,19 +1462,21 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
     let indirect = skull
         .owner
         .filter(|&o| t.ents.mob(o).is_some() || t.ents.player(o).is_some());
-    t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
-        source: Some(id),
-        indirect,
-        pos,
-        radius: 1.0,
-        mob: true,
-        resistance: if skull.dangerous {
-            BlockResistance::DangerousWitherSkull
-        } else {
-            BlockResistance::Default
-        },
-        fire: false,
-    }));
+    if let Some((radius, fire)) = crate::gameplay_actions::explosion_prime(t.ents, id, 1.0, false) {
+        t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
+            source: Some(id),
+            indirect,
+            pos,
+            radius,
+            mob: true,
+            resistance: if skull.dangerous {
+                BlockResistance::DangerousWitherSkull
+            } else {
+                BlockResistance::Default
+            },
+            fire,
+        }));
+    }
     t.cx.discarded.push(id);
 }
 
@@ -1491,15 +1498,10 @@ fn skull_hit_entity(t: &mut SpecialTick<'_, '_>, skull: &Skull, target: EntityId
                 crate::mob::attack::post_attack_effects(
                     t.level, t.ents, t.env, t.cx, target, &source,
                 );
-            } else if let Some(m) = t.ents.mob_mut(owner) {
+            } else {
                 // `livingOwner.heal(5.0F)`.
-                if m.health > 0.0 {
-                    let max = m.max_health();
-                    m.health = (m.health + 5.0).clamp(0.0, max);
-                    if let Some(mut e) = t.ents.store.get_mut(owner) {
-                        e.mark_data_dirty();
-                    }
-                }
+                let wither = crate::hook_events::regain_reason::WITHER;
+                living::heal_entity(t.level, t.ents, owner, 5.0, wither);
             }
         }
         hurt
@@ -1518,7 +1520,13 @@ fn skull_hit_entity(t: &mut SpecialTick<'_, '_>, skull: &Skull, target: EntityId
                 .owner
                 .filter(|&o| t.ents.store.contains(o))
                 .or(Some(id));
-            crate::effect::living::add_detached_from(t.ents, target, effect, by);
+            crate::effect::living::add_detached_by(
+                t.ents,
+                target,
+                effect,
+                by,
+                crate::effect::active::effect_cause::ATTACK,
+            );
         }
     }
 }

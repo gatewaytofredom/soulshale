@@ -222,7 +222,7 @@ fn field(out: &mut String, f: &FieldLayout) {
             );
         }
         t if t.starts_with("ItemsMut<") => {
-            let inner = abi_ty(&t["ItemsMut<".len()..t.len() - 1]);
+            let inner = element_ty(&t["ItemsMut<".len()..t.len() - 1]);
             let _ = writeln!(
                 out,
                 "    pub fn {name}(&mut self) -> &mut [{inner}] {{\n        // SAFETY: the host's list is valid during the handler and only this view uses it.\n        unsafe {{ crate::event::slice_mut(self.raw.{name}) }}\n    }}\n"
@@ -273,12 +273,19 @@ fn record(out: &mut String, s: &StructLayout, kinds: &[String]) {
     let _ = writeln!(out, "}}\n");
 }
 
-/// The file of the records of an event area (the kind's high byte).
+/// The file of the records of an event area (the kind's high byte); the player and inventory
+/// events of ABI 2 only (from `PLAYER_CUSTOM_CLICK` and `PREPARE_RESULT` on), the gameplay
+/// events (from `ENTITY_EXHAUSTION` on) and the vehicle events have their own.
 fn area_file(kind: i64) -> &'static str {
     match kind >> 8 {
+        1 if kind >= 0x122 => "player_v2",
         1 => "player",
-        2..=4 => "entity",
+        2 if kind >= 0x214 => "gameplay",
+        2 | 3 => "entity",
+        4 => "vehicle",
+        5 if kind >= 0x512 => "block_v2",
         5 => "block",
+        6 if kind >= 0x60E => "inventory_v2",
         6 => "inventory",
         _ => "world",
     }
@@ -294,18 +301,6 @@ const HEADER: &str = "//! Generated from the ABI's definition of the events by `
 fn render() -> Vec<(String, String)> {
     let kinds = kinds();
     let mut files = Vec::new();
-    let mut out = String::from(HEADER);
-    out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
-    for (name, record, docs) in &kinds {
-        doc(&mut out, "", docs);
-        let marker = camel(name);
-        let _ = writeln!(out, "#[derive(Debug)]\npub enum {marker} {{}}\n");
-        let _ = writeln!(
-            out,
-            "impl EventKind for {marker} {{\n    const KIND: u32 = abi::events::event::{name};\n    type Event<'a> = {record}<'a>;\n}}\n"
-        );
-    }
-    files.push(("kinds.rs".to_owned(), finish(out)));
     let value = |name: &str| {
         LAYOUT
             .consts
@@ -313,10 +308,40 @@ fn render() -> Vec<(String, String)> {
             .find(|c| c.name == format!("event::{name}"))
             .map_or(0, |c| c.value)
     };
-    let mut by_file: Vec<(&str, Vec<String>)> = ["player", "entity", "block", "inventory", "world"]
-        .iter()
-        .map(|f| (*f, Vec::new()))
-        .collect();
+    // The markers in two files (at most 1500 lines each): the player and entity areas, then
+    // the vehicle, block, inventory and world areas.
+    for (file, low) in [("kinds.rs", true), ("kinds_world.rs", false)] {
+        let mut out = String::from(HEADER);
+        out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
+        for (name, record, docs) in kinds
+            .iter()
+            .filter(|(name, _, _)| (value(name) >> 8 <= 3) == low)
+        {
+            doc(&mut out, "", docs);
+            let marker = camel(name);
+            let _ = writeln!(out, "#[derive(Debug)]\npub enum {marker} {{}}\n");
+            let _ = writeln!(
+                out,
+                "impl EventKind for {marker} {{\n    const KIND: u32 = abi::events::event::{name};\n    type Event<'a> = {record}<'a>;\n}}\n"
+            );
+        }
+        files.push((file.to_owned(), finish(out)));
+    }
+    let mut by_file: Vec<(&str, Vec<String>)> = [
+        "player",
+        "player_v2",
+        "entity",
+        "gameplay",
+        "vehicle",
+        "block",
+        "block_v2",
+        "inventory",
+        "inventory_v2",
+        "world",
+    ]
+    .iter()
+    .map(|f| (*f, Vec::new()))
+    .collect();
     let mut seen = BTreeSet::new();
     for (name, record, _) in &kinds {
         if seen.insert(record.clone()) {

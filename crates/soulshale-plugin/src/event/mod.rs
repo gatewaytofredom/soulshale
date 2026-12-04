@@ -30,9 +30,12 @@ use soulshale_abi::v2::{self as abi, EventHeader};
 #[rustfmt::skip]
 mod kinds;
 #[rustfmt::skip]
+mod kinds_world;
+#[rustfmt::skip]
 mod records;
 
 pub use kinds::*;
+pub use kinds_world::*;
 pub use records::*;
 
 /// An event kind: its number and the view of its record.

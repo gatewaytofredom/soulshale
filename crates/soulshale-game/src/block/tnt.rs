@@ -12,6 +12,7 @@
 
 use std::cell::RefCell;
 
+use soulshale_abi::v2::events::tnt_cause;
 use soulshale_base::math::{floor, lerp};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -80,6 +81,7 @@ fn use_item_on(
         }
         return ItemInteraction::Done(Interaction::Pass);
     }
+    let allowed = allowed && may_prime(level, pos, tnt_cause::PLAYER, Some(ctx.player), None);
     if allowed {
         prime(level, pos, Some(ctx.player));
         level.set_block(pos, BlockState::AIR, crate::level::update::ALL_IMMEDIATE);
@@ -98,7 +100,11 @@ fn use_item_on(
 
 /// `TntBlock.onPlace`: a TNT block placed next to a signal primes at once.
 fn on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: BlockState, _moved: bool) {
-    if old.block() != state.block() && level.has_neighbor_signal(pos) && prime(level, pos, None) {
+    if old.block() != state.block()
+        && level.has_neighbor_signal(pos)
+        && may_prime(level, pos, tnt_cause::REDSTONE, None, None)
+        && prime(level, pos, None)
+    {
         level.remove_block(pos, false);
     }
 }
@@ -111,9 +117,37 @@ fn neighbor_changed(
     _source: BlockId,
     _moved: bool,
 ) {
-    if level.has_neighbor_signal(pos) && prime(level, pos, None) {
+    if level.has_neighbor_signal(pos)
+        && may_prime(level, pos, tnt_cause::REDSTONE, None, None)
+        && prime(level, pos, None)
+    {
         level.remove_block(pos, false);
     }
+}
+
+/// Whether plugins let the TNT at `pos` prime (`TNT_PRIME`, Bukkit's `TNTPrimeEvent`): `cause`
+/// from `tnt_cause`, `entity` and `block` what primed it. `true` when no plugin listens.
+pub fn may_prime(
+    level: &Level,
+    pos: BlockPos,
+    cause: u32,
+    entity: Option<EntityId>,
+    block: Option<BlockPos>,
+) -> bool {
+    super::hook_events::passes(level, soulshale_abi::host_slot::TNT_PRIME, || {
+        let from = block.unwrap_or(pos);
+        crate::hooks::Event {
+            pos,
+            cause,
+            entity: super::hook_events::uuid(level, entity),
+            flags: u32::from(block.is_some()),
+            from: crate::hooks::Place {
+                pos: [f64::from(from.x), f64::from(from.y), f64::from(from.z)],
+                ..crate::hooks::Place::default()
+            },
+            ..crate::hooks::Event::default()
+        }
+    })
 }
 
 /// `TntBlock.prime(level, pos, source, itemStack)`: a primed TNT entity at the block with the
@@ -145,7 +179,7 @@ pub fn prime(level: &mut Level, pos: BlockPos, source: Option<EntityId>) -> bool
 
 /// `TntBlock.wasExploded`: TNT hit by an explosion primes with a short random fuse.
 pub fn was_exploded(level: &mut Level, pos: BlockPos, source: Option<EntityId>) {
-    if !level.settings.tnt_explodes {
+    if !level.settings.tnt_explodes || !may_prime(level, pos, tnt_cause::EXPLOSION, source, None) {
         return;
     }
     let at = Vec3::new(
@@ -472,24 +506,23 @@ fn explode(level: &mut Level, id: EntityId, pos: Vec3, data: PrimedTntData, fire
     };
     let height = f64::from(entity_ids::TNT.info().height);
     let center = Vec3::new(pos.x, pos.y + height * 0.0625, pos.z);
+    // Bukkit's `ExplosionPrimeEvent`: cancelled, the TNT goes without exploding.
+    let Some((power, fire)) =
+        crate::gameplay_actions::explosion_prime(&level.entities, id, data.explosion_power, fire)
+    else {
+        return;
+    };
     // `USED_PORTAL_DAMAGE_CALCULATOR` after a portal.
     let style = crate::level::explosion::ExplosionStyle {
+        fire,
         resistance: if data.used_portal {
             crate::level::explosion::BlockResistance::UsedPortal
         } else {
             crate::level::explosion::BlockResistance::Default
         },
-        fire,
         ..Default::default()
     };
-    level.explode_with(
-        Some(id),
-        data.owner,
-        center,
-        data.explosion_power,
-        interaction,
-        style,
-    );
+    level.explode_with(Some(id), data.owner, center, power, interaction, style);
 }
 
 /// The collisions of one move.

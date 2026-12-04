@@ -41,12 +41,7 @@ pub fn put_back(ents: &mut Entities, player: EntityId, hand: Hand, stack: ItemSt
 
 /// `UseCooldown.apply`: a player's cooldown for the group of `before`.
 pub fn apply_use_cooldown(ents: &mut Entities, player: EntityId, before: &ItemStack) {
-    if let Some(p) = ents.player_mut(player) {
-        let sink = std::sync::Arc::clone(&p.connection.sink);
-        p.survival
-            .cooldowns
-            .apply_use_cooldown(before, sink.as_ref());
-    }
+    crate::gameplay_actions::apply_use_cooldown(ents, player, before);
 }
 
 /// `ItemStack.applyAfterUseComponentSideEffects` of an instant use or an item interaction:
@@ -378,8 +373,16 @@ pub fn use_item_on(
     } else if item::item_id(&stack).name() == "minecraft:firework_rocket" {
         crate::firework::use_on(ents, env, network_ids, player, &mut stack, face, location)
     } else {
-        let placed =
-            crate::minecart::use_item_on(level, ents, network_ids, pos, &mut stack, creative, op);
+        let placed = crate::minecart::use_item_on(
+            level,
+            ents,
+            network_ids,
+            player,
+            pos,
+            &mut stack,
+            creative,
+            op,
+        );
         if placed {
             // `gameEvent(ENTITY_PLACE, pos, Context.of(player, blockBelow))`.
             crate::survival::game_event(

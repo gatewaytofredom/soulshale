@@ -51,7 +51,15 @@ pub(crate) fn fire(
     h: Handlers<'_>,
 ) {
     use soulshale_abi::event as k;
-    if e.kind < k::ENTITY_SPAWN {
+    if super::systems::owns(e.kind) {
+        super::systems::fire(e, text, c, conv, h);
+    } else if e.kind >= 0x100 {
+        match e.kind >> 8 {
+            // Vehicles, menus, crafting and containers.
+            4 | 6 => super::inventory_v2::fire(e, text, c, conv, h),
+            _ => super::only_v2::fire(e, text, c, conv, h),
+        }
+    } else if e.kind < k::ENTITY_SPAWN {
         player(e, text, c, conv, h);
     } else if e.kind < k::BLOCK_DROP {
         entity(e, text, c, conv, h);
@@ -252,15 +260,24 @@ fn player_more(
             );
         }
         k::PLAYER_FISH => {
-            record!(
+            // Since 2.4: `other` the bobber, `source` the catch, `flags` the hand, `value` the
+            // experience (in and out), `item` the item caught.
+            let item = conv.item(e.item);
+            let r = record!(
                 h,
                 c,
                 event::PLAYER_FISH,
                 e2::FishEvent {
                     player,
-                    state: e.cause
+                    state: e.cause,
+                    hook: u(e.other),
+                    caught: u(e.source),
+                    hand: e.flags,
+                    experience: int(e.value),
+                    item,
                 }
             );
+            e.value = i64::from(r.experience);
         }
         _ => {}
     }
@@ -762,7 +779,8 @@ fn world(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) 
                 event::TIME_SKIP,
                 e2::TimeSkipEvent {
                     world,
-                    ticks: e.value
+                    ticks: e.value,
+                    reason: e.cause
                 }
             );
             e.value = r.ticks;
