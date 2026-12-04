@@ -2563,56 +2563,6 @@
       "field_type": "text"
     },
     {
-      "name": "Dashboard: Enabled",
-      "description": "Turns the dashboard and its recording on. default: the profile's value (paper profile: false). soulshale.toml: dashboard.enabled.",
-      "env_variable": "SOULSHALE_DASHBOARD__ENABLED",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Dashboard: Bind",
-      "description": "Address and port the dashboard's web page listens on. Only the local machine can open it unless this is changed (e.g. `0.0.0.0:8090`); any other address needs a `password`. Empty: the profile's value (paper profile: 127.0.0.1:8090). soulshale.toml: dashboard.bind.",
-      "env_variable": "SOULSHALE_DASHBOARD__BIND",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Dashboard: Password",
-      "description": "Password of the web page (HTTP basic authentication, any user name). Empty = no password, accepted only when `bind` is a loopback address. Empty: the profile's value (paper profile: ). soulshale.toml: dashboard.password.",
-      "env_variable": "SOULSHALE_DASHBOARD__PASSWORD",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Dashboard: Data Dir",
-      "description": "Folder of the recorded data, relative to the server folder (or absolute). Empty: the profile's value (paper profile: dashboard). soulshale.toml: dashboard.data-dir.",
-      "env_variable": "SOULSHALE_DASHBOARD__DATA_DIR",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Dashboard: Retention Days",
-      "description": "Days the recorded data is kept. Range: 1 to 3650. Empty: the profile's value (paper profile: 30). soulshale.toml: dashboard.retention-days.",
-      "env_variable": "SOULSHALE_DASHBOARD__RETENTION_DAYS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:1,3650",
-      "field_type": "text"
-    },
-    {
       "name": "Logging: File",
       "description": "Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. default: the profile's value (paper profile: true). soulshale.toml: logging.file.",
       "env_variable": "SOULSHALE_LOGGING__FILE",

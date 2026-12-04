@@ -2226,20 +2226,6 @@ fi
 if [ ! -d /opt/soulshale/30100/cache ] && [ -d /opt/soulshale/30001/cache ]; then
     cp -a /opt/soulshale/30001/cache /opt/soulshale/30100/cache
 fi
-# Owner dashboard (#582) on 30102: players, sessions, chat. Its data lives in
-# /opt/soulshale/30100/dashboard/ (outside the world, survives the daily reset); the generated
-# password only in the root-only environment file, read by systemd at start.
-if [ ! -s /etc/soulshale-test/dashboard-30100.env ]; then
-    install -d -m 755 /etc/soulshale-test
-    (umask 077 && printf 'SOULSHALE_DASHBOARD__PASSWORD=%s\n' \
-        "$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" > /etc/soulshale-test/dashboard-30100.env)
-fi
-write_if_changed /etc/systemd/system/soulshale@30100.service.d/dashboard.conf <<'EOF'
-[Service]
-Environment=SOULSHALE_DASHBOARD__ENABLED=true
-Environment=SOULSHALE_DASHBOARD__BIND=0.0.0.0:30102
-EnvironmentFile=/etc/soulshale-test/dashboard-30100.env
-EOF
 # Every player who joins gets a short info in chat (soulshale-join-notice@<port>, see below).
 rm -rf /etc/soulshale-test/join-notice
 
