@@ -257,8 +257,10 @@ interface! {
         /// level, another entity with level 0, a command block with level 2 at its position.
         /// The line runs on `world` only: what `execute in` sends to another world continues
         /// there in that world's next tick. The sender's feedback goes out as usual; no
-        /// `ServerCommandEvent` fires. A command run from inside a running command nests at
-        /// most 16 deep, then [`status::ERROR`]. [`status::WRONG_OWNER`] when the context
+        /// `ServerCommandEvent` fires. Commands plugins added during this tick exist already;
+        /// a command of the calling plugin the line runs (`execute as @a run <its command>`)
+        /// reaches it nested, with its own context. A command run from inside a running
+        /// command nests at most 16 deep, then [`status::ERROR`]. [`status::WRONG_OWNER`] when the context
         /// does not own `world` (e.g. the read-only view of an event while the world ticks;
         /// [`Commands::run_console`] queues instead); [`status::NOT_FOUND`] for a player or
         /// entity sender that is not in `world`.

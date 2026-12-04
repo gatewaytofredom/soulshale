@@ -1476,22 +1476,7 @@ impl Server {
     /// Commands plugins registered after the start (Bukkit plugins in `onEnable`), collected
     /// over the tick: a new tree with them appended, sent to every player again.
     fn add_late_plugin_commands(&self) {
-        let current = self.global.commands();
-        let Some(next) = self
-            .global
-            .plugins
-            .add_late_commands(&current, soulshale_game::commands::CommandId::Plugin)
-        else {
-            return;
-        };
-        *self
-            .global
-            .commands
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(next);
-        for player in self.global.players.snapshot() {
-            crate::commands::permissions_changed(&self.global, player.uuid.0);
-        }
+        crate::commands::plugin_run::add_late_plugin_commands(&self.global);
     }
 
     /// `tickChildren`'s clocks and the game time sync every second (by default).
