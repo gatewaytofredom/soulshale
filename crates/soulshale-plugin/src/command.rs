@@ -1,23 +1,45 @@
-//! Commands: trees of literals and typed arguments that join the server's Brigadier tree, so
-//! clients get syntax highlighting and completion like for Vanilla commands.
+//! Commands: trees built like Brigadier's builders, run on the owner of their sender.
+//!
+//! Callbacks that use the plugin's state name the plugin type on their node
+//! (`Command::<Self>::literal(..)`), so the compiler knows what `this` is.
+//!
+//! ```no_run
+//! # use soulshale_plugin::prelude::*;
+//! # struct P;
+//! # impl Plugin for P { fn load(load: &mut Load<Self>) -> Result<Self> {
+//! load.command(
+//!     Command::literal("heal")
+//!         .requires("myplugin.heal")
+//!         .then(Command::argument("target", ArgType::Player).executes(|_, ctx, inv| {
+//!             for player in inv.players("target") {
+//!                 ctx.entity(player).set(prop::HEALTH, &Value::float(20.0))?;
+//!             }
+//!             Ok(1)
+//!         })),
+//! )?;
+//! # Ok(P) } }
+//! ```
 
 #![allow(
-    clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
-    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+    clippy::cast_possible_truncation,
+    reason = "bounds of 64-bit integer arguments travel as f64, as in Brigadier"
 )]
 
 use std::ffi::c_void;
 
-use soulshale_abi::{self as abi, Status, status};
+use soulshale_abi::v2::commands::{self as cmd, arg, node};
+use soulshale_abi::v2::{self as abi, BlockPos, ListSink, Status, Uuid, Vec3, WorldHandle, status};
 
-use crate::Plugin;
-use crate::ffi::{guard, str, with_plugin};
-use crate::server::Ctx;
-use crate::types::{BlockPos, GameMode, Text, Uuid, Vec3, World};
+use crate::ctx::Ctx;
+use crate::entry::{Mode, Serialized, guard};
+use crate::error::{Error, Result};
+use crate::raw;
+use crate::text::{Text, str};
 
 /// The type of a command argument.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ArgType {
     /// `true` or `false`.
     Bool,
@@ -61,36 +83,34 @@ pub enum ArgType {
     Players,
     /// A block position; relative coordinates (`~ ~1 ~`) are resolved.
     BlockPos,
-    /// One entity: a selector like `@e[type=cow,limit=1]` or a UUID. Since ABI 1.5.
+    /// One entity: a selector or a UUID.
     Entity,
-    /// Entities: a selector like `@e` or a UUID. Since ABI 1.5.
+    /// Entities: a selector or a UUID.
     Entities,
-    /// A position; relative (`~`) and local (`^`) coordinates are resolved. Since ABI 1.5.
+    /// A position; relative and local coordinates are resolved.
     Vec3,
-    /// A rotation (yaw and pitch), relative values resolved. Since ABI 1.5.
+    /// A rotation (yaw and pitch).
     Rotation,
-    /// A resource location like `minecraft:stone`. Since ABI 1.5.
+    /// A resource location like `minecraft:stone`.
     Identifier,
-    /// A block state with optional NBT, e.g. `oak_log[axis=x]`. Since ABI 1.5.
+    /// A block state with optional NBT, e.g. `oak_log[axis=x]`.
     BlockState,
-    /// An item with optional components, e.g. `diamond_sword[damage=5]`. Since ABI 1.5.
+    /// An item with optional components.
     ItemStack,
-    /// A text component. Since ABI 1.5.
+    /// A text component.
     Component,
-    /// An SNBT compound. Since ABI 1.5.
+    /// An SNBT compound.
     NbtCompound,
-    /// A game mode. Since ABI 1.5.
+    /// A game mode.
     GameMode,
-    /// A duration like `5s` or `2d`, in ticks. Since ABI 1.5.
+    /// A duration like `5s` in ticks.
     Time,
-    /// A UUID. Since ABI 1.5.
+    /// A UUID.
     Uuid,
 }
 
 impl ArgType {
-    /// The ABI code and the bounds as `f64`.
     fn encode(self) -> (u32, Option<f64>, Option<f64>) {
-        use abi::arg;
         match self {
             ArgType::Bool => (arg::BOOL, None, None),
             ArgType::Integer { min, max } => (arg::INTEGER, min.map(f64::from), max.map(f64::from)),
@@ -119,25 +139,32 @@ impl ArgType {
     }
 }
 
-type Exec<P> = dyn FnMut(&mut P, &mut Ctx<'_>, &Invocation<'_>) -> Result<i32, Text> + Send;
-type Suggest<P> = dyn FnMut(&mut P, &mut Ctx<'_>, &SuggestRequest<'_>) -> Vec<String> + Send;
+type Exec<P, M> =
+    dyn Fn(<M as Mode<P>>::This<'_>, &Ctx<'_>, &Invocation<'_>) -> Result<i32> + Send + Sync;
+type Suggest<P, M> = dyn Fn(<M as Mode<P>>::This<'_>, &Ctx<'_>, &SuggestRequest<'_>) -> Result<Vec<String>>
+    + Send
+    + Sync;
 
 enum Kind {
     Literal(String),
     Argument(String, ArgType),
 }
 
-/// A command node with its children, built like Brigadier's builders.
-pub struct Command<P> {
+/// A command node with its children.
+pub struct Command<P, M = Serialized>
+where
+    M: Mode<P>,
+    P: 'static,
+{
     kind: Kind,
     level: u8,
     permission: Option<String>,
-    executes: Option<Box<Exec<P>>>,
-    suggests: Option<Box<Suggest<P>>>,
-    children: Vec<Command<P>>,
+    executes: Option<Box<Exec<P, M>>>,
+    suggests: Option<Box<Suggest<P, M>>>,
+    children: Vec<Command<P, M>>,
 }
 
-impl<P> std::fmt::Debug for Command<P> {
+impl<P: 'static, M: Mode<P>> std::fmt::Debug for Command<P, M> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match &self.kind {
             Kind::Literal(n) | Kind::Argument(n, _) => n,
@@ -149,8 +176,8 @@ impl<P> std::fmt::Debug for Command<P> {
     }
 }
 
-impl<P: Plugin> Command<P> {
-    fn new(kind: Kind) -> Self {
+impl<P: Send + 'static, M: Mode<P>> Command<P, M> {
+    fn node(kind: Kind) -> Self {
         Command {
             kind,
             level: 0,
@@ -161,81 +188,82 @@ impl<P: Plugin> Command<P> {
         }
     }
 
-    /// A literal word, e.g. the command's name.
+    /// A literal word.
     pub fn literal(name: &str) -> Self {
-        Self::new(Kind::Literal(name.to_owned()))
+        Command::node(Kind::Literal(name.to_owned()))
     }
 
-    /// A typed argument; its value is read by `name` from the [`Invocation`].
+    /// An argument.
     pub fn argument(name: &str, ty: ArgType) -> Self {
-        Self::new(Kind::Argument(name.to_owned(), ty))
+        Command::node(Kind::Argument(name.to_owned(), ty))
     }
 
     /// Adds a child node.
     #[must_use]
-    pub fn then(mut self, child: Command<P>) -> Self {
+    pub fn then(mut self, child: Command<P, M>) -> Self {
         self.children.push(child);
         self
     }
 
-    /// Requires a Vanilla permission level (0 everyone, 2 game masters, 3 admins, 4 owners).
+    /// Requires an operator level (0 to 4).
     #[must_use]
     pub fn requires_level(mut self, level: u8) -> Self {
         self.level = level;
         self
     }
 
-    /// Requires a permission node (checked by the permission provider; without one, operators
-    /// have every node and other players none).
+    /// Requires a permission node.
     #[must_use]
-    pub fn requires_permission(mut self, node: &str) -> Self {
+    pub fn requires(mut self, node: &str) -> Self {
         self.permission = Some(node.to_owned());
         self
     }
 
-    /// Runs `f` when the input ends at this node. `Err` sends the text in red to the sender.
+    /// Runs `f` when the command ends at this node; its value is the command's result. An
+    /// error's message is sent to the sender.
     #[must_use]
-    pub fn executes(
-        mut self,
-        f: impl FnMut(&mut P, &mut Ctx<'_>, &Invocation<'_>) -> Result<i32, Text> + Send + 'static,
-    ) -> Self {
+    pub fn executes<F>(mut self, f: F) -> Self
+    where
+        F: Fn(M::This<'_>, &Ctx<'_>, &Invocation<'_>) -> Result<i32> + Send + Sync + 'static,
+    {
         self.executes = Some(Box::new(f));
         self
     }
 
-    /// Answers tab completion of this argument with `f` (the host filters by the typed prefix).
+    /// Suggests values for this argument.
     #[must_use]
-    pub fn suggests(
-        mut self,
-        f: impl FnMut(&mut P, &mut Ctx<'_>, &SuggestRequest<'_>) -> Vec<String> + Send + 'static,
-    ) -> Self {
+    pub fn suggests<F>(mut self, f: F) -> Self
+    where
+        F: Fn(M::This<'_>, &Ctx<'_>, &SuggestRequest<'_>) -> Result<Vec<String>>
+            + Send
+            + Sync
+            + 'static,
+    {
         self.suggests = Some(Box::new(f));
         self
     }
 }
 
 /// The callbacks of one registered tree, numbered from 1 in the nodes.
-pub(crate) struct Tree<P> {
-    execs: Vec<Box<Exec<P>>>,
-    suggests: Vec<Box<Suggest<P>>>,
+struct Tree<P: 'static, M: Mode<P>> {
+    execs: Vec<Box<Exec<P, M>>>,
+    suggests: Vec<Box<Suggest<P, M>>>,
 }
 
-/// A flattened node: its name, the record (strings still empty) and its permission node.
-pub(crate) type FlatNode = (Vec<u8>, abi::CommandNode, Option<String>);
-
-/// Flattens a command into ABI nodes (parents first) and its callbacks.
-pub(crate) fn flatten<P: Plugin>(command: Command<P>) -> (Vec<FlatNode>, Tree<P>) {
+/// Registers a tree.
+pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) -> Result<()> {
+    let mut names: Vec<(String, Option<String>)> = Vec::new();
     let mut nodes = Vec::new();
-    let mut tree = Tree {
+    let mut tree = Tree::<P, M> {
         execs: Vec::new(),
         suggests: Vec::new(),
     };
-    let mut queue = vec![(abi::limits::ROOT, command)];
+    let mut queue = vec![(cmd::node_index::ROOT, command)];
     while let Some((parent, c)) = queue.pop() {
-        let index = u32::try_from(nodes.len()).unwrap_or(u32::MAX);
+        let index = u32::try_from(nodes.len()).map_err(|_| Error::msg("command tree too large"))?;
         let (kind, name, ty) = match c.kind {
-            Kind::Literal(name) => (abi::node::LITERAL, name, (abi::arg::BOOL, None, None)),
-            Kind::Argument(name, ty) => (abi::node::ARGUMENT, name, ty.encode()),
+            Kind::Literal(name) => (node::LITERAL, name, (arg::BOOL, None, None)),
+            Kind::Argument(name, ty) => (node::ARGUMENT, name, ty.encode()),
         };
         let executes = c.executes.map_or(0, |f| {
             tree.execs.push(f);
@@ -245,7 +273,7 @@ pub(crate) fn flatten<P: Plugin>(command: Command<P>) -> (Vec<FlatNode>, Tree<P>
             tree.suggests.push(f);
             u32::try_from(tree.suggests.len()).unwrap_or(0)
         });
-        let node = abi::CommandNode {
+        nodes.push(cmd::CommandNode {
             parent,
             kind,
             name: abi::Str::EMPTY,
@@ -258,316 +286,278 @@ pub(crate) fn flatten<P: Plugin>(command: Command<P>) -> (Vec<FlatNode>, Tree<P>
             permission: abi::Str::EMPTY,
             executes,
             suggests,
-        };
-        nodes.push((name.into_bytes(), node, c.permission));
-        // Children in registration order: the queue is a stack, so push them reversed.
+        });
+        names.push((name, c.permission));
         for child in c.children.into_iter().rev() {
             queue.push((index, child));
         }
     }
-    (nodes, tree)
+    for (node, (name, permission)) in nodes.iter_mut().zip(&names) {
+        node.name = abi::Str::new(name);
+        node.permission = permission.as_deref().map_or(abi::Str::EMPTY, abi::Str::new);
+    }
+    let user = Box::into_raw(Box::new(tree));
+    let spec = cmd::CommandSpec {
+        size: soulshale_abi::size_of::<cmd::CommandSpec>(),
+        nodes: abi::Items::new(&nodes),
+        execute: execute::<P, M>,
+        suggest: Some(suggest::<P, M>),
+        user: user.cast(),
+    };
+    let result = raw::commands::add(&spec);
+    if result.is_err() {
+        // SAFETY: the host refused the tree, so it never took the box.
+        drop(unsafe { Box::from_raw(user) });
+    }
+    result
 }
 
-/// The SDK's `execute` callback of a registered tree.
-pub(crate) unsafe extern "C" fn execute<P: Plugin>(
+unsafe extern "C" fn execute<P: Send + 'static, M: Mode<P>>(
     user: *mut c_void,
-    ctx: *mut abi::Context,
-    invocation: *const abi::CommandInvocation,
+    ctx: abi::Ctx,
+    invocation: *const cmd::CommandInvocation,
     result: *mut i32,
 ) -> Status {
     guard(|| {
-        if invocation.is_null() || result.is_null() {
-            return status::INVALID_ARGUMENT;
-        }
-        let invocation = Invocation {
-            // SAFETY: the host passes a record valid for the call.
-            raw: unsafe { &*invocation },
+        // SAFETY: the host passes records valid for the call; `user` is this tree.
+        let (tree, raw, result) = unsafe {
+            (
+                &*user.cast::<Tree<P, M>>(),
+                invocation.as_ref(),
+                result.as_mut(),
+            )
         };
-        let mut ctx = Ctx::new(ctx);
-        let outcome = with_plugin::<P, _>(|p| {
-            // SAFETY: `user` is the leaked `Tree<P>` of this registration; calls are serialized
-            // by the plugin lock held here.
-            let tree = unsafe { &mut *user.cast::<Tree<P>>() };
-            let index = usize::try_from(invocation.raw.command).unwrap_or(0);
-            let f = index.checked_sub(1).and_then(|i| tree.execs.get_mut(i))?;
-            Some(f(p, &mut ctx, &invocation))
-        });
-        match outcome.flatten() {
+        let (Some(raw), Some(result)) = (raw, result) else {
+            return status::INVALID_ARGUMENT;
+        };
+        let invocation = Invocation { raw };
+        let ctx = Ctx::new(ctx);
+        let index = usize::try_from(raw.command).unwrap_or(0);
+        let Some(f) = index.checked_sub(1).and_then(|i| tree.execs.get(i)) else {
+            return status::NOT_FOUND;
+        };
+        match M::with(|this| f(this, &ctx, &invocation)) {
             Some(Ok(value)) => {
-                // SAFETY: checked above; valid for the call.
-                unsafe { *result = value };
+                *result = value;
                 status::OK
             }
-            Some(Err(text)) => {
-                invocation.reply_text(&ctx, text);
-                // SAFETY: checked above; valid for the call.
-                unsafe { *result = 0 };
+            Some(Err(e)) => {
+                let message = e.message().map_or_else(|| e.to_string(), str::to_owned);
+                let _ = invocation.reply(&Text::plain(message));
+                *result = 0;
                 status::OK
             }
-            None => status::NOT_FOUND,
+            None => status::WRONG_PHASE,
         }
     })
 }
 
-/// The SDK's `suggest` callback of a registered tree.
-pub(crate) unsafe extern "C" fn suggest<P: Plugin>(
+unsafe extern "C" fn suggest<P: Send + 'static, M: Mode<P>>(
     user: *mut c_void,
-    ctx: *mut abi::Context,
-    request: *const abi::SuggestRequest,
-    sink: *const abi::SuggestSink,
+    ctx: abi::Ctx,
+    request: *const cmd::SuggestRequest,
+    sink: *const ListSink<abi::Str>,
 ) -> Status {
     guard(|| {
-        if request.is_null() || sink.is_null() {
+        // SAFETY: the host passes records valid for the call; `user` is this tree.
+        let (tree, raw, sink) =
+            unsafe { (&*user.cast::<Tree<P, M>>(), request.as_ref(), sink.as_ref()) };
+        let (Some(raw), Some(sink)) = (raw, sink) else {
             return status::INVALID_ARGUMENT;
-        }
-        // SAFETY: the host passes records valid for the call.
-        let (raw, sink) = unsafe { (&*request, &*sink) };
+        };
         let request = SuggestRequest { raw };
-        let mut ctx = Ctx::new(ctx);
-        let list = with_plugin::<P, _>(|p| {
-            // SAFETY: as in `execute`.
-            let tree = unsafe { &mut *user.cast::<Tree<P>>() };
-            let index = usize::try_from(request.raw.provider).unwrap_or(0);
-            let f = index
-                .checked_sub(1)
-                .and_then(|i| tree.suggests.get_mut(i))?;
-            Some(f(p, &mut ctx, &request))
-        });
-        for s in list.flatten().unwrap_or_default() {
+        let ctx = Ctx::new(ctx);
+        let index = usize::try_from(raw.provider).unwrap_or(0);
+        let Some(f) = index.checked_sub(1).and_then(|i| tree.suggests.get(i)) else {
+            return status::NOT_FOUND;
+        };
+        let list = M::with(|this| f(this, &ctx, &request));
+        for s in list.and_then(Result::ok).unwrap_or_default() {
+            let s = abi::Str::new(&s);
             // SAFETY: the host's sink is valid for the call and copies the string.
-            unsafe { (sink.add)(sink.state, abi::Str::new(&s)) };
+            unsafe { (sink.push)(sink.state, &raw const s) };
         }
         status::OK
     })
 }
 
 /// Who runs a command.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Sender {
-    /// The server console.
+    /// The console.
     Console,
     /// A player.
     Player(Uuid),
-    /// A command block or command block minecart. Since ABI 1.5.
-    CommandBlock,
-    /// An entity that is no player, e.g. through `execute as`. Since ABI 1.5.
+    /// A command block at a position.
+    CommandBlock(WorldHandle, Vec3),
+    /// An entity (`/execute as`).
     Entity(Uuid),
 }
 
-fn sender(raw: &abi::Sender) -> Sender {
-    match raw.kind {
-        abi::sender::PLAYER => Sender::Player(Uuid::from_abi(raw.player)),
-        abi::sender::COMMAND_BLOCK => Sender::CommandBlock,
-        abi::sender::ENTITY => Sender::Entity(Uuid::from_abi(raw.player)),
-        _ => Sender::Console,
+/// The arguments of a command.
+trait Args {
+    fn raw_args(&self) -> &[cmd::CommandArg];
+    fn raw_sender(&self) -> cmd::Sender;
+
+    fn find(&self, name: &str) -> Option<&cmd::CommandArg> {
+        // SAFETY: the host's names are valid for the call.
+        self.raw_args()
+            .iter()
+            .find(|a| unsafe { str(a.name) } == name)
     }
 }
 
-/// Looks up an argument by name in a host argument array.
-fn find_arg<'a>(
-    args: *const abi::CommandArg,
-    count: usize,
-    stride: usize,
-    name: &str,
-) -> Option<&'a abi::CommandArg> {
-    (0..count).find_map(|i| {
-        // SAFETY: the host passes `count` records `stride` bytes apart, valid for the call.
-        let a = unsafe { &*args.cast::<u8>().add(i * stride).cast::<abi::CommandArg>() };
-        // SAFETY: as above.
-        (unsafe { str(a.name) } == name).then_some(a)
-    })
-}
+macro_rules! args_api {
+    ($t:ident) => {
+        impl $t<'_> {
+            /// A `Bool` argument.
+            pub fn bool(&self, name: &str) -> Option<bool> {
+                self.find(name).map(|a| a.integer != 0)
+            }
 
-macro_rules! arg_accessors {
-    () => {
-        /// A boolean argument.
-        pub fn bool(&self, name: &str) -> Option<bool> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::BOOL)
-                .map(|a| a.int != 0)
-        }
+            /// An integer argument (`Integer`, `Long`, `Time`).
+            pub fn int(&self, name: &str) -> Option<i64> {
+                self.find(name).map(|a| a.integer)
+            }
 
-        /// An integer argument (`Integer` or `Long`).
-        pub fn int(&self, name: &str) -> Option<i64> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::INTEGER || a.kind == abi::arg::LONG)
-                .map(|a| a.int)
-        }
+            /// A floating point argument (`Float`, `Double`).
+            pub fn float(&self, name: &str) -> Option<f64> {
+                self.find(name).map(|a| a.number)
+            }
 
-        /// A float argument (`Float` or `Double`).
-        pub fn float(&self, name: &str) -> Option<f64> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::FLOAT || a.kind == abi::arg::DOUBLE)
-                .map(|a| a.float)
-        }
-
-        /// A string argument (`Word`, `String`, `GreedyString`).
-        pub fn string(&self, name: &str) -> Option<&str> {
-            self.arg(name)
-                .filter(|a| {
-                    matches!(
-                        a.kind,
-                        abi::arg::WORD | abi::arg::STRING | abi::arg::GREEDY_STRING
-                    )
-                })
+            /// A text argument (words, strings, identifiers, states, items, components, SNBT,
+            /// game modes, UUIDs) as typed.
+            pub fn string(&self, name: &str) -> Option<&str> {
                 // SAFETY: the host's strings are valid for the call.
-                .map(|a| unsafe { str(a.text) })
-        }
+                self.find(name).map(|a| unsafe { str(a.text) })
+            }
 
-        /// The players of a `Player` or `Players` argument, or the entities of an `Entity`
-        /// or `Entities` argument.
-        pub fn players(&self, name: &str) -> Vec<Uuid> {
-            self.entities(name)
-        }
+            /// The players of a `Player` or `Players` argument.
+            pub fn players(&self, name: &str) -> Vec<Uuid> {
+                self.entities(name)
+            }
 
-        /// The entities of an `Entity`, `Entities`, `Player` or `Players` argument.
-        pub fn entities(&self, name: &str) -> Vec<Uuid> {
-            self.arg(name)
-                .filter(|a| {
-                    matches!(
-                        a.kind,
-                        abi::arg::PLAYER
-                            | abi::arg::PLAYERS
-                            | abi::arg::ENTITY
-                            | abi::arg::ENTITIES
-                    )
-                })
-                .filter(|a| !a.players.is_null())
-                .map(|a| {
-                    // SAFETY: the host passes `player_count` UUIDs valid for the call.
-                    unsafe { std::slice::from_raw_parts(a.players, a.player_count) }
-                        .iter()
-                        .map(|u| Uuid::from_abi(*u))
-                        .collect()
-                })
-                .unwrap_or_default()
-        }
+            /// The entities of an `Entity` or `Entities` argument.
+            pub fn entities(&self, name: &str) -> Vec<Uuid> {
+                self.find(name)
+                    // SAFETY: the host's list is valid for the call.
+                    .map(|a| unsafe { crate::event::slice(a.entities) }.to_vec())
+                    .unwrap_or_default()
+            }
 
-        /// A `BlockPos` argument.
-        pub fn block_pos(&self, name: &str) -> Option<BlockPos> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::BLOCK_POS)
-                .map(|a| BlockPos::from_abi(a.pos))
-        }
+            /// A `BlockPos` argument.
+            pub fn block_pos(&self, name: &str) -> Option<BlockPos> {
+                self.find(name).map(|a| a.pos)
+            }
 
-        /// A `Vec3` argument.
-        pub fn vec3(&self, name: &str) -> Option<Vec3> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::VEC3)
-                .map(|a| Vec3::from_abi(a.vec))
-        }
+            /// A `Vec3` argument, or a `Rotation` as (yaw, pitch, 0).
+            pub fn vec3(&self, name: &str) -> Option<Vec3> {
+                self.find(name).map(|a| a.vec)
+            }
 
-        /// A `Rotation` argument: yaw and pitch in degrees.
-        pub fn rotation(&self, name: &str) -> Option<(f32, f32)> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::ROTATION)
-                .map(|a| (a.vec.x as f32, a.vec.y as f32))
-        }
+            /// Who runs the command.
+            pub fn sender(&self) -> Sender {
+                let s = self.raw_sender();
+                match s.kind {
+                    cmd::sender::PLAYER => Sender::Player(s.entity),
+                    cmd::sender::COMMAND_BLOCK => Sender::CommandBlock(s.world, s.pos),
+                    cmd::sender::ENTITY => Sender::Entity(s.entity),
+                    _ => Sender::Console,
+                }
+            }
 
-        /// The text of an `Identifier`, `BlockState`, `ItemStack`, `Component`,
-        /// `NbtCompound` or `Uuid` argument (identifiers with their namespace, the others as
-        /// typed).
-        pub fn text(&self, name: &str) -> Option<&str> {
-            self.arg(name)
-                .filter(|a| {
-                    matches!(
-                        a.kind,
-                        abi::arg::IDENTIFIER
-                            | abi::arg::BLOCK_STATE
-                            | abi::arg::ITEM_STACK
-                            | abi::arg::COMPONENT
-                            | abi::arg::NBT_COMPOUND
-                            | abi::arg::UUID
-                    )
-                })
-                // SAFETY: the host's strings are valid for the call.
-                .map(|a| unsafe { str(a.text) })
-        }
+            /// The sender's world, when it has one.
+            pub fn world(&self) -> Option<WorldHandle> {
+                let w = self.raw_sender().world;
+                (w.index != WorldHandle::NONE.index).then_some(w)
+            }
 
-        /// A `GameMode` argument.
-        pub fn game_mode(&self, name: &str) -> Option<GameMode> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::GAME_MODE)
-                .and_then(|a| u32::try_from(a.int).ok())
-                .map(GameMode::from_abi)
-        }
-
-        /// A `Time` argument in ticks.
-        pub fn time(&self, name: &str) -> Option<i64> {
-            self.arg(name)
-                .filter(|a| a.kind == abi::arg::TIME)
-                .map(|a| a.int)
-        }
-
-        /// Who runs the command.
-        pub fn sender(&self) -> Sender {
-            sender(&self.raw.sender)
-        }
-
-        /// The sender's world (`None` for the console).
-        pub fn world(&self) -> Option<World> {
-            (self.raw.sender.world != abi::limits::NO_WORLD).then_some(World(self.raw.sender.world))
-        }
-
-        /// The sender's position.
-        pub fn position(&self) -> Vec3 {
-            Vec3::from_abi(self.raw.sender.pos)
+            /// The sender's position.
+            pub fn position(&self) -> Vec3 {
+                self.raw_sender().pos
+            }
         }
     };
 }
 
-/// A command being run: sender and parsed arguments, valid for the call.
+/// A command being run.
 #[derive(Debug)]
 pub struct Invocation<'a> {
-    raw: &'a abi::CommandInvocation,
+    raw: &'a cmd::CommandInvocation,
 }
 
-impl Invocation<'_> {
-    fn arg(&self, name: &str) -> Option<&abi::CommandArg> {
-        find_arg(self.raw.args, self.raw.arg_count, self.raw.arg_stride, name)
+impl Args for Invocation<'_> {
+    fn raw_args(&self) -> &[cmd::CommandArg] {
+        // SAFETY: the host's list is valid for the call.
+        unsafe { crate::event::slice(self.raw.args) }
     }
 
-    arg_accessors!();
+    fn raw_sender(&self) -> cmd::Sender {
+        self.raw.sender
+    }
+}
 
-    /// The whole command line without `/`.
+args_api!(Invocation);
+
+impl Invocation<'_> {
+    /// The command line as typed, without `/`.
     pub fn line(&self) -> &str {
-        // SAFETY: the host's strings are valid for the call.
+        // SAFETY: the host's string is valid for the call.
         unsafe { str(self.raw.line) }
     }
 
-    /// Sends feedback to the sender: a system message to a player, a log line for the console.
-    pub fn reply(&self, ctx: &Ctx<'_>, text: impl Into<Text>) {
-        self.reply_text(ctx, text.into());
+    /// The player who runs it, or an error for other senders.
+    pub fn player(&self) -> Result<crate::Player> {
+        match self.sender() {
+            Sender::Player(uuid) => Ok(crate::Player::new(uuid)),
+            _ => Err(Error::msg("only players can do that")),
+        }
     }
 
-    fn reply_text(&self, ctx: &Ctx<'_>, text: Text) {
-        match self.sender() {
-            Sender::Player(player) => {
-                let _ = ctx.server().send_message(player, text);
-            }
-            Sender::Console | Sender::CommandBlock | Sender::Entity(_) => match text {
-                Text::Plain(s) | Text::Json(s) => crate::log(abi::log_level::INFO, &s),
-            },
+    /// Sends a text to the sender (the console logs it).
+    pub fn reply(&self, text: &Text) -> Result<()> {
+        if let Sender::Player(uuid) = self.sender() {
+            raw::players::send_message(uuid, text)
+        } else {
+            raw::log(abi::log_level::INFO, text.as_str());
+            Ok(())
         }
     }
 }
 
-/// A tab completion request of a custom suggestion provider, valid for the call.
+/// A request for suggestions.
 #[derive(Debug)]
 pub struct SuggestRequest<'a> {
-    raw: &'a abi::SuggestRequest,
+    raw: &'a cmd::SuggestRequest,
 }
 
-impl SuggestRequest<'_> {
-    fn arg(&self, name: &str) -> Option<&abi::CommandArg> {
-        find_arg(self.raw.args, self.raw.arg_count, self.raw.arg_stride, name)
+impl Args for SuggestRequest<'_> {
+    fn raw_args(&self) -> &[cmd::CommandArg] {
+        // SAFETY: the host's list is valid for the call.
+        unsafe { crate::event::slice(self.raw.args) }
     }
 
-    arg_accessors!();
+    fn raw_sender(&self) -> cmd::Sender {
+        self.raw.sender
+    }
+}
 
-    /// What the sender typed of this argument so far.
+args_api!(SuggestRequest);
+
+impl SuggestRequest<'_> {
+    /// What the sender typed for this argument so far.
     pub fn remaining(&self) -> &str {
-        // SAFETY: the host's strings are valid for the call.
+        // SAFETY: the host's string is valid for the call.
         unsafe { str(self.raw.remaining) }
     }
+}
+
+/// Runs a command line as the console.
+pub fn run_console(line: &str) -> Result<()> {
+    raw::commands::run_console(line)
+}
+
+/// Sends a player its command tree again (after its permissions changed).
+pub fn update(player: Uuid) -> Result<()> {
+    raw::commands::update(player)
 }

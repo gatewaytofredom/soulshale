@@ -1,4 +1,4 @@
-//! Builds the example plugin (`examples/hello-plugin`) as a real `cdylib` and runs it through
+//! Builds the 1.x test plugin (`crates/soulshale-plugin-host/tests/v1/hello`) as a real `cdylib` and runs it through
 //! the C ABI: validation and `load`, its command in a Brigadier tree with suggestions, the join
 //! event with persistent data and the action bar, login, interaction and death events, a
 //! periodic background task, the `chunk-generator` slot and a development reload that keeps its
@@ -333,20 +333,14 @@ fn build_example() -> PathBuf {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root())
-        .args([
-            "build",
-            "-q",
-            "-p",
-            "soulshale-example-hello",
-            "--target-dir",
-        ])
+        .args(["build", "-q", "-p", "soulshale-v1-hello", "--target-dir"])
         .arg(&target)
         .status()
         .expect("run cargo");
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("soulshale_example_hello"))
+        .join(loader::library_file("soulshale_v1_hello"))
 }
 
 fn world(dimension: &str) -> WorldInfo {
@@ -390,15 +384,17 @@ fn example_plugin_runs_through_the_abi() {
     let package = dir.join("plugins/hello");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::copy(
-        root().join("examples/hello-plugin/plugin.toml"),
+        root().join("crates/soulshale-plugin-host/tests/v1/hello/plugin.toml"),
         package.join("plugin.toml"),
     )
     .unwrap();
     std::fs::copy(&library, package.join(library.file_name().unwrap())).unwrap();
-    let config = std::fs::read_to_string(root().join("examples/hello-plugin/config.toml"))
-        .unwrap()
-        .replace("enabled = false", "enabled = true")
-        .replace("refuse = \"\"", "refuse = \"Herobrine\"");
+    let config = std::fs::read_to_string(
+        root().join("crates/soulshale-plugin-host/tests/v1/hello/config.toml"),
+    )
+    .unwrap()
+    .replace("enabled = false", "enabled = true")
+    .replace("refuse = \"\"", "refuse = \"Herobrine\"");
     std::fs::write(package.join("config.toml"), config).unwrap();
 
     let host = PluginHost::load(
