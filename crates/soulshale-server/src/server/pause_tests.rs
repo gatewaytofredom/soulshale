@@ -4,7 +4,7 @@
 use soulshale_base::ChunkPos;
 use soulshale_plugin_host::ServerAccess;
 
-use super::*;
+use super::super::*;
 
 impl Server {
     fn pause_test_step(&mut self) {
@@ -59,7 +59,14 @@ fn plugin_chunk_requests_resume_a_paused_server() {
     );
     let pos = ChunkPos::new(40, 40);
     services
-        .request_chunk(0, "test", pos.x, pos.z, true, 1)
+        .request_chunk(soulshale_plugin_host::ChunkRequest {
+            world: 0,
+            plugin: "test",
+            x: pos.x,
+            z: pos.z,
+            generate: true,
+            token: 1,
+        })
         .expect("the request is queued");
     let deadline = Instant::now() + Duration::from_secs(120);
     let mut loaded = false;

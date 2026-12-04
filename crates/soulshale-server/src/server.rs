@@ -1379,16 +1379,7 @@ impl Server {
         self.heartbeat.enter(&clock);
         self.watch.progress.store(started, Ordering::Relaxed);
 
-        // Plugins' chunk work (pregeneration) counts as activity; without plugins it never is.
-        let plugin_work = self.global.plugin_chunk_work.swap(false, Ordering::Relaxed);
-        if self.global.players.count() == 0
-            && !self.global.tick_rate().is_sprinting()
-            && !plugin_work
-        {
-            self.empty_ticks += 1;
-        } else {
-            self.empty_ticks = 0;
-        }
+        self.count_empty_tick();
         self.release_memory_when_empty();
         if !self.warmed_up && self.tick_count + 1 >= START_RELEASE_TICKS {
             // After the start's release: what the first joins need comes back at once.
@@ -3231,9 +3222,6 @@ pub use start_error::StartError;
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]
 mod extra_worlds_tests;
-#[cfg(test)]
-#[path = "server/pause_tests.rs"]
-mod pause_tests;
 
 #[cfg(test)]
 #[path = "server/soulshale_cmd_tests.rs"]

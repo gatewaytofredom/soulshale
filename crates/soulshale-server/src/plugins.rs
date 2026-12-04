@@ -911,17 +911,9 @@ impl ServerAccess for Services {
         }
     }
 
-    fn request_chunk(
-        &self,
-        w: u32,
-        plugin: &str,
-        x: i32,
-        z: i32,
-        generate: bool,
-        t: u64,
-    ) -> Result<(), i32> {
+    fn request_chunk(&self, r: soulshale_plugin_host::ChunkRequest<'_>) -> Result<(), i32> {
         let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
-        chunk_requests::queue(&global, w, plugin, (x, z), generate, t)
+        chunk_requests::queue(&global, r.world, r.plugin, (r.x, r.z), r.generate, r.token)
     }
 }
 

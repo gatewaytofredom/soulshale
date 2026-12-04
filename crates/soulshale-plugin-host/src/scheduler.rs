@@ -45,6 +45,43 @@ pub struct ChunkRequestDone {
     pub token: u64,
 }
 
+/// A plugin's chunk request, queued to its world ([`crate::ServerAccess::request_chunk`]).
+#[derive(Debug, Clone, Copy)]
+pub struct ChunkRequest<'a> {
+    /// The world index.
+    pub world: u32,
+    /// The requesting plugin's id (its chunk ticket).
+    pub plugin: &'a str,
+    /// The chunk.
+    pub x: i32,
+    /// The chunk.
+    pub z: i32,
+    /// Generate the chunk when it does not exist yet.
+    pub generate: bool,
+    /// Reported back in [`ChunkRequestDone`] once the request ended.
+    pub token: u64,
+}
+
+impl crate::PluginHost {
+    /// Runs the tasks due on the global owner (call once per tick in the global pre-phase).
+    pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
+        self.inner.tick.store(tick, Ordering::Release);
+        self.inner.tasks.run_global(&self.inner, tick, worlds);
+    }
+
+    /// Runs the tasks due on a world (call once per world tick, with the world borrowed).
+    pub fn run_world_tasks(&self, world: &mut dyn WorldAccess, tick: u64) {
+        self.inner.tasks.run_world(&self.inner, world, tick);
+    }
+
+    /// Runs the callbacks of the chunk requests that ended in `world`.
+    pub fn chunk_requests_done(&self, world: &mut dyn WorldAccess, done: &[ChunkRequestDone]) {
+        self.inner
+            .tasks
+            .chunk_requests_done(&self.inner, world, done);
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Tasks {
     next_id: AtomicU64,
@@ -187,7 +224,14 @@ impl Tasks {
             .unwrap_or_else(PoisonError::into_inner)
             .chunk_requests
             .insert(id, task);
-        if let Err(e) = server.request_chunk(world, plugin.id(), x, z, generate, id) {
+        if let Err(e) = server.request_chunk(ChunkRequest {
+            world,
+            plugin: plugin.id(),
+            x,
+            z,
+            generate,
+            token: id,
+        }) {
             // Refused: the caller keeps its user data.
             self.queues
                 .lock()

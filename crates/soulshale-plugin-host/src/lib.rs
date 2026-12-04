@@ -27,7 +27,6 @@ mod goals;
 pub mod loader;
 mod packets;
 mod scheduler;
-mod serial;
 mod serial_lock;
 
 use std::collections::HashMap;
@@ -43,8 +42,7 @@ pub use generator::PluginPopulator;
 pub use generator::{NamedGenerator, PluginGeneratorProvider};
 pub use goals::PluginGoal;
 pub use loader::{Manifest, Threading};
-pub use scheduler::ChunkRequestDone;
-use serial::SerialLock;
+pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
 
 /// A message for players.
@@ -607,15 +605,7 @@ pub trait ServerAccess: Send + Sync {
     fn plugin_disabled(&self, _plugin: &str) {}
     /// Queues a plugin's chunk request to its world; the world reports it with `token` to
     /// [`PluginHost::chunk_requests_done`] once it ended.
-    fn request_chunk(
-        &self,
-        _world: u32,
-        _plugin: &str,
-        _x: i32,
-        _z: i32,
-        _generate: bool,
-        _token: u64,
-    ) -> Result<(), Status> {
+    fn request_chunk(&self, _request: ChunkRequest<'_>) -> Result<(), Status> {
         Err(soulshale_abi::status::UNSUPPORTED)
     }
     /// Creates (or loads) an extra world in the next global phase; its world index.
@@ -2089,24 +2079,6 @@ impl PluginHost {
     #[inline]
     pub fn wants(&self, kind: u32) -> bool {
         self.inner.events.wants(kind)
-    }
-
-    /// Runs the tasks due on the global owner (call once per tick in the global pre-phase).
-    pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
-        self.inner.tick.store(tick, Ordering::Release);
-        self.inner.tasks.run_global(&self.inner, tick, worlds);
-    }
-
-    /// Runs the tasks due on a world (call once per world tick, with the world borrowed).
-    pub fn run_world_tasks(&self, world: &mut dyn WorldAccess, tick: u64) {
-        self.inner.tasks.run_world(&self.inner, world, tick);
-    }
-
-    /// Runs the callbacks of the chunk requests that ended in `world`.
-    pub fn chunk_requests_done(&self, world: &mut dyn WorldAccess, done: &[ChunkRequestDone]) {
-        self.inner
-            .tasks
-            .chunk_requests_done(&self.inner, world, done);
     }
 
     /// Whether a player has a permission node: the permission provider decides; without one
