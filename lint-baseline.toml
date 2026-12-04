@@ -70,7 +70,7 @@
 "crates/soulshale-storage/src/service.rs" = 1720
 "crates/soulshale-test/src/fuzz.rs" = 1583
 "crates/soulshale-test/src/game_world.rs" = 3596
-"crates/soulshale-world/src/chunks/mod.rs" = 4049
+"crates/soulshale-world/src/chunks/mod.rs" = 4038
 "crates/soulshale-world/src/tracking/chunk.rs" = 1538
 "crates/soulshale-worldgen/src/behaviour/class.rs" = 1593
 "crates/soulshale-worldgen/src/density/exec.rs" = 2382
