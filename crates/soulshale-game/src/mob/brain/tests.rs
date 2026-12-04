@@ -256,10 +256,9 @@ fn gates_run_one_child_and_behaviours_last_their_duration() {
     with_tick(&mut level, id, 100, |t| {
         tick(t);
         let b = brain_ref(t);
-        assert_eq!(b.nodes[0].status, Status::Running);
-        let running = b.nodes[1..]
-            .iter()
-            .filter(|n| n.status == Status::Running)
+        assert_eq!(b.status(0), Status::Running);
+        let running = (1..u16::try_from(b.nodes.len()).expect("few nodes"))
+            .filter(|&n| b.status(n) == Status::Running)
             .count();
         assert_eq!(running, 1, "RunOne starts exactly one child");
     });

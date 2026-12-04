@@ -122,7 +122,6 @@ pub const MAX_CHILDREN: usize = 16;
 #[derive(Clone, Debug)]
 pub struct Node {
     pub behavior: Behavior,
-    pub status: Status,
     /// `endTimestamp` of timed behaviours.
     pub end: i64,
     pub min_duration: i32,
@@ -157,6 +156,9 @@ pub struct Brain {
     pub slots: Vec<Slot>,
     pub sensors: Vec<SensorState>,
     pub nodes: Vec<Node>,
+    /// The status of each node, apart from the nodes: the scans over all behaviours of a tick
+    /// read one small array instead of one cache line per node (#592).
+    status: Vec<Status>,
     /// `availableBehaviorsByPriority`: `(priority, activity, node)` sorted by priority.
     by_priority: Vec<(i32, Activity, u16)>,
     activities: Vec<ActivityData>,
@@ -177,6 +179,7 @@ impl Default for Brain {
             slots: Vec::new(),
             sensors: Vec::new(),
             nodes: Vec::new(),
+            status: Vec::new(),
             by_priority: Vec::new(),
             activities: Vec::new(),
             core: Activity::Core.bit(),
@@ -326,9 +329,9 @@ impl Brain {
             Behavior::Gate { shuffled: true, .. } | Behavior::TriggerGate { shuffled: true, .. }
         )
         .then(|| Box::new(LegacyRandom::new(crate::mob::new_shuffle_seed())));
+        self.status.push(Status::Stopped);
         self.nodes.push(Node {
             behavior,
-            status: Status::Stopped,
             end: 0,
             min_duration: min,
             max_duration: max,
@@ -352,6 +355,40 @@ impl Brain {
             n.children = list;
         }
         idx
+    }
+
+    /// Prefetches what every brain tick reads: the brain itself, its memories, the statuses
+    /// and the behaviours by priority ([`soulshale_base::prefetch::lines`]).
+    pub fn prefetch(&self) {
+        use soulshale_base::prefetch::lines;
+        lines(self);
+        lines(self.slots.as_slice());
+        lines(self.status.as_slice());
+        lines(self.by_priority.as_slice());
+    }
+
+    /// Prefetches the slot of memory `m` (its value is read next).
+    pub fn prefetch_memory(&self, m: MemoryType) {
+        if let Some(s) = self.slot(m) {
+            soulshale_base::prefetch::read(s);
+        }
+    }
+
+    /// The status of a node (`Stopped` for an unknown one).
+    #[inline]
+    pub fn status(&self, node: u16) -> Status {
+        self.status
+            .get(usize::from(node))
+            .copied()
+            .unwrap_or(Status::Stopped)
+    }
+
+    /// Sets the status of a node.
+    #[inline]
+    pub fn set_status(&mut self, node: u16, status: Status) {
+        if let Some(s) = self.status.get_mut(usize::from(node)) {
+            *s = status;
+        }
     }
 
     /// `registerMemory`.
@@ -774,7 +811,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
             (i..count)
                 .map(|j| (j, b.by_priority[j]))
                 .find(|&(_, (_, activity, node))| {
-                    b.is_active(activity) && b.nodes[usize::from(node)].status == Status::Stopped
+                    b.is_active(activity) && b.status(node) == Status::Stopped
                 })
         };
         let Some((j, (_, _, node))) = next else {
@@ -795,7 +832,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
             b.by_priority
                 .iter()
                 .map(|e| e.2)
-                .filter(|&n| b.nodes[usize::from(n)].status == Status::Running),
+                .filter(|&n| b.status(n) == Status::Running),
         );
     }
     for (k, &node) in running.iter().enumerate() {
@@ -819,7 +856,7 @@ pub fn stop_all(t: &mut Tick<'_, '_>) {
     let now = t.game_time();
     let tops: Vec<u16> = brain_ref(t).by_priority.iter().map(|e| e.2).collect();
     for node in tops {
-        if brain_ref(t).nodes[usize::from(node)].status == Status::Running {
+        if brain_ref(t).status(node) == Status::Running {
             behavior::do_stop(t, node, now);
         }
     }

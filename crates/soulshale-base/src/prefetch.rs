@@ -14,3 +14,15 @@ pub fn read<T>(ptr: *const T) {
     #[cfg(not(target_arch = "x86_64"))]
     let _ = ptr;
 }
+
+/// [`read`] for every cache line of `value` (a struct or slice the code reads next).
+#[inline]
+pub fn lines<T: ?Sized>(value: &T) {
+    let start: *const u8 = std::ptr::from_ref(value).cast();
+    let bytes = std::mem::size_of_val(value);
+    let mut offset = 0;
+    while offset < bytes {
+        read(start.wrapping_add(offset));
+        offset += 64;
+    }
+}

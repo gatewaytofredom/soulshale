@@ -926,7 +926,6 @@ fn node_copy(t: &Tick<'_, '_>, node: u16) -> Option<super::Node> {
     let n = b.nodes.get(usize::from(node))?;
     Some(super::Node {
         behavior: n.behavior,
-        status: n.status,
         end: n.end,
         min_duration: n.min_duration,
         max_duration: n.max_duration,
@@ -967,12 +966,17 @@ fn write(t: &mut Tick<'_, '_>, node: u16, f: impl FnOnce(&mut super::Node)) {
     }
 }
 
+fn set_status(t: &mut Tick<'_, '_>, node: u16, status: Status) {
+    if alive(t) {
+        brain(t).set_status(node, status);
+    }
+}
+
 fn status(t: &Tick<'_, '_>, node: u16) -> Status {
     t.mob_ref()
         .brain
         .as_deref()
-        .and_then(|b| b.nodes.get(usize::from(node)))
-        .map_or(Status::Stopped, |n| n.status)
+        .map_or(Status::Stopped, |b| b.status(node))
 }
 
 /// `ShufflingList.shuffle` with the list's own random.
@@ -1004,7 +1008,7 @@ pub fn try_start(t: &mut Tick<'_, '_>, node: u16, now: i64) -> bool {
     match shape(&n.behavior) {
         Shape::OneShot => {
             if trigger(t, node, now) {
-                write(t, node, |n| n.status = Status::Running);
+                set_status(t, node, Status::Running);
                 true
             } else {
                 false
@@ -1015,10 +1019,8 @@ pub fn try_start(t: &mut Tick<'_, '_>, node: u16, now: i64) -> bool {
                 + t.env
                     .random
                     .next_int_bounded(n.max_duration + 1 - n.min_duration);
-            write(t, node, |x| {
-                x.status = Status::Running;
-                x.end = now + i64::from(d);
-            });
+            set_status(t, node, Status::Running);
+            write(t, node, |x| x.end = now + i64::from(d));
             true
         }
         Shape::Timed => {
@@ -1038,10 +1040,8 @@ pub fn try_start(t: &mut Tick<'_, '_>, node: u16, now: i64) -> bool {
                 + t.env
                     .random
                     .next_int_bounded(n.max_duration + 1 - n.min_duration);
-            write(t, node, |x| {
-                x.status = Status::Running;
-                x.end = now + i64::from(d);
-            });
+            set_status(t, node, Status::Running);
+            write(t, node, |x| x.end = now + i64::from(d));
             start(t, &mut b, now);
             write(t, node, |x| x.behavior = b);
             true
@@ -1059,7 +1059,7 @@ pub fn try_start(t: &mut Tick<'_, '_>, node: u16, now: i64) -> bool {
             if !brain_ref(t).check_all(entry) {
                 return false;
             }
-            write(t, node, |x| x.status = Status::Running);
+            set_status(t, node, Status::Running);
             if shuffled {
                 shuffle(t, node);
             }
@@ -1126,7 +1126,7 @@ pub fn do_stop(t: &mut Tick<'_, '_>, node: u16, now: i64) {
     let Some(n) = node_copy(t, node) else {
         return;
     };
-    write(t, node, |x| x.status = Status::Stopped);
+    set_status(t, node, Status::Stopped);
     match shape(&n.behavior) {
         Shape::OneShot | Shape::Idle => {}
         Shape::Timed => {

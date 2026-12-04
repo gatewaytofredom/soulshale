@@ -29,7 +29,7 @@
 "crates/soulshale-game/src/mob/fam/mount/ai.rs" = 1684
 "crates/soulshale-game/src/mob/fam/undead/cubes.rs" = 1996
 "crates/soulshale-game/src/mob/fam/undead/zombies.rs" = 2417
-"crates/soulshale-game/src/mob/fam/village/ai.rs" = 3208
+"crates/soulshale-game/src/mob/fam/village/ai.rs" = 3165
 "crates/soulshale-game/src/mob/fam/village/villager.rs" = 1543
 "crates/soulshale-game/src/mob/goals.rs" = 2180
 "crates/soulshale-game/src/mob/kinds.rs" = 2133
