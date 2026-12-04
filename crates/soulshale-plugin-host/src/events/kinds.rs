@@ -141,6 +141,10 @@ const V2_ONLY: &[(u32, u32)] = &[
     (326, v2::ITEM_DESPAWN),
     (327, v2::ENTITY_MERGE),
     (328, v2::PRE_CREATURE_SPAWN),
+    (329, v2::ENTITY_POTION_EFFECT),
+    (330, v2::GAMEPLAY_ACTION),
+    (331, v2::ENTITY_AIR_CHANGE),
+    (332, v2::ENTITY_WORLD_CHANGE),
 ];
 
 /// Areas of ABI 2 kinds (`area << 8 | n`) the slot table covers, and kinds per area.

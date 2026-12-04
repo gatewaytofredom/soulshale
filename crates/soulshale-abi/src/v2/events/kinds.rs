@@ -183,6 +183,24 @@ decl! {
             /// Since 2.3. A mob is about to be made by natural spawning or a spawner
             /// ([`PreSpawnEvent`](crate::v2::events::PreSpawnEvent)); cancellable.
             PRE_CREATURE_SPAWN = 0x21C,
+            /// Since 2.4. A status effect of a living entity is about to be added, changed or
+            /// removed ([`PotionEffectEvent`](crate::v2::events::PotionEffectEvent)); cancellable.
+            ENTITY_POTION_EFFECT = 0x21D,
+            /// Since 2.4. An entity's smaller action ([`ActionEvent`](crate::v2::events::ActionEvent)):
+            /// teleports, explosions, leads, shearing, knockback, air and more; cancellable where
+            /// its [`gameplay_action`](crate::v2::events::gameplay_action) says so.
+            GAMEPLAY_ACTION = 0x21E,
+            /// Since 2.4. The air of an entity is about to change
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::AIR_CHANGE`](crate::v2::events::gameplay_action::AIR_CHANGE));
+            /// cancellable. Its own kind: it comes every tick while an entity is under water.
+            ENTITY_AIR_CHANGE = 0x21F,
+            /// Since 2.4. An entity was added to or removed from a world
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ADD_TO_WORLD`](crate::v2::events::gameplay_action::ADD_TO_WORLD)
+            /// or [`gameplay_action::REMOVE_FROM_WORLD`](crate::v2::events::gameplay_action::REMOVE_FROM_WORLD)).
+            /// Its own kind: it comes for every entity of a chunk that loads or unloads.
+            ENTITY_WORLD_CHANGE = 0x220,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::v2::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::v2::events::ProjectileHitEvent)); cancellable.

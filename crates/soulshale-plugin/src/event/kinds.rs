@@ -663,6 +663,52 @@ impl EventKind for PreCreatureSpawn {
     type Event<'a> = PreSpawnEvent<'a>;
 }
 
+///  Since 2.4. A status effect of a living entity is about to be added, changed or
+///  removed (`PotionEffectEvent`); cancellable.
+#[derive(Debug)]
+pub enum EntityPotionEffect {}
+
+impl EventKind for EntityPotionEffect {
+    const KIND: u32 = abi::events::event::ENTITY_POTION_EFFECT;
+    type Event<'a> = PotionEffectEvent<'a>;
+}
+
+///  Since 2.4. An entity's smaller action (`ActionEvent`):
+///  teleports, explosions, leads, shearing, knockback, air and more; cancellable where
+///  its `gameplay_action` says so.
+#[derive(Debug)]
+pub enum GameplayAction {}
+
+impl EventKind for GameplayAction {
+    const KIND: u32 = abi::events::event::GAMEPLAY_ACTION;
+    type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 2.4. The air of an entity is about to change
+///  (`ActionEvent` with
+///  `gameplay_action::AIR_CHANGE`);
+///  cancellable. Its own kind: it comes every tick while an entity is under water.
+#[derive(Debug)]
+pub enum EntityAirChange {}
+
+impl EventKind for EntityAirChange {
+    const KIND: u32 = abi::events::event::ENTITY_AIR_CHANGE;
+    type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 2.4. An entity was added to or removed from a world
+///  (`ActionEvent` with
+///  `gameplay_action::ADD_TO_WORLD`
+///  or `gameplay_action::REMOVE_FROM_WORLD`).
+///  Its own kind: it comes for every entity of a chunk that loads or unloads.
+#[derive(Debug)]
+pub enum EntityWorldChange {}
+
+impl EventKind for EntityWorldChange {
+    const KIND: u32 = abi::events::event::ENTITY_WORLD_CHANGE;
+    type Event<'a> = ActionEvent<'a>;
+}
+
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.
 #[derive(Debug)]
 pub enum ProjectileLaunch {}

@@ -332,6 +332,12 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
         // mobs may grief.
         let radius = d.explosion_power as f32;
         let fire = t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING);
+        let Some((radius, fire)) =
+            crate::gameplay_actions::explosion_prime(t.ents, me, radius, fire)
+        else {
+            discard(t);
+            return;
+        };
         t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
             source: Some(me),
             indirect: owner(t.ents, d),
@@ -573,7 +579,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
                 crate::mob::attack::post_attack_effects(t.level, t.ents, t.env, t.cx, target, &src);
                 // `firstNonNull(owner, this)`.
                 let by = owner(t.ents, d).or(Some(me));
-                effects::living::add_to_entity_from(
+                effects::living::add_to_entity_by(
                     t.level,
                     t.ents,
                     t.env,
@@ -581,6 +587,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
                     target,
                     EffectInstance::new(MobEffect::LEVITATION, 200, 0),
                     by,
+                    crate::effect::active::effect_cause::ATTACK,
                 );
             }
         }
@@ -866,7 +873,7 @@ fn splash(t: &mut MissileTick<'_, '_>, d: &MissileData, p: Potion, at: Vec3) {
                 if duration > 20 {
                     // `getEffectSource()`: the owner, else the potion.
                     let by = owner_id.or(Some(t.id));
-                    effects::living::add_to_entity_from(
+                    effects::living::add_to_entity_by(
                         t.level,
                         t.ents,
                         t.env,
@@ -874,6 +881,7 @@ fn splash(t: &mut MissileTick<'_, '_>, d: &MissileData, p: Potion, at: Vec3) {
                         target,
                         EffectInstance { duration, ..effect },
                         by,
+                        crate::effect::active::effect_cause::POTION_SPLASH,
                     );
                 }
             }

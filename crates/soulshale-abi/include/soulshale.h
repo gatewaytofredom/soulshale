@@ -103,6 +103,8 @@ typedef struct SsLevelChangeEvent SsLevelChangeEvent;
 typedef struct SsEntityToggleEvent SsEntityToggleEvent;
 typedef struct SsMergeEvent SsMergeEvent;
 typedef struct SsPreSpawnEvent SsPreSpawnEvent;
+typedef struct SsPotionEffectEvent SsPotionEffectEvent;
+typedef struct SsActionEvent SsActionEvent;
 typedef struct SsBlockDropEvent SsBlockDropEvent;
 typedef struct SsBlockChangeEvent SsBlockChangeEvent;
 typedef struct SsFluidFlowEvent SsFluidFlowEvent;
@@ -2959,6 +2961,156 @@ struct SsPreSpawnEvent {
      * changeable.
      */
     SsBool abort;
+};
+
+/**
+ * `ENTITY_POTION_EFFECT`. Since 2.4.
+ */
+struct SsPotionEffectEvent {
+    /**
+     * Header; cancellable: nothing changes.
+     */
+    SsEventHeader header;
+    /**
+     * The living entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The effect, e.g. the key of `minecraft:speed`.
+     */
+    SsKey effect;
+    /**
+     * One of `effect_action`.
+     */
+    uint32_t action;
+    /**
+     * One of `effect_cause`.
+     */
+    uint32_t cause;
+    /**
+     * The entity that applies it (`Uuid::NIL` for none).
+     */
+    SsUuid source;
+    /**
+     * Whether there was an effect before; the `old_` fields are 0 otherwise.
+     */
+    SsBool had_old;
+    /**
+     * Its amplifier (0 is level I).
+     */
+    int32_t old_amplifier;
+    /**
+     * Its duration in ticks (-1: infinite).
+     */
+    int32_t old_duration;
+    /**
+     * Its bits of `effect_flag`.
+     */
+    uint32_t old_flags;
+    /**
+     * Whether there is an effect after; the `new_` fields are 0 otherwise.
+     */
+    SsBool has_new;
+    /**
+     * Its amplifier.
+     */
+    int32_t new_amplifier;
+    /**
+     * Its duration in ticks.
+     */
+    int32_t new_duration;
+    /**
+     * Its bits of `effect_flag`.
+     */
+    uint32_t new_flags;
+    /**
+     * `effect_action::CHANGED`: whether the new effect replaces the old one;
+     * changeable.
+     */
+    SsBool replace;
+};
+
+/**
+ * `GAMEPLAY_ACTION`, `ENTITY_AIR_CHANGE`, `ENTITY_WORLD_CHANGE`. Since 2.4. One record for the smaller actions of entities;
+ * `Self::action` says which and which fields it fills (the others are empty).
+ */
+struct SsActionEvent {
+    /**
+     * Header; cancellable where the action says so.
+     */
+    SsEventHeader header;
+    /**
+     * One of `gameplay_action`.
+     */
+    uint32_t action;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * A second entity (`Uuid::NIL` for none).
+     */
+    SsUuid other;
+    /**
+     * Its type.
+     */
+    SsKey other_kind;
+    /**
+     * A third entity (`Uuid::NIL` for none).
+     */
+    SsUuid holder;
+    /**
+     * A code of the action.
+     */
+    uint32_t cause;
+    /**
+     * An identifier of the action.
+     */
+    SsKey key;
+    /**
+     * An item.
+     */
+    SsItemStack item;
+    /**
+     * A second item.
+     */
+    SsItemStack other_item;
+    /**
+     * A block.
+     */
+    SsBlockPos pos;
+    /**
+     * Where from.
+     */
+    SsLocation from;
+    /**
+     * Where to, or a vector as its position; changeable where the action says so.
+     */
+    SsLocation to;
+    /**
+     * A number; changeable where the action says so.
+     */
+    double amount;
+    /**
+     * An integer; changeable where the action says so.
+     */
+    int32_t value;
+    /**
+     * A second integer.
+     */
+    int32_t extra;
+    /**
+     * Flags; changeable where the action says so.
+     */
+    uint32_t flags;
 };
 
 /**
@@ -6411,7 +6563,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 3
+#define SS_EVENTS_MINOR 4
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -8237,6 +8389,10 @@ struct SsMaps {
 #define SS_EVENT_ITEM_DESPAWN 538u
 #define SS_EVENT_ENTITY_MERGE 539u
 #define SS_EVENT_PRE_CREATURE_SPAWN 540u
+#define SS_EVENT_ENTITY_POTION_EFFECT 541u
+#define SS_EVENT_GAMEPLAY_ACTION 542u
+#define SS_EVENT_ENTITY_AIR_CHANGE 543u
+#define SS_EVENT_ENTITY_WORLD_CHANGE 544u
 #define SS_EVENT_PROJECTILE_LAUNCH 769u
 #define SS_EVENT_PROJECTILE_HIT 770u
 #define SS_EVENT_POTION_SPLASH 771u
@@ -8457,6 +8613,132 @@ struct SsMaps {
 #define SS_TOGGLE_KIND_GLIDE 0u
 #define SS_TOGGLE_KIND_SWIM 1u
 #define SS_TOGGLE_KIND_SIT 2u
+
+/**
+ * Since 2.4. What happens to a status effect (`PotionEffectEvent::action`).
+ */
+#define SS_EFFECT_ACTION_ADDED 0u
+#define SS_EFFECT_ACTION_CHANGED 1u
+#define SS_EFFECT_ACTION_CLEARED 2u
+#define SS_EFFECT_ACTION_REMOVED 3u
+
+/**
+ * Since 2.4. Why a status effect changes (`PotionEffectEvent::cause`).
+ */
+#define SS_EFFECT_CAUSE_UNKNOWN 0u
+#define SS_EFFECT_CAUSE_AREA_EFFECT_CLOUD 1u
+#define SS_EFFECT_CAUSE_ARROW 2u
+#define SS_EFFECT_CAUSE_ATTACK 3u
+#define SS_EFFECT_CAUSE_AXOLOTL 4u
+#define SS_EFFECT_CAUSE_BEACON 5u
+#define SS_EFFECT_CAUSE_COMMAND 6u
+#define SS_EFFECT_CAUSE_CONDUIT 7u
+#define SS_EFFECT_CAUSE_CONVERSION 8u
+#define SS_EFFECT_CAUSE_DEATH 9u
+#define SS_EFFECT_CAUSE_DOLPHIN 10u
+#define SS_EFFECT_CAUSE_EXPIRATION 11u
+#define SS_EFFECT_CAUSE_FOOD 12u
+#define SS_EFFECT_CAUSE_ILLUSION 13u
+#define SS_EFFECT_CAUSE_MILK 14u
+#define SS_EFFECT_CAUSE_POTION_DRINK 15u
+#define SS_EFFECT_CAUSE_POTION_SPLASH 16u
+#define SS_EFFECT_CAUSE_SPIDER_SPAWN 17u
+#define SS_EFFECT_CAUSE_TOTEM 18u
+#define SS_EFFECT_CAUSE_TURTLE_HELMET 19u
+#define SS_EFFECT_CAUSE_VILLAGER_TRADE 20u
+#define SS_EFFECT_CAUSE_WARDEN 21u
+#define SS_EFFECT_CAUSE_WITHER_ROSE 22u
+#define SS_EFFECT_CAUSE_NAUTILUS 23u
+#define SS_EFFECT_CAUSE_PATROL_CAPTAIN 24u
+
+/**
+ * Since 2.4. What an `ActionEvent` is; each names the fields it fills. The kind is
+ * `GAMEPLAY_ACTION` but for `AIR_CHANGE` (`ENTITY_AIR_CHANGE`) and `ADD_TO_WORLD` /
+ * `REMOVE_FROM_WORLD` (`ENTITY_WORLD_CHANGE`).
+ */
+#define SS_GAMEPLAY_ACTION_EXPLOSION_PRIME 0u
+#define SS_GAMEPLAY_ACTION_ENTITY_TELEPORT 1u
+#define SS_GAMEPLAY_ACTION_CREEPER_POWER 2u
+#define SS_GAMEPLAY_ACTION_SLIME_SPLIT 3u
+#define SS_GAMEPLAY_ACTION_ENTER_LOVE_MODE 4u
+#define SS_GAMEPLAY_ACTION_SHEAR_ENTITY 5u
+#define SS_GAMEPLAY_ACTION_LEASH_ENTITY 6u
+#define SS_GAMEPLAY_ACTION_UNLEASH_ENTITY 7u
+#define SS_GAMEPLAY_ACTION_EXP_BOTTLE 8u
+#define SS_GAMEPLAY_ACTION_FIREWORK_EXPLODE 9u
+#define SS_GAMEPLAY_ACTION_PICKUP_EXPERIENCE 10u
+#define SS_GAMEPLAY_ACTION_ARMOR_CHANGE 11u
+#define SS_GAMEPLAY_ACTION_ITEM_COOLDOWN 12u
+#define SS_GAMEPLAY_ACTION_KNOCKBACK 13u
+#define SS_GAMEPLAY_ACTION_AIR_CHANGE 14u
+#define SS_GAMEPLAY_ACTION_ELYTRA_BOOST 15u
+#define SS_GAMEPLAY_ACTION_RIPTIDE 16u
+#define SS_GAMEPLAY_ACTION_BREAK_DOOR 17u
+#define SS_GAMEPLAY_ACTION_SHEEP_REGROW_WOOL 18u
+#define SS_GAMEPLAY_ACTION_BAT_TOGGLE_SLEEP 19u
+#define SS_GAMEPLAY_ACTION_ADD_TO_WORLD 20u
+#define SS_GAMEPLAY_ACTION_REMOVE_FROM_WORLD 21u
+#define SS_GAMEPLAY_ACTION_DRAGON_PHASE 22u
+#define SS_GAMEPLAY_ACTION_NAME_ENTITY 23u
+#define SS_GAMEPLAY_ACTION_STOP_USING_ITEM 24u
+#define SS_GAMEPLAY_ACTION_ENDERMAN_ESCAPE 25u
+#define SS_GAMEPLAY_ACTION_CREEPER_IGNITE 26u
+#define SS_GAMEPLAY_ACTION_EGG_HATCH 27u
+#define SS_GAMEPLAY_ACTION_PLAYER_JUMP 28u
+
+/**
+ * Since 2.4. Why a creeper is charged (`gameplay_action::CREEPER_POWER`).
+ */
+#define SS_POWER_CAUSE_LIGHTNING 0u
+#define SS_POWER_CAUSE_SET_ON 1u
+#define SS_POWER_CAUSE_SET_OFF 2u
+
+/**
+ * Since 2.4. Why a lead comes off (`gameplay_action::UNLEASH_ENTITY`).
+ */
+#define SS_UNLEASH_REASON_HOLDER_GONE 0u
+#define SS_UNLEASH_REASON_PLAYER_UNLEASH 1u
+#define SS_UNLEASH_REASON_DISTANCE 2u
+#define SS_UNLEASH_REASON_LEASHED_GONE 3u
+#define SS_UNLEASH_REASON_UNKNOWN 4u
+
+/**
+ * Since 2.4. Why an entity is pushed (`gameplay_action::KNOCKBACK`).
+ */
+#define SS_KNOCKBACK_CAUSE_DAMAGE 0u
+#define SS_KNOCKBACK_CAUSE_ENTITY_ATTACK 1u
+#define SS_KNOCKBACK_CAUSE_EXPLOSION 2u
+#define SS_KNOCKBACK_CAUSE_SHIELD_BLOCK 3u
+#define SS_KNOCKBACK_CAUSE_SWEEP_ATTACK 4u
+#define SS_KNOCKBACK_CAUSE_PUSH 5u
+#define SS_KNOCKBACK_CAUSE_UNKNOWN 6u
+
+/**
+ * Since 2.4. Why an entity leaves the world (`gameplay_action::REMOVE_FROM_WORLD`).
+ */
+#define SS_REMOVE_CAUSE_DEATH 0u
+#define SS_REMOVE_CAUSE_DESPAWN 1u
+#define SS_REMOVE_CAUSE_DROP 2u
+#define SS_REMOVE_CAUSE_ENTER_BLOCK 3u
+#define SS_REMOVE_CAUSE_EXPLODE 4u
+#define SS_REMOVE_CAUSE_HIT 5u
+#define SS_REMOVE_CAUSE_MERGE 6u
+#define SS_REMOVE_CAUSE_OUT_OF_WORLD 7u
+#define SS_REMOVE_CAUSE_PICKUP 8u
+#define SS_REMOVE_CAUSE_PLAYER_QUIT 9u
+#define SS_REMOVE_CAUSE_PLUGIN 10u
+#define SS_REMOVE_CAUSE_TRANSFORMATION 11u
+#define SS_REMOVE_CAUSE_UNLOAD 12u
+#define SS_REMOVE_CAUSE_DISCARD 13u
+
+/**
+ * Since 2.4. Why an enderman teleports away (`gameplay_action::ENDERMAN_ESCAPE`).
+ */
+#define SS_ESCAPE_REASON_RUNAWAY 0u
+#define SS_ESCAPE_REASON_INDIRECT 1u
+#define SS_ESCAPE_REASON_CRITICAL_HIT 2u
+#define SS_ESCAPE_REASON_STARE 3u
+#define SS_ESCAPE_REASON_DROWN 4u
 
 /**
  * What set a block on fire (`IgniteEvent::cause`).

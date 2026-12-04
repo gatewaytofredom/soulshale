@@ -13,6 +13,12 @@
 //! - `ENTITY_MERGE`: `entity` the one that goes, `other` the one that stays.
 //! - `PRE_CREATURE_SPAWN`: `entity_type` the mob's type, `to` where, `cause` the spawn reason,
 //!   `pos` the spawner, `flags` abort (in and out).
+//! - `ENTITY_POTION_EFFECT` (2.4): `entity`, `key` the effect, `cause`, `source`; the old
+//!   effect in `pos` (amplifier, duration, flags with bit 8 set when present), the new one in
+//!   `value`, `extra` and the low 9 bits of `flags`; `flags` bits 12 to 15 the action, bit 16
+//!   replace (in and out).
+//! - `GAMEPLAY_ACTION`, `ENTITY_AIR_CHANGE`, `ENTITY_WORLD_CHANGE` (2.4): `flags` bits 24 on the action, the low 24 bits its flags (in
+//!   and out); `to`, `amount` and `value` in and out; the other fields as the action says.
 
 use soulshale_abi::v2::events::{self as e2, event};
 use soulshale_abi::v2::{BlockPos, Uuid};
@@ -158,6 +164,77 @@ fn more(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
                 }
             );
             e.flags = r.abort & 1;
+        }
+        _ => gameplay_2_4(e, c, conv, h),
+    }
+}
+
+fn gameplay_2_4(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
+    let (entity, kind) = (u(e.entity), Conv::key(e.entity_type));
+    match e.kind {
+        event::ENTITY_POTION_EFFECT => {
+            #[allow(clippy::cast_sign_loss, reason = "the flags of the old effect")]
+            let old_flags = e.pos[2] as u32;
+            let new_flags = e.flags & 0x1FF;
+            let r = record!(
+                h,
+                c,
+                event::ENTITY_POTION_EFFECT,
+                e2::PotionEffectEvent {
+                    entity,
+                    kind,
+                    effect: Conv::key(e.key),
+                    action: (e.flags >> 12) & 0xF,
+                    cause: e.cause,
+                    source: u(e.source),
+                    had_old: (old_flags >> 8) & 1,
+                    old_amplifier: e.pos[0],
+                    old_duration: e.pos[1],
+                    old_flags: old_flags & 0xFF,
+                    has_new: (new_flags >> 8) & 1,
+                    new_amplifier: int(e.value),
+                    new_duration: int(e.extra),
+                    new_flags: new_flags & 0xFF,
+                    replace: (e.flags >> 16) & 1
+                }
+            );
+            e.flags = (e.flags & !(1 << 16)) | ((r.replace & 1) << 16);
+        }
+        event::GAMEPLAY_ACTION | event::ENTITY_AIR_CHANGE | event::ENTITY_WORLD_CHANGE => {
+            let (item, other_item) = (conv.item(e.item), conv.item(e.other_item));
+            let (from, to) = (conv.location(e.from), conv.location(e.to));
+            let r = record!(
+                h,
+                c,
+                e.kind,
+                e2::ActionEvent {
+                    action: e.flags >> 24,
+                    entity,
+                    kind,
+                    other: u(e.other),
+                    other_kind: Conv::key(e.other_type),
+                    holder: u(e.source),
+                    cause: e.cause,
+                    key: Conv::key(e.key),
+                    item,
+                    other_item,
+                    pos: BlockPos {
+                        x: e.pos[0],
+                        y: e.pos[1],
+                        z: e.pos[2],
+                    },
+                    from,
+                    to,
+                    amount: e.amount,
+                    value: int(e.value),
+                    extra: int(e.extra),
+                    flags: e.flags & 0x00FF_FFFF
+                }
+            );
+            e.to = super::convert::from_location(r.to);
+            e.amount = r.amount;
+            e.value = i64::from(r.value);
+            e.flags = (e.flags & 0xFF00_0000) | (r.flags & 0x00FF_FFFF);
         }
         _ => {}
     }

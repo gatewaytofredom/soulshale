@@ -209,6 +209,14 @@ pub fn release(
     yd *= riptide / dist;
     zd *= riptide / dist;
     let push = Vec3::new(f64::from(xd), f64::from(yd), f64::from(zd));
+    // Bukkit's `PlayerRiptideEvent`: the launch may change.
+    let push = crate::gameplay_actions::fire(
+        ents,
+        crate::gameplay_actions::action::RIPTIDE,
+        player,
+        |a| a.item(&stack).to(push, 0.0, 0.0),
+    )
+    .map_or(push, |f| f.to);
     let simulated = ents
         .player(player)
         .is_some_and(|p| p.survival.simulate_movement);

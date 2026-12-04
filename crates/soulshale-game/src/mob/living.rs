@@ -25,6 +25,8 @@ use crate::survival::damage::DamageSource;
 use crate::survival::rules::Rule;
 mod wear;
 pub use wear::hurt_equipment;
+mod air;
+use air::{m_air, set_air};
 
 /// `Entity.EntityEvent` ids used by mobs.
 pub mod event {
@@ -215,26 +217,24 @@ fn base_tick(t: &mut Tick<'_, '_>) {
                 let bonus =
                     crate::mob::equipment::attribute(m, "minecraft:oxygen_bonus", 0.0, 0.0, 1024.0);
                 if !(bonus > 0.0 && m.random.next_double() >= 1.0 / (bonus + 1.0)) {
-                    m.air -= 1;
+                    set_air(t, m_air(t) - 1);
                 }
                 if t.mob_ref().air <= -20 {
-                    t.mob().air = 0;
+                    set_air(t, 0);
                     let id = t.id;
                     entity_event(t, id, event::DROWN);
                     let source = DamageSource::of(t.env.types.drown);
                     hurt_self(t, source, 2.0);
                 }
             } else if t.mob_ref().air < 300 && t.mob_ref().effects.refills_air() {
-                let m = t.mob();
-                m.air = (m.air + 4).min(300);
+                set_air(t, (m_air(t) + 4).min(300));
             }
             if t.exists() {
                 let id = t.id;
                 crate::riding::dismount_underwater(t.ents, t.env, id);
             }
         } else if t.mob_ref().air < 300 {
-            let m = t.mob();
-            m.air = (m.air + 4).min(300);
+            set_air(t, (m_air(t) + 4).min(300));
         }
         if !t.exists() {
             return;

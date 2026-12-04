@@ -435,3 +435,252 @@ impl<'a> PreSpawnEvent<'a> {
         self.raw.abort = abi::Bool::from(value);
     }
 }
+
+///  `ENTITY_POTION_EFFECT`. Since 2.4.
+///
+/// The record of [`EntityPotionEffect`](super::super::EntityPotionEffect).
+#[derive(Debug)]
+pub struct PotionEffectEvent<'a> {
+    raw: &'a mut abi::events::PotionEffectEvent,
+}
+
+impl<'a> Event<'a> for PotionEffectEvent<'a> {
+    type Raw = abi::events::PotionEffectEvent;
+
+    fn wrap(raw: &'a mut abi::events::PotionEffectEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PotionEffectEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PotionEffectEvent {
+        self.raw
+    }
+
+    ///  The living entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The effect, e.g. the key of `minecraft:speed`.
+    pub fn effect(&self) -> abi::Key {
+        self.raw.effect
+    }
+
+    ///  One of `effect_action`.
+    pub fn action(&self) -> u32 {
+        self.raw.action
+    }
+
+    ///  One of `effect_cause`.
+    pub fn cause(&self) -> u32 {
+        self.raw.cause
+    }
+
+    ///  The entity that applies it (`Uuid::NIL` for none).
+    pub fn source(&self) -> abi::Uuid {
+        self.raw.source
+    }
+
+    ///  Whether there was an effect before; the `old_` fields are 0 otherwise.
+    pub fn had_old(&self) -> bool {
+        self.raw.had_old != 0
+    }
+
+    ///  Its amplifier (0 is level I).
+    pub fn old_amplifier(&self) -> i32 {
+        self.raw.old_amplifier
+    }
+
+    ///  Its duration in ticks (-1: infinite).
+    pub fn old_duration(&self) -> i32 {
+        self.raw.old_duration
+    }
+
+    ///  Its bits of `effect_flag`.
+    pub fn old_flags(&self) -> u32 {
+        self.raw.old_flags
+    }
+
+    ///  Whether there is an effect after; the `new_` fields are 0 otherwise.
+    pub fn has_new(&self) -> bool {
+        self.raw.has_new != 0
+    }
+
+    ///  Its amplifier.
+    pub fn new_amplifier(&self) -> i32 {
+        self.raw.new_amplifier
+    }
+
+    ///  Its duration in ticks.
+    pub fn new_duration(&self) -> i32 {
+        self.raw.new_duration
+    }
+
+    ///  Its bits of `effect_flag`.
+    pub fn new_flags(&self) -> u32 {
+        self.raw.new_flags
+    }
+
+    ///  `effect_action::CHANGED`: whether the new effect replaces the old one;
+    ///  changeable.
+    pub fn replace(&self) -> bool {
+        self.raw.replace != 0
+    }
+
+    /// Changes `replace`.
+    pub fn set_replace(&mut self, value: bool) {
+        self.raw.replace = abi::Bool::from(value);
+    }
+}
+
+///  `GAMEPLAY_ACTION`, `ENTITY_AIR_CHANGE`, `ENTITY_WORLD_CHANGE`. Since 2.4. One record for the smaller actions of entities;
+///  `Self::action` says which and which fields it fills (the others are empty).
+///
+/// The record of [`GameplayAction`](super::super::GameplayAction), [`EntityAirChange`](super::super::EntityAirChange), [`EntityWorldChange`](super::super::EntityWorldChange).
+#[derive(Debug)]
+pub struct ActionEvent<'a> {
+    raw: &'a mut abi::events::ActionEvent,
+}
+
+impl<'a> Event<'a> for ActionEvent<'a> {
+    type Raw = abi::events::ActionEvent;
+
+    fn wrap(raw: &'a mut abi::events::ActionEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> ActionEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::ActionEvent {
+        self.raw
+    }
+
+    ///  One of `gameplay_action`.
+    pub fn action(&self) -> u32 {
+        self.raw.action
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  A second entity (`Uuid::NIL` for none).
+    pub fn other(&self) -> abi::Uuid {
+        self.raw.other
+    }
+
+    ///  Its type.
+    pub fn other_kind(&self) -> abi::Key {
+        self.raw.other_kind
+    }
+
+    ///  A third entity (`Uuid::NIL` for none).
+    pub fn holder(&self) -> abi::Uuid {
+        self.raw.holder
+    }
+
+    ///  A code of the action.
+    pub fn cause(&self) -> u32 {
+        self.raw.cause
+    }
+
+    ///  An identifier of the action.
+    pub fn key(&self) -> abi::Key {
+        self.raw.key
+    }
+
+    ///  An item.
+    pub fn item(&self) -> crate::event::ItemRef<'a> {
+        crate::event::ItemRef::new(self.raw.item)
+    }
+
+    ///  A second item.
+    pub fn other_item(&self) -> crate::event::ItemRef<'a> {
+        crate::event::ItemRef::new(self.raw.other_item)
+    }
+
+    ///  A block.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  Where from.
+    pub fn from(&self) -> abi::Location {
+        self.raw.from
+    }
+
+    ///  Where to, or a vector as its position; changeable where the action says so.
+    pub fn to(&self) -> abi::Location {
+        self.raw.to
+    }
+
+    /// Changes `to`.
+    pub fn set_to(&mut self, value: abi::Location) {
+        self.raw.to = value;
+    }
+
+    ///  A number; changeable where the action says so.
+    pub fn amount(&self) -> f64 {
+        self.raw.amount
+    }
+
+    /// Changes `amount`.
+    pub fn set_amount(&mut self, value: f64) {
+        self.raw.amount = value;
+    }
+
+    ///  An integer; changeable where the action says so.
+    pub fn value(&self) -> i32 {
+        self.raw.value
+    }
+
+    /// Changes `value`.
+    pub fn set_value(&mut self, value: i32) {
+        self.raw.value = value;
+    }
+
+    ///  A second integer.
+    pub fn extra(&self) -> i32 {
+        self.raw.extra
+    }
+
+    ///  Flags; changeable where the action says so.
+    pub fn flags(&self) -> u32 {
+        self.raw.flags
+    }
+
+    /// Changes `flags`.
+    pub fn set_flags(&mut self, value: u32) {
+        self.raw.flags = value;
+    }
+}

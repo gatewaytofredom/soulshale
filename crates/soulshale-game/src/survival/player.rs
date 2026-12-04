@@ -66,6 +66,8 @@ mod body;
 use body::exhaustion_events;
 use body::hurt_armor;
 use body::update_swimming;
+mod totem;
+use totem::use_totem;
 
 pub mod entity_event {
     pub const DEATH: i8 = 3;
@@ -992,87 +994,6 @@ impl Survival {
     }
 }
 
-/// `checkTotemDeathProtection` of a dying player that a death protection item in a hand
-/// saves: it is used up and the player lives on with one health point.
-fn use_totem(
-    entity: &mut EntityMut<'_>,
-    player: &mut PlayerData,
-    env: &mut Env<'_>,
-    slot: crate::item::EquipmentSlot,
-    effects: Vec<crate::consumable::ConsumeEffect>,
-) {
-    let index = match slot {
-        crate::item::EquipmentSlot::OffHand => crate::inventory::OFFHAND,
-        _ => player.inventory.selected,
-    };
-    let used = player.inventory.get(index).with_count(1);
-    if let Some(s) = player.inventory.get_mut(index) {
-        s.shrink(1);
-    }
-    player.stats.award(
-        crate::stats::Stat::of(crate::stats::StatType::Used, used.item),
-        1,
-    );
-    player
-        .advancements
-        .trigger(crate::advancements::trigger::Event::Item(
-            crate::advancements::trigger::TriggerKind::USED_TOTEM,
-            used.clone(),
-        ));
-    // `causeUseVibration(ITEM_INTERACT_FINISH)`.
-    if crate::consumable::use_vibrations(&used) {
-        let e = entity.as_ref();
-        crate::survival::game_event(
-            env.out,
-            crate::level::game_event::events().item_interact_finish,
-            e.pos(),
-            Some(e.id()),
-        );
-    }
-    set_health(entity, &mut player.survival, 1.0);
-    // `ApplyStatusEffectsConsumeEffect`: one roll of the player's random per entry.
-    let rolls: Vec<f32> = effects
-        .iter()
-        .filter(|e| matches!(e, crate::consumable::ConsumeEffect::Apply(..)))
-        .map(|_| player.survival.random.next_float())
-        .collect();
-    let mut sounds = Vec::new();
-    let mut teleports = Vec::new();
-    {
-        let mut host = crate::effect::living::PlayerHost {
-            entity: &mut *entity,
-            player: &mut *player,
-            env: &mut *env,
-            players: None,
-            names: &[],
-        };
-        let mut rolls = rolls.into_iter();
-        let mut roll = || rolls.next().unwrap_or(0.0);
-        crate::totem::apply_effects(
-            &effects,
-            soulshale_data::entity::ids::PLAYER,
-            &mut host,
-            &mut roll,
-            &mut |s| sounds.push(s.to_owned()),
-            &mut |diameter, particles| teleports.push((diameter, particles)),
-        );
-    }
-    // `teleport_randomly` needs the entities: right after the hurt
-    // (`chorus::apply_pending_teleports`).
-    player.survival.pending_teleports.extend(teleports);
-    let at = entity.as_ref().pos();
-    for s in sounds {
-        crate::totem::play_consume_sound(
-            env.out,
-            at,
-            &s,
-            soulshale_protocol::packets::play::clientbound::SoundSource::Players,
-        );
-    }
-    let (id, network_id) = (entity.as_ref().id(), entity.as_ref().network_id().0);
-    crate::totem::animation(env.out, id, network_id);
-}
-
 /// `setHealth`: clamped to `[0, max]`; marks the entity data dirty when it changed.
 fn set_health(entity: &mut EntityMut<'_>, s: &mut Survival, health: f32) {
     let health = health.clamp(0.0, s.max_health());
@@ -1082,11 +1003,29 @@ fn set_health(entity: &mut EntityMut<'_>, s: &mut Survival, health: f32) {
     }
 }
 
-fn set_air(entity: &mut EntityMut<'_>, s: &mut Survival, air: i32) {
-    if air != s.air {
-        s.air = air;
-        entity.mark_data_dirty();
+/// `setAirSupply`, with Bukkit's `EntityAirChangeEvent` on a change.
+fn set_air(entity: &mut EntityMut<'_>, s: &mut Survival, env: &Env<'_>, air: i32) {
+    if air == s.air {
+        return;
     }
+    let air =
+        if crate::gameplay_actions::wants(env.hooks, crate::gameplay_actions::action::AIR_CHANGE) {
+            let f = crate::gameplay_actions::Action::new(
+                crate::gameplay_actions::action::AIR_CHANGE,
+                entity.as_ref().uuid(),
+                "minecraft:player",
+            )
+            .value(i64::from(air))
+            .fire(env.hooks, env.hook_world);
+            if f.cancelled {
+                return;
+            }
+            i32::try_from(f.value).unwrap_or(air)
+        } else {
+            air
+        };
+    s.air = air;
+    entity.mark_data_dirty();
 }
 
 /// `heal`.
@@ -1584,8 +1523,9 @@ fn hurt_apply(
             let (xd, zd) = source.knockback_direction(pos);
             let on_ground = entity.as_ref().flags().contains(EntityFlags::ON_GROUND);
             let resistance = knockback_resistance(player);
+            let velocity = entity.as_ref().velocity();
             let v = crate::mob::combat::knockback(
-                entity.as_ref().velocity(),
+                velocity,
                 on_ground,
                 f64::from(0.4_f32),
                 xd,
@@ -1593,7 +1533,24 @@ fn hurt_apply(
                 resistance,
                 // `this.random`: the player's own.
                 &mut player.survival.random,
-            );
+            )
+            .and_then(|v| {
+                let cause = if source.cause.is_some() {
+                    crate::gameplay_actions::knockback_cause::ENTITY_ATTACK
+                } else {
+                    crate::gameplay_actions::knockback_cause::DAMAGE
+                };
+                crate::gameplay_actions::player_knockback(
+                    env.hooks,
+                    env.hook_world,
+                    entity.as_ref().uuid(),
+                    0,
+                    cause,
+                    f64::from(0.4_f32),
+                    velocity,
+                    v,
+                )
+            });
             if let Some(v) = v {
                 // `needsSync`: the viewers get the motion.
                 entity.set_velocity(v);
@@ -2552,9 +2509,9 @@ pub fn base_tick_after_portal(
         if eye_in_water {
             if !abilities.invulnerable && !player.survival.effects.has_water_breathing() {
                 let air = decrease_air(player, player.survival.air);
-                set_air(entity, &mut player.survival, air);
+                set_air(entity, &mut player.survival, env, air);
                 if player.survival.air <= -20 {
-                    set_air(entity, &mut player.survival, 0);
+                    set_air(entity, &mut player.survival, env, 0);
                     env.out.push(Effect::Tracking {
                         entity: id,
                         with_self: true,
@@ -2568,11 +2525,11 @@ pub fn base_tick_after_portal(
                 }
             } else if player.survival.air < MAX_AIR && player.survival.effects.refills_air() {
                 let air = (player.survival.air + 4).min(MAX_AIR);
-                set_air(entity, &mut player.survival, air);
+                set_air(entity, &mut player.survival, env, air);
             }
         } else if player.survival.air < MAX_AIR {
             let air = (player.survival.air + 4).min(MAX_AIR);
-            set_air(entity, &mut player.survival, air);
+            set_air(entity, &mut player.survival, env, air);
         }
         // `EnchantmentHelper.tickEffects` and `onChangedBlock` (Frost Walker, Soul Speed).
         if crate::enchant::location::base_tick(entity, player, env) {
@@ -2837,6 +2794,10 @@ pub fn do_tick_end(
                 players: None,
                 names: &[],
             };
+            if crate::effect::EffectHost::wants_effect_changes(&host) {
+                crate::effect::EffectHost::effects(&mut host)
+                    .set_cause(crate::effect::active::effect_cause::TURTLE_HELMET);
+            }
             crate::effect::active::add(
                 &mut host,
                 crate::effect::EffectInstance::with_flags(
@@ -3251,6 +3212,10 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
             players: None,
             names: &[],
         };
+        if crate::effect::EffectHost::wants_effect_changes(&host) {
+            crate::effect::EffectHost::effects(&mut host)
+                .set_cause(crate::effect::active::effect_cause::WITHER_ROSE);
+        }
         crate::effect::active::add(
             &mut host,
             crate::effect::EffectInstance::new(crate::effect::MobEffect::WITHER, 40, 0),
@@ -3429,6 +3394,13 @@ pub fn on_move(
             exhaustion::JUMP
         };
         jump_from_ground(entity, player, env, mv.from, sprinting);
+        crate::gameplay_actions::player_jump(
+            env.hooks,
+            env.hook_world,
+            entity.as_ref(),
+            mv.from,
+            mv.to,
+        );
         player.stats.award(custom::JUMP, 1);
         let reason = if sprinting {
             crate::gameplay_events::exhaustion_reason::JUMP_SPRINT

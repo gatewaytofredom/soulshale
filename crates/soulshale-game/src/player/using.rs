@@ -878,12 +878,7 @@ fn consume(
         }
     }
     // The `use_cooldown` of the used stack.
-    if let Some(p) = ents.player_mut(player) {
-        let sink = std::sync::Arc::clone(&p.connection.sink);
-        p.survival
-            .cooldowns
-            .apply_use_cooldown(stack, sink.as_ref());
-    }
+    crate::gameplay_actions::apply_use_cooldown(ents, player, stack);
     true
 }
 
@@ -1226,6 +1221,13 @@ pub fn release(
         return;
     }
     let stack = held(ents, player, u.hand);
+    // Paper's `PlayerStopUsingItemEvent`.
+    crate::gameplay_actions::fire(
+        ents,
+        crate::gameplay_actions::action::STOP_USING_ITEM,
+        player,
+        |a| a.item(&stack).value(i64::from(u.ticks)),
+    );
     if stack.item == u.item && item::item_id(&stack).name() == "minecraft:spyglass" {
         let pos = ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos());
         // `releaseUsing` (the sound), then `stopUsingItem`.

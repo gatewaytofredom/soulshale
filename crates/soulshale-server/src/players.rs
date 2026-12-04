@@ -58,6 +58,8 @@ use crate::player_list::Uuid;
 mod connection_tick;
 mod orbs;
 use orbs::touch_orb;
+mod menus;
+pub(crate) use menus::drop_menus_on_leave;
 
 /// Packets handled per player and tick; the rest waits for the next tick (SEC-16).
 const PACKETS_PER_TICK: usize = 128;
@@ -1481,11 +1483,24 @@ impl WorldPlayers {
             } else {
                 player.inventory.broadcast_changes(sink.as_ref());
             }
-            // `detectEquipmentUpdates`.
+            // `detectEquipmentUpdates`, with Paper's `PlayerArmorChangeEvent`.
             let mut changed = Vec::new();
+            let armor_hooks = level.hooks_for(soulshale_abi::v2::events::event::GAMEPLAY_ACTION);
             for (last, slot) in player.last_equipment.iter_mut().zip(EQUIPMENT_SLOTS) {
                 let now = player.inventory.equipment(slot);
                 if !soulshale_game::item::matches(last, now) {
+                    if let Some(h) = &armor_hooks
+                        && slot.is_armor()
+                    {
+                        soulshale_game::gameplay_actions::armor_change(
+                            &**h,
+                            soulshale_game::hooks::HookWorld::of(level),
+                            uuid,
+                            slot,
+                            last,
+                            now,
+                        );
+                    }
                     *last = now.clone();
                     changed.push((slot.ordinal(), now.clone()));
                 }
@@ -2024,41 +2039,6 @@ pub(crate) fn game_mode_id(mode: GameMode) -> i32 {
         GameMode::Creative => 1,
         GameMode::Adventure => 2,
         GameMode::Spectator => 3,
-    }
-}
-
-/// `Player.remove` for a player that leaves or a dead player that respawns: open menus close,
-/// the carried stack and the crafting grid drop (`player.drop(stack, false)`).
-pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
-    let Some((pos, rot)) = level.entities.store.get(id).map(|e| (e.pos(), e.rot())) else {
-        return;
-    };
-    let eye = soulshale_game::player::player_eye_height(&level.entities, id);
-    let Some(player) = level.entities.player_mut(id) else {
-        return;
-    };
-    let spectator = player.game_mode == GameMode::Spectator;
-    let mut inv = std::mem::take(&mut player.inventory);
-    let mut drops = Vec::new();
-    soulshale_game::menu::container::close_on_leave(&mut inv, level, spectator, &mut drops);
-    let Some(player) = level.entities.player_mut(id) else {
-        return;
-    };
-    player.inventory = inv;
-    // The entity's random, which the death drops (`Inventory.dropAll`) drew from before.
-    let mut state = player.survival.random.state();
-    let throws: Vec<_> = drops
-        .into_iter()
-        .map(|drop| {
-            let (from, velocity) = soulshale_game::player::play::throw_motion(
-                pos, eye, rot.y_rot, rot.x_rot, &mut state,
-            );
-            (from, velocity, drop.stack)
-        })
-        .collect();
-    player.survival.random = soulshale_base::random::LegacyRandom::from_state(state);
-    for (from, velocity, stack) in throws {
-        soulshale_game::block::drops::spawn_item(level, from, stack, velocity, 40, None);
     }
 }
 
