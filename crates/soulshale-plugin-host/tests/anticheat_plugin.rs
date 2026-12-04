@@ -280,13 +280,14 @@ fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
         &dir.join("plugins"),
         Settings {
             enabled: true,
-            safe_mode_after_crash: true,
+            skip_crashed: true,
             development: true,
             pins: String::new(),
             data_version: 1,
             server_jar: None,
         },
-    );
+    )
+    .expect("plugins load");
     assert_eq!(host.plugins(), ["anticheat"]);
     let server = Arc::new(FakeServer::default());
     host.set_server(Arc::clone(&server) as Arc<dyn ServerAccess>);

@@ -2362,9 +2362,9 @@
       "field_type": "text"
     },
     {
-      "name": "Plugins: Safe Mode After Crash",
-      "description": "After a crash inside a plugin's code (a fatal signal or a watchdog kill), skip that plugin at the next starts until its library changes or `plugins/.crashed` is removed, so a supervisor (Docker, systemd) brings the server back. default: the profile's value (paper profile: true). soulshale.toml: plugins.safe-mode-after-crash.",
-      "env_variable": "SOULSHALE_PLUGINS__SAFE_MODE_AFTER_CRASH",
+      "name": "Plugins: Skip Crashed",
+      "description": "A crash inside a plugin's code (a fatal signal or a watchdog kill) is recorded in `plugins/.crashed`. By default the server then refuses to start and names the plugin, until its library changes, it is removed or `plugins/.crashed` is deleted. `true` starts without that plugin instead (for example so a supervisor such as Docker or systemd brings the server back), which leaves the server running without what the plugin protects, such as anti-cheat or region checks. default: the profile's value (paper profile: false). soulshale.toml: plugins.skip-crashed.",
+      "env_variable": "SOULSHALE_PLUGINS__SKIP_CRASHED",
       "default_value": "default",
       "user_viewable": true,
       "user_editable": true,
