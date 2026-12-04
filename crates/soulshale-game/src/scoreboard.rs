@@ -695,6 +695,10 @@ pub struct Scoreboard {
     /// The team names as `teamsByName` (a fastutil open hash map) orders them.
     team_table: TeamTable,
     team_of: FxHashMap<String, String>,
+    /// How often each holder's team membership or team changed (`ServerScoreboard`'s
+    /// `updatePlayerWaypoint` / `updateTeamWaypoints`): the locator bar remakes a player's
+    /// connections when its count moves.
+    team_changes: FxHashMap<String, u32>,
     events: Vec<ScoreEvent>,
     dirty: bool,
 }
@@ -1031,6 +1035,9 @@ impl Scoreboard {
         };
         f(t);
         let t = Box::new(t.clone());
+        for p in &t.players {
+            self.team_changed(p);
+        }
         self.changed(ScoreEvent::TeamChanged(t));
         true
     }
@@ -1044,6 +1051,7 @@ impl Scoreboard {
         self.team_table.0.remove(name);
         for p in &team.players {
             self.team_of.remove(p);
+            self.team_changed(p);
         }
         self.changed(ScoreEvent::TeamRemoved(name.to_owned()));
         true
@@ -1083,6 +1091,17 @@ impl Scoreboard {
         Some(push)
     }
 
+    /// How often the team of `holder` or its membership changed so far (see
+    /// [`Scoreboard::team_changes`]).
+    pub fn team_changes(&self, holder: &str) -> u32 {
+        self.team_changes.get(holder).copied().unwrap_or(0)
+    }
+
+    fn team_changed(&mut self, holder: &str) {
+        let count = self.team_changes.entry(holder.to_owned()).or_insert(0);
+        *count = count.wrapping_add(1);
+    }
+
     /// The team of a holder (`getPlayersTeam`).
     pub fn team_of(&self, holder: &str) -> Option<&Team> {
         self.teams.get(self.team_of.get(holder)?)
@@ -1101,6 +1120,7 @@ impl Scoreboard {
         if let Some(t) = self.teams.get_mut(team) {
             t.players.push(holder.to_owned());
         }
+        self.team_changed(holder);
         self.changed(ScoreEvent::TeamJoined {
             team: team.to_owned(),
             holder: holder.to_owned(),
@@ -1116,6 +1136,7 @@ impl Scoreboard {
         if let Some(t) = self.teams.get_mut(&team) {
             t.players.retain(|p| p != holder);
         }
+        self.team_changed(holder);
         self.changed(ScoreEvent::TeamLeft {
             team,
             holder: holder.to_owned(),

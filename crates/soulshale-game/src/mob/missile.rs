@@ -195,6 +195,8 @@ pub struct MissileData {
     pub arrow_hit_sound: bool,
     /// `ThrownTrident.ID_FOIL`: `hasFoil()` of the thrown item (never set again after a load).
     pub foil: bool,
+    /// `AbstractArrow.baseDamage` of tridents (`damage`; the hit itself deals 8).
+    pub base_damage: f64,
 }
 
 impl MissileData {
@@ -223,6 +225,7 @@ impl MissileData {
             shake: 0,
             arrow_hit_sound: false,
             foil: false,
+            base_damage: 2.0,
         }
     }
 }

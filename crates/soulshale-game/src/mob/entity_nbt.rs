@@ -560,6 +560,17 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
             entities
                 .minecart(id)
                 .map(|m| super::nbt::save_minecart(&e, m))
+        })
+        .or_else(|| {
+            let owner =
+                |o: Option<EntityId>| o.and_then(|o| entities.store.get(o)).map(|o| o.uuid());
+            if super::projectile::is_arrow_kind(e.kind()) {
+                let a = entities.arrow(id)?;
+                Some(super::nbt::save_arrow(&e, a, owner(a.owner)))
+            } else {
+                let d = entities.missile(id)?;
+                Some(super::missile::save(&e, d, owner(d.owner)))
+            }
         });
     if let Some(mut full) = full {
         full.remove("id");
