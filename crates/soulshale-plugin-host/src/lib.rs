@@ -2154,9 +2154,7 @@ impl PluginHost {
         self.inner.commands.begin_reload(old.local);
         self.inner.reloading.store(old.local + 1, Ordering::Release);
         // SAFETY: the host table is static; `load` is the validated entry of the new build.
-        let loaded = new.call("load", || unsafe {
-            new.info.load(new.abi_id)
-        });
+        let loaded = new.call("load", || unsafe { new.info.load(new.abi_id) });
         self.inner.reloading.store(0, Ordering::Release);
         if loaded != status::OK {
             new.enabled.store(false, Ordering::Release);

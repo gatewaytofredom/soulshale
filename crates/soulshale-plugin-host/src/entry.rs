@@ -50,7 +50,11 @@ impl Entry {
 }
 
 /// Opens a library and reads and validates its plugin info.
-pub(crate) fn open(library: &Path, manifest: &Manifest, data_version: i32) -> Result<Entry, String> {
+pub(crate) fn open(
+    library: &Path,
+    manifest: &Manifest,
+    data_version: i32,
+) -> Result<Entry, String> {
     // SAFETY: loading a library runs its initialisers: plugins are trusted code (architecture
     // 6.5). The library is never unloaded, so everything it hands out stays valid.
     let lib = unsafe { libloading::Library::new(library) }

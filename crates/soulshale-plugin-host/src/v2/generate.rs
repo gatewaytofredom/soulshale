@@ -225,17 +225,39 @@ macro_rules! rust_ret {
 
 /// Converts a C parameter to its Rust type (an expression of type `Result<_>`).
 macro_rules! conv {
-    (Str, $p:ident) => { unsafe { $crate::v2::generate::str_arg($p) } };
-    (Bytes, $p:ident) => { Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::bytes_arg($p) }) };
-    (Text, $p:ident) => { unsafe { $crate::v2::generate::text_arg($p) } };
-    (Bool, $p:ident) => { Ok::<_, $crate::v2::Error>($p != 0) };
-    (In<$t:ident>, $p:ident) => { unsafe { $crate::v2::generate::in_arg($p) } };
-    (Opt<$t:ident>, $p:ident) => { Ok::<_, $crate::v2::Error>(unsafe { $p.as_ref() }) };
-    (InOut<$t:ident>, $p:ident) => { unsafe { $crate::v2::generate::in_out_arg($p) } };
-    (Items<$t:ident>, $p:ident) => { Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::items_arg($p) }) };
-    (ItemsMut<$t:ident>, $p:ident) => { Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::items_mut_arg($p) }) };
-    ($t:ident, $p:ident) => { Ok::<_, $crate::v2::Error>($p) };
-    ($t:ident<$a:ident>, $p:ident) => { Ok::<_, $crate::v2::Error>($p) };
+    (Str, $p:ident) => {
+        unsafe { $crate::v2::generate::str_arg($p) }
+    };
+    (Bytes, $p:ident) => {
+        Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::bytes_arg($p) })
+    };
+    (Text, $p:ident) => {
+        unsafe { $crate::v2::generate::text_arg($p) }
+    };
+    (Bool, $p:ident) => {
+        Ok::<_, $crate::v2::Error>($p != 0)
+    };
+    (In<$t:ident>, $p:ident) => {
+        unsafe { $crate::v2::generate::in_arg($p) }
+    };
+    (Opt<$t:ident>, $p:ident) => {
+        Ok::<_, $crate::v2::Error>(unsafe { $p.as_ref() })
+    };
+    (InOut<$t:ident>, $p:ident) => {
+        unsafe { $crate::v2::generate::in_out_arg($p) }
+    };
+    (Items<$t:ident>, $p:ident) => {
+        Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::items_arg($p) })
+    };
+    (ItemsMut<$t:ident>, $p:ident) => {
+        Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::items_mut_arg($p) })
+    };
+    ($t:ident, $p:ident) => {
+        Ok::<_, $crate::v2::Error>($p)
+    };
+    ($t:ident<$a:ident>, $p:ident) => {
+        Ok::<_, $crate::v2::Error>($p)
+    };
 }
 
 /// Generates the host side of an interface (see the module documentation). Invoked as
@@ -445,13 +467,21 @@ macro_rules! shim {
 
 /// The C type of the first parameter: the calling plugin or the callback's context.
 macro_rules! first_ty {
-    ([global] $first:ident) => { soulshale_abi::v2::PluginId };
-    ([host] plugin) => { soulshale_abi::v2::PluginId };
-    ([host] ctx) => { soulshale_abi::v2::Ctx };
-    ([$($owner:tt)*] $first:ident) => { soulshale_abi::v2::Ctx };
+    ([global] $first:ident) => {
+        soulshale_abi::v2::PluginId
+    };
+    ([host] plugin) => {
+        soulshale_abi::v2::PluginId
+    };
+    ([host] ctx) => {
+        soulshale_abi::v2::Ctx
+    };
+    ([$($owner:tt)*] $first:ident) => {
+        soulshale_abi::v2::Ctx
+    };
 }
 
 pub(crate) use {
-    conv, first_ty, host_interface, host_method, method, ret_or_unit, rust_ret, rust_ty,
-    shim, split, traits,
+    conv, first_ty, host_interface, host_method, method, ret_or_unit, rust_ret, rust_ty, shim,
+    split, traits,
 };

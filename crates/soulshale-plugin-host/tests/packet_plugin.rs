@@ -34,6 +34,10 @@ struct FakeServer {
 }
 
 impl ServerAccess for FakeServer {
+    fn v2(&self) -> &dyn soulshale_plugin_host::v2::Server {
+        self
+    }
+
     fn online_players(&self) -> Vec<u128> {
         vec![ALEX, STEVE]
     }
@@ -100,6 +104,10 @@ impl ServerAccess for FakeServer {
 struct FakeWorld;
 
 impl WorldAccess for FakeWorld {
+    fn v2(&mut self) -> &mut dyn soulshale_plugin_host::v2::World {
+        self
+    }
+
     fn id(&self) -> u32 {
         0
     }
@@ -412,4 +420,55 @@ fn packet_plugin_listens_rewrites_and_cancels() {
 
     host.disable_all();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+mod v2_fakes {
+    //! The ABI 2 side of the fakes.
+
+    use soulshale_abi::v2::WorldHandle;
+    use soulshale_plugin_host::v2::{self, Owned, Subject};
+
+    use super::{FakeServer, FakeWorld};
+
+    impl v2::BedrockGlobal for FakeServer {}
+    impl v2::BlocksGlobal for FakeServer {}
+    impl v2::BossBarsGlobal for FakeServer {}
+    impl v2::ChunksGlobal for FakeServer {}
+    impl v2::CommandsGlobal for FakeServer {}
+    impl v2::DataGlobal for FakeServer {}
+    impl v2::HostingGlobal for FakeServer {}
+    impl v2::ItemsGlobal for FakeServer {}
+    impl v2::NetworkGlobal for FakeServer {}
+    impl v2::PlayersGlobal for FakeServer {}
+    impl v2::SchedulerGlobal for FakeServer {}
+    impl v2::ScoreboardGlobal for FakeServer {}
+    impl v2::ServerGlobal for FakeServer {}
+    impl v2::WorldsGlobal for FakeServer {}
+    impl v2::AiRead for FakeWorld {}
+    impl v2::AiWrite for FakeWorld {}
+    impl v2::BlocksRead for FakeWorld {}
+    impl v2::BlocksWrite for FakeWorld {}
+    impl v2::ChunksRead for FakeWorld {}
+    impl v2::ChunksWrite for FakeWorld {}
+    impl v2::EntitiesRead for FakeWorld {}
+    impl v2::EntitiesWrite for FakeWorld {}
+    impl v2::InventoriesRead for FakeWorld {}
+    impl v2::InventoriesWrite for FakeWorld {}
+    impl v2::PlayersRead for FakeWorld {}
+    impl v2::PlayersWrite for FakeWorld {}
+    impl v2::WorldsRead for FakeWorld {}
+    impl v2::WorldsWrite for FakeWorld {}
+
+    impl Owned for FakeWorld {
+        fn handle(&self) -> WorldHandle {
+            WorldHandle {
+                index: 0,
+                generation: 0,
+            }
+        }
+
+        fn owns(&self, _subject: &Subject) -> bool {
+            true
+        }
+    }
 }

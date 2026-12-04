@@ -29,6 +29,7 @@ pub mod events;
 pub mod hosting;
 pub mod inventories;
 pub mod items;
+pub mod keys;
 pub mod lifecycle;
 pub mod network;
 pub mod players;

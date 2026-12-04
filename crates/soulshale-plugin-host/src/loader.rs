@@ -409,8 +409,7 @@ pub(crate) fn validate(info: &Built, manifest: &Manifest, data_version: i32) -> 
         ));
     }
     let (asked_major, asked_minor) = manifest.api;
-    if asked_major != major || newest_minor(asked_major).is_none_or(|newest| asked_minor > newest)
-    {
+    if asked_major != major || newest_minor(asked_major).is_none_or(|newest| asked_minor > newest) {
         return Err(format!(
             "plugin.toml asks for plugin API {asked_major}.{asked_minor}, the library was built \
              for {major}.{minor}"
