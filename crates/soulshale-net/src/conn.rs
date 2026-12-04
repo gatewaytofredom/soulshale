@@ -371,16 +371,22 @@ impl Conn {
             Err(e) => e,
         };
         self.report_drop(&end);
+        let socket_failed = matches!(end, End::Closed(Some(_)));
         match end {
             End::Done | End::Closed(_) => {}
             End::Kick(reason) => {
                 let reason = *reason;
-                log::debug!(
-                    "{}: disconnected in {:?}: {}",
-                    self.addr,
-                    self.state,
-                    reason.plain()
-                );
+                match &self.joined {
+                    Some((_, name)) => {
+                        log::info!("{name} ({}) disconnected: {}", self.addr, reason.plain());
+                    }
+                    None => log::debug!(
+                        "{}: disconnected in {:?}: {}",
+                        self.addr,
+                        self.state,
+                        reason.plain()
+                    ),
+                }
                 self.send_disconnect(&reason);
             }
             End::Timeout => {
@@ -396,30 +402,43 @@ impl Conn {
             }
         }
         self.out.close();
+        if self.joined.is_some()
+            && !socket_failed
+            && let Source::Tcp { read, .. } = self.source
+        {
+            tokio::spawn(crate::outbound::drain(read));
+        }
     }
 
     /// Logs why a connection ended without a kick. A Java client sends no reason when it gives
     /// up on a packet it cannot handle, so the packets it was sent last are the best hint
     /// (#135): one line with a summary of them, the full list at debug (#563). A timeout or an
-    /// invalid packet soon after joining points to a server problem (warn); a connection error
-    /// in play is info; a clean close is how a client quits (Vanilla logs only "<name> lost
-    /// connection"), so it stays at debug.
+    /// invalid packet soon after joining points to a server problem (warn), as does the
+    /// connection closing itself (outbound limit, failed write; #601); later timeouts, invalid
+    /// packets and connection errors in play are info; a clean close is how a client quits
+    /// (Vanilla logs only "<name> lost connection"), so it stays at debug.
     fn report_drop(&self, end: &End) {
+        let cause = self.out.close_cause();
         let why = match end {
             End::Done | End::Kick(_) => return,
-            // The server closed the connection first (a kick from the world).
-            End::Closed(None) if self.out.is_closed() => return,
+            End::Closed(None) if self.out.is_closed() => match cause {
+                Some(cause) => format!("closed by the server: {cause}"),
+                // A kick from the world, which logs its reason.
+                None => return,
+            },
             End::Closed(None) => "closed by the client".to_owned(),
             End::Closed(Some(kind)) => format!("connection error: {kind}"),
             End::Timeout => "timed out".to_owned(),
             End::Protocol(e) => format!("invalid packet: {e}"),
         };
         let sent = self.out.sent_log();
+        let early = match (&self.joined, end) {
+            (Some((at, _)), End::Timeout | End::Protocol(_)) => at.elapsed() < EARLY_DROP,
+            _ => false,
+        };
         let level = match (&self.joined, end) {
-            (Some((at, _)), End::Timeout | End::Protocol(_)) if at.elapsed() < EARLY_DROP => {
-                log::Level::Warn
-            }
-            (Some(_), End::Closed(Some(_))) => log::Level::Info,
+            _ if early || cause.is_some() => log::Level::Warn,
+            (Some(_), End::Closed(Some(_)) | End::Timeout | End::Protocol(_)) => log::Level::Info,
             _ => log::Level::Debug,
         };
         if level != log::Level::Debug
@@ -429,11 +448,7 @@ impl Conn {
             log::log!(
                 level,
                 "{}{name} ({}) dropped {:.1}s after joining: {why}; last packets: {}",
-                if level == log::Level::Warn {
-                    "Suspicious disconnect: "
-                } else {
-                    ""
-                },
+                if early { "Suspicious disconnect: " } else { "" },
                 self.addr,
                 at.elapsed().as_secs_f32(),
                 sent.summary(LAST_PACKETS_ON_CLOSE, SUMMARY_KINDS)
@@ -666,6 +681,13 @@ impl Conn {
 
     fn tick(&mut self) -> Result<()> {
         let now = Instant::now();
+        // A client whose join the world has not taken yet (a slow server) has nothing to send:
+        // its read timeout starts when the game writes to it (#601).
+        if let Some(mark) = self.keepalive.login_mark
+            && self.out.sent_log().written() == mark
+        {
+            self.last_read = now;
+        }
         if self.deadline.is_some_and(|d| now >= d)
             || self
                 .last_read

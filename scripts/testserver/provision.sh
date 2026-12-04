@@ -2682,7 +2682,10 @@ def message():
     lines.append([t("")])
     notices = []
     if subprocess.run(["systemctl", "is-enabled", "--quiet", f"soulshale-world-reset@{port}.timer"]).returncode == 0:
-        notices.append([t("⟳ ", "gold"), t("World resets daily at 05:00 (Berlin)", "gray")])
+        # 30100 is the lobby of the public proxy: only the lobby resets, players' own worlds stay.
+        reset = "Lobby resets daily at 05:00 (Berlin), your /world stays" if public \
+            else "World resets daily at 05:00 (Berlin)"
+        notices.append([t("⟳ ", "gold"), t(reset, "gray")])
     if "SOULSHALE_DEBUG__SESSION_RECORDING=true" in env:
         hover = t("Your gameplay is recorded to replay it against Vanilla\nand find differences. "
                   "No chat, names, UUIDs or\naddresses are stored.", "gray")
