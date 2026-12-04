@@ -586,6 +586,36 @@ pub fn slot_change(
     ev.flags & 1 != 0
 }
 
+/// One changed equipment slot: its `EquipmentSlot` ordinal, the stack before and the one now.
+pub type EquipmentChange = (u8, ItemStack, ItemStack);
+
+/// Paper's `EntityEquipmentChangedEvent` (`EQUIPMENT_CHANGE`): the equipment of `entity` (of
+/// type `kind`) changed in `changes`, in `EquipmentSlot` order.
+pub fn equipment_changed(
+    hooks: &dyn GameHooks,
+    entity: u128,
+    kind: &str,
+    changes: &[EquipmentChange],
+) {
+    if changes.is_empty() || !hooks.wants(v2::EQUIPMENT_CHANGE) {
+        return;
+    }
+    let list = |pick: fn(&EquipmentChange) -> &ItemStack| {
+        let items: Vec<String> = changes.iter().map(|c| item_snbt(pick(c))).collect();
+        format!("[{}]", items.join(","))
+    };
+    let slots: Vec<String> = changes.iter().map(|c| c.0.to_string()).collect();
+    let mut ev = Event {
+        entity,
+        entity_type: kind.to_owned(),
+        text: slots.join(" "),
+        other_item: list(|c| &c.1),
+        item: list(|c| &c.2),
+        ..Event::new(v2::EQUIPMENT_CHANGE)
+    };
+    hooks.event(HookWorld::NONE, &mut ev);
+}
+
 /// `PlayerRecipeDiscoverEvent`: `player` is about to unlock `recipe`. Whether the client shows
 /// a toast, `None` when cancelled (it stays locked).
 pub fn recipe_discover(

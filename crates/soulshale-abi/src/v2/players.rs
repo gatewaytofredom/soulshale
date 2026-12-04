@@ -319,7 +319,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 6), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 7), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -442,6 +442,14 @@ interface! {
         /// client keeps the skin it shows the player in third person until it changes worlds
         /// or joins again. Not saved; the UUID stays.
         fn set_profile(ctx: Ctx, player: Uuid, name: Str, properties: Str) [write(player)];
+        /// Since 2.7. Opens the trading screen of the villager or wandering trader `merchant`
+        /// of the player's world for the player with its offers (Paper's
+        /// `HumanEntity.openMerchant(villager, force)`): it trades as at the villager, without
+        /// the interaction's checks, statistic and special prices. With `force` a player
+        /// trading with it now leaves its screen first. [`status::NOT_FOUND`] for an unknown
+        /// player or entity, [`status::INVALID_ARGUMENT`] for an entity that is no villager or
+        /// wandering trader, [`status::DENIED`] when it trades already and `force` is not set.
+        fn open_merchant(ctx: Ctx, player: Uuid, merchant: Uuid, force: Bool) [write(player)];
     }
 }
 

@@ -1,8 +1,10 @@
 //! `soulshale.worlds` 2.5 for plugins: a world's natural spawning as plugins change it
 //! (Bukkit's spawn limits, ticks per spawn and spawn flags), its bonus chest setting, game
-//! events, structure searches and the dragon fight (`DragonBattle`).
+//! events, structure searches and the dragon fight (`DragonBattle`); 2.6 its biome search.
 
-use soulshale_abi::v2::worlds::{DragonFightInfo, StructureHit, dragon_fight_action, spawn_flag};
+use soulshale_abi::v2::worlds::{
+    BiomeHit, BiomeSearch, DragonFightInfo, StructureHit, dragon_fight_action, spawn_flag,
+};
 use soulshale_abi::v2::{BlockPos as AbiPos, Uuid, Vec3};
 use soulshale_game::mob::boss::dragon::fight::PluginAct;
 use soulshale_plugin_host::v2::{Error, Result, keys};
@@ -112,6 +114,36 @@ pub(super) fn locate_structure(
             z: pos.z,
         },
         structure: keys::intern(&name)?,
+    })
+}
+
+/// `locateNearestBiome`.
+pub(super) fn locate_biome(w: &PluginWorld<'_>, search: &BiomeSearch) -> Result<BiomeHit> {
+    let from = search.from;
+    if (search.size as usize) < std::mem::size_of::<BiomeSearch>()
+        || from.x.unsigned_abs() >= 30_000_000
+        || from.z.unsigned_abs() >= 30_000_000
+    {
+        return Err(Error::invalid("invalid biome search"));
+    }
+    // SAFETY: the record comes from the plugin's call, its string valid for it.
+    let biomes = unsafe { super::worlds::str_of(search.biomes) }
+        .ok_or_else(|| Error::invalid("the biomes are not UTF-8"))?;
+    let biomes: Vec<&str> = biomes.split_ascii_whitespace().collect();
+    let tags = w.1.systems.tags();
+    let origin = soulshale_base::BlockPos::new(from.x, from.y, from.z);
+    let steps = (search.radius, search.horizontal_step, search.vertical_step);
+    let (pos, name) =
+        crate::commands::plugin_locate_biome(w.0.level(), &tags, &biomes, origin, steps)
+            .ok_or_else(|| Error::not_found("no such biome nearby"))?;
+    Ok(BiomeHit {
+        size: soulshale_abi::size_of::<BiomeHit>(),
+        pos: AbiPos {
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+        },
+        biome: keys::intern(&name)?,
     })
 }
 

@@ -371,6 +371,31 @@ decl! {
             /// The movement that is left after the collisions, including a step up.
             pub movement: Vec3,
         }
+        /// Since 2.6. A biome search (`locate_biome`).
+        pub struct BiomeSearch {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Where the search starts.
+            pub from: BlockPos,
+            /// The biomes to find: ids or `#tag`s (`minecraft:worldgen/biome`), separated by
+            /// spaces.
+            pub biomes: Str,
+            /// How far to search, in blocks (at most 6400, `/locate biome`'s radius).
+            pub radius: i32,
+            /// Blocks between two sampled columns (`/locate biome`: 32); at least 1.
+            pub horizontal_step: i32,
+            /// Blocks between two sampled heights (`/locate biome`: 64); at least 1.
+            pub vertical_step: i32,
+        }
+        /// Since 2.6. A biome `locate_biome` found.
+        pub struct BiomeHit {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Where it is (the sampled position).
+            pub pos: BlockPos,
+            /// The biome (`minecraft:worldgen/biome`).
+            pub biome: Key,
+        }
     }
 }
 
@@ -380,12 +405,13 @@ output_by_pointer!(
     RayHit,
     MoveResult,
     StructureHit,
-    DragonFightInfo
+    DragonFightInfo,
+    BiomeHit
 );
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 5), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 6), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
@@ -515,6 +541,11 @@ interface! {
         /// Since 2.5. An action of the world's dragon fight ([`dragon_fight_action`]);
         /// [`status::NOT_FOUND`] in a world without one.
         fn dragon_fight_act(ctx: Ctx, world: WorldHandle, action: u32, arg: i64) -> Bool [write(world)];
+        /// Since 2.6. The nearest of the biomes of `search` around its start, as `/locate biome`
+        /// finds it (`BiomeSource.findClosestBiome3d`; Paper's `locateNearestBiome`).
+        /// [`status::NOT_FOUND`] when there is none in reach or the world has no generator;
+        /// [`status::INVALID_ARGUMENT`] for a start beyond the world's 30 million blocks.
+        fn locate_biome(ctx: Ctx, world: WorldHandle, search: In<BiomeSearch>) -> BiomeHit [read(world)];
     }
 }
 

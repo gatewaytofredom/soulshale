@@ -156,6 +156,7 @@ const V2_ONLY: &[(u32, u32)] = &[
     (330, v2::GAMEPLAY_ACTION),
     (331, v2::ENTITY_AIR_CHANGE),
     (332, v2::ENTITY_WORLD_CHANGE),
+    (333, v2::EQUIPMENT_CHANGE),
     // Vehicles, inventories and crafting: 448 to 511.
     (448, v2::VEHICLE_CREATE),
     (449, v2::VEHICLE_DAMAGE),

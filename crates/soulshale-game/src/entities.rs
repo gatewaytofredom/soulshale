@@ -244,6 +244,10 @@ pub struct Entities {
     /// Mobs whose equipment a menu changed: the next tick sends it to the players tracking
     /// them (`LivingEntity.detectEquipmentUpdates`).
     pub equipment_updates: Vec<EntityId>,
+    /// The equipment of the mobs that held any when a plugin listening to
+    /// `EQUIPMENT_CHANGE` last saw them (`lastEquipmentItems`, by `EquipmentSlot` ordinal):
+    /// empty while no plugin listens ([`crate::mob::equipment::changed_event`]).
+    pub equipment_seen: FxHashMap<EntityId, Box<[crate::item::ItemStack; 8]>>,
     /// Projectiles just shot whose ammo or weapon has `projectile_spawned` effects beyond an
     /// unconditional `ignite`, with that stack (`Projectile.applyOnProjectileSpawned`; run by
     /// [`crate::mob::projectile::run_projectile_spawned`]).
@@ -1078,6 +1082,9 @@ impl Entities {
         }
         if !self.max_damage_cooldown.is_empty() {
             self.max_damage_cooldown.remove(&id);
+        }
+        if !self.equipment_seen.is_empty() {
+            self.equipment_seen.remove(&id);
         }
         if !self.registered_attributes.is_empty() {
             self.registered_attributes.remove(&id);

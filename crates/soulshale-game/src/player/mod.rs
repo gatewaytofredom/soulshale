@@ -262,13 +262,17 @@ impl PlayerData {
 
     /// `LivingEntity.detectEquipmentUpdates`: the equipment slots (ordinals) whose stack
     /// changed since the last call, with the new stack. With `events`, Paper's
-    /// `PlayerArmorChangeEvent` for each changed armour slot.
+    /// `PlayerArmorChangeEvent` for each changed armour slot and then its
+    /// `EntityEquipmentChangedEvent` of all of them, where plugins listen.
     pub fn equipment_changes(
         &mut self,
         events: Option<crate::inventory_events::PlayerHooks<'_>>,
     ) -> Vec<(u8, crate::item::ItemStack)> {
         use crate::item::EquipmentSlot;
         let mut changed = Vec::new();
+        let listened = soulshale_abi::v2::events::event::EQUIPMENT_CHANGE;
+        let changed_event = events.filter(|(hooks, _)| hooks.wants(listened));
+        let mut olds = Vec::new();
         for (last, slot) in self.last_equipment.iter_mut().zip(encode::EQUIPMENT_SLOTS) {
             let now = self.inventory.equipment(slot);
             if crate::item::matches(last, now) {
@@ -289,7 +293,20 @@ impl PlayerData {
                 let kind = soulshale_abi::v2::events::event::ARMOR_CHANGE;
                 crate::inventory_events::slot_change(hooks, kind, uuid, menu_slot, &old, now);
             }
+            if changed_event.is_some() {
+                olds.push(old);
+            }
             changed.push((slot.ordinal(), now.clone()));
+        }
+        if let Some((hooks, uuid)) = changed_event
+            && !changed.is_empty()
+        {
+            let slots: Vec<_> = changed
+                .iter()
+                .zip(olds)
+                .map(|((slot, now), old)| (*slot, old, now.clone()))
+                .collect();
+            crate::inventory_events::equipment_changed(hooks, uuid, "minecraft:player", &slots);
         }
         changed
     }

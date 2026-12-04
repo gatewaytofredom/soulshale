@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use soulshale_abi::v2::worlds::{
-    BorderInfo, DragonFightInfo, ExplosionSpec, FeatureBlock, FeatureSpec, MoveQuery, MoveResult,
-    RayHit, RaySpec, StructureHit, WeatherInfo, WorldCreate, WorldInfo, collide_flag,
-    distance_limits, environment, explode_flag, feature_flag, lightning_flag, move_flag,
-    query_limits, raytrace_flag, weather, world_create_flag, world_flag,
+    BiomeHit, BiomeSearch, BorderInfo, DragonFightInfo, ExplosionSpec, FeatureBlock, FeatureSpec,
+    MoveQuery, MoveResult, RayHit, RaySpec, StructureHit, WeatherInfo, WorldCreate, WorldInfo,
+    collide_flag, distance_limits, environment, explode_flag, feature_flag, lightning_flag,
+    move_flag, query_limits, raytrace_flag, weather, world_create_flag, world_flag,
 };
 use soulshale_abi::v2::{
     Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Vec3, WorldHandle, status,
@@ -69,7 +69,7 @@ fn creator(spec: &WorldCreate) -> Result<(WorldCreator<'_>, bool)> {
 ///
 /// # Safety
 /// `s` points to `len` readable bytes or `len` is 0.
-unsafe fn str_of<'a>(s: Str) -> Option<&'a str> {
+pub(super) unsafe fn str_of<'a>(s: Str) -> Option<&'a str> {
     if s.len == 0 || s.ptr.is_null() {
         return Some("");
     }
@@ -523,6 +523,10 @@ impl WorldsRead for PluginWorld<'_> {
     fn dragon_fight(&self, _world: WorldHandle) -> Result<DragonFightInfo> {
         world_extras::dragon_fight(self)
     }
+
+    fn locate_biome(&self, _world: WorldHandle, search: &BiomeSearch) -> Result<BiomeHit> {
+        world_extras::locate_biome(self, search)
+    }
 }
 
 impl WorldsRead for LevelView<'_> {
@@ -584,6 +588,12 @@ impl WorldsRead for LevelView<'_> {
     }
 
     fn dragon_fight(&self, _world: WorldHandle) -> Result<DragonFightInfo> {
+        Err(Error::wrong_owner())
+    }
+
+    /// The registry tags are kept beside the level, which a view while the world ticks does
+    /// not reach.
+    fn locate_biome(&self, _world: WorldHandle, _search: &BiomeSearch) -> Result<BiomeHit> {
         Err(Error::wrong_owner())
     }
 }

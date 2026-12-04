@@ -1249,7 +1249,7 @@ impl WorldPlayers {
         let dimension_name = self.level.dimension.clone();
         let dimension_name = dimension_name.as_str();
         // As in `handle_packets`: the players leave the level while it may change.
-        let armor_hooks = level.hooks_for(soulshale_abi::v2::events::event::ARMOR_CHANGE);
+        let gear_hooks = level.hooks().cloned();
         let mut players = std::mem::take(&mut level.entities.players);
         let spectators: FxHashSet<EntityId> = players
             .iter()
@@ -1495,8 +1495,8 @@ impl WorldPlayers {
             } else {
                 player.inventory.broadcast_changes(sink.as_ref());
             }
-            // `detectEquipmentUpdates`, with Paper's `PlayerArmorChangeEvent`.
-            let events = armor_hooks.as_deref().map(|h| (h as &dyn GameHooks, uuid));
+            // `detectEquipmentUpdates`, with Paper's armour and equipment change events.
+            let events = gear_hooks.as_deref().map(|h| (h as &dyn GameHooks, uuid));
             let changed = player.equipment_changes(events);
             // `collectEquipmentChanges`: the attribute modifiers of the new equipment (and of
             // Frost Walker / Soul Speed) to the client and its trackers.

@@ -627,6 +627,23 @@ const MAX_ENTITY_OVERRIDES: usize = 65_536;
 
 /// `Player.hideEntity` / `showEntity`: an entity of this world whose default already says so
 /// drops the override; the player's views are checked again with the next tracker update.
+/// `HumanEntity.openMerchant(villager, force)`.
+fn open_merchant(w: &mut PluginWorld<'_>, player: u128, merchant: u128, force: bool) -> Result<()> {
+    use soulshale_game::mob::fam::village::merchant::{OpenTradeError, open_for_plugin};
+    let entities = w.0.entities();
+    let player = entities
+        .player_by_uuid(player)
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let merchant = entities
+        .store
+        .by_uuid(merchant)
+        .ok_or_else(|| Error::not_found("no such entity in this world"))?;
+    open_for_plugin(w.0.level_mut(), merchant, player, force).map_err(|e| match e {
+        OpenTradeError::NotMerchant => Error::invalid("not a villager or wandering trader"),
+        OpenTradeError::Trading => Error::code(soulshale_abi::v2::status::DENIED),
+    })
+}
+
 pub(super) fn set_entity_hidden(
     w: &mut PluginWorld<'_>,
     player: u128,
@@ -760,6 +777,10 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn set_entity_hidden(&mut self, player: AbiUuid, entity: AbiUuid, hidden: bool) -> Result<()> {
         set_entity_hidden(self, player.to_u128(), entity.to_u128(), hidden)
+    }
+
+    fn open_merchant(&mut self, player: AbiUuid, merchant: AbiUuid, force: bool) -> Result<()> {
+        open_merchant(self, player.to_u128(), merchant.to_u128(), force)
     }
 
     fn show_dialog(&mut self, player: AbiUuid, dialog: &str) -> Result<()> {

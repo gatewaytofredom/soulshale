@@ -373,4 +373,12 @@ impl v2::WorldsRead for FakeWorld {
     ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::worlds::DragonFightInfo> {
         Err(soulshale_plugin_host::v2::Error::unsupported())
     }
+
+    fn locate_biome(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+        _: &soulshale_abi::v2::worlds::BiomeSearch,
+    ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::worlds::BiomeHit> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
 }

@@ -159,7 +159,8 @@ pub(super) fn locate(
                         }
                     }
                 };
-                closest_biome(terrain, origin, env, &accepted)
+                let (min_y, max_y) = (env.level.min_y(), env.level.max_y());
+                closest_biome(terrain, origin, (min_y, max_y), BIOME_SEARCH, &accepted)
                     .map(|(pos, id)| (pos, terrain.biomes().get(id).name.clone()))
             });
             let Some((pos, name)) = found else {
@@ -318,11 +319,13 @@ fn spiral<T>(radius: i32, mut f: impl FnMut(i32, i32) -> Option<T>) -> Option<T>
     }
 }
 
-/// `BiomeSource.findClosestBiome3d(origin, 6400, 32, 64, allowed, ...)`.
+/// `BiomeSource.findClosestBiome3d(origin, radius, horizontal, vertical, allowed, ...)` in a
+/// world from `min_y` to `max_y`.
 fn closest_biome(
     terrain: &TerrainGenerator,
     origin: BlockPos,
-    env: &Env<'_>,
+    (min_y, max_y): (i32, i32),
+    (radius, horizontal, vertical): (i32, i32, i32),
     allowed: &dyn Fn(u16) -> bool,
 ) -> Option<(BlockPos, u16)> {
     let source = terrain.biome_source();
@@ -334,12 +337,11 @@ fn closest_biome(
     if candidates.is_empty() {
         return None;
     }
-    let (radius, horizontal, vertical) = BIOME_SEARCH;
     let mut resolver = source.create_caching_resolver(terrain.program(), terrain.climate());
     let ys = out_from_origin(
         origin.y,
-        env.level.min_y().saturating_add(1),
-        env.level.max_y().saturating_add(1),
+        min_y.saturating_add(1),
+        max_y.saturating_add(1),
         vertical,
     );
     spiral(radius.div_euclid(horizontal), |sx, sz| {
@@ -522,6 +524,44 @@ pub(super) fn place(
         PlaceOp::Template => place_template(args, source, env, pos, false),
         PlaceOp::TemplateStrict => place_template(args, source, env, pos, true),
     }
+}
+
+/// Paper's `World.locateNearestBiome`: the nearest of `biomes` (ids or `#tag`s) within
+/// `radius` blocks of `origin`, sampled every `horizontal` and `vertical` blocks, as
+/// `/locate biome` finds it (the radius at most Vanilla's 6400), with the biome's id. `None`
+/// without one or in a world without a generator.
+pub(crate) fn plugin_locate_biome(
+    level: &soulshale_game::level::Level,
+    tags: &crate::systems::RegistryTags,
+    biomes: &[&str],
+    origin: BlockPos,
+    (radius, horizontal, vertical): (i32, i32, i32),
+) -> Option<(BlockPos, String)> {
+    let g = level.generation.as_ref()?;
+    let terrain = g.terrain();
+    let biome_tags = tags.get("minecraft:worldgen/biome");
+    let accepted = |id: u16| {
+        let name = &terrain.biomes().get(id).name;
+        biomes.iter().any(|b| match b.strip_prefix('#') {
+            Some(tag) => biome_tags
+                .and_then(|t| t.get(tag))
+                .is_some_and(|members| members.iter().any(|m| m == name)),
+            None => b == name,
+        })
+    };
+    let search = (
+        radius.clamp(0, BIOME_SEARCH.0),
+        horizontal.max(1),
+        vertical.max(1),
+    );
+    closest_biome(
+        &terrain,
+        origin,
+        (level.min_y(), level.max_y()),
+        search,
+        &accepted,
+    )
+    .map(|(pos, id)| (pos, terrain.biomes().get(id).name.clone()))
 }
 
 /// The structure search and biome tags of exploration maps
