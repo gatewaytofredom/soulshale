@@ -17,6 +17,7 @@ use crate::{Inner, Plugin};
 pub mod generate;
 pub(crate) mod root;
 
+pub mod advancements;
 pub mod ai;
 pub mod bedrock;
 pub mod blocks;
@@ -36,6 +37,7 @@ pub mod network;
 pub mod persistent;
 pub mod players;
 pub mod raids;
+pub mod recipes;
 pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
@@ -43,6 +45,7 @@ pub mod slots;
 pub mod worlds;
 
 pub use crate::packets::{receivable, sendable};
+pub use advancements::{AdvancementsGlobal, AdvancementsRead};
 pub use ai::{AiRead, AiWrite};
 pub use bedrock::BedrockGlobal;
 pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
@@ -58,6 +61,7 @@ pub use loot::LootRead;
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
 pub use raids::{RaidsRead, RaidsWrite};
+pub use recipes::{RecipesGlobal, RecipesRead, RecipesWrite};
 pub use scheduler::SchedulerGlobal;
 pub use scoreboard::ScoreboardGlobal;
 pub use server::ServerGlobal;
@@ -227,22 +231,22 @@ macro_rules! super_traits {
 
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
-    Server: Send, Sync, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
+    Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
         CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, NetworkGlobal,
-        PlayersGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
+        PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
-    WorldRead: Owned, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead, LootRead,
-        PlayersRead, RaidsRead, WorldsRead
+    WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead,
+        LootRead, PlayersRead, RaidsRead, RecipesRead, WorldsRead
 }
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
     World: WorldRead, AiWrite, BlocksWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
-        PlayersWrite, RaidsWrite, WorldsWrite
+        PlayersWrite, RaidsWrite, RecipesWrite, WorldsWrite
 }
 
 /// A call of a `[host]` function: the host and the calling plugin.

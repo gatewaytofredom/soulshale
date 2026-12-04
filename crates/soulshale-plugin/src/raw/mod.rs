@@ -65,6 +65,8 @@ tables! {
     chunks: chunks::Chunks;
     items: items::Items;
     inventories: inventories::Inventories;
+    recipes: recipes::Recipes [optional];
+    advancements: advancements::Advancements [optional];
     scheduler: scheduler::Scheduler;
     network: network::Network;
     slots: slots::Slots;

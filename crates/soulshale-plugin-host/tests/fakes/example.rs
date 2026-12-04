@@ -650,6 +650,74 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn objectives(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &mut dyn FnMut(&soulshale_abi::v2::scoreboard::ObjectiveInfo),
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn objective_set(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: Text<'_>,
+            _: u32,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn objective_set_format(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: u32,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn scores(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &mut dyn FnMut(&soulshale_abi::v2::scoreboard::ScoreInfo),
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn holders(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &mut dyn FnMut(&soulshale_abi::v2::Str),
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn score_set_locked(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &str,
+            _: bool,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn score_set_display(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &str,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn score_set_format(
+            &self,
+            _: &v2::Caller<'_>,
+            _: &str,
+            _: &str,
+            _: u32,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
     }
     impl v2::ServerGlobal for FakeServer {
         fn broadcast(&self, _: &v2::Caller<'_>, _: Text<'_>) -> v2::Result<()> {
@@ -987,6 +1055,35 @@ mod v2_fakes {
         FakeWorld
     );
     impl v2::PlayersWrite for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_recipes,
+        soulshale_abi::v2::recipes,
+        read,
+        v2::RecipesRead,
+        FakeWorld
+    );
+    impl v2::RecipesWrite for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_advancements,
+        soulshale_abi::v2::advancements,
+        read,
+        v2::AdvancementsRead,
+        FakeWorld
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_advancements,
+        soulshale_abi::v2::advancements,
+        global,
+        v2::AdvancementsGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_recipes,
+        soulshale_abi::v2::recipes,
+        global,
+        v2::RecipesGlobal,
+        FakeServer
+    );
     impl v2::WorldsWrite for FakeWorld {}
 
     impl Owned for FakeWorld {

@@ -2,10 +2,13 @@
 //! scoreboard. Each change works like the `/scoreboard` or `/team` command that does the same,
 //! without its feedback, and is sent to the players.
 
-use soulshale_abi::v2::scoreboard::{TeamInfo, display_slot, team_option};
+use soulshale_abi::v2::scoreboard::{
+    ObjectiveInfo, ScoreInfo, TeamInfo, display_slot, number_format, render_type, team_option,
+};
 use soulshale_abi::v2::{Items, Str};
 use soulshale_game::scoreboard::{
-    COLOR_NAMES, CollisionRule, CriteriaKind, Objective, Scoreboard, Team, Visibility,
+    COLOR_NAMES, CollisionRule, CriteriaKind, NumberFormat, Objective, RenderType, Scoreboard,
+    Team, Visibility,
 };
 use soulshale_plugin_host::Text;
 use soulshale_plugin_host::v2::{Caller, Error, Result, ScoreboardGlobal};
@@ -266,6 +269,39 @@ fn modify_team(team: &mut Team, option: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// A number format from its kind and value (JSON text); `None` for [`number_format::NONE`].
+fn format_of(kind: u32, value: Text<'_>) -> Result<Option<NumberFormat>> {
+    Ok(match kind {
+        number_format::NONE => None,
+        number_format::BLANK => Some(NumberFormat::Blank),
+        number_format::STYLED => Some(NumberFormat::Styled(Box::new(component(value).style))),
+        number_format::FIXED => Some(NumberFormat::Fixed(Box::new(component(value)))),
+        _ => return Err(Error::invalid("unknown number format")),
+    })
+}
+
+/// A number format's kind and value as JSON text.
+fn format_parts(format: Option<&NumberFormat>) -> (u32, String) {
+    match format {
+        None => (number_format::NONE, String::new()),
+        Some(NumberFormat::Blank) => (number_format::BLANK, String::new()),
+        Some(NumberFormat::Styled(style)) => {
+            let mut text = Component::text("");
+            text.style = (**style).clone();
+            (number_format::STYLED, text.to_json_string())
+        }
+        Some(NumberFormat::Fixed(c)) => (number_format::FIXED, c.to_json_string()),
+    }
+}
+
+/// An existing objective's name.
+fn existing(board: &Scoreboard, objective: &str) -> Result<String> {
+    board
+        .objective(name(objective)?)
+        .map(|o| o.name.clone())
+        .ok_or_else(|| Error::not_found("no such objective"))
+}
+
 impl ScoreboardGlobal for Services {
     fn objective_add(
         &self,
@@ -366,5 +402,154 @@ impl ScoreboardGlobal for Services {
             members: Items::new(&members),
         });
         Ok(())
+    }
+
+    fn objectives(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&ObjectiveInfo)) -> Result<()> {
+        let global = self.live()?;
+        let board = global.systems.scoreboard();
+        for o in board.objectives() {
+            let display = o.display_name.to_json_string();
+            let criterion = o.criteria.name();
+            let (format, value) = format_parts(o.number_format.as_ref());
+            let slots: Vec<u32> = board.slots_of(&o.name).into_iter().map(u32::from).collect();
+            out(&ObjectiveInfo {
+                size: soulshale_abi::size_of::<ObjectiveInfo>(),
+                name: Str::new(&o.name),
+                criterion: Str::new(&criterion),
+                display: Str::new(&display),
+                render_type: match o.render_type {
+                    RenderType::Integer => render_type::INTEGER,
+                    RenderType::Hearts => render_type::HEARTS,
+                },
+                number_format: format,
+                format_value: Str::new(&value),
+                slots: Items::new(&slots),
+            });
+        }
+        Ok(())
+    }
+
+    fn objective_set(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        display: Text<'_>,
+        render: u32,
+    ) -> Result<()> {
+        let render = match render {
+            render_type::INTEGER => RenderType::Integer,
+            render_type::HEARTS => RenderType::Hearts,
+            _ => return Err(Error::invalid("unknown render type")),
+        };
+        let display = component(display);
+        with_board(&*self.live()?, |board| {
+            let objective = existing(board, objective)?;
+            board.modify_objective(&objective, |o| {
+                o.display_name = display;
+                o.render_type = render;
+            });
+            Ok(())
+        })
+    }
+
+    fn objective_set_format(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        format: u32,
+        value: Text<'_>,
+    ) -> Result<()> {
+        let format = format_of(format, value)?;
+        with_board(&*self.live()?, |board| {
+            let objective = existing(board, objective)?;
+            board.modify_objective(&objective, |o| o.number_format = format);
+            Ok(())
+        })
+    }
+
+    fn scores(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        out: &mut dyn FnMut(&ScoreInfo),
+    ) -> Result<()> {
+        let global = self.live()?;
+        let board = global.systems.scoreboard();
+        let objective = existing(&board, objective)?;
+        for (holder, score) in board.scores_in(&objective) {
+            let display = score
+                .display
+                .as_ref()
+                .map(Component::to_json_string)
+                .unwrap_or_default();
+            let (format, value) = format_parts(score.number_format.as_ref());
+            out(&ScoreInfo {
+                size: soulshale_abi::size_of::<ScoreInfo>(),
+                holder: Str::new(holder),
+                value: score.value,
+                locked: u32::from(score.locked),
+                display: Str::new(&display),
+                number_format: format,
+                format_value: Str::new(&value),
+            });
+        }
+        Ok(())
+    }
+
+    fn holders(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
+        let global = self.live()?;
+        let board = global.systems.scoreboard();
+        for holder in board.holders() {
+            out(&Str::new(holder));
+        }
+        Ok(())
+    }
+
+    fn score_set_locked(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        holder: &str,
+        locked: bool,
+    ) -> Result<()> {
+        let holder = name(holder)?;
+        with_board(&*self.live()?, |board| {
+            let objective = existing(board, objective)?;
+            board.set_locked(holder, &objective, locked);
+            Ok(())
+        })
+    }
+
+    fn score_set_display(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        holder: &str,
+        display: Text<'_>,
+    ) -> Result<()> {
+        let holder = name(holder)?;
+        let display = (!display.as_str().is_empty()).then(|| component(display));
+        with_board(&*self.live()?, |board| {
+            let objective = existing(board, objective)?;
+            board.set_score_display(holder, &objective, display);
+            Ok(())
+        })
+    }
+
+    fn score_set_format(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        holder: &str,
+        format: u32,
+        value: Text<'_>,
+    ) -> Result<()> {
+        let holder = name(holder)?;
+        let format = format_of(format, value)?;
+        with_board(&*self.live()?, |board| {
+            let objective = existing(board, objective)?;
+            board.set_score_format(holder, &objective, format);
+            Ok(())
+        })
     }
 }

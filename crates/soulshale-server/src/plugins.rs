@@ -26,6 +26,7 @@ use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::world::ServerWorld;
 
+mod advancements;
 mod ai;
 mod bedrock;
 mod bedrock_forms;
@@ -59,6 +60,7 @@ mod player_props;
 mod players;
 mod populators;
 mod raids;
+mod recipes;
 mod scheduler;
 mod scoreboard;
 mod server;

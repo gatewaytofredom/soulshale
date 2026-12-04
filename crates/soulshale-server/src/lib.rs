@@ -30,6 +30,7 @@ mod net_sink;
 mod packs;
 mod player_list;
 mod players;
+mod plugin_recipes;
 mod plugins;
 mod profiler;
 mod progress;
