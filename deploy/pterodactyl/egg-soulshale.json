@@ -2563,6 +2563,16 @@
       "field_type": "text"
     },
     {
+      "name": "Logging: File",
+      "description": "Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. default: the profile's value (paper profile: true). soulshale.toml: logging.file.",
+      "env_variable": "SOULSHALE_LOGGING__FILE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Dashboard: Enabled",
       "description": "Turns the dashboard and its recording on. default: the profile's value (paper profile: false). soulshale.toml: dashboard.enabled.",
       "env_variable": "SOULSHALE_DASHBOARD__ENABLED",
@@ -2610,16 +2620,6 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:1,3650",
-      "field_type": "text"
-    },
-    {
-      "name": "Logging: File",
-      "description": "Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. default: the profile's value (paper profile: true). soulshale.toml: logging.file.",
-      "env_variable": "SOULSHALE_LOGGING__FILE",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
     },
     {
