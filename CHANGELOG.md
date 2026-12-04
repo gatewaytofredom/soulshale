@@ -9,12 +9,16 @@ Minecraft Java Edition 26.3.
 
 ### Server and plugins
 
-- Paper and Spigot plugins: the Bukkit layer 0.1.16. Plugins receive many more events (blocks,
+- Paper and Spigot plugins: the Bukkit layer 0.1.17. Plugins receive many more events (blocks,
   entities, players, connections, worlds and chunks), and more of the Paper API works, such as
   launching projectiles, warden anger, mob and armor stand properties, fishing hooks, leads,
   villager trading menus, minecart speeds and more world and chunk calls. EssentialsX no longer
   falls back to its mode for server internals at start; Quests, Duels, BetterHud,
   InteractionVisualizer and Emotecraft now run.
+- The server no longer crashes (exit code 139) at the first command after the Bukkit layer
+  wrote its class cache, for example `/chunky center`. `dispatchCommand` runs Vanilla
+  commands at once like Paper, and SCore, HoloMobHealth, QualityArmory, ajLeaderboards and
+  Geyser as a plugin work better with the network stack.
 - A plugin that crashed the server no longer stops the next start: the server starts and loads
   it again. Only when it crashed the last two runs in a row within ten minutes does one start go
   without it, shown red in `/plugins`. `plugins.skip-crashed = true` still skips a crashed
