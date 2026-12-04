@@ -308,7 +308,9 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
         Hit::Block(pos, _, face) => {
             if d.kind == MissileKind::SmallFireball {
                 let mob_owner = owner(t.ents, d).is_some_and(|o| t.ents.mob(o).is_some());
-                if !mob_owner || t.env.rules.bool(Rule::MOB_GRIEFING) {
+                // Paper's `isIncendiary` a plugin set decides instead.
+                let vanilla = !mob_owner || t.env.rules.bool(Rule::MOB_GRIEFING);
+                if t.ents.incendiary(me).unwrap_or(vanilla) {
                     let (x, y, z) = super::shulker::step(face);
                     let fire_pos = BlockPos::new(pos.x + x, pos.y + y, pos.z + z);
                     if t.level.block(fire_pos).is_air() {
@@ -329,9 +331,12 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
     land(t, hit);
     if d.kind == MissileKind::Fireball {
         // `LargeFireball.onHit`: the explosion (`ExplosionInteraction.MOB`), with fire when
-        // mobs may grief.
+        // mobs may grief (or as a plugin set Paper's `isIncendiary`).
         let radius = d.explosion_power as f32;
-        let fire = t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING);
+        let fire = t
+            .ents
+            .incendiary(me)
+            .unwrap_or_else(|| t.env.rules.bool(Rule::MOB_GRIEFING));
         let Some((radius, fire)) =
             crate::gameplay_actions::explosion_prime(t.ents, me, radius, fire)
         else {

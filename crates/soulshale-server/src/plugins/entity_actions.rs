@@ -34,7 +34,7 @@ fn value(tag: u32, i: i64, uuid: Uuid) -> Value {
     }
 }
 
-fn flag(on: bool) -> Value {
+pub(super) fn flag(on: bool) -> Value {
     value(value_tag::BOOL, i64::from(on), Uuid::NIL)
 }
 

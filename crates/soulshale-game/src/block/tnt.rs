@@ -420,8 +420,10 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         );
     }
     if fuse <= 0 {
+        // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
+        let fire = level.entities.incendiary(id).unwrap_or(false);
         level.entities.despawn(id);
-        explode(level, id, new_pos, data);
+        explode(level, id, new_pos, data, fire);
     }
 }
 
@@ -459,7 +461,7 @@ fn push_by_fluids(level: &mut Level, id: EntityId, mut velocity: Vec3) -> Vec3 {
 
 /// `PrimedTnt.explode`: power 4 at a sixteenth of its height, breaking blocks like TNT
 /// (`ExplosionInteraction.TNT`), if the `tnt_explodes` rule allows.
-fn explode(level: &mut Level, id: EntityId, pos: Vec3, data: PrimedTntData) {
+fn explode(level: &mut Level, id: EntityId, pos: Vec3, data: PrimedTntData, fire: bool) {
     if !level.settings.tnt_explodes {
         return;
     }
@@ -472,7 +474,7 @@ fn explode(level: &mut Level, id: EntityId, pos: Vec3, data: PrimedTntData) {
     let center = Vec3::new(pos.x, pos.y + height * 0.0625, pos.z);
     // Bukkit's `ExplosionPrimeEvent`: cancelled, the TNT goes without exploding.
     let Some((power, fire)) =
-        crate::gameplay_actions::explosion_prime(&level.entities, id, data.explosion_power, false)
+        crate::gameplay_actions::explosion_prime(&level.entities, id, data.explosion_power, fire)
     else {
         return;
     };

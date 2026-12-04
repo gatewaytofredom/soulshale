@@ -457,6 +457,10 @@ pub fn pick_up_items(
         if data.stack.is_empty() || data.pickup_delay > 0 || t.cx.discarded.contains(&id) {
             continue;
         }
+        // Paper's `canMobPickup`.
+        if t.ents.mob_pickup_blocked(id) {
+            continue;
+        }
         if !(rules.wants)(t.mob_ref(), &data.stack) {
             continue;
         }

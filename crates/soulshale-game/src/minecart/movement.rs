@@ -63,9 +63,12 @@ fn furnace_speed(m: &MinecartData, base: f64) -> f64 {
     }
 }
 
-/// `AbstractMinecart.getMaxSpeed` of either behaviour.
+/// `AbstractMinecart.getMaxSpeed` of either behaviour, or of a plugin's speed (Bukkit's
+/// `maxSpeed`, halved in water).
 pub(super) fn cart_max_speed(c: &Cart<'_, '_>) -> f64 {
-    if c.ents.minecart_improvements {
+    if let Some(max) = c.ents.cart_mods(c.id).and_then(|m| m.max_speed) {
+        furnace_speed(c.data(), if c.data().in_water { max / 2.0 } else { max })
+    } else if c.ents.minecart_improvements {
         furnace_speed(c.data(), super::improved::max_speed(c))
     } else {
         max_speed(c.data())
@@ -328,7 +331,7 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
     };
     c.set_pos(Vec3::new(x0 + xd * progress, y, z0 + zd * progress));
     let scale = if c.is_vehicle() { 0.75 } else { 1.0 };
-    let max = max_speed(c.data());
+    let max = cart_max_speed(c);
     let v = c.velocity();
     move_cart(
         c,
@@ -506,7 +509,8 @@ fn get_pos(level: &Level, p: Vec3) -> Option<Vec3> {
 
 /// `applyNaturalSlowdown` of the minecart's kind.
 pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
-    let is_vehicle = c.is_vehicle();
+    // Bukkit's `slowWhenEmpty` false: an empty minecart slows down like a ridden one.
+    let is_vehicle = c.is_vehicle() || c.ents.cart_mods(c.id).is_some_and(|m| !m.slow_when_empty);
     // `getSlowdownFactor` of the behaviour.
     let unridden = if c.ents.minecart_improvements {
         0.975
@@ -578,8 +582,13 @@ pub(super) fn come_off_track(c: &mut Cart<'_, '_>, path: Option<&mut Vec<Movemen
         .store
         .get(c.id)
         .is_some_and(|e| e.flags().contains(EntityFlags::ON_GROUND));
+    // Bukkit's derailed and flying velocity modifiers (Vanilla's 0.5 and air drag).
+    let mods = c.ents.cart_mods(c.id).map(|m| (m.derailed, m.flying));
     if on_ground {
-        v = v * 0.5;
+        v = match mods {
+            Some((d, _)) => v.multiply(d.x, d.y, d.z),
+            None => v * 0.5,
+        };
     }
     c.set_velocity(v);
     match path {
@@ -596,7 +605,10 @@ pub(super) fn come_off_track(c: &mut Cart<'_, '_>, path: Option<&mut Vec<Movemen
         .is_some_and(|e| e.flags().contains(EntityFlags::ON_GROUND));
     if !on_ground {
         let v = c.velocity();
-        c.set_velocity(v * f64::from(0.95_f32));
+        c.set_velocity(match mods {
+            Some((_, f)) => v.multiply(f.x, f.y, f.z),
+            None => v * f64::from(0.95_f32),
+        });
     }
 }
 

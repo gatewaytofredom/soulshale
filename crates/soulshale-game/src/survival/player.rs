@@ -56,6 +56,7 @@ fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
 }
 
 /// Entity event ids (`EntityEvent`).
+mod air;
 mod defaults;
 mod freeze;
 use freeze::{player_can_freeze, tick_freezing};
@@ -299,6 +300,8 @@ pub struct Survival {
     pub food: FoodData,
     /// `DATA_AIR_SUPPLY_ID`.
     pub air: i32,
+    /// Paper's `maxAirTicks` a plugin set (`Bukkit.MaxAirSupply`), `None`: [`MAX_AIR`].
+    pub max_air: Option<i32>,
     /// `remainingFireTicks`.
     pub fire_ticks: i32,
     pub fall_distance: f64,
@@ -683,6 +686,7 @@ impl Survival {
             .unwrap_or(0.0)
             .clamp(0.0, s.max_absorption());
         s.air = int(data, "Air").unwrap_or(MAX_AIR);
+        s.max_air = air::load_max(data);
         s.fire_ticks = int(data, "Fire").unwrap_or(0);
         s.fall_distance = match data.get("fall_distance") {
             Some(Tag::Double(v)) if v.is_finite() => *v,
@@ -745,6 +749,7 @@ impl Survival {
             "Air",
             Tag::Short(i16::try_from(self.air).unwrap_or(i16::MAX)),
         );
+        air::save_max(self.max_air, out);
         out.insert(
             "Fire",
             Tag::Short(i16::try_from(self.fire_ticks).unwrap_or(i16::MAX)),
@@ -2506,9 +2511,10 @@ pub fn base_tick_after_portal(
                 .blocks
                 .block_state(block_pos(eye))
                 .is_some_and(|s| env.facts.is_bubble_column(s));
+        let max_air = player.survival.max_air.unwrap_or(MAX_AIR);
         if eye_in_water {
             if !abilities.invulnerable && !player.survival.effects.has_water_breathing() {
-                let air = decrease_air(player, player.survival.air);
+                let air = air::decrease(player, player.survival.air);
                 set_air(entity, &mut player.survival, env, air);
                 if player.survival.air <= -20 {
                     set_air(entity, &mut player.survival, env, 0);
@@ -2523,12 +2529,12 @@ pub fn base_tick_after_portal(
                     let source = DamageSource::of(env.types.drown);
                     hurt(entity, player, env, source, 2.0);
                 }
-            } else if player.survival.air < MAX_AIR && player.survival.effects.refills_air() {
-                let air = (player.survival.air + 4).min(MAX_AIR);
+            } else if player.survival.air < max_air && player.survival.effects.refills_air() {
+                let air = (player.survival.air + 4).min(max_air);
                 set_air(entity, &mut player.survival, env, air);
             }
-        } else if player.survival.air < MAX_AIR {
-            let air = (player.survival.air + 4).min(MAX_AIR);
+        } else if player.survival.air < max_air {
+            let air = (player.survival.air + 4).min(max_air);
             set_air(entity, &mut player.survival, env, air);
         }
         // `EnchantmentHelper.tickEffects` and `onChangedBlock` (Frost Walker, Soul Speed).
@@ -4634,18 +4640,6 @@ fn knockback_resistance(player: &PlayerData) -> f64 {
         0.0,
         1.0,
     )
-}
-
-/// `LivingEntity.decreaseAirSupply`: with `OXYGEN_BONUS` (Respiration) a tick may keep the air,
-/// drawing from the player's random.
-fn decrease_air(player: &mut PlayerData, air: i32) -> i32 {
-    let bonus =
-        crate::player::play::equipment_attribute(&player.inventory, "minecraft:oxygen_bonus", 0.0);
-    if bonus > 0.0 && player.survival.random.next_double() >= 1.0 / (bonus + 1.0) {
-        air
-    } else {
-        air - 1
-    }
 }
 
 #[cfg(test)]
