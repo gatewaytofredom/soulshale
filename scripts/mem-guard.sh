@@ -24,6 +24,11 @@ if [ "${RUSTC_WRAPPER:-}" != "$_mg_dir/rustc-retry.sh" ]; then
     fi
     _mg_free=$((_mg_avail - ${MEM_GUARD_RESERVE_GB:-2}))
     _mg_cpus=$(nproc)
+    # A container's CPU quota (cpu.max) is invisible to nproc: more jobs than CPUs only cost memory.
+    if read -r _mg_quota _mg_period 2>/dev/null <$_mg_cg/cpu.max && [ "$_mg_quota" != max ]; then
+        _mg_quota=$(((_mg_quota + _mg_period - 1) / _mg_period))
+        [ "$_mg_quota" -lt "$_mg_cpus" ] && _mg_cpus=$_mg_quota
+    fi
     # rustc-retry.sh restores the caller's CARGO_BUILD_JOBS for rustc: sccache hashes every
     # CARGO_* variable, a changed job count would miss the shared cache.
     export MEM_GUARD_BUILD_JOBS=${CARGO_BUILD_JOBS-unset}
@@ -40,6 +45,6 @@ if [ "${RUSTC_WRAPPER:-}" != "$_mg_dir/rustc-retry.sh" ]; then
     export MEM_GUARD_INNER_WRAPPER=${RUSTC_WRAPPER:-}
     export RUSTC_WRAPPER=$_mg_dir/rustc-retry.sh
     echo "(mem-guard: ${_mg_avail} GiB available: $_mg_jobs rustc jobs, $_mg_threads test threads)" >&2
-    unset _mg_avail _mg_cg _mg_limit _mg_used _mg_free _mg_cpus _mg_jobs _mg_max _mg_threads
+    unset _mg_avail _mg_cg _mg_limit _mg_used _mg_free _mg_cpus _mg_quota _mg_period _mg_jobs _mg_max _mg_threads
 fi
 unset _mg_dir
