@@ -552,6 +552,18 @@ mod v2_fakes {
         }
     }
     impl v2::NetworkGlobal for FakeServer {
+        fn send_connection(&self, _: &v2::Caller<'_>, _: u64, _: &[u8], _: u32) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn receive_connection(&self, _: &v2::Caller<'_>, _: u64, _: &[u8], _: u32) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn hold_configuration(&self, _: &v2::Caller<'_>, _: u64) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
+        fn release_configuration(&self, _: &v2::Caller<'_>, _: u64) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
         fn send(
             &self,
             _: &v2::Caller<'_>,
