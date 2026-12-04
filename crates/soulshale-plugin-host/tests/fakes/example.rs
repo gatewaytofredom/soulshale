@@ -483,6 +483,65 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn send_block_changes(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &[soulshale_abi::v2::players::BlockChange],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_sign(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_abi::v2::BlockPos,
+            _: &soulshale_abi::v2::players::SignSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_equipment(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: i32,
+            _: &[soulshale_abi::v2::players::EquipmentItem],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn push_resource_pack(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &soulshale_abi::v2::players::ResourcePackSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn pop_resource_pack(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_abi::Uuid,
+            _: bool,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_list_name(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_plugin_host::Text<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_list_order(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: i32,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     impl v2::NetworkGlobal for FakeServer {
         fn send_connection(&self, _: &v2::Caller<'_>, _: u64, _: &[u8], _: u32) -> v2::Result<()> {
@@ -1344,6 +1403,14 @@ mod v2_world_fakes {
     }
 
     impl v2::WorldsRead for FakeWorld {
+        fn game_time(&self, _: WorldHandle) -> Result<i64> {
+            Ok(0)
+        }
+
+        fn sky_darken(&self, _: WorldHandle) -> Result<i32> {
+            Ok(0)
+        }
+
         fn raytrace(&self, _: WorldHandle, ray: &RaySpec) -> Result<RayHit> {
             assert_eq!(ray.ignore.to_u128(), PLAYER);
             assert!(ray.flags & raytrace_flag::BLOCKS != 0);
