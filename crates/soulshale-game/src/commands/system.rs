@@ -179,16 +179,9 @@ pub(super) fn register_bukkit_version(d: &mut Dispatcher<CommandId>) {
 /// deny; without its answer the default permission level of [`SoulshaleOp::SUBCOMMANDS`].
 pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: bool) {
     let run = CommandId::Soulshale;
-    let guarded = |op: SoulshaleOp, node: Builder<CommandId>| {
-        let (_, _, permission, default) = SoulshaleOp::SUBCOMMANDS
-            .into_iter()
-            .find(|(o, ..)| *o == op)
-            .unwrap_or((op, "", "soulshale.command", level::OWNERS));
-        node.permission_or_level(permission, default)
-    };
     let world = || argument("world", ArgumentType::Dimension);
     for label in ["soulshale", "soul", "soulshale:soulshale", "soulshale:soul"] {
-        d.register(
+        d.register(operator_nodes(
             literal(label)
                 .executes(run(SoulshaleOp::Help))
                 .then(guarded(
@@ -304,7 +297,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                             .executes(run(SoulshaleOp::Replay)),
                     ),
                 )),
-        );
+        ));
     }
     let mut short = vec!["soulshale:tps", "soulshale:mspt"];
     if paper_aliases {
@@ -318,6 +311,130 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
         };
         d.register(guarded(op, literal(label).executes(run(op))));
     }
+}
+
+/// A subcommand node with its permission node and default level of
+/// [`SoulshaleOp::SUBCOMMANDS`].
+fn guarded(op: SoulshaleOp, node: Builder<CommandId>) -> Builder<CommandId> {
+    let (_, _, permission, default) = SoulshaleOp::SUBCOMMANDS
+        .into_iter()
+        .find(|(o, ..)| *o == op)
+        .unwrap_or((op, "", "soulshale.command", level::OWNERS));
+    node.permission_or_level(permission, default)
+}
+
+fn reason(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("reason", ArgumentType::String(StringKind::GreedyPhrase))
+        .executes(CommandId::Soulshale(op))
+}
+
+fn one_player() -> ArgumentType {
+    ArgumentType::Entity {
+        single: true,
+        players_only: true,
+    }
+}
+
+/// The operator subcommands: `players`, `ping`, `worlds`, `save`, `vanish`, `maintenance`,
+/// `restart`, `backup`, `pregen` and `dump`.
+fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let status = |name: &str, op: SoulshaleOp| literal(name).executes(run(op));
+    root.then(guarded(
+        SoulshaleOp::Players,
+        status("players", SoulshaleOp::Players),
+    ))
+    .then(guarded(
+        SoulshaleOp::Ping,
+        status("ping", SoulshaleOp::Ping)
+            .then(argument("player", one_player()).executes(run(SoulshaleOp::Ping))),
+    ))
+    .then(guarded(
+        SoulshaleOp::Worlds,
+        status("worlds", SoulshaleOp::Worlds),
+    ))
+    .then(guarded(
+        SoulshaleOp::SaveStatus,
+        status("save", SoulshaleOp::SaveStatus).then(status("status", SoulshaleOp::SaveStatus)),
+    ))
+    .then(guarded(
+        SoulshaleOp::Vanish,
+        status("vanish", SoulshaleOp::Vanish)
+            .then(argument("player", one_player()).executes(run(SoulshaleOp::Vanish))),
+    ))
+    .then(guarded(
+        SoulshaleOp::Maintenance,
+        status("maintenance", SoulshaleOp::Maintenance)
+            .then(status("on", SoulshaleOp::MaintenanceOn).then(reason(SoulshaleOp::MaintenanceOn)))
+            .then(
+                status("kick", SoulshaleOp::MaintenanceKick)
+                    .then(reason(SoulshaleOp::MaintenanceKick)),
+            )
+            .then(status("off", SoulshaleOp::MaintenanceOff)),
+    ))
+    .then(guarded(
+        SoulshaleOp::Restart,
+        status("restart", SoulshaleOp::Restart)
+            .then(status("cancel", SoulshaleOp::RestartCancel))
+            .then(
+                argument(
+                    "seconds",
+                    ArgumentType::Integer {
+                        min: Some(0),
+                        max: Some(86_400),
+                    },
+                )
+                .executes(run(SoulshaleOp::Restart))
+                .then(reason(SoulshaleOp::Restart)),
+            ),
+    ))
+    .then(guarded(
+        SoulshaleOp::BackupStatus,
+        status("backup", SoulshaleOp::BackupStatus)
+            .then(status("status", SoulshaleOp::BackupStatus))
+            .then(status("now", SoulshaleOp::BackupNow))
+            .then(status("list", SoulshaleOp::BackupList)),
+    ))
+    .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
+    .then(guarded(
+        SoulshaleOp::Dump,
+        status("dump", SoulshaleOp::Dump),
+    ))
+}
+
+/// `soulshale pregen (<world> (<radius>|border) [<center>] | status | pause [<world>] |
+/// resume [<world>] | cancel [<world>])`.
+fn pregen_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let world = || argument("world", ArgumentType::Dimension);
+    let center = |op: SoulshaleOp| argument("center", ArgumentType::ColumnPos).executes(run(op));
+    let control = |name: &str, op: SoulshaleOp| {
+        literal(name)
+            .executes(run(op))
+            .then(world().executes(run(op)))
+    };
+    let start = SoulshaleOp::PregenStart;
+    literal("pregen")
+        .executes(run(SoulshaleOp::PregenStatus))
+        .then(literal("status").executes(run(SoulshaleOp::PregenStatus)))
+        .then(control("pause", SoulshaleOp::PregenPause))
+        .then(control("resume", SoulshaleOp::PregenResume))
+        .then(control("cancel", SoulshaleOp::PregenCancel))
+        .then(
+            world()
+                .then(
+                    argument(
+                        "radius",
+                        ArgumentType::Integer {
+                            min: Some(1),
+                            max: Some(30_000_000),
+                        },
+                    )
+                    .executes(run(start))
+                    .then(center(start)),
+                )
+                .then(literal("border").executes(run(start)).then(center(start))),
+        )
 }
 
 /// `soulshale plugins [list | reload [<plugin>] | enable <plugin> | disable <plugin> |

@@ -338,10 +338,21 @@ impl ChunkRequests {
 /// the requests that finished in the last tick and their tickets go, waiting requests get
 /// theirs; after the runtime ticked, the requested chunks that became full are finished.
 pub(crate) fn tick_chunk_runtime(world: &mut ServerWorld, global: &Global) {
+    let pregen = world.plugin_tickets.pregen.is_some();
+    if pregen {
+        crate::operator::pregen::admit(world, global);
+    }
     if world.plugin_tickets.requests.is_empty() {
         world.level_mut().tick_chunk_runtime();
-        return;
+    } else {
+        tick_with_requests(world, global);
     }
+    if pregen {
+        crate::operator::pregen::collect(world, global);
+    }
+}
+
+fn tick_with_requests(world: &mut ServerWorld, global: &Global) {
     let finished = world.plugin_tickets.requests.take_finished();
     if !finished.is_empty() {
         let done: Vec<ChunkRequestDone> = finished

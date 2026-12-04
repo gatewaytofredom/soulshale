@@ -793,6 +793,72 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::WorldHandle> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn maintenance(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_maintenance(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: bool,
+            _: &str,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn schedule_restart(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: u32,
+            _: &str,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn cancel_restart(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn start_backup(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn start_pregen(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::v2::WorldHandle,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn cancel_pregen(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::v2::WorldHandle,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn vanished(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::v2::Uuid,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_vanished(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::v2::Uuid,
+            _: bool,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_worlds,

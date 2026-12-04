@@ -34,7 +34,9 @@ deaths, respawns, game modes, advancements, plugin messages, ...), entities (dam
 spawn, drops, targets, explosions, taming, breeding, portals, ...), projectiles, vehicles,
 blocks (break, place, drops, growth, fluids, fire, pistons, signs, dispensers, ...),
 inventories (open, click, drag, close, crafting, anvils, furnaces, hoppers, enchanting,
-brewing) and worlds (chunks, saves, weather, time, portals, loading and unloading). The crate
+brewing), worlds (chunks, saves, weather, time, portals, loading and unloading,
+pregeneration) and the server's operator tools (maintenance mode, restarts, backups, vanish;
+they can also be used through `soulshale.server` 2.2). The crate
 documentation of `soulshale_plugin::event` lists every kind with its record.
 
 ## Plugin events

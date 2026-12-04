@@ -765,7 +765,7 @@ impl ServerWorld {
                     json,
                 )
             });
-            if let Some(message) = message {
+            if let Some(message) = message.filter(|_| !global.players.is_vanished(uuid)) {
                 global.players.broadcast_system(message, false, None);
             }
         }

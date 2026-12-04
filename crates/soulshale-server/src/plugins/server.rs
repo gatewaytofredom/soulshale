@@ -257,4 +257,101 @@ impl ServerGlobal for Services {
         super::owners::handle_of(&global, u32::from(world.0))
             .ok_or_else(|| Error::not_found("the world is not loaded"))
     }
+
+    fn maintenance(&self, _caller: &Caller<'_>) -> Result<bool> {
+        Ok(self.live()?.operator.maintenance_on())
+    }
+
+    fn set_maintenance(&self, _caller: &Caller<'_>, on: bool, reason: &str) -> Result<()> {
+        let reason = on.then(|| reason.to_owned());
+        on_server(&*self.live()?, move |server| {
+            crate::operator::maintenance::set(server, reason.as_deref(), false);
+        })
+    }
+
+    fn schedule_restart(&self, _caller: &Caller<'_>, seconds: u32, reason: &str) -> Result<()> {
+        let reason = reason.to_owned();
+        on_server(&*self.live()?, move |server| {
+            crate::operator::restart::schedule(server.global(), u64::from(seconds), &reason);
+        })
+    }
+
+    fn cancel_restart(&self, _caller: &Caller<'_>) -> Result<bool> {
+        let global = self.live()?;
+        let scheduled = global.operator.restart.plan().is_some();
+        on_server(&global, |server| {
+            crate::operator::restart::cancel(server.global());
+        })?;
+        Ok(scheduled)
+    }
+
+    fn start_backup(&self, _caller: &Caller<'_>) -> Result<()> {
+        on_server(&*self.live()?, |server| {
+            server.start_backup();
+        })
+    }
+
+    fn start_pregen(
+        &self,
+        _caller: &Caller<'_>,
+        world: WorldHandle,
+        center_x: i32,
+        center_z: i32,
+        radius: i32,
+    ) -> Result<()> {
+        use crate::operator::pregen;
+        if !(1..=pregen::MAX_RADIUS).contains(&radius) {
+            return Err(Error::invalid("the radius is out of range"));
+        }
+        let global = self.live()?;
+        let world = super::owners::world_of(&global, world)
+            .ok_or_else(|| Error::not_found("the world is not loaded"))?;
+        if global.operator.pregen.of(world).is_some() {
+            return Err(Error::new(
+                status::LIMIT,
+                "the world is being pregenerated already",
+            ));
+        }
+        let spec = pregen::Spec {
+            world,
+            center: (center_x, center_z),
+            radius,
+            resume: (0, 0),
+            paused: false,
+        };
+        on_server(&global, move |server| {
+            let _ = pregen::start(server, spec, None);
+        })
+    }
+
+    fn cancel_pregen(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<bool> {
+        let global = self.live()?;
+        let world = super::owners::world_of(&global, world)
+            .ok_or_else(|| Error::not_found("the world is not loaded"))?;
+        Ok(global.operator.pregen.cancel(Some(world)) > 0)
+    }
+
+    fn vanished(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<bool> {
+        Ok(self.live()?.players.is_vanished(player.to_u128()))
+    }
+
+    fn set_vanished(&self, _caller: &Caller<'_>, player: AbiUuid, vanished: bool) -> Result<()> {
+        let uuid = player.to_u128();
+        on_server(&*self.live()?, move |server| {
+            crate::operator::vanish::set(server.global(), uuid, vanished);
+        })
+    }
+}
+
+/// Runs `task` on the global owner with the next tick.
+fn on_server(
+    global: &Global,
+    task: impl FnOnce(&mut crate::server::Server) + Send + 'static,
+) -> Result<()> {
+    let handle = global
+        .handle
+        .get()
+        .ok_or_else(|| Error::new(status::WRONG_PHASE, "the server is not running"))?;
+    handle.run_global(task);
+    Ok(())
 }

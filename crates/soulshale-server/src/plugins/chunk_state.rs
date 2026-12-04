@@ -99,6 +99,8 @@ pub(crate) struct PluginTickets {
     chunks: FxHashMap<ChunkPos, (Vec<Box<str>>, TicketId, TicketId)>,
     /// The plugins' asynchronous chunk requests.
     pub(crate) requests: super::chunk_requests::ChunkRequests,
+    /// The world's chunk pregeneration (`/soulshale pregen`).
+    pub(crate) pregen: Option<Box<crate::operator::pregen::Run>>,
 }
 
 impl PluginTickets {

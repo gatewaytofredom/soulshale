@@ -1,0 +1,241 @@
+//! The operator tools of `/soulshale`: maintenance mode, vanish, restarts with a countdown,
+//! backups on request, chunk pregeneration and bug report dumps. Maintenance mode and the
+//! vanished players survive restarts in [`STATE_FILE`] in the server folder. While nobody uses
+//! them they cost one flag test per tick (a pending restart) and per login (maintenance).
+
+pub(crate) mod dump;
+pub(crate) mod events;
+pub(crate) mod maintenance;
+pub(crate) mod pregen;
+pub(crate) mod restart;
+pub(crate) mod vanish;
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
+
+/// The file of the state that survives restarts, in the server folder.
+pub(crate) const STATE_FILE: &str = "soulshale-state.json";
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The operator tools' state, shared by the server and the worlds.
+#[derive(Debug)]
+pub(crate) struct OperatorState {
+    /// The server folder.
+    dir: PathBuf,
+    /// Maintenance mode with its reason (empty for none), `None` while off.
+    maintenance: Mutex<Option<String>>,
+    /// Maintenance mode is on: the login check reads only this.
+    maintenance_on: AtomicBool,
+    /// The players vanished when the server started, for the player list.
+    restored_vanished: Mutex<Vec<u128>>,
+    /// The restart countdown.
+    pub(crate) restart: restart::Restarts,
+    /// The backups made on request and their results.
+    pub(crate) backups: Backups,
+    /// The running chunk pregenerations.
+    pub(crate) pregen: pregen::Jobs,
+}
+
+impl OperatorState {
+    /// Reads the state of `dir`; an unreadable file is logged and treated as empty.
+    pub(crate) fn load(dir: &Path) -> OperatorState {
+        let state = OperatorState {
+            dir: dir.to_owned(),
+            maintenance: Mutex::new(None),
+            maintenance_on: AtomicBool::new(false),
+            restored_vanished: Mutex::new(Vec::new()),
+            restart: restart::Restarts::default(),
+            backups: Backups::default(),
+            pregen: pregen::Jobs::default(),
+        };
+        let path = dir.join(STATE_FILE);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return state,
+            Err(e) => {
+                log::warn!("Cannot read {}: {e}", path.display());
+                return state;
+            }
+        };
+        let value: serde_json::Value = match serde_json::from_str(&text) {
+            Ok(value) => value,
+            Err(e) => {
+                log::warn!("Ignoring the unreadable {}: {e}", path.display());
+                return state;
+            }
+        };
+        if let Some(m) = value.get("maintenance").and_then(|m| m.as_object()) {
+            let reason = m
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            *lock(&state.maintenance) = Some(reason.to_owned());
+            state.maintenance_on.store(true, Ordering::Relaxed);
+        }
+        if let Some(list) = value.get("vanished").and_then(|v| v.as_array()) {
+            *lock(&state.restored_vanished) = list
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .filter_map(|s| u128::from_str_radix(&s.replace('-', ""), 16).ok())
+                .collect();
+        }
+        state
+    }
+
+    /// The vanished players read at the start (once).
+    pub(crate) fn take_restored_vanished(&self) -> Vec<u128> {
+        std::mem::take(&mut *lock(&self.restored_vanished))
+    }
+
+    /// The server folder.
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Whether maintenance mode is on.
+    pub(crate) fn maintenance_on(&self) -> bool {
+        self.maintenance_on.load(Ordering::Relaxed)
+    }
+
+    /// Maintenance mode's reason (empty for none), `None` while off.
+    pub(crate) fn maintenance(&self) -> Option<String> {
+        lock(&self.maintenance).clone()
+    }
+
+    pub(crate) fn set_maintenance_state(&self, reason: Option<String>) {
+        self.maintenance_on
+            .store(reason.is_some(), Ordering::Relaxed);
+        *lock(&self.maintenance) = reason;
+    }
+
+    /// Writes the state file (temporary file and rename); without maintenance mode and vanished
+    /// players the file goes.
+    pub(crate) fn save(&self, vanished: &[u128]) {
+        let path = self.dir.join(STATE_FILE);
+        let maintenance = self.maintenance();
+        if maintenance.is_none() && vanished.is_empty() {
+            if let Err(e) = std::fs::remove_file(&path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                log::warn!("Cannot remove {}: {e}", path.display());
+            }
+            return;
+        }
+        let mut sorted = vanished.to_vec();
+        sorted.sort_unstable();
+        let value = serde_json::json!({
+            "maintenance": maintenance.map(|reason| serde_json::json!({ "reason": reason })),
+            "vanished": sorted
+                .iter()
+                .map(|u| crate::player_list::Uuid(*u).to_string())
+                .collect::<Vec<_>>(),
+        });
+        let text = serde_json::to_string_pretty(&value).unwrap_or_default();
+        let tmp = self.dir.join(format!("{STATE_FILE}.tmp"));
+        let written = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path));
+        if let Err(e) = written {
+            log::warn!("Cannot write {}: {e}", path.display());
+        }
+    }
+}
+
+/// The result of a finished backup.
+#[derive(Clone, Debug)]
+pub(crate) struct BackupResult {
+    /// When it finished.
+    pub(crate) at: SystemTime,
+    /// The archive, or why it failed.
+    pub(crate) archive: Result<PathBuf, String>,
+    /// How long it took.
+    pub(crate) took: Duration,
+}
+
+/// Told the result of a backup.
+pub(crate) type BackupWaiter = Box<dyn FnOnce(&BackupResult) + Send>;
+
+/// The running backup and the last result.
+#[derive(Default)]
+pub(crate) struct Backups {
+    state: Mutex<BackupState>,
+}
+
+#[derive(Default)]
+struct BackupState {
+    running_since: Option<SystemTime>,
+    last: Option<BackupResult>,
+    waiters: Vec<BackupWaiter>,
+}
+
+impl std::fmt::Debug for Backups {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Backups").finish_non_exhaustive()
+    }
+}
+
+impl Backups {
+    /// When the running backup started, and the last result.
+    pub(crate) fn status(&self) -> (Option<SystemTime>, Option<BackupResult>) {
+        let state = lock(&self.state);
+        (state.running_since, state.last.clone())
+    }
+
+    /// Adds a waiter for the running or next backup's result.
+    pub(crate) fn wait(&self, waiter: BackupWaiter) {
+        lock(&self.state).waiters.push(waiter);
+    }
+
+    /// A backup started.
+    pub(crate) fn started(&self) {
+        lock(&self.state).running_since = Some(SystemTime::now());
+    }
+
+    /// A backup ended (or could not start): its waiters hear the result.
+    pub(crate) fn finished(&self, result: &BackupResult) {
+        let waiters = {
+            let mut state = lock(&self.state);
+            state.running_since = None;
+            state.last = Some(result.clone());
+            std::mem::take(&mut state.waiters)
+        };
+        for waiter in waiters {
+            waiter(result);
+        }
+    }
+}
+
+/// A backup ended: its result for the waiters, then `SERVER_BACKUP_FINISH` on the global
+/// owner.
+pub(crate) fn backup_finished(
+    global: &std::sync::Arc<crate::global::Global>,
+    archive: Result<PathBuf, String>,
+    took: Duration,
+) {
+    let path = archive.as_ref().ok().map(|p| p.display().to_string());
+    global.operator.backups.finished(&BackupResult {
+        at: SystemTime::now(),
+        archive,
+        took,
+    });
+    if let Some(handle) = global.handle.get() {
+        handle.run_global(move |server| {
+            events::backup_finish(server.global(), path.as_deref());
+        });
+    }
+}
+
+/// Runs once per tick on the server: the restart countdown, and every five minutes the
+/// progress of running pregenerations to their file.
+pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
+    restart::tick(server, tick);
+    if tick.is_multiple_of(6000) {
+        let operator = &server.global().operator;
+        if !operator.pregen.list().is_empty() {
+            operator.pregen.save(operator.dir());
+        }
+    }
+}

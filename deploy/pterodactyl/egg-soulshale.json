@@ -2563,6 +2563,66 @@
       "field_type": "text"
     },
     {
+      "name": "Maintenance: MOTD",
+      "description": "Message of the day in the server list while maintenance mode is on (`§` colour codes like `motd`). Empty: the profile's value (paper profile: §cMaintenance - back soon). soulshale.toml: maintenance.motd.",
+      "env_variable": "SOULSHALE_MAINTENANCE__MOTD",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Maintenance: Kick Message",
+      "description": "Message of players refused or kicked while maintenance mode is on; the reason given to `/soulshale maintenance` follows on its own line. Empty: the profile's value (paper profile: The server is under maintenance. Please come back later.). soulshale.toml: maintenance.kick-message.",
+      "env_variable": "SOULSHALE_MAINTENANCE__KICK_MESSAGE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Restart: Exit Code",
+      "description": "Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
+      "env_variable": "SOULSHALE_RESTART__EXIT_CODE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,255",
+      "field_type": "text"
+    },
+    {
+      "name": "Restart: Schedule",
+      "description": "Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
+      "env_variable": "SOULSHALE_RESTART__SCHEDULE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Restart: Countdown",
+      "description": "Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
+      "env_variable": "SOULSHALE_RESTART__COUNTDOWN",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,86400",
+      "field_type": "text"
+    },
+    {
+      "name": "Pregen: Max Chunks In Flight",
+      "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Range: 1 to 1024. Empty: the profile's value (paper profile: 64). soulshale.toml: pregen.max-chunks-in-flight.",
+      "env_variable": "SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,1024",
+      "field_type": "text"
+    },
+    {
       "name": "Logging: File",
       "description": "Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. default: the profile's value (paper profile: true). soulshale.toml: logging.file.",
       "env_variable": "SOULSHALE_LOGGING__FILE",

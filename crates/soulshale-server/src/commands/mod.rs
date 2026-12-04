@@ -4,6 +4,7 @@
 //! only offers and parses nodes the source may use, and every command node carries its
 //! required level (SEC-12).
 
+mod admin_cmd;
 mod advancement_cmd;
 mod bans;
 mod blocks_cmd;
@@ -325,7 +326,7 @@ pub(crate) fn install_map_explorer(global: &Global) {
     clippy::cast_possible_truncation,
     reason = "`c_long` is `i32` on 32-bit targets; the offset fits in i32"
 )]
-fn local_offset(secs: i64) -> i64 {
+pub(crate) fn local_offset(secs: i64) -> i64 {
     let time = secs as libc::time_t;
     let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
     // SAFETY: `localtime_r` only reads `time` and writes the broken-down time into `tm`.

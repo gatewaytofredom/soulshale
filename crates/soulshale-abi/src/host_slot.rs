@@ -5,7 +5,8 @@
 
 use crate::v2::events::event as v2;
 
-// World, block, portal, weather, raid and advancement events: slots 384..=447.
+// World, block, portal, weather, raid and advancement events, and the operator tools' server
+// events: slots 384..=447.
 /// The slot of [`v2::PLAYER_ADVANCEMENT_CRITERION_REVOKE`].
 pub const PLAYER_ADVANCEMENT_CRITERION_REVOKE: u32 = 385;
 /// The slot of [`v2::PLAYER_ADVANCEMENT_REVOKE`].
@@ -106,6 +107,22 @@ pub const RAID_SPAWN_WAVE: u32 = 433;
 pub const RAID_FINISH: u32 = 434;
 /// The slot of [`v2::RAID_STOP`].
 pub const RAID_STOP: u32 = 435;
+/// The slot of [`v2::WORLD_PREGEN_START`].
+pub const WORLD_PREGEN_START: u32 = 436;
+/// The slot of [`v2::WORLD_PREGEN_FINISH`].
+pub const WORLD_PREGEN_FINISH: u32 = 437;
+/// The slot of [`v2::SERVER_MAINTENANCE`].
+pub const SERVER_MAINTENANCE: u32 = 438;
+/// The slot of [`v2::SERVER_RESTART_SCHEDULE`].
+pub const SERVER_RESTART_SCHEDULE: u32 = 439;
+/// The slot of [`v2::SERVER_RESTART_CANCEL`].
+pub const SERVER_RESTART_CANCEL: u32 = 440;
+/// The slot of [`v2::SERVER_BACKUP_START`].
+pub const SERVER_BACKUP_START: u32 = 441;
+/// The slot of [`v2::SERVER_BACKUP_FINISH`].
+pub const SERVER_BACKUP_FINISH: u32 = 442;
+/// The slot of [`v2::PLAYER_VANISH`].
+pub const PLAYER_VANISH: u32 = 443;
 
 /// The world and block events as (slot, ABI 2 kind).
 pub const WORLD_SLOTS: &[(u32, u32)] = &[
@@ -162,4 +179,12 @@ pub const WORLD_SLOTS: &[(u32, u32)] = &[
     (RAID_SPAWN_WAVE, v2::RAID_SPAWN_WAVE),
     (RAID_FINISH, v2::RAID_FINISH),
     (RAID_STOP, v2::RAID_STOP),
+    (WORLD_PREGEN_START, v2::WORLD_PREGEN_START),
+    (WORLD_PREGEN_FINISH, v2::WORLD_PREGEN_FINISH),
+    (SERVER_MAINTENANCE, v2::SERVER_MAINTENANCE),
+    (SERVER_RESTART_SCHEDULE, v2::SERVER_RESTART_SCHEDULE),
+    (SERVER_RESTART_CANCEL, v2::SERVER_RESTART_CANCEL),
+    (SERVER_BACKUP_START, v2::SERVER_BACKUP_START),
+    (SERVER_BACKUP_FINISH, v2::SERVER_BACKUP_FINISH),
+    (PLAYER_VANISH, v2::PLAYER_VANISH),
 ];

@@ -268,12 +268,12 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                     Err(e @ StartError::Eula(_)) => {
                         log::error!("{e}");
                         if !terminal::accept_eula(&dir) {
-                            return false;
+                            return None;
                         }
                     }
                     Err(e) => {
                         log::error!("Failed to start the server: {e}");
-                        return false;
+                        return None;
                     }
                 }
             };
@@ -283,24 +283,24 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                 log::warn!("Cannot handle Ctrl-C and SIGTERM: {e}");
             }
             terminal::spawn_console(handle, early_console);
-            server.run();
-            true
+            Some(server.run())
         });
-    let started = match server_thread.map(|thread| thread.join()) {
-        Ok(Ok(started)) => started,
+    let exit_code = match server_thread.map(|thread| thread.join()) {
+        Ok(Ok(code)) => code,
         Ok(Err(_)) => {
             log::error!("The server thread crashed");
-            false
+            None
         }
         Err(e) => {
             log::error!("Cannot start the server thread: {e}");
-            false
+            None
         }
     };
     terminal::finish();
     log::logger().flush();
-    if started {
-        ExitCode::SUCCESS
+    if let Some(code) = exit_code {
+        // 0, or `restart.exit-code` after `/soulshale restart`.
+        ExitCode::from(code)
     } else {
         terminal::hold_window();
         ExitCode::FAILURE

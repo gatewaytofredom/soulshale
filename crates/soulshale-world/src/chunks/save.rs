@@ -10,6 +10,17 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 use super::{Chunks, Done, MAX_LEVEL, NOT_URGENT, Snapshot, job_priority};
 
 impl Chunks {
+    /// What is not on disk yet: chunks changed since the last save round started, chunks of
+    /// the running round still to capture (`None`: no round runs), and bytes of saves waiting
+    /// for the disk.
+    pub fn save_state(&self) -> (usize, Option<usize>, usize) {
+        (
+            self.changed.len(),
+            self.round.as_ref().map(|r| r.pending.len()),
+            self.slots.store.backlog(),
+        )
+    }
+
     /// Encodes snapshots on the pool in jobs of about 1 ms; each job submits its records.
     pub(super) fn save_chunks(&mut self, chunks: &[Snapshot], round: bool) {
         if chunks.is_empty() {
