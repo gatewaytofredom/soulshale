@@ -708,6 +708,7 @@ impl ServerBuilder {
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
             plugins,
+            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
             replay_guard: (!config.server.debug.replay_library.is_empty())
                 .then(|| Arc::new(crate::replay_guard::Guard::default())),
             version: self.version.clone(),
@@ -1378,7 +1379,12 @@ impl Server {
         self.heartbeat.enter(&clock);
         self.watch.progress.store(started, Ordering::Relaxed);
 
-        if self.global.players.count() == 0 && !self.global.tick_rate().is_sprinting() {
+        // Plugins' chunk work (pregeneration) counts as activity; without plugins it never is.
+        let plugin_work = self.global.plugin_chunk_work.swap(false, Ordering::Relaxed);
+        if self.global.players.count() == 0
+            && !self.global.tick_rate().is_sprinting()
+            && !plugin_work
+        {
             self.empty_ticks += 1;
         } else {
             self.empty_ticks = 0;
@@ -3284,6 +3290,9 @@ pub(crate) use replay::is_control_item;
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]
 mod extra_worlds_tests;
+#[cfg(test)]
+#[path = "server/pause_tests.rs"]
+mod pause_tests;
 
 #[cfg(test)]
 #[path = "server/soulshale_cmd_tests.rs"]

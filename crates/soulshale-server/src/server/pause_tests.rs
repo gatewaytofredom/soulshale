@@ -1,0 +1,80 @@
+//! An empty server pauses after `pause-when-empty-seconds`, but plugins' chunk requests
+//! (pregeneration) resume it and are served.
+
+use soulshale_base::ChunkPos;
+use soulshale_plugin_host::ServerAccess;
+
+use super::*;
+
+impl Server {
+    fn pause_test_step(&mut self) {
+        self.wait_until_next_tick(0, true);
+        self.tick_server();
+        self.wait_until_next_tick(0, true);
+    }
+
+    fn overworld_has_full(&self, pos: ChunkPos) -> bool {
+        match &self.worlds {
+            Worlds::Sequential(worlds) => worlds
+                .first()
+                .and_then(Option::as_ref)
+                .is_some_and(|w| w.level().chunks.is_full(pos)),
+            Worlds::Parallel(_) => false,
+        }
+    }
+}
+
+#[test]
+fn plugin_chunk_requests_resume_a_paused_server() {
+    let dir = std::env::temp_dir().join(format!("soulshale-pause-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    fs::write(
+        dir.join("server.properties"),
+        "view-distance=2\nsimulation-distance=2\npause-when-empty-seconds=1\n",
+    )
+    .unwrap();
+    fs::write(dir.join(SOULSHALE_FILE), "profile = \"vanilla\"\n").unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder.harness = true;
+    let mut server = builder.start().expect("server starts");
+
+    // Empty for a second: paused, the game time stands.
+    for _ in 0..30 {
+        server.pause_test_step();
+    }
+    let paused_at = server.tick_count;
+    server.pause_test_step();
+    assert_eq!(server.tick_count, paused_at, "an empty server pauses");
+
+    // A plugin asks for a chunk far from spawn: the server resumes and generates it.
+    let services = crate::plugins::Services::new(
+        &server.global,
+        &server.compute,
+        &server.config,
+        &server.dir,
+        &server.player_store,
+    );
+    let pos = ChunkPos::new(40, 40);
+    services
+        .request_chunk(0, "test", pos.x, pos.z, true, 1)
+        .expect("the request is queued");
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut loaded = false;
+    while !loaded && Instant::now() < deadline {
+        server.pause_test_step();
+        loaded = server.overworld_has_full(pos);
+    }
+    assert!(
+        loaded,
+        "the requested chunk is generated while nobody is online"
+    );
+    assert!(
+        server.tick_count > paused_at,
+        "the request resumed the server"
+    );
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}

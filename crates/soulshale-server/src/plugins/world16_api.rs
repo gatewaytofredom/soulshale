@@ -244,6 +244,10 @@ pub(super) fn chunk_ticket(
     z: i32,
     add: bool,
 ) -> Result<()> {
+    if add {
+        w.1.plugin_chunk_work
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut tickets = std::mem::take(&mut w.0.plugin_tickets);
     tickets.set(w.0.chunks_mut(), plugin, ChunkPos::new(x, z), add);
     w.0.plugin_tickets = tickets;

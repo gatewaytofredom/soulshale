@@ -10,6 +10,7 @@
 //! tick.
 
 use std::collections::VecDeque;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
 
 use soulshale_abi::{Status, status};
@@ -351,6 +352,8 @@ pub(crate) fn tick_chunk_runtime(world: &mut ServerWorld, global: &Global) {
             .plugins
             .chunk_requests_done(&mut PluginWorld(world, global), &done);
     }
+    // Open requests keep an empty server from pausing.
+    global.plugin_chunk_work.store(true, Ordering::Relaxed);
     let mut requests = std::mem::take(&mut world.plugin_tickets.requests);
     requests.release(world.chunks_mut());
     requests.admit(world.chunks_mut());
@@ -378,6 +381,7 @@ pub(super) fn queue(
         .map(WorldId)
         .filter(|&w| global.dimensions.worlds().any(|l| l == w))
         .ok_or(status::NOT_FOUND)?;
+    global.plugin_chunk_work.store(true, Ordering::Relaxed);
     let plugin = plugin.to_owned();
     global.run_in_world(world, move |w| {
         let mut requests = std::mem::take(&mut w.plugin_tickets.requests);
