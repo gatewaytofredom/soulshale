@@ -20,7 +20,7 @@
 //! version of a chunk survives a power failure. Own-format files write their index at the
 //! commit (and before they are closed), so a crash leaves them exactly as of the last commit.
 
-use std::collections::{BinaryHeap, VecDeque};
+use std::collections::BinaryHeap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -38,6 +38,9 @@ use soulshale_chunk::store::{
 use crate::format::WorldFormat;
 use crate::region::{self, RegionFile};
 use crate::vwr::VwrFile;
+use read_cache::ReadCache;
+
+mod read_cache;
 
 /// Shards of the file table of one dimension.
 const SHARDS: usize = 16;
@@ -285,6 +288,25 @@ impl OpenFile {
         }
     }
 
+    /// The slots that hold a record, from the header or index in memory.
+    fn present(&self, base: ChunkPos) -> [u64; 16] {
+        let mut bits = [0_u64; 16];
+        for z in base.z..base.z + 32 {
+            for x in base.x..base.x + 32 {
+                let pos = ChunkPos::new(x, z);
+                let held = match self {
+                    OpenFile::Anvil(file) => file.contains(pos),
+                    OpenFile::Own(file) => file.contains(pos),
+                };
+                let slot = region::slot(pos);
+                if held && let Some(word) = bits.get_mut(slot / 64) {
+                    *word |= 1 << (slot % 64);
+                }
+            }
+        }
+        bits
+    }
+
     pub(crate) fn write(
         &mut self,
         pos: ChunkPos,
@@ -396,6 +418,9 @@ struct FileSlot {
     /// Written since the last sync.
     dirty: bool,
     last_use: u64,
+    /// The slots holding a record on disk, known once the file was opened: a read of another
+    /// slot without a pending write is answered at once, also while an IO thread works on it.
+    present: Option<Box<[u64; 16]>>,
 }
 
 impl FileSlot {
@@ -413,56 +438,6 @@ impl FileSlot {
 
     fn idle(&self) -> bool {
         !self.busy && self.reads.is_empty() && self.writes.is_empty() && self.queued.is_none()
-    }
-}
-
-/// Records read ahead but not asked for within this time are dropped: the chunk they were
-/// read ahead for went the other way.
-const READ_AHEAD_AGE: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// Records read ahead, first in first out under a byte budget and [`READ_AHEAD_AGE`].
-#[derive(Default)]
-struct ReadCache {
-    map: FxHashMap<(Stream, ChunkPos), Record>,
-    order: VecDeque<((Stream, ChunkPos), std::time::Instant)>,
-    bytes: usize,
-    budget: usize,
-}
-
-impl ReadCache {
-    fn take(&mut self, key: (Stream, ChunkPos)) -> Option<Record> {
-        let record = self.map.remove(&key)?;
-        self.bytes -= record.1.len();
-        Some(record)
-    }
-
-    fn insert(&mut self, key: (Stream, ChunkPos), record: Record) {
-        if record.1.len() > self.budget {
-            return;
-        }
-        self.bytes += record.1.len();
-        if let Some(old) = self.map.insert(key, record) {
-            self.bytes -= old.1.len();
-        }
-        let now = std::time::Instant::now();
-        self.order.push_back((key, now));
-        while let Some(&(oldest, at)) = self.order.front()
-            && (self.bytes > self.budget || now.duration_since(at) > READ_AHEAD_AGE)
-        {
-            self.order.pop_front();
-            self.take(oldest);
-        }
-        if self.order.len() > self.map.len() * 4 + 64 {
-            let map = &self.map;
-            self.order.retain(|(k, _)| map.contains_key(k));
-        }
-    }
-
-    /// Drops every record and gives back the room.
-    fn clear(&mut self) {
-        self.map = FxHashMap::default();
-        self.order = VecDeque::new();
-        self.bytes = 0;
     }
 }
 
@@ -551,10 +526,7 @@ impl RegionStore {
             .map(|_| Shard {
                 state: Mutex::new(ShardState {
                     files: FxHashMap::default(),
-                    cache: ReadCache {
-                        budget,
-                        ..ReadCache::default()
-                    },
+                    cache: ReadCache::with_budget(budget),
                 }),
                 idle: Condvar::new(),
             })
@@ -645,7 +617,11 @@ impl StoreInner {
                         continue;
                     }
                     let file = state.files.entry(fk).or_default();
-                    if file.missing && !file.busy {
+                    let absent = file.present.as_ref().is_some_and(|bits| {
+                        bits.get(slot_index / 64)
+                            .is_some_and(|w| w & (1 << (slot_index % 64)) == 0)
+                    });
+                    if absent || (file.missing && !file.busy) {
                         answers.push((index, StoreResult::Missing));
                         continue;
                     }
@@ -873,6 +849,7 @@ impl StoreInner {
             .expect("a busy file stays in the table");
         file.busy = false;
         file.missing = region.is_none() && open_error.is_none();
+        file.present = region.as_ref().map(|r| Box::new(r.present(base)));
         file.region = region;
         let mut failed: Option<(usize, io::Error)> = None;
         for (slot, seq, result) in written {

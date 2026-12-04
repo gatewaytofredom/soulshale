@@ -77,6 +77,9 @@ pub struct Global {
     pub(crate) plugins: soulshale_plugin_host::PluginHost,
     /// The item stacks plugins hold (`soulshale.items`).
     pub(crate) item_stacks: Arc<crate::plugins::Stacks>,
+    /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
+    /// server does not pause while plugins pregenerate, and a paused one resumes.
+    pub(crate) plugin_chunk_work: std::sync::atomic::AtomicBool,
     /// The replay viewer's guard of its viewers (`debug.replay-library`), in front of the
     /// plugins' hooks.
     pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,

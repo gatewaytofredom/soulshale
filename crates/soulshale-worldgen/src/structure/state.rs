@@ -9,6 +9,10 @@ use super::placement::{ConcentricRings, java_round};
 use crate::biome::BiomeResolver;
 use crate::generator::TerrainGenerator;
 
+/// How much the nice value of background ring searches is raised: under full load they get
+/// about a tenth of a core each next to a generation worker.
+const BACKGROUND_NICE: i32 = 10;
+
 /// `ChunkGeneratorStructureState` of a [`TerrainGenerator`] (`createForNormal` with the world
 /// seed as level seed and concentric rings seed).
 ///
@@ -55,8 +59,19 @@ impl<'g> StructureState<'g> {
         Some(
             rings
                 .positions
-                .get_or_init(|| self.generate_ring_positions(rings)),
+                .get_or_init(|| self.generate_ring_positions(rings, false)),
         )
+    }
+
+    /// [`Self::ring_positions_for`] ahead of need (`ensureStructuresGenerated` when a level
+    /// loads): the searches run at a lower OS priority, so they take only the cores the first
+    /// chunks of a start leave idle. Nothing near the world's centre waits for them.
+    pub fn prepare_ring_positions(&self, rings: &'g ConcentricRings) {
+        if rings.placeable {
+            rings
+                .positions
+                .get_or_init(|| self.generate_ring_positions(rings, true));
+        }
     }
 
     /// `hasStructureChunkInRange(set, sourceX, sourceZ, range)`.
@@ -78,8 +93,8 @@ impl<'g> StructureState<'g> {
         false
     }
 
-    /// `generateRingPositions(set, placement)`.
-    fn generate_ring_positions(&self, rings: &ConcentricRings) -> Vec<ChunkPos> {
+    /// `generateRingPositions(set, placement)`; with `background` on threads of lower priority.
+    fn generate_ring_positions(&self, rings: &ConcentricRings, background: bool) -> Vec<ChunkPos> {
         if rings.count == 0 {
             return Vec::new();
         }
@@ -119,7 +134,7 @@ impl<'g> StructureState<'g> {
         let threads = std::thread::available_parallelism()
             .map_or(1, std::num::NonZeroUsize::get)
             .min(searches.len());
-        if threads <= 1 {
+        if threads <= 1 && !background {
             return searches.into_iter().map(search).collect();
         }
         let per_thread = searches.len().div_ceil(threads);
@@ -131,7 +146,17 @@ impl<'g> StructureState<'g> {
         std::thread::scope(|scope| {
             let handles: Vec<_> = parts
                 .into_iter()
-                .map(|part| scope.spawn(|| part.into_iter().map(search).collect::<Vec<_>>()))
+                .map(|part| {
+                    scope.spawn(move || {
+                        if background {
+                            let nice = soulshale_base::thread::nice() + BACKGROUND_NICE;
+                            if let Err(e) = soulshale_base::thread::set_nice(nice) {
+                                log::debug!("ring search priority unchanged: {e}");
+                            }
+                        }
+                        part.into_iter().map(search).collect::<Vec<_>>()
+                    })
+                })
                 .collect();
             handles
                 .into_iter()

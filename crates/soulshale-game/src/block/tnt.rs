@@ -211,12 +211,11 @@ pub fn insecure_uuid() -> u128 {
         static UNIQUIFIER: std::sync::atomic::AtomicI64 =
             std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
         let unique = UNIQUIFIER
-            .fetch_update(
+            .update(
                 std::sync::atomic::Ordering::Relaxed,
                 std::sync::atomic::Ordering::Relaxed,
-                |u| Some(u.wrapping_mul(1_181_783_497_276_652_981)),
+                |u| u.wrapping_mul(1_181_783_497_276_652_981),
             )
-            .unwrap_or_else(|u| u)
             .wrapping_mul(1_181_783_497_276_652_981);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

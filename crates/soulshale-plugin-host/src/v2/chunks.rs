@@ -33,6 +33,29 @@ impl ChunksHost for crate::v2::HostCall<'_> {
             crate::v2::ChunksWrite::write(w, world, data)
         })
     }
+
+    fn request(
+        &self,
+        world: WorldHandle,
+        x: i32,
+        z: i32,
+        flags: u32,
+        spec: &ChunkRequestSpec,
+    ) -> crate::v2::Result<u64> {
+        if (spec.size as usize) < size_of::<ChunkRequestSpec>() {
+            return Err(crate::v2::Error::invalid(
+                "the chunk request spec is too small",
+            ));
+        }
+        if flags & !chunk_request_flag::GENERATE != 0 {
+            return Err(crate::v2::Error::invalid("unknown chunk request flags"));
+        }
+        let generate = flags & chunk_request_flag::GENERATE != 0;
+        self.inner
+            .tasks
+            .request_chunk(self.inner, self.plugin, world, (x, z), generate, spec)
+            .map_err(crate::v2::Error::from)
+    }
 }
 
 /// Runs a batch call on the world's owner from a plugin thread, waiting for it.

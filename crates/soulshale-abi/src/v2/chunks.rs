@@ -2,6 +2,7 @@
 //! snapshots for other threads and whole-section batches for world editors.
 
 use super::prelude::*;
+use super::scheduler::TaskFn;
 
 decl! {
     types {}
@@ -27,6 +28,12 @@ decl! {
             /// world editor's fast mode; block entities, points of interest, heightmaps and
             /// light follow the new blocks either way.
             UPDATE = 2,
+        }
+        /// Options of `request`.
+        pub mod chunk_request_flag: u32 {
+            /// Generates the chunk when it never was; without it a chunk that was never
+            /// generated is not loaded.
+            GENERATE = 1,
         }
     }
     structs {
@@ -74,12 +81,25 @@ decl! {
             /// Writes: set to the number of blocks that changed.
             pub changed: u32,
         }
+        /// What runs when a chunk `request` ended.
+        pub struct ChunkRequestSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Runs once on the owner of the chunk when the request ended, while the chunk is
+            /// held loaded: `state` tells whether it is loaded (not when it was never generated
+            /// and the request did not generate it, or it could not be read).
+            pub run: TaskFn,
+            /// Frees `user` after `run`, or when the request is dropped with its plugin.
+            pub drop: Option<DropFn>,
+            /// Passed to `run` and `drop`.
+            pub user: *mut c_void,
+        }
     }
 }
 
 interface! {
     /// Chunks of a world.
-    pub interface Chunks = "soulshale.chunks" (2, 0), export soulshale_chunks {
+    pub interface Chunks = "soulshale.chunks" (2, 1), export soulshale_chunks {
         /// How far a chunk is loaded ([`chunk_state`]).
         fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
         /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
@@ -115,6 +135,12 @@ interface! {
         fn read_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
         /// `write` from a thread that runs no plugin callback, as `read_queued`.
         fn write_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
+        /// Loads a chunk without waiting, from any thread (2.1): the world loads it, or
+        /// generates it with [`chunk_request_flag::GENERATE`], in its parallel chunk pipeline
+        /// like the chunks of its players, and `spec.run` runs on the chunk's owner once the
+        /// request ended. Writes the request's id. [`status::INVALID_ARGUMENT`] outside the
+        /// world's coordinate limits; when refused, `spec.drop` does not run.
+        fn request(plugin: PluginId, world: WorldHandle, x: i32, z: i32, flags: u32, spec: In<ChunkRequestSpec>) -> u64 [host];
     }
 }
 

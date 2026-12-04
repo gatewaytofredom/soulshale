@@ -639,6 +639,24 @@ rules! {
             /// `vanilla` and `technical` profiles) sends only what the client asks for.
             min_rate: u8 = "min-chunks-per-tick", Performance, range = [0, 64], vanilla = 0,
                 paper = 9, spigot = 9, performance = 9;
+            /// Most chunks per second sent to a player whose view moves (it crossed a chunk
+            /// border in the last 2 seconds without a teleport), like Paper's
+            /// `player-max-chunk-send-rate`; a joining, teleported or standing player gets its
+            /// view at full speed. Deviation: a player flying faster than the limit carries
+            /// meets the edge of its chunks sooner and waits there. "disabled" = Vanilla.
+            max_send_rate: DisabledOr<u16> = "player-max-send-rate", Performance,
+                range = [1, 10000], vanilla = DisabledOr::Disabled,
+                paper = DisabledOr::Value(75), performance = DisabledOr::Value(75);
+            /// Most chunks per second a moving player's view may newly load or generate, like
+            /// Paper's `player-max-chunk-load-rate`: the player's load and simulation tickets
+            /// follow it one chunk at a time, each step once the chunks entering its loaded
+            /// area fit into the rate (up to one second of it kept); a joining or teleported
+            /// player loads at once. Deviation: a player flying faster than the limit carries waits at the edge
+            /// of its loaded chunks, and the chunks behind it stay loaded and ticking a moment
+            /// longer. "disabled" = Vanilla.
+            max_load_rate: DisabledOr<u16> = "player-max-load-rate", Performance,
+                range = [1, 10000], vanilla = DisabledOr::Disabled,
+                paper = DisabledOr::Value(100), performance = DisabledOr::Value(100);
             /// Decorates neighbouring chunks in Vanilla's order (features of chunks that must
             /// become full by ticket level, then position), so trees and leaf litter at chunk
             /// borders come out as on a Vanilla server that generated the same chunks in the
