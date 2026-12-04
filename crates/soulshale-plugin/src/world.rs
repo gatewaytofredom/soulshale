@@ -183,6 +183,54 @@ impl<'c> WorldMut<'c> {
         )
     }
 
+    /// Runs a command line (without `/`) now on this world as `sender` (the console: on the
+    /// overworld) and tells how it ended: whether it parsed, its successes and result value.
+    pub fn run_command(
+        &self,
+        sender: crate::command::Sender,
+        line: &str,
+    ) -> Result<abi::commands::CommandResult> {
+        use abi::commands::sender as kind;
+        let none = Uuid::from_u128(0);
+        let (kind, entity, pos) = match sender {
+            crate::command::Sender::Console => (
+                kind::CONSOLE,
+                none,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ),
+            crate::command::Sender::Player(uuid) => (
+                kind::PLAYER,
+                uuid,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ),
+            crate::command::Sender::Entity(uuid) => (
+                kind::ENTITY,
+                uuid,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ),
+            crate::command::Sender::CommandBlock(_, pos) => (kind::COMMAND_BLOCK, none, pos),
+        };
+        let sender = abi::commands::Sender {
+            kind,
+            entity,
+            world: self.world,
+            pos,
+        };
+        raw::commands::run(self.ctx, self.world, &sender, line)
+    }
+
     /// The states of a box, x fastest, then z, then y.
     pub fn blocks(&self, area: BlockBox) -> Result<Vec<abi::BlockState>> {
         let volume = area_volume(area);

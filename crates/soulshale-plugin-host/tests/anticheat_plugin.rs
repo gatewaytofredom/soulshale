@@ -746,6 +746,7 @@ mod v2_fakes {
         FakeWorld
     );
     impl v2::RaidsWrite for FakeWorld {}
+    impl v2::CommandsWrite for FakeWorld {}
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_bossbars,
         soulshale_abi::v2::bossbars,

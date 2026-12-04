@@ -130,6 +130,13 @@ pub(crate) struct Accumulator {
     sum: AtomicI32,
 }
 
+impl Accumulator {
+    /// The sum of the results so far.
+    pub(crate) fn sum(&self) -> i32 {
+        self.sum.load(Ordering::Relaxed)
+    }
+}
+
 /// One source of `execute if|unless function`.
 pub(crate) struct Condition {
     when_nonzero: bool,
