@@ -299,10 +299,17 @@ const HEADER: &str = "//! Generated from the ABI's definition of the events by `
 fn render() -> Vec<(String, String)> {
     let kinds = kinds();
     let mut files = Vec::new();
-    let mut out = String::from(HEADER);
-    out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
-    for (name, record, docs) in &kinds {
-        doc(&mut out, "", docs);
+    // Two files, each within the line limit: the second half is `kinds/more.rs`.
+    let allows = "#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\n";
+    let mut out = format!(
+        "{HEADER}{allows}use super::EventKind;\nuse super::records::*;\n\n#[rustfmt::skip]\nmod more;\n\npub use more::*;\n\n"
+    );
+    let mut more =
+        format!("{HEADER}{allows}use super::super::EventKind;\nuse super::super::records::*;\n\n");
+    let half = kinds.len() / 2;
+    for (i, (name, record, docs)) in kinds.iter().enumerate() {
+        let out = if i < half { &mut out } else { &mut more };
+        doc(out, "", docs);
         let marker = camel(name);
         let _ = writeln!(out, "#[derive(Debug)]\npub enum {marker} {{}}\n");
         let _ = writeln!(
@@ -311,6 +318,7 @@ fn render() -> Vec<(String, String)> {
         );
     }
     files.push(("kinds.rs".to_owned(), finish(out)));
+    files.push(("kinds/more.rs".to_owned(), finish(more)));
     let value = |name: &str| {
         LAYOUT
             .consts
