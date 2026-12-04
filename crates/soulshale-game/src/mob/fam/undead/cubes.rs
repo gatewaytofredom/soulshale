@@ -405,7 +405,12 @@ pub fn check_spawn_rules(
             if biome_is(level, pos, "minecraft:allows_surface_slime_spawns")
                 && pos.y > 50
                 && pos.y < 70
-                && random.next_float() < env.surface_slime_chance
+                && random.next_float()
+                    < level.float_attribute_at(
+                        crate::environment::attr::SURFACE_SLIME_SPAWN_CHANCE,
+                        crate::level::attributes::center(pos),
+                        env.surface_slime_chance,
+                    )
                 && crate::mob::max_local_raw_brightness(level, env, pos)
                     <= random.next_int_bounded(8)
             {

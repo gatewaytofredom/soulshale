@@ -1069,7 +1069,7 @@ fn killed_by_zombie(t: &mut Tick<'_, '_>, killer: EntityId) -> bool {
     let xp = state(t.mob_ref()).merchant.villager_xp;
     // `villager.getOffers().copy()`: offers nobody looked at yet are generated first.
     let id = t.id;
-    super::merchant::ensure_offers_in(t.level, t.ents, id);
+    super::merchant::ensure_offers_in(t.level, t.ents, id, t.env.random);
     let offers = state(t.mob_ref())
         .merchant
         .offers

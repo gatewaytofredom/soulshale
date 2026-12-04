@@ -1804,7 +1804,12 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
             if level < 7
                 && let Some(provider) = crate::block::composter::compostable(&held)
             {
-                let layers = provider.get(temp, &mut *t.env.random);
+                let site = crate::block::composter::ProviderSite {
+                    level: t.level,
+                    pos,
+                    source: Some(t.id),
+                };
+                let layers = provider.get(Some(&site), temp, &mut *t.env.random);
                 if layers > 0 {
                     temp = temp.set_int("level", (level + layers).clamp(0, 7));
                     t.cx.actions

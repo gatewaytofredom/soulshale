@@ -1035,10 +1035,16 @@ impl ScenarioWorld for ServerWorld {
             }
         }
         self.seed_levels(true);
-        let env = Environment {
-            sea_level: FLAT_SEA_LEVEL,
-            ..Environment::overworld(self.spec.time.unwrap_or(0), 0.0, 0.0)
+        let inputs = soulshale_game::level::attributes::LevelEnvironment {
+            dimension_type: "minecraft:overworld".to_owned(),
+            clock_ticks: vec![self.spec.time.unwrap_or(0); 8],
+            weather: Some((0.0, 0.0)),
         };
+        let mut env = Environment {
+            sea_level: FLAT_SEA_LEVEL,
+            ..Environment::default()
+        };
+        env.set_attributes(&inputs);
         let difficulty = match self.spec.difficulty.as_str() {
             "peaceful" => Difficulty::Peaceful,
             "easy" => Difficulty::Easy,

@@ -705,7 +705,11 @@ impl ServerBuilder {
             tick_times: std::sync::Mutex::new(crate::tick_rate::TickTimes::default()),
             diagnostics: crate::diagnostics::Diagnostics::new(),
             force_game_mode: config.properties.force_gamemode,
-            language: Arc::new(prepared.language),
+            language: {
+                let language = Arc::new(prepared.language);
+                soulshale_game::player::play::install_language(Arc::clone(&language));
+                language
+            },
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
             plugins,

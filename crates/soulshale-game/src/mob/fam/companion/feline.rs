@@ -753,7 +753,12 @@ pub fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
             let slept = owner
                 .and_then(|o| t.ents.player(o))
                 .is_some_and(|p| p.survival.sleep_timer >= 100);
-            if slept && t.env.random.next_float() < t.cx.env.cat_waking_up_gift_chance {
+            let chance = t.level.float_attribute_at(
+                crate::environment::attr::CAT_WAKING_UP_GIFT_CHANCE,
+                t.pos(),
+                t.cx.env.cat_waking_up_gift_chance,
+            );
+            if slept && t.env.random.next_float() < chance {
                 give_morning_gift(t);
             }
             *on_bed_ticks = 0;

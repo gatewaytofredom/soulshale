@@ -253,6 +253,11 @@ impl SpawnTable {
 /// rules that check the biome); data packs are frozen for the process.
 static INSTALLED: std::sync::OnceLock<std::sync::Arc<SpawnTable>> = std::sync::OnceLock::new();
 
+/// The name of the biome `id` of the installed spawn table.
+pub fn biome_name(id: u16) -> Option<&'static str> {
+    INSTALLED.get()?.biome(id).map(|b| &*b.name)
+}
+
 /// Installs the process' spawn table (later calls are ignored).
 pub fn install_table(table: std::sync::Arc<SpawnTable>) {
     let _ = INSTALLED.set(table);

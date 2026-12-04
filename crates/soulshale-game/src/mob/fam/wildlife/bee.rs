@@ -221,7 +221,11 @@ fn wants_to_enter_hive(t: &Tick<'_, '_>) -> bool {
     }
     let wants = s.bee_flags & FLAG_HAS_NECTAR != 0
         || s.ticks_without_nectar > 3600
-        || t.cx.env.bees_stay_in_hive;
+        || t.level.bool_attribute_at(
+            crate::environment::attr::BEES_STAY_IN_HIVE,
+            t.pos(),
+            t.cx.env.bees_stay_in_hive,
+        );
     // `isHiveNearFire`.
     wants
         && !s

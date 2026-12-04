@@ -7,7 +7,7 @@
 //! (`getOffers`) from the trade sets with the set's random sequence.
 
 use soulshale_base::Vec3;
-use soulshale_base::random::RandomSource;
+use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::packets::play::clientbound::{MerchantOffers as OffersPacket, SoundSource};
 use soulshale_world::entity::{EntityId, Pose};
@@ -157,6 +157,7 @@ fn add_offers_from_set(
     pos: Vec3,
     key: &str,
     offers: &mut MerchantOffers,
+    random: &mut LegacyRandom,
 ) {
     let Some(data) = crate::player::play::game_data() else {
         return;
@@ -218,8 +219,7 @@ fn add_offers_from_set(
         entity: Some(&entity),
         ..crate::loot::LootContext::empty()
     };
-    let sequence = set.random_sequence.as_deref().unwrap_or(key);
-    level.with_random_sequence(sequence, |rng| {
+    let mut add = |rng: &mut dyn crate::loot::LootRandom| {
         let mut eval = crate::loot::LootEval {
             tables: &data.loot,
             ctx: &ctx,
@@ -227,18 +227,36 @@ fn add_offers_from_set(
             additional_cost_allowed: true,
         };
         data.trades.add_offers(set, &mut eval, &holder_set, offers);
-    });
+    };
+    // `LootContext.Builder.create(randomSequence)`: the set's sequence, else the level random.
+    match set.random_sequence.as_deref() {
+        Some(sequence) => level.with_random_sequence(sequence, |rng| add(rng)),
+        None => add(random),
+    }
 }
 
 /// `updateTrades`: the offers of the merchant's trade sets added to `offers`.
-fn add_trades(level: &Level, m: &MobData, id: EntityId, pos: Vec3, offers: &mut MerchantOffers) {
+fn add_trades(
+    level: &Level,
+    m: &MobData,
+    id: EntityId,
+    pos: Vec3,
+    offers: &mut MerchantOffers,
+    random: &mut LegacyRandom,
+) {
     for key in trade_sets(m) {
-        add_offers_from_set(level, m, id, pos, &key, offers);
+        add_offers_from_set(level, m, id, pos, &key, offers, random);
     }
 }
 
 /// `getOffers` on the merchant in the level: generated on first use.
-pub(crate) fn ensure_offers_in(level: &Level, ents: &mut Entities, id: EntityId) {
+/// `random` is the level random.
+pub(crate) fn ensure_offers_in(
+    level: &Level,
+    ents: &mut Entities,
+    id: EntityId,
+    random: &mut LegacyRandom,
+) {
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
@@ -249,7 +267,7 @@ pub(crate) fn ensure_offers_in(level: &Level, ents: &mut Entities, id: EntityId)
         return;
     }
     let mut offers = MerchantOffers::default();
-    add_trades(level, m, id, pos, &mut offers);
+    add_trades(level, m, id, pos, &mut offers, random);
     if let Some(m) = ents.mob_mut(id) {
         let villager = m.kind == Kind::Villager;
         let s = state_mut(m);
@@ -264,7 +282,9 @@ pub(crate) fn ensure_offers_in(level: &Level, ents: &mut Entities, id: EntityId)
 /// `getOffers` of a merchant in the level (the merchant menu): generated on first use.
 pub fn offers_in_level(level: &mut Level, id: EntityId) -> Option<&MerchantOffers> {
     let mut ents = std::mem::take(&mut level.entities);
-    ensure_offers_in(level, &mut ents, id);
+    let mut random = level.lend_random();
+    ensure_offers_in(level, &mut ents, id, &mut random);
+    level.restore_random(random);
     level.entities = ents;
     level
         .entities
@@ -275,7 +295,7 @@ pub fn offers_in_level(level: &mut Level, id: EntityId) -> Option<&MerchantOffer
 /// `getOffers` in the merchant's tick.
 fn ensure_offers(t: &mut Tick<'_, '_>) {
     let id = t.id;
-    ensure_offers_in(t.level, t.ents, id);
+    ensure_offers_in(t.level, t.ents, id, t.env.random);
 }
 
 /// The `merchant_offers` packet of the merchant's current offers for a menu
@@ -467,7 +487,9 @@ pub fn update_trades(t: &mut Tick<'_, '_>) {
         .offers
         .take()
         .unwrap_or_default();
-    add_trades(t.level, t.mob_ref(), id, pos, &mut offers);
+    if let Some(m) = t.ents.mob(id) {
+        add_trades(t.level, m, id, pos, &mut offers, t.env.random);
+    }
     state_mut(t.mob()).merchant.offers = Some(offers);
     update_prices_in_tick(t);
 }
@@ -606,7 +628,9 @@ pub fn notify_trade_in_level(
         let mut offers = s.merchant.offers.take().unwrap_or_default();
         let mut ents = std::mem::take(&mut level.entities);
         if let Some(m) = ents.mob(id) {
-            add_trades(level, m, id, pos, &mut offers);
+            let mut random = level.lend_random();
+            add_trades(level, m, id, pos, &mut offers, &mut random);
+            level.restore_random(random);
         }
         if let Some(m) = ents.mob_mut(id) {
             state_mut(m).merchant.offers = Some(offers);
@@ -689,7 +713,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         set_unhappy(ix);
         return Interaction::Success;
     }
-    ensure_offers_in(ix.level, ix.ents, target);
+    ensure_offers_in(ix.level, ix.ents, target, ix.env.random);
     let no_offers = ix.ents.mob(target).is_none_or(|m| {
         state(m)
             .merchant

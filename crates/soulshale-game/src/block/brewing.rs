@@ -106,7 +106,15 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
             Some(d) => match d.compostables.get(&id).cloned() {
                 Some(p) => {
                     let state = level.block(pos);
-                    p.get(state, level.random())
+                    let mut random = level.lend_random();
+                    let site = crate::block::composter::ProviderSite {
+                        level,
+                        pos,
+                        source: None,
+                    };
+                    let uses = p.get(Some(&site), state, &mut random);
+                    level.restore_random(random);
+                    uses
                 }
                 // Data without the provider registry (unit tests): Vanilla's default.
                 None if id == "minecraft:brewing/uses_default" => FUEL_USES,

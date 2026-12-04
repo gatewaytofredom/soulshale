@@ -3252,7 +3252,12 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
 
 /// `Mob.isSunBurnTick`.
 fn is_sun_burn_tick(t: &mut Tick<'_, '_>) -> bool {
-    if !t.cx.env.monsters_burn || !t.cx.env.has_sky_light {
+    let burn = t.level.bool_attribute_at(
+        crate::environment::attr::MONSTERS_BURN,
+        t.pos(),
+        t.cx.env.monsters_burn,
+    );
+    if !burn || !t.cx.env.has_sky_light {
         return false;
     }
     let br = t.light_magic_value();

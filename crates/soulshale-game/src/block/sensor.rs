@@ -119,9 +119,13 @@ pub fn sky_darken(level: &Level) -> i32 {
     level.spawner_env.env.sky_darken
 }
 
-/// The `SUN_ANGLE` environment attribute at `pos` in degrees (no biome sets it).
-pub fn sun_angle(level: &Level, _pos: BlockPos) -> f32 {
-    level.spawner_env.env.sun_angle
+/// The `SUN_ANGLE` environment attribute at `pos` in degrees.
+pub fn sun_angle(level: &Level, pos: BlockPos) -> f32 {
+    level.float_attribute_at(
+        crate::environment::attr::SUN_ANGLE,
+        crate::level::attributes::center(pos),
+        level.spawner_env.env.sun_angle,
+    )
 }
 
 /// `updateSignalStrength(state, level, pos)`.

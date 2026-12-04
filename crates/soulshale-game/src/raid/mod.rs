@@ -507,9 +507,25 @@ impl Raid {
         }
     }
 
-    /// `updatePlayers`: the bar shows to the living players whose closest raid is this one.
-    fn update_players(&mut self, valid: &[EntityId], out: &mut Vec<Effect>) {
-        self.bar.sync_players(valid, out);
+    /// `updatePlayers`: the bar shows to the living players whose closest raid is this one
+    /// (`validPlayer`), with this raid's center and activity as they are now.
+    fn update_players(&mut self, level: &Level, raids: &RaidSnapshot, out: &mut Vec<Effect>) {
+        let (id, center, active) = (raids.id, self.center, self.active);
+        let valid: Vec<EntityId> = level
+            .entities
+            .players
+            .iter()
+            .filter(|(pid, p)| {
+                !p.survival.is_dead_or_dying()
+                    && level.entities.store.get(*pid).is_some_and(|e| {
+                        let p = e.pos();
+                        raids.raid_id_at(BlockPos::containing(p.x, p.y, p.z), center, active)
+                            == Some(id)
+                    })
+            })
+            .map(|(pid, _)| pid)
+            .collect();
+        self.bar.sync_players(&valid, out);
     }
 
     /// `getDefaultNumSpawns`.
@@ -653,26 +669,20 @@ impl Raids {
                 continue;
             }
             let id = raids.raids[i].0;
-            // The players whose closest raid is this one (`validPlayer`).
-            let valid: Vec<EntityId> = level
-                .entities
-                .players
-                .iter()
-                .filter(|(pid, p)| {
-                    !p.survival.is_dead_or_dying() && {
-                        level.entities.store.get(*pid).is_some_and(|e| {
-                            let pos = e.pos();
-                            raids.raid_id_at(BlockPos::containing(pos.x, pos.y, pos.z)) == Some(id)
-                        })
-                    }
-                })
-                .map(|(pid, _)| pid)
-                .collect();
+            // The other raids as this one's tick sees them (`getRaidAt` of `validPlayer`).
+            let snapshot = RaidSnapshot {
+                id,
+                raids: raids
+                    .raids
+                    .iter()
+                    .map(|(rid, r)| (*rid, r.center, r.is_active()))
+                    .collect(),
+            };
             // Borrowed in place: a placeholder `Raid` would draw an entity seed.
             let Raids {
                 raids: list, dirty, ..
             } = &mut raids;
-            list[i].1.tick_raid(level, id, &valid, cx, dirty);
+            list[i].1.tick_raid(level, id, &snapshot, cx, dirty);
             i += 1;
         }
         if raids.tick % 200 == 0 {
@@ -862,7 +872,7 @@ impl Raid {
         &mut self,
         level: &mut Level,
         raid_id: i32,
-        valid: &[EntityId],
+        valid: &RaidSnapshot,
         cx: &mut RaidTick<'_>,
         dirty: &mut bool,
     ) {
@@ -917,7 +927,7 @@ impl Raid {
                         self.wave_spawn_pos = self.find_random_spawn_pos(level, 8);
                     }
                     if self.raid_cooldown_ticks == 300 || self.raid_cooldown_ticks % 20 == 0 {
-                        self.update_players(valid, cx.out);
+                        self.update_players(level, valid, cx.out);
                     }
                     self.raid_cooldown_ticks -= 1;
                     #[allow(clippy::cast_precision_loss)]
@@ -927,7 +937,7 @@ impl Raid {
                 }
             }
             if self.ticks_active % 20 == 0 {
-                self.update_players(valid, cx.out);
+                self.update_players(level, valid, cx.out);
                 self.update_raiders(level, raid_id, cx.out);
                 let name = if alive > 0 && alive <= 2 {
                     raid_name()
@@ -1008,7 +1018,7 @@ impl Raid {
                 return;
             }
             if self.celebration_ticks % 20 == 0 {
-                self.update_players(valid, cx.out);
+                self.update_players(level, valid, cx.out);
                 self.bar.set_visible(true, cx.out);
                 if self.is_victory() {
                     self.bar.set_progress(0.0, cx.out);
@@ -1415,7 +1425,7 @@ pub struct PlayerOmen {
 pub fn start_pending_raids(
     ents: &mut Entities,
     raids_rule: bool,
-    can_start: bool,
+    can_start: &dyn Fn(BlockPos) -> bool,
     difficulty: Difficulty,
 ) {
     let pending: Vec<(EntityId, BlockPos, i32)> = ents
@@ -1434,7 +1444,7 @@ pub fn start_pending_raids(
             pos,
             Some(amplifier),
             raids_rule,
-            can_start,
+            can_start(pos),
             difficulty,
         );
         ents.raids = raids;
@@ -1474,9 +1484,63 @@ pub fn update_omen_views(ents: &mut Entities) {
     }
 }
 
+/// The raids of the level while one of them ticks: id, center and activity in list order.
+struct RaidSnapshot {
+    /// The ticking raid.
+    id: i32,
+    raids: Vec<(i32, BlockPos, bool)>,
+}
+
+impl RaidSnapshot {
+    /// `getRaidAt(pos)` with the ticking raid at `center`, active or not.
+    fn raid_id_at(&self, pos: BlockPos, center: BlockPos, active: bool) -> Option<i32> {
+        let mut best = None;
+        let mut closest = f64::from(VALID_RAID_RADIUS_SQR);
+        for &(rid, c, a) in &self.raids {
+            let (c, a) = if rid == self.id {
+                (center, active)
+            } else {
+                (c, a)
+            };
+            let d = c.dist_sqr(pos);
+            if a && d < closest {
+                best = Some(rid);
+                closest = d;
+            }
+        }
+        best
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `validPlayer` of a raid whose center moved this tick: the players near the new center
+    /// belong to it, the raid closer to the old one keeps its own.
+    #[test]
+    fn raid_bar_players_follow_the_moved_center() {
+        let snapshot = RaidSnapshot {
+            id: 1,
+            raids: vec![
+                (1, BlockPos::new(0, 64, 0), true),
+                (2, BlockPos::new(150, 64, 0), true),
+            ],
+        };
+        let near_new = BlockPos::new(100, 64, 0);
+        assert_eq!(
+            snapshot.raid_id_at(near_new, BlockPos::new(0, 64, 0), true),
+            Some(2)
+        );
+        assert_eq!(
+            snapshot.raid_id_at(near_new, BlockPos::new(90, 64, 0), true),
+            Some(1)
+        );
+        assert_eq!(
+            snapshot.raid_id_at(BlockPos::new(0, 64, 0), BlockPos::new(0, 64, 0), false),
+            None
+        );
+    }
 
     #[test]
     fn groups_by_difficulty_and_bonus_wave() {

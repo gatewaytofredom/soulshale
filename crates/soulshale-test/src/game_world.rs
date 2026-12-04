@@ -750,7 +750,12 @@ impl GameWorld {
         level.settings.difficulty = difficulty;
         // The world starts at day time 0 unless the scenario sets one; time advances with
         // `advance_time` (off by default).
-        let env = environment(spec, spec.time.unwrap_or(0), LevelWeather::default());
+        let env = environment(
+            spec,
+            spec.time.unwrap_or(0),
+            LevelWeather::default(),
+            &mut level,
+        );
         // What spawner blocks and creaking hearts read when the block entities tick.
         level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
             env,
@@ -2085,13 +2090,28 @@ fn path_type_name(t: mob::path::PathType) -> String {
     out
 }
 
-/// The overworld's environment at `day` ticks of the day in `weather`.
-fn environment(spec: &WorldSpec, day: i64, weather: LevelWeather) -> Environment {
-    Environment {
+/// The overworld's environment at `day` ticks of its clock in `weather`; sets the level's
+/// attribute inputs (the scenario world has one clock, which all overworld timelines follow).
+fn environment(
+    spec: &WorldSpec,
+    day: i64,
+    weather: LevelWeather,
+    level: &mut Level,
+) -> Environment {
+    let inputs = &mut level.attribute_inputs;
+    if inputs.dimension_type.is_empty() {
+        "minecraft:overworld".clone_into(&mut inputs.dimension_type);
+    }
+    inputs.set_clocks(std::iter::repeat_n(day, 8));
+    inputs.weather = Some((weather.rain(), weather.thunder()));
+    let mut env = Environment {
         sea_level: sea_level(spec),
         day_time: day,
-        ..Environment::overworld(day, weather.rain(), weather.thunder())
-    }
+        has_sky_light: true,
+        ..Environment::default()
+    };
+    env.set_attributes(&level.attribute_inputs);
+    env
 }
 
 /// The recorder's default game rules (`ScenarioRecorder.DEFAULT_RULES`: no random ticks, no
@@ -2449,7 +2469,7 @@ impl ScenarioWorld for GameWorld {
         }
         // `updateSkyBrightness`: what this tick's block ticks read of the sky.
         if self.env.day_time != self.clock_time || advance_weather {
-            self.env = environment(&self.spec, self.clock_time, weather);
+            self.env = environment(&self.spec, self.clock_time, weather, &mut self.level);
             self.level.spawner_env.env = self.env;
             self.level.entities.day_time = self.env.day_time;
         }

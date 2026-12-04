@@ -20,10 +20,19 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
     }
 }
 
+/// `EnvironmentAttributes.EYEBLOSSOM_OPEN` at `pos` (`None`: keep the state).
+fn eyeblossom_open(level: &Level, pos: BlockPos) -> Option<bool> {
+    level.tri_state_attribute_at(
+        crate::environment::attr::EYEBLOSSOM_OPEN,
+        crate::level::attributes::center(pos),
+        level.spawner_env.env.eyeblossom_open,
+    )
+}
+
 /// `FlowerPotBlock.randomTick` of a potted eyeblossom: it switches alone, with the long sound.
 fn potted_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let open = state.is(ids::POTTED_OPEN_EYEBLOSSOM);
-    if level.spawner_env.env.eyeblossom_open.unwrap_or(open) == open {
+    if eyeblossom_open(level, pos).unwrap_or(open) == open {
         return;
     }
     let opposite = if open {
@@ -54,7 +63,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 /// `tryChangingState` and the switch sound of the new type.
 fn switch(level: &mut Level, state: BlockState, pos: BlockPos, long: bool) {
     let open = state.is(ids::OPEN_EYEBLOSSOM);
-    let should_be_open = level.spawner_env.env.eyeblossom_open.unwrap_or(open);
+    let should_be_open = eyeblossom_open(level, pos).unwrap_or(open);
     if should_be_open == open {
         return;
     }

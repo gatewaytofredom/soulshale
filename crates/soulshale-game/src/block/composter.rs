@@ -134,16 +134,28 @@ impl IntProvider {
         }
     }
 
-    /// `getInt(context)` with the context's block state and random.
-    pub fn get<R: RandomSource>(&self, state: BlockState, random: &mut R) -> i32 {
+    /// `getInt(context)` with the context's block state and random, at `site` (the origin,
+    /// the interacting entity and the level that conditions of the full engine read).
+    pub fn get<R: RandomSource>(
+        &self,
+        site: Option<&ProviderSite<'_>>,
+        state: BlockState,
+        random: &mut R,
+    ) -> i32 {
         match self {
             IntProvider::Constant(n) => *n,
             IntProvider::Full(id) => {
                 let Some(data) = crate::player::play::game_data() else {
                     return 0;
                 };
+                let world = site.and_then(|s| {
+                    crate::loot::LevelLootWorld::of(s.level, &s.level.entities, s.source)
+                });
                 let ctx = crate::loot::LootContext {
                     block_state: Some(state),
+                    origin: site.map(|s| crate::level::attributes::center(s.pos)),
+                    interacting_entity: site.and_then(|s| s.source),
+                    world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
                     ..crate::loot::LootContext::empty()
                 };
                 match data.loot.compute_int(Some(id), None, &ctx, random) {
@@ -155,7 +167,7 @@ impl IntProvider {
                 .iter()
                 .find(|(c, _)| c.test(state))
                 .map_or(default.as_ref(), |(_, v)| v)
-                .get(state, random),
+                .get(site, state, random),
             IntProvider::Weighted(entries) => {
                 let total: i32 = entries.iter().map(|(_, w)| *w).sum();
                 if total <= 0 {
@@ -164,7 +176,7 @@ impl IntProvider {
                 let mut selection = random.next_int_bounded(total);
                 for (value, weight) in entries {
                     if selection < *weight {
-                        return value.get(state, random);
+                        return value.get(site, state, random);
                     }
                     selection -= weight;
                 }
@@ -348,6 +360,14 @@ pub fn empty(
     new_state
 }
 
+/// Where a provider of a block is read: the level, the block and the interacting entity.
+#[allow(missing_debug_implementations)]
+pub struct ProviderSite<'a> {
+    pub level: &'a Level,
+    pub pos: BlockPos,
+    pub source: Option<EntityId>,
+}
+
 /// `ComposterBlock.addLayer`.
 pub(super) fn add_layer(
     level: &mut Level,
@@ -356,7 +376,10 @@ pub(super) fn add_layer(
     pos: BlockPos,
     provider: &IntProvider,
 ) -> BlockState {
-    let layers = provider.get(state, level.random());
+    let mut random = level.lend_random();
+    let site = ProviderSite { level, pos, source };
+    let layers = provider.get(Some(&site), state, &mut random);
+    level.restore_random(random);
     if layers <= 0 {
         return state;
     }

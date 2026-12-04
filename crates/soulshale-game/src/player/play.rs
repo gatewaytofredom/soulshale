@@ -88,6 +88,21 @@ impl crate::predicate::EntityTags for GameData {
     }
 }
 
+/// The server's language table (`en_us`): texts the simulation compares as strings
+/// (`Component.getString`).
+static LANGUAGE: std::sync::OnceLock<std::sync::Arc<soulshale_protocol::text::Language>> =
+    std::sync::OnceLock::new();
+
+/// Installs the server's language table (later calls are ignored).
+pub fn install_language(language: std::sync::Arc<soulshale_protocol::text::Language>) {
+    let _ = LANGUAGE.set(language);
+}
+
+/// The text of the translation key `key` in the server's language (`None`: the key shows).
+pub fn translate(key: &str) -> Option<String> {
+    LANGUAGE.get()?.get(key).map(str::to_owned)
+}
+
 static GAME_DATA: std::sync::RwLock<Option<std::sync::Arc<GameData>>> =
     std::sync::RwLock::new(None);
 
@@ -2113,7 +2128,7 @@ impl Digging {
             state = with;
         }
         if let Some(level) = ctx.level.level_mut() {
-            state = crate::block::creaking_heart::placement_state(level, state);
+            state = crate::block::creaking_heart::placement_state(level, state, target);
             // `canSurvive` with the light the placement rules take as met: crops and pitcher
             // pods need light 8, mushrooms less than 13 (`getRawBrightness(pos, 0)`).
             use soulshale_worldgen::behaviour::{Class, class_of_block};

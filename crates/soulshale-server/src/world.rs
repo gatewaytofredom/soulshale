@@ -1196,15 +1196,29 @@ impl ServerWorld {
             ctx.global,
             &self.dimension,
         );
-        soulshale_game::raid::start_pending_raids(
-            &mut self.level.entities,
-            ctx.global
-                .level
-                .rules()
-                .bool(soulshale_game::survival::rules::Rule::RAIDS),
-            crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
-            ctx.global.level.difficulty(),
-        );
+        {
+            // `CAN_START_RAID` at the raid's position.
+            let constant = crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid;
+            let mut ents = std::mem::take(&mut self.level.entities);
+            let level = &self.level;
+            let can_start = |pos: soulshale_base::BlockPos| match level.attribute_at(
+                soulshale_game::environment::attr::CAN_START_RAID,
+                soulshale_game::level::attributes::center(pos),
+            ) {
+                Some(soulshale_game::environment::Discrete::Bool(b)) => b,
+                _ => constant,
+            };
+            soulshale_game::raid::start_pending_raids(
+                &mut ents,
+                ctx.global
+                    .level
+                    .rules()
+                    .bool(soulshale_game::survival::rules::Rule::RAIDS),
+                &can_start,
+                ctx.global.level.difficulty(),
+            );
+            self.level.entities = ents;
+        }
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
             soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);

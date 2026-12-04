@@ -136,9 +136,13 @@ pub fn has_required_logs(level: &Level, state: BlockState, pos: BlockPos) -> boo
         })
 }
 
-/// `EnvironmentAttributes.CREAKING_ACTIVE` at the heart (the overworld's night).
-fn creaking_active(level: &Level) -> bool {
-    level.spawner_env.env.creaking_active
+/// `EnvironmentAttributes.CREAKING_ACTIVE` at the heart.
+fn creaking_active(level: &Level, pos: BlockPos) -> bool {
+    level.bool_attribute_at(
+        crate::environment::attr::CREAKING_ACTIVE,
+        crate::level::attributes::center(pos),
+        level.spawner_env.env.creaking_active,
+    )
 }
 
 /// `CreakingHeartBlock.updateState`: an uprooted heart between logs becomes awake or dormant.
@@ -146,7 +150,7 @@ fn update_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
     if has_required_logs(level, state, pos) && heart_state(state) == "uprooted" {
         state.set(
             "creaking_heart_state",
-            if creaking_active(level) {
+            if creaking_active(level, pos) {
                 "awake"
             } else {
                 "dormant"
@@ -158,8 +162,11 @@ fn update_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
 }
 
 /// `CreakingHeartBlock.getStateForPlacement` after the shape: awake at night.
-pub fn placement_state(level: &Level, state: BlockState) -> BlockState {
-    if state.is(ids::CREAKING_HEART) && heart_state(state) == "dormant" && creaking_active(level) {
+pub fn placement_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
+    if state.is(ids::CREAKING_HEART)
+        && heart_state(state) == "dormant"
+        && creaking_active(level, pos)
+    {
         state.set("creaking_heart_state", "awake")
     } else {
         state
@@ -348,7 +355,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         }
     } else if let Some(id) = protector(level, pos) {
         let persistent = level.entities.mob(id).is_some_and(|m| m.persistent);
-        if (!creaking_active(level) && !persistent)
+        if (!creaking_active(level, pos) && !persistent)
             || distance_to_creaking(level, pos) > DISTANCE_CREAKING_TOO_FAR
             || player_is_stuck_in(level, id)
         {
@@ -416,7 +423,7 @@ fn update_creaking_state(level: &Level, state: BlockState, pos: BlockPos) -> Blo
     } else {
         state.set(
             "creaking_heart_state",
-            if creaking_active(level) {
+            if creaking_active(level, pos) {
                 "awake"
             } else {
                 "dormant"

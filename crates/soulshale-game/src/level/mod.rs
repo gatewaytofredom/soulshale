@@ -11,6 +11,7 @@
 //! - [`Level::tick`] runs the world's simulation phases in Vanilla's order (scheduled block and
 //!   fluid ticks, random ticks, block events); entities tick in the world's entity phase.
 
+pub mod attributes;
 pub mod block_entity;
 pub mod border;
 pub mod difficulty;
@@ -610,6 +611,9 @@ pub struct Level {
     seed: i64,
     /// What spawner blocks read of this tick's rules and sky (set by the world each tick).
     pub spawner_env: crate::block::spawner::SpawnerEnv,
+    /// What the environment attribute layers read this tick besides the position (set by
+    /// the world with [`Self::spawner_env`]).
+    pub attribute_inputs: attributes::LevelEnvironment,
     /// The plugin hooks of this world; `None` without plugins, so hook sites cost one
     /// branch ([`Level::hooks_for`]).
     hooks: Option<Arc<dyn crate::hooks::GameHooks + Send>>,
@@ -742,6 +746,7 @@ impl Level {
             max_y,
             seed,
             spawner_env: crate::block::spawner::SpawnerEnv::default(),
+            attribute_inputs: attributes::LevelEnvironment::default(),
             command_runner: None,
             loot_access: None,
             hooks: None,

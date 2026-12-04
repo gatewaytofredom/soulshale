@@ -37,7 +37,11 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
     let difficulty = level.settings.difficulty;
     if !level.settings.spawning_monsters
         || difficulty == Difficulty::Peaceful
-        || !level.spawner_env.env.nether_portal_spawns_piglins
+        || !level.bool_attribute_at(
+            crate::environment::attr::NETHER_PORTAL_SPAWNS_PIGLIN,
+            crate::level::attributes::center(pos),
+            level.spawner_env.env.nether_portal_spawns_piglins,
+        )
         || level.random().next_int_bounded(2000) >= difficulty.id()
         || !any_player_close_enough_for_spawning(level, pos.chunk())
     {
