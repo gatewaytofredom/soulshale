@@ -261,6 +261,57 @@ pub fn discrete_attribute(name: &str) -> Option<u16> {
         .and_then(|i| u16::try_from(i).ok())
 }
 
+/// Indices of the attributes the simulation reads, into [`DISCRETE_ATTRIBUTES`] and
+/// [`FLOAT_ATTRIBUTES`].
+pub mod attr {
+    pub const CAN_START_RAID: u16 = 2;
+    pub const BED_RULE: u16 = 4;
+    pub const STRAW_BED_RULE: u16 = 5;
+    pub const RESPAWN_ANCHOR_WORKS: u16 = 6;
+    pub const NETHER_PORTAL_SPAWNS_PIGLIN: u16 = 7;
+    pub const EYEBLOSSOM_OPEN: u16 = 10;
+    pub const CREAKING_ACTIVE: u16 = 13;
+    pub const BEES_STAY_IN_HIVE: u16 = 14;
+    pub const MONSTERS_BURN: u16 = 15;
+    pub const CAN_PILLAGER_PATROL_SPAWN: u16 = 16;
+    pub const SUN_ANGLE: u16 = 7;
+    pub const SKY_LIGHT_LEVEL: u16 = 13;
+    pub const TURTLE_EGG_HATCH_CHANCE: u16 = 14;
+    pub const SURFACE_SLIME_SPAWN_CHANCE: u16 = 15;
+    pub const CAT_WAKING_UP_GIFT_CHANCE: u16 = 16;
+}
+
+/// The default values of the discrete attributes, parsed once.
+static DISCRETE_DEFAULTS: std::sync::LazyLock<Box<[Discrete]>> = std::sync::LazyLock::new(|| {
+    (0..DISCRETE_ATTRIBUTES.len())
+        .map(|i| Discrete::default_of(u16::try_from(i).unwrap_or(u16::MAX)))
+        .collect()
+});
+
+/// A discrete value while the layers apply: booleans by value, other values borrowed from the
+/// layer that set them.
+#[derive(Clone, Copy)]
+enum DiscreteRef<'a> {
+    Bool(bool),
+    Ref(&'a Discrete),
+}
+
+impl DiscreteRef<'_> {
+    fn of(value: &Discrete) -> DiscreteRef<'_> {
+        match value {
+            Discrete::Bool(b) => DiscreteRef::Bool(*b),
+            other => DiscreteRef::Ref(other),
+        }
+    }
+
+    fn to_owned(self) -> Discrete {
+        match self {
+            DiscreteRef::Bool(b) => Discrete::Bool(b),
+            DiscreteRef::Ref(v) => v.clone(),
+        }
+    }
+}
+
 /// A value of a discrete attribute, normalised so that equal values compare equal
 /// (`value.equals(actual)`).
 #[derive(Clone, Debug, PartialEq)]
@@ -393,21 +444,26 @@ impl DiscreteModifier {
         })
     }
 
-    fn apply(&self, subject: &Discrete) -> Discrete {
-        let (Discrete::Bool(s), Discrete::Bool(a)) = (subject, &self.argument) else {
-            return self.argument.clone();
-        };
-        let (s, a) = (*s, *a);
-        Discrete::Bool(match self.op {
-            BoolOp::Override => a,
-            BoolOp::And => a && s,
-            BoolOp::Nand => !a || !s,
-            BoolOp::Or => a || s,
-            BoolOp::Nor => !a && !s,
-            BoolOp::Xor => a ^ s,
-            BoolOp::Xnor => a == s,
-        })
+    fn apply<'a>(&'a self, subject: DiscreteRef<'a>) -> DiscreteRef<'a> {
+        apply_op(self.op, subject, &self.argument)
     }
+}
+
+/// A discrete modifier with the argument `argument`: booleans combine, other values override.
+fn apply_op<'a>(op: BoolOp, subject: DiscreteRef<'a>, argument: &'a Discrete) -> DiscreteRef<'a> {
+    let (DiscreteRef::Bool(s), Discrete::Bool(a)) = (subject, argument) else {
+        return DiscreteRef::of(argument);
+    };
+    let a = *a;
+    DiscreteRef::Bool(match op {
+        BoolOp::Override => a,
+        BoolOp::And => a && s,
+        BoolOp::Nand => !a || !s,
+        BoolOp::Or => a || s,
+        BoolOp::Nor => !a && !s,
+        BoolOp::Xor => a ^ s,
+        BoolOp::Xnor => a == s,
+    })
 }
 
 /// The modifier of a discrete attribute's entry (booleans have `BOOLEAN_LIBRARY`).
@@ -1017,6 +1073,11 @@ pub struct EnvironmentAttributes {
     biomes: HashMap<String, Box<[(u16, Modifier)]>>,
     discrete_biomes: HashMap<String, Box<[(u16, DiscreteModifier)]>>,
     timelines: Vec<TimelineTracks>,
+    /// The attributes some biome changes (`isAffectedByPosition`): discrete ones by index in
+    /// the low 32 bits, float ones in the high 32 bits.
+    positional: u64,
+    /// The attributes a timeline or the weather changes, as bits like [`Self::positional`].
+    time_based: u64,
 }
 
 impl EnvironmentAttributes {
@@ -1084,7 +1145,7 @@ impl EnvironmentAttributes {
             })
             .collect();
         let mut discrete_biomes = HashMap::new();
-        let biomes = biomes
+        let biomes: HashMap<String, Box<[(u16, Modifier)]>> = biomes
             .into_iter()
             .map(|(id, json)| {
                 let discrete = discrete_map(json.get("attributes"));
@@ -1095,34 +1156,99 @@ impl EnvironmentAttributes {
             })
             .filter(|(_, map)| !map.is_empty())
             .collect();
+        let mut positional = 0u64;
+        for map in biomes.values() {
+            for (a, _) in map {
+                positional |= float_bit(*a);
+            }
+        }
+        for map in discrete_biomes.values() {
+            for (a, _) in map {
+                positional |= discrete_bit(*a);
+            }
+        }
+        let mut time_based = discrete_bit(attr::BEES_STAY_IN_HIVE);
+        for name in [
+            "minecraft:gameplay/sky_light_level",
+            "minecraft:visual/sky_light_factor",
+            "minecraft:visual/star_brightness",
+        ] {
+            time_based |= float_attribute(name).map_or(0, float_bit);
+        }
+        for t in &compiled {
+            for (a, _) in &t.tracks {
+                time_based |= float_bit(*a);
+            }
+            for (a, _) in &t.discrete {
+                time_based |= discrete_bit(*a);
+            }
+        }
         EnvironmentAttributes {
             dimension_types,
             biomes,
             discrete_biomes,
             timelines: compiled,
+            positional,
+            time_based,
         }
+    }
+
+    /// The attributes a timeline or the weather changes: the others keep the dimension type's
+    /// constant value where no biome changes them.
+    pub fn time_based(&self) -> u64 {
+        self.time_based
+    }
+
+    /// The attributes some biome changes, as [`discrete_bit`]s and [`float_bit`]s: the others
+    /// have their dimension value at every position.
+    pub fn positional(&self) -> u64 {
+        self.positional
     }
 
     /// `EnvironmentAttributeSystem.getValue` (with a biome) or `getDimensionValue` (without)
     /// of the discrete attribute `attribute`: the dimension type's value, the biome's, the
     /// timelines' and the weather's (`bees_stay_in_hive` once it fully rains).
     pub fn discrete_value(&self, attribute: u16, at: &Sample<'_>) -> Discrete {
-        let mut value = Discrete::default_of(attribute);
-        let find = |map: &[(u16, DiscreteModifier)]| {
+        self.discrete_ref(attribute, at).to_owned()
+    }
+
+    /// [`Self::discrete_value`] of a boolean attribute (false for other attributes).
+    pub fn bool_value(&self, attribute: u16, at: &Sample<'_>) -> bool {
+        matches!(self.discrete_ref(attribute, at), DiscreteRef::Bool(true))
+    }
+
+    /// [`Self::discrete_value`] of a `TriState` attribute: `None` for `default`.
+    pub fn tri_state_value(&self, attribute: u16, at: &Sample<'_>) -> Option<bool> {
+        match self.discrete_ref(attribute, at) {
+            DiscreteRef::Ref(Discrete::Name(n)) => match &**n {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn discrete_ref<'s>(&'s self, attribute: u16, at: &Sample<'_>) -> DiscreteRef<'s> {
+        let Some(default) = DISCRETE_DEFAULTS.get(usize::from(attribute)) else {
+            return DiscreteRef::Bool(false);
+        };
+        let mut value = DiscreteRef::of(default);
+        let find = |map: &'s [(u16, DiscreteModifier)]| {
             map.binary_search_by_key(&attribute, |(a, _)| *a)
                 .ok()
-                .map(|i| map[i].1.clone())
+                .map(|i| &map[i].1)
         };
         let dimension = self.dimension_types.get(at.dimension_type);
         if let Some(m) = dimension.and_then(|d| find(&d.discrete)) {
-            value = m.apply(&value);
+            value = m.apply(value);
         }
         if let Some(m) = at
             .biome
             .and_then(|b| self.discrete_biomes.get(b))
             .and_then(|map| find(map))
         {
-            value = m.apply(&value);
+            value = m.apply(value);
         }
         for &t in dimension.map_or(&[][..], |d| &d.timelines) {
             let Some(tracks) = self.timelines.get(t) else {
@@ -1133,23 +1259,17 @@ impl EnvironmentAttributes {
                 .binary_search_by_key(&attribute, |(a, _)| *a)
             {
                 let track = &tracks.discrete[i].1;
-                let m = DiscreteModifier {
-                    op: track.op,
-                    argument: track.sample((at.clock_ticks)(track.clock)).clone(),
-                };
-                value = m.apply(&value);
+                let argument = track.sample((at.clock_ticks)(track.clock));
+                value = apply_op(track.op, value, argument);
             }
         }
         if let Some((rain_level, thunder)) = at.weather
-            && DISCRETE_ATTRIBUTES
-                .get(usize::from(attribute))
-                .map(|a| a.name)
-                == Some("minecraft:gameplay/bees_stay_in_hive")
+            && attribute == attr::BEES_STAY_IN_HIVE
             // `WeatherAttributes.addLayer`: a boolean's state-change lerp is `ofStep(0)`, so
             // any rain or thunder sets it.
             && (rain_level - thunder > 0.0 || thunder > 0.0)
         {
-            value = Discrete::Bool(true);
+            value = DiscreteRef::Bool(true);
         }
         value
     }
@@ -1204,5 +1324,149 @@ impl EnvironmentAttributes {
         } else {
             value
         }
+    }
+}
+
+/// The bit of the discrete attribute `attribute` in [`EnvironmentAttributes::positional`].
+pub const fn discrete_bit(attribute: u16) -> u64 {
+    if attribute < 32 { 1 << attribute } else { 0 }
+}
+
+/// The bit of the float attribute `attribute` in [`EnvironmentAttributes::positional`].
+pub const fn float_bit(attribute: u16) -> u64 {
+    if attribute < 32 {
+        1 << (attribute + 32)
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attribute_indices_match_the_registry() {
+        let d = |i: u16| DISCRETE_ATTRIBUTES[usize::from(i)].name;
+        let f = |i: u16| FLOAT_ATTRIBUTES[usize::from(i)].name;
+        assert_eq!(d(attr::CAN_START_RAID), "minecraft:gameplay/can_start_raid");
+        assert_eq!(d(attr::BED_RULE), "minecraft:gameplay/bed_rule");
+        assert_eq!(d(attr::STRAW_BED_RULE), "minecraft:gameplay/straw_bed_rule");
+        assert_eq!(
+            d(attr::RESPAWN_ANCHOR_WORKS),
+            "minecraft:gameplay/respawn_anchor_works"
+        );
+        assert_eq!(
+            d(attr::NETHER_PORTAL_SPAWNS_PIGLIN),
+            "minecraft:gameplay/nether_portal_spawns_piglin"
+        );
+        assert_eq!(
+            d(attr::EYEBLOSSOM_OPEN),
+            "minecraft:gameplay/eyeblossom_open"
+        );
+        assert_eq!(
+            d(attr::CREAKING_ACTIVE),
+            "minecraft:gameplay/creaking_active"
+        );
+        assert_eq!(
+            d(attr::BEES_STAY_IN_HIVE),
+            "minecraft:gameplay/bees_stay_in_hive"
+        );
+        assert_eq!(d(attr::MONSTERS_BURN), "minecraft:gameplay/monsters_burn");
+        assert_eq!(
+            d(attr::CAN_PILLAGER_PATROL_SPAWN),
+            "minecraft:gameplay/can_pillager_patrol_spawn"
+        );
+        assert_eq!(f(attr::SUN_ANGLE), "minecraft:visual/sun_angle");
+        assert_eq!(
+            f(attr::SKY_LIGHT_LEVEL),
+            "minecraft:gameplay/sky_light_level"
+        );
+        assert_eq!(
+            f(attr::TURTLE_EGG_HATCH_CHANCE),
+            "minecraft:gameplay/turtle_egg_hatch_chance"
+        );
+        assert_eq!(
+            f(attr::SURFACE_SLIME_SPAWN_CHANCE),
+            "minecraft:gameplay/surface_slime_spawn_chance"
+        );
+        assert_eq!(
+            f(attr::CAT_WAKING_UP_GIFT_CHANCE),
+            "minecraft:gameplay/cat_waking_up_gift_chance"
+        );
+    }
+
+    /// The `day` and `early_game` timelines as Vanilla 26.3 ships them (trimmed to the tracks
+    /// the simulation reads), a biome that wakes creakings and a rain layer.
+    #[test]
+    fn timeline_biome_and_weather_layers() {
+        let day: Value = serde_json::from_str(
+            r#"{"clock":"minecraft:overworld","period_ticks":24000,"tracks":{
+            "minecraft:gameplay/monsters_burn":{"keyframes":[{"ticks":12542,"value":false},{"ticks":23460,"value":true}],"modifier":"or"},
+            "minecraft:gameplay/bees_stay_in_hive":{"keyframes":[{"ticks":12542,"value":true},{"ticks":23460,"value":false}],"modifier":"or"},
+            "minecraft:gameplay/eyeblossom_open":{"keyframes":[{"ticks":12600,"value":true},{"ticks":23401,"value":false}]},
+            "minecraft:gameplay/sky_light_level":{"keyframes":[{"ticks":133,"value":1.0},{"ticks":11867,"value":1.0},{"ticks":13670,"value":0.26666668},{"ticks":22330,"value":0.26666668}],"modifier":"multiply"}}}"#,
+        )
+        .unwrap_or_default();
+        let early: Value = serde_json::from_str(
+            r#"{"clock":"minecraft:overworld","tracks":{"minecraft:gameplay/can_pillager_patrol_spawn":{"keyframes":[{"ticks":0,"value":false},{"ticks":120000,"value":true}],"modifier":"and"}}}"#,
+        )
+        .unwrap_or_default();
+        let overworld: Value = serde_json::from_str(r##"{"timelines":"#minecraft:in_overworld"}"##)
+            .unwrap_or_default();
+        let biome: Value = serde_json::from_str(
+            r#"{"attributes":{"minecraft:gameplay/creaking_active":{"modifier":"or","argument":true}}}"#,
+        )
+        .unwrap_or_default();
+        let env = EnvironmentAttributes::load(
+            [("minecraft:overworld", &overworld)],
+            [("test:shade", &biome)],
+            [
+                ("minecraft:day", &day, 0),
+                ("minecraft:early_game", &early, 0),
+            ],
+            &|tag| {
+                if tag == "minecraft:in_overworld" {
+                    vec![
+                        "minecraft:day".to_owned(),
+                        "minecraft:early_game".to_owned(),
+                    ]
+                } else {
+                    Vec::new()
+                }
+            },
+        );
+        assert_eq!(env.positional(), discrete_bit(attr::CREAKING_ACTIVE));
+        let at = |ticks: i64, biome: Option<&'static str>, weather: Option<(f32, f32)>| {
+            let clock = move |_: usize| ticks;
+            let sample = Sample {
+                dimension_type: "minecraft:overworld",
+                biome,
+                clock_ticks: &clock,
+                weather,
+            };
+            (
+                env.bool_value(attr::MONSTERS_BURN, &sample),
+                env.bool_value(attr::BEES_STAY_IN_HIVE, &sample),
+                env.tri_state_value(attr::EYEBLOSSOM_OPEN, &sample),
+                env.bool_value(attr::CAN_PILLAGER_PATROL_SPAWN, &sample),
+                env.float_value(attr::SKY_LIGHT_LEVEL, &sample),
+                env.bool_value(attr::CREAKING_ACTIVE, &sample),
+            )
+        };
+        assert_eq!(
+            at(6000, None, None),
+            (true, false, Some(false), false, 15.0, false)
+        );
+        assert_eq!(
+            at(18000, None, None),
+            (false, true, Some(true), false, 4.0, false)
+        );
+        assert!(at(126_000, None, None).3);
+        // The biome layer comes before the timelines: the day still makes monsters burn.
+        assert!(at(6000, Some("test:shade"), None).5);
+        assert!(at(6000, Some("test:shade"), None).0);
+        assert!(at(6000, None, Some((1.0, 0.0))).1);
+        assert!(at(6000, None, Some((1.0, 0.0))).4 < 15.0);
     }
 }

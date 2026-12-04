@@ -50,6 +50,7 @@ pub(crate) mod overload;
 /// ([`ServerWorld::pump_chunks`]).
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
+mod raids;
 mod travel;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
@@ -293,7 +294,7 @@ impl ServerWorld {
         }
         let mut packets = ChunkPackets::default();
         packets.set_anti_xray(&rules.anti_xray, &dimension);
-        packets.set_recompression(rules.chunks.packet_recompression);
+        packets.set_rules(&rules.chunks);
         let rule_simulation_distance =
             u8::try_from(level.chunks.settings().simulation_distance).unwrap_or(10);
         let rule_view_distance = u8::try_from(level.chunks.settings().view_distance).unwrap_or(10);
@@ -756,7 +757,7 @@ impl ServerWorld {
                 &self
                     .packets
                     .source(&self.level.chunks, &self.level.block_entities),
-                self.rules.chunks.fast_view_fill,
+                (self.rules.chunks.fast_view_fill, self.rules.chunks.min_rate),
             );
         }
     }
@@ -862,8 +863,7 @@ impl ServerWorld {
         self.mobs.set_rules(&rules);
         self.packets
             .set_anti_xray(&rules.anti_xray, &self.dimension);
-        self.packets
-            .set_recompression(rules.chunks.packet_recompression);
+        self.packets.set_rules(&rules.chunks);
         self.rules = rules;
     }
 
@@ -1205,15 +1205,7 @@ impl ServerWorld {
             ctx.global,
             &self.dimension,
         );
-        soulshale_game::raid::start_pending_raids(
-            &mut self.level.entities,
-            ctx.global
-                .level
-                .rules()
-                .bool(soulshale_game::survival::rules::Rule::RAIDS),
-            crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
-            ctx.global.level.difficulty(),
-        );
+        self.start_pending_raids(ctx.global);
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
             soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
@@ -1659,7 +1651,17 @@ impl ServerWorld {
         self.viewers.clear();
         self.entity_updates.clear();
         self.moved_viewers.clear();
-        for (entity, player) in self.level.entities.players.iter_mut() {
+        let ents = &mut self.level.entities;
+        for (entity, player) in ents.players.iter_mut() {
+            // What `ServerPlayer.broadcastToPlayer` reads of the player.
+            if let Some(mut e) = ents.store.get_mut(entity) {
+                let spectator = player.game_mode == soulshale_config::GameMode::Spectator;
+                e.set_flags(soulshale_world::entity::EntityFlags::SPECTATOR, spectator);
+                e.set_flags(
+                    soulshale_world::entity::EntityFlags::CAMERA_ELSEWHERE,
+                    spectator && player.connection.camera.is_some(),
+                );
+            }
             let view_center = player.chunk_view.center;
             self.viewers.push(Viewer {
                 entity,

@@ -68,7 +68,7 @@ pub fn throw(
         e.flags().contains(EntityFlags::ON_GROUND),
         e.uuid(),
     );
-    let eye = crate::survival::player::eye_height(e.dims().height);
+    let eye = crate::player::player_eye_height(ents, player);
     let pitch = 0.4 / (env.random.next_float() * 0.4 + 0.8);
     play_sound(
         env.out,

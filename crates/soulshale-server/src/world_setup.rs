@@ -752,6 +752,8 @@ pub(crate) struct ChunkPackets {
     /// The [`Chunks::light_stamp`] of cached packets encoded while their chunk had a light
     /// change not broadcast yet.
     stamps: RefCell<FxHashMap<ChunkPos, u64>>,
+    /// `performance.chunks.fast-view-fill`: chunks go out once full, not once they tick.
+    when_full: bool,
 }
 
 impl ChunkPackets {
@@ -764,8 +766,10 @@ impl ChunkPackets {
         self.changes.shrink_to_fit();
     }
 
-    /// Applies `performance.chunks.packet-recompression`.
-    pub(crate) fn set_recompression(&mut self, level: u8) {
+    /// Applies `performance.chunks.packet-recompression` and `fast-view-fill`.
+    pub(crate) fn set_rules(&mut self, rules: &soulshale_config::ChunkRules) {
+        self.when_full = rules.fast_view_fill;
+        let level = rules.packet_recompression;
         self.recompress_level = level;
         if level == 0 {
             *self.reused.get_mut() = FxHashSet::default();
@@ -934,6 +938,7 @@ impl ChunkPackets {
             block_entities,
             cache: &self.cache,
             stamps: &self.stamps,
+            when_full: self.when_full,
             reused: (self.recompress_level > 0).then_some(&self.reused),
             anti_xray: self.anti_xray.as_ref(),
         }
@@ -958,6 +963,8 @@ pub(crate) struct WorldChunkSource<'a> {
     block_entities: &'a soulshale_game::level::BlockEntities,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
     stamps: &'a RefCell<FxHashMap<ChunkPos, u64>>,
+    /// [`ChunkPackets::when_full`].
+    when_full: bool,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
     anti_xray: Option<&'a crate::anti_xray::AntiXray>,
@@ -965,7 +972,11 @@ pub(crate) struct WorldChunkSource<'a> {
 
 impl ChunkSource for WorldChunkSource<'_> {
     fn is_ready(&self, pos: ChunkPos) -> bool {
-        self.chunks.is_ready_to_send(pos)
+        if self.when_full {
+            self.chunks.is_loaded_full(pos)
+        } else {
+            self.chunks.is_ready_to_send(pos)
+        }
     }
 
     fn light_stamp(&self, pos: ChunkPos) -> u64 {
@@ -973,7 +984,7 @@ impl ChunkSource for WorldChunkSource<'_> {
     }
 
     fn chunk_packet(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {
-        if !self.chunks.is_ready_to_send(pos) {
+        if !self.is_ready(pos) {
             return None;
         }
         if let Some(packet) = self.cache.borrow_mut().get_mut(&pos) {

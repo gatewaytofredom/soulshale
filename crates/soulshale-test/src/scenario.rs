@@ -55,7 +55,8 @@
 //!   Scenario entities start in the overworld; the level random of every dimension starts
 //!   from the world seed.
 //! - `client_attributes`: with `client_view`, the view also holds the players' own attribute
-//!   values (`attr`, from `update_attributes`).
+//!   values (`attr`, from `update_attributes`) and those of other entities, once they differ
+//!   from their type's defaults.
 //! - `client_combat`: with `client_view`, the view also holds the combat packets the players
 //!   got: motion, hurt animation, damage events, animations, teleports and rotations.
 //! - `client_effects`: with `client_view`, the view also holds the sounds and hand swings

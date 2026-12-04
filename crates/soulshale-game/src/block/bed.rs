@@ -126,12 +126,38 @@ pub fn is_straw_bed(state: BlockState) -> bool {
     state.block().info().kind == BlockKind::StrawBedBlock
 }
 
-/// `getBedRule(level, pos)`: the dimension's rule for this kind of bed.
-pub fn bed_rule(level: &Level, state: BlockState) -> &BedRule {
-    if is_straw_bed(state) {
+/// `getBedRule(level, pos)`: the `bed_rule` (`straw_bed_rule`) attribute at `pos` for this
+/// kind of bed; the dimension's rule where nothing else changes it.
+pub fn bed_rule(level: &Level, state: BlockState, pos: BlockPos) -> std::borrow::Cow<'_, BedRule> {
+    use crate::environment::{Discrete, attr};
+    let straw = is_straw_bed(state);
+    let attribute = if straw {
+        attr::STRAW_BED_RULE
+    } else {
+        attr::BED_RULE
+    };
+    if let Some(Discrete::Record(v)) =
+        level.attribute_at(attribute, crate::level::attributes::center(pos))
+        && let Some(rule) = BedRule::from_json(&v)
+    {
+        return std::borrow::Cow::Owned(rule);
+    }
+    std::borrow::Cow::Borrowed(if straw {
         &level.settings.straw_bed_rule
     } else {
         &level.settings.bed_rule
+    })
+}
+
+/// `RespawnAnchorBlock.canSetSpawn`: the `respawn_anchor_works` attribute at `pos`.
+pub fn respawn_anchor_works(level: &Level, pos: BlockPos) -> bool {
+    use crate::environment::{Discrete, attr};
+    match level.attribute_at(
+        attr::RESPAWN_ANCHOR_WORKS,
+        crate::level::attributes::center(pos),
+    ) {
+        Some(Discrete::Bool(b)) => b,
+        _ => level.settings.respawn_anchor_works,
     }
 }
 
@@ -477,7 +503,7 @@ fn anchor_use_without_item(
     if charges(state) == 0 {
         return Interaction::Pass;
     }
-    if !level.settings.respawn_anchor_works {
+    if !respawn_anchor_works(level, pos) {
         explode_anchor(level, pos);
         return Interaction::SuccessServer;
     }

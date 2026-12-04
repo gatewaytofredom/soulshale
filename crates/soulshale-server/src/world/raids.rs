@@ -1,0 +1,33 @@
+//! Starting the raids of players with Bad Omen.
+
+use soulshale_game::environment::{Discrete, attr};
+use soulshale_game::level::attributes::center;
+
+use super::ServerWorld;
+use crate::global::Global;
+
+impl ServerWorld {
+    /// `Raids.tick`'s start of pending raids, where `CAN_START_RAID` allows it at the raid's
+    /// position.
+    pub(super) fn start_pending_raids(&mut self, global: &Global) {
+        let constant = crate::mobs::dimension_facts(global, &self.dimension).can_start_raid;
+        let mut ents = std::mem::take(&mut self.level.entities);
+        let level = &self.level;
+        let can_start = |pos: soulshale_base::BlockPos| match level
+            .attribute_at(attr::CAN_START_RAID, center(pos))
+        {
+            Some(Discrete::Bool(b)) => b,
+            _ => constant,
+        };
+        soulshale_game::raid::start_pending_raids(
+            &mut ents,
+            global
+                .level
+                .rules()
+                .bool(soulshale_game::survival::rules::Rule::RAIDS),
+            &can_start,
+            global.level.difficulty(),
+        );
+        self.level.entities = ents;
+    }
+}

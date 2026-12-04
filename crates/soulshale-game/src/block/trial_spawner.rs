@@ -645,20 +645,6 @@ fn pos_long(pos: BlockPos) -> i64 {
         | (i64::from(pos.y) & 0xFFF)
 }
 
-/// The eye height of a player of the given box height (`Player` poses).
-fn player_eye(height: f32) -> f64 {
-    let eye: f32 = if height >= 1.8 {
-        1.62
-    } else if height >= 1.5 {
-        1.27
-    } else if height >= 0.6 {
-        0.4
-    } else {
-        0.2
-    };
-    f64::from(eye)
-}
-
 /// `inLineOfSight(level, origin, dest)`: the ray from `dest` hits nothing before the origin's
 /// block (`ClipContext.Block.VISUAL`: glass, grates and bars do not block it).
 pub fn in_line_of_sight(level: &Level, origin: Vec3, dest: Vec3) -> bool {
@@ -693,7 +679,11 @@ pub fn detect_players(
         if block.dist_sqr(pos) >= range * range {
             continue;
         }
-        let eye = Vec3::new(at.x, at.y + player_eye(e.dims().height), at.z);
+        let eye = Vec3::new(
+            at.x,
+            at.y + crate::player::player_eye_height(&level.entities, id),
+            at.z,
+        );
         if sight && !in_line_of_sight(level, center(pos), eye) {
             continue;
         }
@@ -766,7 +756,11 @@ fn try_detect_players(level: &mut Level, pos: BlockPos, state: TrialState) {
         }
         if let Some(e) = level.entities.store.get(player) {
             let at = e.pos();
-            let eye = BlockPos::containing(at.x, at.y + player_eye(e.dims().height), at.z);
+            let eye = BlockPos::containing(
+                at.x,
+                at.y + crate::player::player_eye_height(&level.entities, player),
+                at.z,
+            );
             level.level_event(None, 3020, eye, 0);
         }
         apply_ominous(level, pos);
