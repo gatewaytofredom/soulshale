@@ -4,7 +4,7 @@
 use crate::Shared;
 use crate::auth::{AuthResult, is_valid_player_name, server_hash};
 use crate::connections::Holds;
-use crate::limits::{ConnectionGuard, RateLimiter};
+use crate::limits::{ByteBudget, ConnectionGuard, RateLimiter};
 use crate::outbound::{Out, Outbound};
 use crate::player::{Injected, Joined, Latency, LoginAnswer, LoginCheck};
 use crate::velocity;
@@ -121,6 +121,8 @@ pub(crate) struct Conn {
     deadline: Option<Instant>,
     last_read: Instant,
     rate: RateLimiter,
+    /// Decompressed bytes the client may send (`max_inbound_bytes_per_second`).
+    bytes: Option<ByteBudget>,
     keepalive: KeepAlive,
     vouched: Option<GameProfile>,
     guard: Option<ConnectionGuard>,
@@ -303,6 +305,10 @@ impl Conn {
         let now = Instant::now();
         let shared_max_inbound = shared.config.max_inbound_packets;
         let rate = RateLimiter::new(shared.config.rate_limits);
+        let bytes = ByteBudget::new(
+            shared.config.max_inbound_bytes_per_second,
+            soulshale_protocol::compress::MAX_UNCOMPRESSED,
+        );
         let connection = out.connection();
         let details = Arc::new(crate::player::ClientDetails::new(out.sent_log()));
         Self {
@@ -314,6 +320,7 @@ impl Conn {
             state: State::Handshake,
             last_read: now,
             rate,
+            bytes,
             keepalive: KeepAlive {
                 enabled: false,
                 next: now,
@@ -597,12 +604,21 @@ impl Conn {
             if let Source::Tcp { decoder, .. } = &mut self.source
                 && let Some(frame) = decoder.next_frame()?
             {
+                if self.bytes.as_mut().is_some_and(|b| !b.take(frame.len())) {
+                    log::warn!("{} exceeded the inbound byte limit", self.who());
+                    return Err(kick(Component::translatable(
+                        "disconnect.exceeded_packet_rate",
+                        vec![],
+                    )));
+                }
                 match &mut self.adapter {
                     None => deliver!(self, decode, frame),
-                    Some(a) => match a.translate(frame)? {
-                        Some(t) => deliver!(self, decode, t),
-                        None => continue,
-                    },
+                    // Packets the translation drops count against the rate limits too.
+                    Some(a) => {
+                        if let Some(t) = a.translate(frame)? {
+                            deliver!(self, decode, t);
+                        }
+                    }
                 }
                 self.cancelled()?;
                 continue;
@@ -630,10 +646,11 @@ impl Conn {
                             }
                             match &mut self.adapter {
                                 None => deliver!(self, decode, &f),
-                                Some(a) => match a.translate(&f)? {
-                                    Some(t) => deliver!(self, decode, t),
-                                    None => continue,
-                                },
+                                Some(a) => {
+                                    if let Some(t) = a.translate(&f)? {
+                                        deliver!(self, decode, t);
+                                    }
+                                }
                             }
                             self.cancelled()?;
                         }
@@ -863,13 +880,15 @@ impl Conn {
                 ServerboundLogin::Key(key) => key,
                 other => return Err(unexpected_login(&other, "expected key")),
             };
-            let secret: [u8; 16] = keys
-                .decrypt(&key.shared_secret.0)
-                .and_then(|s| <[u8; 16]>::try_from(s.as_slice()).ok())
-                .ok_or(Error::Invalid("shared secret"))?;
-            if keys.decrypt(&key.challenge.0).as_deref() != Some(&challenge[..]) {
-                return Err(Error::Invalid("challenge").into());
-            }
+            // RSA off the I/O threads, bounded in number and by the login deadline.
+            let rsa = Arc::clone(&shared);
+            let secret = crate::auth::off_io(&shared.rsa_permits, self.deadline, move || {
+                let keys = rsa.keys.as_ref().ok_or("key pair")?;
+                keys.decrypt_response(&key.shared_secret.0, &key.challenge.0, &challenge)
+            })
+            .await
+            .ok_or(End::Timeout)?
+            .map_err(Error::Invalid)?;
             if let Source::Tcp { decoder, .. } = &mut self.source {
                 decoder.enable_encryption(&secret);
             }
@@ -1000,6 +1019,9 @@ impl Conn {
         };
         match velocity::decode(&secret, &payload.0) {
             Ok(f) if f.profile.name == name && is_valid_player_name(&f.profile.name) => {
+                // A proxy: its players share its address, so it is exempt from the per-IP
+                // limits from now on.
+                self.shared.limiter.trust(self.addr.ip());
                 self.addr = SocketAddr::new(f.address, self.addr.port());
                 let link = link.and_then(|a| velocity::link_verify(&secret, &link_request, &a.0));
                 Ok(Some((f.profile, link)))
@@ -1012,12 +1034,14 @@ impl Conn {
     }
 
     async fn authenticate(&mut self, name: String, hash: String) -> Result<GameProfile> {
-        let _permit = self
-            .shared
-            .auth_permits
-            .acquire()
-            .await
-            .map_err(|_| End::Closed(None))?;
+        let acquire = self.shared.auth_permits.acquire();
+        let _permit = match self.deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline, acquire)
+                .await
+                .map_err(|_| End::Timeout)?,
+            None => acquire.await,
+        }
+        .map_err(|_| End::Closed(None))?;
         let auth = Arc::clone(&self.shared.authenticator);
         let ip = self
             .shared
