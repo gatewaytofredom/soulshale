@@ -156,6 +156,8 @@ typedef struct SsBorderInfo SsBorderInfo;
 typedef struct SsExplosionSpec SsExplosionSpec;
 typedef struct SsRaySpec SsRaySpec;
 typedef struct SsRayHit SsRayHit;
+typedef struct SsFeatureSpec SsFeatureSpec;
+typedef struct SsFeatureBlock SsFeatureBlock;
 typedef struct SsMoveQuery SsMoveQuery;
 typedef struct SsMoveResult SsMoveResult;
 typedef struct SsLight SsLight;
@@ -515,6 +517,9 @@ typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(v
 typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityInfo *item); } SsListSink_EntityInfo;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_FeatureBlock { uint32_t size; void *state; void (*push)(void *state, const SsFeatureBlock *item); } SsListSink_FeatureBlock;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_GoalInfo { uint32_t size; void *state; void (*push)(void *state, const SsGoalInfo *item); } SsListSink_GoalInfo;
 
 /** Receives a list one element after another. */
@@ -552,6 +557,9 @@ typedef struct SsListSink_WorldHandle { uint32_t size; void *state; void (*push)
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_WorldInfo { uint32_t size; void *state; void (*push)(void *state, const SsWorldInfo *item); } SsListSink_WorldInfo;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_i64 { uint32_t size; void *state; void (*push)(void *state, const int64_t *item); } SsListSink_i64;
 
 /**
  * The plugin's entry point, exported as `soulshale_plugin_abi`.
@@ -4622,6 +4630,51 @@ struct SsRayHit {
 };
 
 /**
+ * A configured feature to place (`place_feature`).
+ */
+struct SsFeatureSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The configured feature's key (`minecraft:worldgen/feature`), e.g.
+     * `minecraft:fancy_oak`.
+     */
+    SsStr feature;
+    /**
+     * Where it grows from, as a sapling's position.
+     */
+    SsBlockPos origin;
+    /**
+     * Bits of `feature_flag`.
+     */
+    uint32_t flags;
+    /**
+     * The random's seed with `feature_flag::SEEDED`.
+     */
+    int64_t seed;
+};
+
+/**
+ * A block a feature set (`place_feature`).
+ */
+struct SsFeatureBlock {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Where.
+     */
+    SsBlockPos pos;
+    /**
+     * Its numeric block state after the feature.
+     */
+    SsBlockState state;
+};
+
+/**
  * A movement to collide (`collide_move`).
  */
 struct SsMoveQuery {
@@ -6524,7 +6577,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 3
+#define SS_WORLDS_MINOR 4
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -6667,6 +6720,17 @@ struct SsWorlds {
      * world that is not loaded.
      */
     SsStatus (*set_simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
+    /**
+     * Since 2.4. Places a tree-like configured feature of the data packs (types `tree`,
+     * `huge_fungus`, `huge_red_mushroom`, `huge_brown_mushroom` and `chorus_plant`) at
+     * `origin` as a growing sapling does (`ConfiguredFeature.place` on the live world, its
+     * blocks set with neighbour updates); `feature_flag::CAPTURE` only answers what it
+     * would set. The result lists each block it set once, in order, with its state after;
+     * none when it did not place (no soil or room, or a chunk of the 3 × 3 around `origin`
+     * is not loaded). `status::NOT_FOUND` for another feature,
+     * `status::INVALID_ARGUMENT` for an origin outside the world.
+     */
+    SsStatus (*place_feature)(SsContext *ctx, SsWorldHandle world, const SsFeatureSpec *spec, const SsListSink_FeatureBlock *out);
 };
 
 /**
@@ -6769,7 +6833,7 @@ struct SsBlocks {
  */
 #define SS_CHUNKS_NAME "soulshale.chunks"
 #define SS_CHUNKS_MAJOR 2
-#define SS_CHUNKS_MINOR 1
+#define SS_CHUNKS_MINOR 2
 struct SsChunks {
     uint32_t size;
     uint16_t major;
@@ -6839,6 +6903,29 @@ struct SsChunks {
      * world's coordinate limits; when refused, `spec.drop` does not run.
      */
     SsStatus (*request)(SsPluginId plugin, SsWorldHandle world, int32_t x, int32_t z, uint32_t flags, const SsChunkRequestSpec *spec, uint64_t *out);
+    /**
+     * Since 2.2. Unloads a chunk soon (`World.unloadChunk`): one that no ticket keeps
+     * loaded (no player sees it, not force-loaded, no plugin ticket) unloads within the
+     * next two ticks instead of after the world's unload delay, its entities and block
+     * entities written back first; without `save` its block changes since the last save
+     * are not saved. Answers 0 when a ticket keeps it loaded, non-zero otherwise (also for
+     * a chunk that is not loaded).
+     */
+    SsStatus (*unload)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, SsBool save, SsBool *out);
+    /**
+     * Since 2.2. Whether a chunk is force-loaded (`/forceload`, `set_force_loaded`).
+     */
+    SsStatus (*is_force_loaded)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, SsBool *out);
+    /**
+     * Since 2.2. The force-loaded chunks, each packed as Vanilla's `ChunkPos.toLong`: x in
+     * the low 32 bits, z in the high ones.
+     */
+    SsStatus (*force_loaded)(SsContext *ctx, SsWorldHandle world, const SsListSink_i64 *out);
+    /**
+     * Since 2.2. Sends a chunk again to the players that see it (`World.refreshChunk`),
+     * with their next chunk batch. Answers whether the chunk is loaded.
+     */
+    SsStatus (*refresh)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, SsBool *out);
 };
 
 /**
@@ -8280,6 +8367,14 @@ struct SsMaps {
 #define SS_RAYTRACE_FLAG_BLOCKS 1u
 #define SS_RAYTRACE_FLAG_FLUIDS 2u
 #define SS_RAYTRACE_FLAG_ENTITIES 4u
+#define SS_RAYTRACE_FLAG_OUTLINE 8u
+#define SS_RAYTRACE_FLAG_SOURCE_FLUIDS 16u
+
+/**
+ * What `place_feature` does (`FeatureSpec::flags`).
+ */
+#define SS_FEATURE_FLAG_SEEDED 1u
+#define SS_FEATURE_FLAG_CAPTURE 2u
 
 /**
  * What a ray hit (`RayHit::kind`).
