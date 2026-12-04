@@ -10,13 +10,13 @@
 "crates/soulshale-bedrock/src/session/play.rs" = 2395
 "crates/soulshale-config/src/migrate.rs" = 1733
 "crates/soulshale-game/src/advancements/predicate.rs" = 2848
-"crates/soulshale-game/src/block/container.rs" = 1700
+"crates/soulshale-game/src/block/container.rs" = 1694
 "crates/soulshale-game/src/block/place/building.rs" = 1589
 "crates/soulshale-game/src/block/trial_spawner.rs" = 1608
 "crates/soulshale-game/src/enchant/effects.rs" = 1905
 "crates/soulshale-game/src/level/block_entity.rs" = 2089
 "crates/soulshale-game/src/level/explosion.rs" = 1716
-"crates/soulshale-game/src/level/mod.rs" = 1705
+"crates/soulshale-game/src/level/mod.rs" = 1704
 "crates/soulshale-game/src/loot.rs" = 7095
 "crates/soulshale-game/src/map.rs" = 1635
 "crates/soulshale-game/src/menu/container.rs" = 1644
@@ -40,10 +40,10 @@
 "crates/soulshale-game/src/mob/projectile.rs" = 1562
 "crates/soulshale-game/src/mob/spawn.rs" = 2870
 "crates/soulshale-game/src/player/connection.rs" = 1718
-"crates/soulshale-game/src/player/play.rs" = 2911
+"crates/soulshale-game/src/player/play.rs" = 2910
 "crates/soulshale-game/src/player/play/item_use.rs" = 1554
 "crates/soulshale-game/src/recipe/mod.rs" = 2327
-"crates/soulshale-game/src/survival/player.rs" = 4646
+"crates/soulshale-game/src/survival/player.rs" = 4641
 "crates/soulshale-multiversion/src/step.rs" = 2617
 "crates/soulshale-protocol/src/components.rs" = 1615
 "crates/soulshale-protocol/src/components_nbt.rs" = 1953
@@ -57,7 +57,7 @@
 "crates/soulshale-server/src/server/replay.rs" = 2401
 "crates/soulshale-server/src/survival.rs" = 1677
 "crates/soulshale-server/src/world.rs" = 1916
-"crates/soulshale-server/src/world/travel.rs" = 2152
+"crates/soulshale-server/src/world/travel.rs" = 2140
 "crates/soulshale-storage/src/datafix/item.rs" = 1773
 "crates/soulshale-storage/src/format.rs" = 2004
 "crates/soulshale-storage/src/service.rs" = 1697

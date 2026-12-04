@@ -25,8 +25,10 @@ use crate::stats::{Stat, StatType, custom};
 
 mod block_effects;
 mod creative;
+mod dig_events;
 pub(crate) mod item_use;
 use block_effects::apply_player_effects;
+use dig_events::spawn_protection_message;
 
 pub use item_use::adventure_allows;
 pub(crate) use item_use::flush_equips;
@@ -479,20 +481,6 @@ fn held<'a>(ctx: &'a PlayContext<'_>, hand: Hand) -> &'a ItemStack {
     }
 }
 
-fn spawn_protection_message(sink: &dyn PacketSink, pos: BlockPos) {
-    use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
-    sink.send(
-        &soulshale_protocol::packets::play::clientbound::SystemChat {
-            content: Component::translatable_args(
-                "build.spawn_protection",
-                vec![Arg::String(format!("{}, {}, {}", pos.x, pos.y, pos.z))],
-            )
-            .color(Color::Named(NamedColor::Red)),
-            overlay: true,
-        },
-    );
-}
-
 /// `wasBlockPlacementAttempt`: a block item or a bucket with a fluid, not on cooldown.
 fn was_block_placement_attempt(ctx: &PlayContext<'_>, stack: &ItemStack) -> bool {
     if stack.is_empty() {
@@ -869,6 +857,7 @@ impl Digging {
         let progress = destroy_progress(ctx, state) * factor;
         let crack = crack_state(progress);
         if crack != self.last_sent_state {
+            dig_events::progress(ctx, pos, progress);
             ctx.level.destroy_progress(ctx.actor.network_id, pos, crack);
             self.last_sent_state = crack;
         }
@@ -955,6 +944,11 @@ impl Digging {
                         level.attack_block(pos, player);
                     }
                     progress = destroy_progress(ctx, state);
+                    let Some(p) = dig_events::damage(ctx, pos, direction, progress) else {
+                        block_update(sink, ctx.level, pos);
+                        return;
+                    };
+                    progress = p;
                 }
                 if !state.is_air() && progress >= 1.0 {
                     self.destroy_and_ack(ctx, pos, sink);
@@ -1017,6 +1011,9 @@ impl Digging {
     }
 
     fn abort(&mut self, ctx: &mut PlayContext<'_>, pos: BlockPos) {
+        if self.is_destroying {
+            dig_events::abort(ctx, self.destroy_pos.unwrap_or(pos));
+        }
         self.is_destroying = false;
         if let Some(old) = self.destroy_pos
             && old != pos
@@ -2147,6 +2144,7 @@ impl Digging {
         {
             state = with;
         }
+        let mut buildable = true;
         if let Some(level) = ctx.level.level_mut() {
             state = crate::block::creaking_heart::placement_state(level, state, target);
             // `canSurvive` with the light the placement rules take as met: crops and pitcher
@@ -2157,10 +2155,11 @@ impl Digging {
                 Class::Crop | Class::Mushroom | Class::PitcherCrop
             ) && !level.can_survive(state, target)
             {
-                return false;
+                buildable = false;
             }
         }
-        if !ctx.level.is_unobstructed(state, target) {
+        buildable = buildable && ctx.level.is_unobstructed(state, target);
+        if !dig_events::can_build(ctx, target, state, hand_index(hand), buildable) {
             return false;
         }
         if !ctx

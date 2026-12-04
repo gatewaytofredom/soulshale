@@ -324,6 +324,26 @@ impl EventKind for PlayerCustomClick {
     type Event<'a> = CustomClickEvent<'a>;
 }
 
+///  Since 2.7. A criterion of an advancement was revoked from a player
+///  (`AdvancementCriterionEvent`).
+#[derive(Debug)]
+pub enum PlayerAdvancementCriterionRevoke {}
+
+impl EventKind for PlayerAdvancementCriterionRevoke {
+    const KIND: u32 = abi::events::event::PLAYER_ADVANCEMENT_CRITERION_REVOKE;
+    type Event<'a> = AdvancementCriterionEvent<'a>;
+}
+
+///  Since 2.7. A done advancement was revoked from a player, after its last
+///  criterion (`AdvancementEvent`).
+#[derive(Debug)]
+pub enum PlayerAdvancementRevoke {}
+
+impl EventKind for PlayerAdvancementRevoke {
+    const KIND: u32 = abi::events::event::PLAYER_ADVANCEMENT_REVOKE;
+    type Event<'a> = AdvancementEvent<'a>;
+}
+
 ///  Since 2.3. A player's food level is about to change: eating, exhaustion, the
 ///  Saturation effect, cake (`FoodLevelEvent`); cancellable.
 #[derive(Debug)]
@@ -632,6 +652,38 @@ pub enum EntityAttributeChange {}
 impl EventKind for EntityAttributeChange {
     const KIND: u32 = abi::events::event::ENTITY_ATTRIBUTE_CHANGE;
     type Event<'a> = AttributeChangeEvent<'a>;
+}
+
+///  Since 2.7. An entity is inside a portal block (`PortalEvent`: `to` is the
+///  portal block); cancellable: the portal ignores it.
+#[derive(Debug)]
+pub enum EntityPortalEnter {}
+
+impl EventKind for EntityPortalEnter {
+    const KIND: u32 = abi::events::event::ENTITY_PORTAL_ENTER;
+    type Event<'a> = PortalEvent<'a>;
+}
+
+///  Since 2.7. An entity waited long enough in a nether portal and is about to look for
+///  its destination (`PortalEvent`: only `to.world` is set; changeable);
+///  cancellable: it stays.
+#[derive(Debug)]
+pub enum EntityPortalReady {}
+
+impl EventKind for EntityPortalReady {
+    const KIND: u32 = abi::events::event::ENTITY_PORTAL_READY;
+    type Event<'a> = PortalEvent<'a>;
+}
+
+///  Since 2.7. An entity besides players is about to come out of a portal at its
+///  destination (`PortalEvent`: `to` changeable in the destination world;
+///  not cancellable).
+#[derive(Debug)]
+pub enum EntityPortalExit {}
+
+impl EventKind for EntityPortalExit {
+    const KIND: u32 = abi::events::event::ENTITY_PORTAL_EXIT;
+    type Event<'a> = PortalEvent<'a>;
 }
 
 ///  Since 2.3. A living entity is about to regain health
