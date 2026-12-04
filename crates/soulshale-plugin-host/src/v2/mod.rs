@@ -50,7 +50,7 @@ pub use commands::CommandsGlobal;
 pub use data::DataGlobal;
 pub use entities::{EntitiesRead, EntitiesWrite};
 pub use hosting::HostingGlobal;
-pub use inventories::{InventoriesRead, InventoriesWrite};
+pub use inventories::{InventoriesGlobal, InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
@@ -224,8 +224,8 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
-        CommandsGlobal, DataGlobal, HostingGlobal, ItemsGlobal, NetworkGlobal, PlayersGlobal,
-        SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
+        CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, NetworkGlobal,
+        PlayersGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
