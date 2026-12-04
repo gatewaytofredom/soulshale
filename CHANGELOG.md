@@ -3,6 +3,101 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.7
+
+Minecraft Java Edition 26.3.
+
+### Gameplay
+
+- More behaviour that aims to match Vanilla 26.3, checked tick by tick against Vanilla:
+  - Day, night and sky darkness are read from the environment attributes of the dimension,
+    biome, timelines and weather, so data packs that change them work (burning monsters, bees,
+    beds, respawn anchors, raids, village sieges, patrols and more).
+  - Weather in every dimension that can have it, including data pack dimensions, with one
+    shared weather state like Vanilla.
+  - Mobs with `waypoint_transmit_range` show up on the locator bar; locator bar icons follow
+    team changes like Vanilla.
+  - Mob riding positions and baby sizes are read from Vanilla's data; items, armor stands,
+    experience orbs and mobs collide with shulkers and boats; fixes for camels, happy ghasts,
+    the wither, shulkers and the ender dragon.
+  - Shearing, brushing, gifting and other interaction loot tables get the tool and the
+    interacting entity; a player's eye height follows pose and scale.
+  - Horses show their real maximum health, spectators are invisible to players who may not see
+    them, flying resets the fall distance, powder snow slows and freezes players (with
+    snowflakes) and bamboo's offset counts for collisions.
+  - Thrown tridents keep their damage and honour `NoGravity`.
+- Fixes found in a security sweep: hoppers no longer copy items out of chest minecarts and chest
+  boats, result slots no longer lose items on right click or throw, spawn protection also covers
+  item frames, paintings, armor stands, projectiles and burning players, an open menu closes on
+  a dimension change, and an `ops.json` entry without a readable level gets level 0 like
+  Vanilla.
+- `/seed` shows the real seed of worlds created with a random seed.
+- The short command alias is now `/soul` (`/ss` is removed).
+
+### Performance and memory
+
+- Chunks reach players faster: a chunk is sent once its light is complete, so no light
+  updates follow it; slow connections are no longer flooded (the nearest chunks go first) and
+  get stronger compression automatically (new key `network.compression-level`, default
+  `auto`). Outside the `vanilla` profile players get at least
+  `performance.chunks.min-chunks-per-tick` chunks per tick and `performance.chunks.fast-view-fill`
+  sends a chunk as soon as it is full.
+- Fast flights cost the world thread less: replaced chunk versions are freed and generated
+  blocks are packed in background jobs.
+- Less memory after flights: chunk packets of unloaded chunks are dropped, and loaded chunks are
+  compacted while generation is idle.
+- `paper` and `performance` profiles: no natural mob spawning around players faster than
+  `performance.spawning.fast-player-speed` (16 blocks/s); a player stays "fast" for 10 seconds
+  after slowing down.
+- Faster first start: only the inner server jar is downloaded and the Vanilla data pack is
+  extracted in memory by several threads; worlds build their terrain generators only when they
+  are needed, which helps a lot on weak hardware.
+- An empty server keeps what a join needs for 5 minutes after a server-list ping, and health
+  checks no longer count as one.
+
+### Server and plugins
+
+- Paper and Spigot plugins: the Bukkit layer 0.1.10. An installed layer older than the one the
+  server ships with is now updated at startup (new key `plugins.bukkit.auto-update`, default
+  on; turn it off to keep a layer you installed yourself). Chunky and other chunk pregenerators
+  work, Multiverse-Inventories can read a leaving player's health, cancelled left clicks (the
+  WorldEdit wand) keep the block, and packet-level plugins such as PacketEvents and ViaVersion
+  see clients of older versions with the server's version.
+- Plugins can send and hold connections in any state (Paper's configuration tasks) and see the
+  plugin channels a client registers.
+- Plugin ABI: 1.x is frozen at 1.30; ABI 2.0 is defined per area with a generated C header
+  (`include/soulshale.h`).
+- A plugin that crashed the server stops the next start with an error that names it;
+  `plugins.skip-crashed = true` skips it instead (replaces `plugins.safe-mode-after-crash`).
+- Worlds round-trip with Vanilla, Paper and Spigot: chunks of Paper and Starlight worlds stored
+  without light keep their status, and console and RCON input given during the start runs in
+  the first tick.
+
+### Proxy
+
+- Servers can be started on demand when a player joins or switches to them (a shell command,
+  the Docker Engine API or an HTTP request) and stopped again after `stop-after-idle` without
+  players; see `[servers.<name>.on-demand]` in the proxy documentation.
+- More Velocity features: BungeeGuard forwarding, the HAProxy PROXY protocol (v1 and v2), ping
+  pass-through, GameSpy4 query, `kick-existing-players`, `prevent-client-proxy-connections`,
+  `failover-on-unexpected-server-disconnect`, `&` colour codes in the MOTD and a shutdown kick
+  message.
+
+### Clients
+
+- Java 1.21.2 to 26.2 clients that send no tick end are no longer kicked for moving twice in
+  one tick; 1.20 and 1.20.1 clients get their player list, boss bars and titles cleared on a
+  server switch behind the proxy.
+- Bedrock: a break the server denies (for example in spawn protection) puts the block back
+  instead of leaving a hole, and sign text and banner patterns survive block updates.
+- The per-IP connection limit counts IPv6 addresses by /64.
+
+### Downloads
+
+- Release builds are faster, and the Docker image is built from the same binaries as the
+  downloads.
+- Pterodactyl: "Latest Minecraft" is always the default image.
+
 ## 0.1.0-beta.6
 
 Minecraft Java Edition 26.3.

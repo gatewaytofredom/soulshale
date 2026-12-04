@@ -214,6 +214,11 @@
 //!   generate them during the run. Vanilla post-processes such chunks in the order its worker
 //!   threads finish them, which varies from run to run (#388, #396: the same leaf ticks in up
 //!   to three orders in Vanilla alone), so the frames' block and fluid ticks compare as sets.
+//! - `world.unordered_ticks: true` (session replays, #499): the frames' block and fluid ticks
+//!   compare as sets. Chunks at the edge of a recorded world wait for their post-processing
+//!   (`PostProcessing`, or not full yet), which Vanilla runs in the order its worker threads
+//!   finish them; the ticks it schedules, and the ticks those schedule, drain in a different
+//!   order from run to run.
 //! - `world.level` (with `dimensions`, the command and data pack worlds of the corpus, #352):
 //!   the snapshot's world folder (with `level.dat`). Its data packs (`datapacks/`) are in the
 //!   scenario world from the start (enabled like new packs), and so is its saved data that
@@ -262,6 +267,9 @@ pub struct WorldSpec {
     /// Whether the region's chunks are generated during the run (`world.generated`): ticks
     /// compare as sets ([`crate::trace::Trace::sort_ticks`]).
     pub generated: bool,
+    /// Whether the frames' block and fluid ticks compare as sets: `world.generated`, or
+    /// `world.unordered_ticks` (session replays, #499).
+    pub unordered_ticks: bool,
     pub biome: String,
     /// Layers bottom up: block name and thickness.
     pub layers: Vec<(String, u32)>,
@@ -874,6 +882,12 @@ impl Scenario {
                     .and_then(|w| w.get("generated"))
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                unordered_ticks: ["generated", "unordered_ticks"].iter().any(|k| {
+                    world
+                        .and_then(|w| w.get(*k))
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                }),
                 biome: world
                     .and_then(|w| w.get("biome"))
                     .and_then(Value::as_str)

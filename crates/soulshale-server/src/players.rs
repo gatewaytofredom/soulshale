@@ -1804,7 +1804,7 @@ impl WorldPlayers {
     /// Queues the write of a player's data file (`PlayerList.save`): what the server keeps of
     /// the player is written from its live state, the fields it does not handle stay as they
     /// are in the file. Without `global` (world saves) the waypoint icon stays as saved.
-    fn save_player(&self, level: &Level, global: Option<&Global>, id: EntityId) {
+    pub(crate) fn save_player(&self, level: &Level, global: Option<&Global>, id: EntityId) {
         let entities = &level.entities;
         let (Some(entity), Some(player)) = (entities.store.get(id), entities.player(id)) else {
             return;
@@ -2112,6 +2112,7 @@ pub fn player_actor(
         ranges: soulshale_game::player::play::interaction_ranges(inventory, game_mode),
         own_mining: soulshale_game::player::play::own_mining(&effects.modifiers),
         luck: effects.attribute(soulshale_game::effect::attribute::Attribute::LUCK, 0.0) as f32,
+        dead: survival.is_dead_or_dying(),
     }
 }
 

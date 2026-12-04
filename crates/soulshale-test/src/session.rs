@@ -466,6 +466,8 @@ pub fn scenario_from(
         "world": {
             "seed": meta["seed"].as_i64().unwrap_or(0),
             "snapshot": world.to_string_lossy(),
+            // The edge of the recorded world post-processes in a varying order (#499).
+            "unordered_ticks": true,
         },
         // The day count matters for the moon phase only (8 days).
         "time": state["day_time"]

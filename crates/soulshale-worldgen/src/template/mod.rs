@@ -7,9 +7,11 @@
 //! [`StructureTemplateManager`] → [`StructureTemplate::place_in_world`] with
 //! [`StructurePlaceSettings`] and processors from [`ProcessorLists`].
 //!
+//! Templates saved by older versions (data packs) are upgraded when they load, with the data
+//! fixers of `soulshale-storage`.
+//!
 //! Not ported yet: placing template entities (`placeEntities`; they are loaded and kept in
-//! [`StructureTemplate::entities`]) and DataFixerUpper upgrades of templates saved by older
-//! versions (the Vanilla pack only ships current data versions).
+//! [`StructureTemplate::entities`]).
 
 pub mod block_entity;
 pub mod bounding_box;

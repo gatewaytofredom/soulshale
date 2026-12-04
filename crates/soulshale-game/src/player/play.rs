@@ -257,11 +257,12 @@ pub struct Actor {
     pub leads_mobs: bool,
     /// `blockInteractionRange()` and `entityInteractionRange()` (see [`interaction_ranges`]).
     pub ranges: (f64, f64),
-    /// The player's own (command, plugin, effect) base values and modifiers of the mining
-    /// attributes, if any is set ([`own_mining`]).
+    /// The player's own mining attribute base values and modifiers, if any ([`own_mining`]).
     pub own_mining: Option<OwnMining>,
     /// `Player.getLuck()` (the `luck` attribute).
     pub luck: f32,
+    /// `isDeadOrDying`: health 0 (on the death screen).
+    pub dead: bool,
 }
 
 /// The mining attributes [`destroy_progress`] reads, in the order of [`OwnMining`].
@@ -453,8 +454,7 @@ fn wire(pos: BlockPos) -> WirePos {
     }
 }
 
-/// `ServerPlayer.sendSpawnProtectionMessage`.
-/// A hand as plugins number it (0 main, 1 off).
+/// `ServerPlayer.sendSpawnProtectionMessage`. A hand as plugins number it (0 main, 1 off).
 fn hand_index(hand: Hand) -> u32 {
     match hand {
         Hand::MainHand => 0,

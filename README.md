@@ -22,7 +22,7 @@
   <a href="https://github.com/hthoene/soulshale/releases">Downloads</a>
 </p>
 
-> **Beta.** Soulshale `0.1.0-beta.6` is a beta. Back up your worlds and report problems in the
+> **Beta.** Soulshale `0.1.0-beta.7` is a beta. Back up your worlds and report problems in the
 > [issues](https://github.com/hthoene/soulshale/issues).
 
 ## Try it
