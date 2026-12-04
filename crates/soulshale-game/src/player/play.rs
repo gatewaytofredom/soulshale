@@ -266,7 +266,7 @@ pub struct Actor {
 }
 
 /// The mining attributes [`destroy_progress`] reads, in the order of [`OwnMining`].
-const MINING_ATTRIBUTES: [&str; 3] = [
+pub(super) const MINING_ATTRIBUTES: [&str; 3] = [
     "minecraft:mining_efficiency",
     "minecraft:block_break_speed",
     "minecraft:submerged_mining_speed",
@@ -664,60 +664,7 @@ pub struct Digging {
 
 /// `getDestroyProgress` of `state` for the actor.
 fn destroy_progress(ctx: &PlayContext<'_>, state: BlockState) -> f32 {
-    let speed = state.misc().destroy_speed;
-    if speed == -1.0 {
-        return 0.0;
-    }
-    let tool = ctx.inventory.selected_item();
-    let correct = !state.has(block_flags::REQUIRES_CORRECT_TOOL)
-        || ctx.data.tools.is_correct_for_drops(tool, state);
-    let attribute = |i: usize, base: f64| {
-        let name = MINING_ATTRIBUTES.get(i).copied().unwrap_or_default();
-        let value = match ctx.actor.own_mining.and_then(|o| o.get(i).copied()) {
-            // The own modifiers join the equipment's (`AttributeInstance.calculateValue`).
-            Some((own_base, add, multiplied_base, multiplied_total)) => {
-                let mut modifiers = vec![(0, add), (1, multiplied_base)];
-                if multiplied_total != 1.0 {
-                    modifiers.push((2, multiplied_total - 1.0));
-                }
-                for slot in super::encode::EQUIPMENT_SLOTS {
-                    item::attribute_modifiers(
-                        ctx.inventory.equipment(slot),
-                        slot,
-                        name,
-                        &mut modifiers,
-                    );
-                }
-                let value =
-                    item::attribute_value(own_base.unwrap_or(base), &modifiers, f64::MIN, f64::MAX);
-                item::attribute_id(name)
-                    .and_then(|id| u8::try_from(id).ok())
-                    .map(crate::effect::attribute::Attribute)
-                    .map_or(value, |a| a.sanitize(value))
-            }
-            None => equipment_attribute(ctx.inventory, name, base),
-        };
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::as_conversions,
-            reason = "Java's primitive cast"
-        )]
-        let value = value as f32;
-        value
-    };
-    let player_speed = crate::inventory::destroy_speed(
-        &ctx.data.tools,
-        tool,
-        state,
-        attribute(0, 0.0),
-        ctx.actor.dig_speed,
-        ctx.actor.mining_fatigue,
-        attribute(1, 1.0),
-        ctx.actor.eyes_in_water.then(|| attribute(2, 0.2)),
-        ctx.actor.on_ground,
-    );
-    let modifier = if correct { 30.0 } else { 100.0 };
-    player_speed / speed / modifier
+    super::mining::destroy_progress(&ctx.actor, ctx.inventory, ctx.data, state)
 }
 
 /// `getAttributeValue(name)` of a player whose attribute `name` has the base value `base`:

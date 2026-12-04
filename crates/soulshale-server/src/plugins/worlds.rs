@@ -5,20 +5,24 @@
 use std::sync::Arc;
 
 use soulshale_abi::v2::worlds::{
-    BorderInfo, ExplosionSpec, FeatureBlock, FeatureSpec, MoveQuery, MoveResult, RayHit, RaySpec,
-    WeatherInfo, WorldCreate, WorldInfo, collide_flag, distance_limits, environment, explode_flag,
-    feature_flag, lightning_flag, move_flag, query_limits, raytrace_flag, weather,
-    world_create_flag, world_flag,
+    BorderInfo, DragonFightInfo, ExplosionSpec, FeatureBlock, FeatureSpec, MoveQuery, MoveResult,
+    RayHit, RaySpec, StructureHit, WeatherInfo, WorldCreate, WorldInfo, collide_flag,
+    distance_limits, environment, explode_flag, feature_flag, lightning_flag, move_flag,
+    query_limits, raytrace_flag, weather, world_create_flag, world_flag,
 };
-use soulshale_abi::v2::{Aabb, Location, Str, Uuid, Vec3, WorldHandle, status};
+use soulshale_abi::v2::{
+    Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Vec3, WorldHandle, status,
+};
 use soulshale_game::survival::rules::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::v2::{
-    Caller, Error, Owned, Result, WorldsGlobal, WorldsRead, WorldsWrite,
+    Caller, Error, Owned, Result, WorldsGlobal, WorldsRead, WorldsWrite, keys,
 };
 
 use super::owners::{handle_of, world_of};
-use super::{LevelView, PluginWorld, ReadWorld, Services, block_spawn, physics, world_effects};
+use super::{
+    LevelView, PluginWorld, ReadWorld, Services, block_spawn, physics, world_effects, world_extras,
+};
 use crate::global::Global;
 use crate::world::WorldId;
 
@@ -499,6 +503,26 @@ impl WorldsRead for PluginWorld<'_> {
     fn sky_darken(&self, _world: WorldHandle) -> Result<i32> {
         Ok(self.level()?.spawner_env.env.sky_darken)
     }
+
+    fn spawn_limit(&self, _world: WorldHandle, category: u32) -> Result<i32> {
+        world_extras::spawn_limit(self, category)
+    }
+
+    fn ticks_per_spawn(&self, _world: WorldHandle, category: u32) -> Result<i32> {
+        world_extras::ticks_per_spawn(self, category)
+    }
+
+    fn spawn_flags(&self, _world: WorldHandle) -> Result<u32> {
+        Ok(self.0.mobs.spawn_flags())
+    }
+
+    fn bonus_chest(&self, _world: WorldHandle) -> Result<bool> {
+        Ok(self.0.mobs.plugin.bonus_chest)
+    }
+
+    fn dragon_fight(&self, _world: WorldHandle) -> Result<DragonFightInfo> {
+        world_extras::dragon_fight(self)
+    }
 }
 
 impl WorldsRead for LevelView<'_> {
@@ -539,6 +563,28 @@ impl WorldsRead for LevelView<'_> {
 
     fn sky_darken(&self, _world: WorldHandle) -> Result<i32> {
         Ok(self.level()?.spawner_env.env.sky_darken)
+    }
+
+    // The spawning, the generation settings and the dragon fight are kept beside the level,
+    // which a view while the world ticks does not reach.
+    fn spawn_limit(&self, _world: WorldHandle, _category: u32) -> Result<i32> {
+        Err(Error::wrong_owner())
+    }
+
+    fn ticks_per_spawn(&self, _world: WorldHandle, _category: u32) -> Result<i32> {
+        Err(Error::wrong_owner())
+    }
+
+    fn spawn_flags(&self, _world: WorldHandle) -> Result<u32> {
+        Err(Error::wrong_owner())
+    }
+
+    fn bonus_chest(&self, _world: WorldHandle) -> Result<bool> {
+        Err(Error::wrong_owner())
+    }
+
+    fn dragon_fight(&self, _world: WorldHandle) -> Result<DragonFightInfo> {
+        Err(Error::wrong_owner())
     }
 }
 
@@ -656,6 +702,48 @@ impl WorldsWrite for PluginWorld<'_> {
             });
         }
         Ok(())
+    }
+
+    fn set_spawn_limit(&mut self, _world: WorldHandle, category: u32, limit: i32) -> Result<()> {
+        world_extras::set_spawn_limit(self, category, limit)
+    }
+
+    fn set_ticks_per_spawn(
+        &mut self,
+        _world: WorldHandle,
+        category: u32,
+        ticks: i32,
+    ) -> Result<()> {
+        world_extras::set_ticks_per_spawn(self, category, ticks)
+    }
+
+    fn set_spawn_flags(&mut self, _world: WorldHandle, flags: u32) -> Result<()> {
+        world_extras::set_spawn_flags(self, flags)
+    }
+
+    fn game_event(
+        &mut self,
+        _world: WorldHandle,
+        event: Key,
+        pos: Vec3,
+        source: Uuid,
+    ) -> Result<()> {
+        world_extras::game_event(self, keys::require(event)?, pos, source)
+    }
+
+    fn locate_structure(
+        &mut self,
+        _world: WorldHandle,
+        from: AbiPos,
+        structure: &str,
+        radius: i32,
+        skip_known: bool,
+    ) -> Result<StructureHit> {
+        world_extras::locate_structure(self, from, structure, radius, skip_known)
+    }
+
+    fn dragon_fight_act(&mut self, _world: WorldHandle, action: u32, arg: i64) -> Result<bool> {
+        world_extras::dragon_fight_act(self, action, arg)
     }
 }
 

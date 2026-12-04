@@ -532,6 +532,58 @@ pub(crate) struct MapExplorer {
     pub(crate) tags: std::sync::Arc<crate::systems::RegistryTags>,
 }
 
+/// Bukkit's `World.locateNearestStructure`: the nearest structure of `structure` (an id or a
+/// `#tag`) within `radius` chunks of `origin` as `/locate` finds it, with its id; with
+/// `skip_known` (`findUnexplored`) as an explorer map searches: structures referenced before
+/// are skipped and the one found is referenced. `None` without one.
+pub(crate) fn plugin_locate(
+    level: &soulshale_game::level::Level,
+    tags: &crate::systems::RegistryTags,
+    structure: &str,
+    origin: BlockPos,
+    radius: i32,
+    skip_known: bool,
+) -> Option<(BlockPos, String)> {
+    let g = level.generation.as_ref().filter(|g| g.structures)?;
+    let terrain = g.terrain();
+    let registry = terrain.structures();
+    let wanted: Vec<StructureId> = match structure.strip_prefix('#') {
+        Some(tag) => tags
+            .get("minecraft:worldgen/structure")
+            .and_then(|t| t.get(tag))
+            .into_iter()
+            .flatten()
+            .filter_map(|n| registry.structure_id(n))
+            .collect(),
+        None => registry.structure_id(structure).into_iter().collect(),
+    };
+    if wanted.is_empty() {
+        return None;
+    }
+    let height = LevelHeight {
+        min_y: level.min_y(),
+        height: level
+            .max_y()
+            .saturating_sub(level.min_y())
+            .saturating_add(1),
+    };
+    let found = if skip_known {
+        let refs = level.structure_refs();
+        claim_structure_at(&terrain, &wanted, origin, height, refs);
+        soulshale_game::level::locate::nearest_structure_claiming(
+            &terrain,
+            &wanted,
+            origin,
+            height,
+            radius,
+            &mut |chunk, id| refs.try_add_reference(chunk, &registry.structure(id).name),
+        )
+    } else {
+        nearest_structure(&terrain, &wanted, origin, height, radius)
+    };
+    found.map(|(pos, id)| (pos, registry.structure(id).name.clone()))
+}
+
 /// `ExplorationMapFunction.claimStructureAt`: references the start of one of `wanted` whose
 /// box holds `pos` (`StructureManager.getStructureAt`: the starts within reach, 8 chunks),
 /// if it can be referenced.

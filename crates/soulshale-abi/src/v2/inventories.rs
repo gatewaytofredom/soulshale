@@ -29,6 +29,30 @@ decl! {
             /// Since 2.1. A container of `create_container` whose slots the menu shows and
             /// changes, shared with every other menu over it; 0: the menu's own `items`.
             pub container: u64,
+            /// Since 2.3. The menu belongs to the workstation at `block` in the player's world
+            /// (the workstations above and `minecraft:enchantment`): it works as one the block
+            /// opened (the anvil wears and breaks with use, the enchanting table counts the
+            /// bookshelves around it, the menu closes when the block is gone or the player
+            /// walks away, as Vanilla's `stillValid`). Records before 2.3 end before it.
+            pub bound: Bool,
+            /// Since 2.3. The workstation's position with `bound`.
+            pub block: BlockPos,
+            /// Since 2.3. With `menu_type` `minecraft:merchant`: a plugin's merchant (Bukkit's
+            /// `Server.createMerchant`) trading these offers, an SNBT list of Vanilla's
+            /// `MerchantOffer` compounds (`[{buy:{id:"minecraft:emerald",count:3},sell:{...},
+            /// maxUses:12,uses:0}, ...]`). Trades work as Vanilla's and count the offers' uses;
+            /// no levels or experience as a villager has (`menu_offers` reads them back).
+            pub offers: Str,
+        }
+        /// Since 2.3. The player's open merchant menu (`merchant`).
+        pub struct MerchantMenuInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The villager or wandering trader it trades with, [`Uuid::NIL`] for a plugin's
+            /// merchant.
+            pub entity: Uuid,
+            /// The offer the player picked (`selectionHint`), -1 for none.
+            pub selected: i32,
         }
         /// Since 2.2. The anvil fields of a player's open anvil menu beyond its data slot.
         pub struct AnvilState {
@@ -45,13 +69,13 @@ decl! {
     }
 }
 
-output_by_pointer!(AnvilState);
+output_by_pointer!(AnvilState, MerchantMenuInfo);
 
 interface! {
     /// Items of entities and menus. Slots of entities are named as `/item` names them
     /// (`container.0`, `weapon.mainhand`, `armor.head`, `enderchest.3`, ...); slots of menus
     /// are numbered as click events report them.
-    pub interface Inventories = "soulshale.inventories" (2, 2), export soulshale_inventories {
+    pub interface Inventories = "soulshale.inventories" (2, 3), export soulshale_inventories {
         /// A copy of the stack in a slot of an entity (the empty stack for an empty slot).
         fn slot(ctx: Ctx, holder: Uuid, slot: Str) -> ItemStack [read(holder)];
         /// Puts a copy of a stack into a slot of an entity ([`item_stack::EMPTY`] clears it).
@@ -105,6 +129,15 @@ interface! {
         /// Since 2.2. Changes the anvil fields of the player's open anvil menu; they count from
         /// its next result.
         fn set_anvil(ctx: Ctx, player: Uuid, state: In<AnvilState>) [write(player)];
+        /// Since 2.3. The recipe the result of the player's open crafting table, smithing
+        /// table or stonecutter comes from (Bukkit's `CraftingInventory.getRecipe`);
+        /// [`status::NOT_FOUND`] without one.
+        fn menu_recipe(ctx: Ctx, player: Uuid) -> Key [read(player)];
+        /// Since 2.3. The player's open merchant menu; [`status::NOT_FOUND`] without one.
+        fn merchant(ctx: Ctx, player: Uuid) -> MerchantMenuInfo [read(player)];
+        /// Since 2.3. The offers of the player's open plugin merchant (`MenuSpec::offers`) as
+        /// they are now, uses included, as an SNBT list; [`status::NOT_FOUND`] without one.
+        fn menu_offers(ctx: Ctx, player: Uuid) -> Str [read(player)];
     }
 }
 

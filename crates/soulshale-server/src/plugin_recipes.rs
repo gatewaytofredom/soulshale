@@ -22,6 +22,10 @@ pub(crate) struct PluginRecipes {
 struct Inner {
     /// Recipe file JSON by recipe id (`<plugin-id>:<name>`).
     recipes: BTreeMap<String, Value>,
+    /// The data packs' recipes plugins removed (`removeRecipe`).
+    removed: std::collections::BTreeSet<String>,
+    /// A plugin removed every data pack recipe (`clearRecipes`).
+    cleared: bool,
     /// A change waits for the rebuild.
     dirty: bool,
     /// A builder runs.
@@ -35,11 +39,7 @@ impl PluginRecipes {
 
     /// Every plugin recipe, for a load of the recipes.
     pub(crate) fn snapshot(&self) -> Vec<(String, Value)> {
-        self.lock()
-            .recipes
-            .iter()
-            .map(|(id, json)| (id.clone(), json.clone()))
-            .collect()
+        self.lock().extra()
     }
 
     /// Whether a plugin added a recipe of this id.
@@ -85,13 +85,37 @@ impl PluginRecipes {
             inner.building = false;
             return None;
         }
-        Some(
-            inner
-                .recipes
-                .iter()
-                .map(|(id, json)| (id.clone(), json.clone()))
-                .collect(),
-        )
+        Some(inner.extra())
+    }
+
+    /// Removes a data pack recipe until the server stops; false when it was removed before.
+    pub(crate) fn remove_data_pack(&self, id: &str) -> bool {
+        self.lock().removed.insert(id.to_owned())
+    }
+
+    /// Removes every recipe, the data packs' and the plugins' (`clearRecipes`).
+    pub(crate) fn clear(&self) {
+        let mut inner = self.lock();
+        inner.recipes.clear();
+        inner.removed.clear();
+        inner.cleared = true;
+    }
+}
+
+impl Inner {
+    /// What a load of the recipes adds to the packs': the removals as `null` (`*` for all),
+    /// then the plugin recipes.
+    fn extra(&self) -> Vec<(String, Value)> {
+        let cleared = self.cleared.then(|| ("*".to_owned(), Value::Null));
+        cleared
+            .into_iter()
+            .chain(self.removed.iter().map(|id| (id.clone(), Value::Null)))
+            .chain(
+                self.recipes
+                    .iter()
+                    .map(|(id, json)| (id.clone(), json.clone())),
+            )
+            .collect()
     }
 }
 

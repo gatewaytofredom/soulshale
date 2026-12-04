@@ -210,6 +210,65 @@ fn open_plugin_menu(
     .flatten()
 }
 
+/// Opens a workstation menu (the plugin workstations of [`plugin_kind`] and the enchanting
+/// table) as the block at `pos` opens it (Bukkit's `openAnvil(location)` and the like): it
+/// works as that block's menu and closes when the block is gone or the player walks away
+/// (`stillValid`). Returns the container id; `None` when it did not open (no workstation, the
+/// player is not in the level or a plugin cancelled the opening).
+pub fn open_bound(
+    level: &mut Level,
+    player: EntityId,
+    kind: MenuKind,
+    title: Component,
+    pos: BlockPos,
+) -> Option<i32> {
+    if !(kind.is_workstation() || kind == MenuKind::Crafting) {
+        return None;
+    }
+    let request = MenuRequest {
+        player: Some(player),
+        menu: kind,
+        storage: Storage::Local,
+        title,
+        pos,
+        block: level.block(pos).block(),
+    };
+    with_player(level, player, |inv, level, who, _, drops, sink| {
+        open_with(inv, level, request, who, drops, sink, None);
+        let menu = inv.container.as_ref()?;
+        (menu.kind == kind && menu.pos == pos).then_some(menu.state.container_id)
+    })
+    .flatten()
+}
+
+/// Opens a plugin's merchant menu over `offers` (Bukkit's `openMerchant` of a merchant of
+/// `Server.createMerchant`): trades work as Vanilla's and count the offers' uses, without
+/// levels or experience of a villager. Returns the container id as [`open_plugin`].
+pub fn open_merchant(
+    level: &mut Level,
+    player: EntityId,
+    title: Component,
+    offers: crate::trading::MerchantOffers,
+) -> Option<i32> {
+    let id = open_plugin(level, player, MenuKind::Merchant, title, Vec::new())?;
+    with_player(level, player, |inv, _, _, _, _, _| {
+        let menu = inv
+            .container
+            .as_mut()
+            .filter(|m| m.kind == MenuKind::Merchant)?;
+        menu.merchant.own = Some(Box::new(offers));
+        menu.merchant.send_offers = true;
+        Some(id)
+    })
+    .flatten()
+}
+
+/// The offers of the player's open plugin merchant menu with their uses; `None` without one.
+pub fn own_offers(level: &Level, player: EntityId) -> Option<crate::trading::MerchantOffers> {
+    let menu = super::open_container(level, player)?;
+    menu.merchant.own.as_deref().cloned()
+}
+
 /// Runs `f` on the slots of a player's open menu (its inventory menu when no container is
 /// open) with its packet sink. `None` when the player is not in the level.
 pub fn with_open_menu<R>(

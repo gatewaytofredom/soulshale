@@ -89,7 +89,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (2, 4), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (2, 5), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.
@@ -112,7 +112,9 @@ interface! {
         fn entity_nbt(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Str [read(world, pos)];
         /// Merges SNBT into a block entity as `/data merge block`; persistent data
         /// (`PublicBukkitValues`) and other servers' keys replace the old value instead (an
-        /// empty compound removes it).
+        /// empty compound removes it). Since 2.5 a beacon reads Paper's `Paper.Range` (its
+        /// effect range in blocks; negative: Vanilla's) and a beehive Paper's
+        /// `Bukkit.MaxEntities` (how many bees it holds, 3 in Vanilla) from these keys.
         fn merge_entity_nbt(ctx: Ctx, world: WorldHandle, pos: BlockPos, snbt: Str) [write(world, pos)];
         /// The biome at a position.
         fn biome(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Key [read(world, pos)];
@@ -164,6 +166,20 @@ interface! {
         /// (`getCollisionShape`), relative to the block's corner: the random offset of bamboo
         /// and pointed dripstone at `pos` included.
         fn state_shape(plugin: PluginId, state: BlockState, pos: BlockPos) -> Each<Aabb> [global];
+        /// Since 2.5. A dispenser or dropper dispenses once as on a redstone pulse
+        /// (`dispenseFrom`, Bukkit's `Dispenser.dispense` and `Dropper.drop`); false for
+        /// another block.
+        fn dispense(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Bool [write(world, pos)];
+        /// Since 2.5. The song of the jukebox at `pos` stops (`JukeboxSongPlayer.stop`); its
+        /// disc stays in. False for another block or a jukebox that plays nothing.
+        fn stop_jukebox(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Bool [write(world, pos)];
+        /// Since 2.5. The part of the block at `pos` the player `player` of this world breaks
+        /// per tick (`getDestroyProgress`, Bukkit's `Block.getBreakSpeed`): its main hand,
+        /// equipment, mining attributes, effects, water and ground.
+        fn destroy_progress(ctx: Ctx, world: WorldHandle, pos: BlockPos, player: Uuid) -> f32 [read(world, pos)];
+        /// Since 2.5. Whether the block at `pos` suffocates entities in it
+        /// (`BlockState.isSuffocating`).
+        fn is_suffocating(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Bool [read(world, pos)];
     }
 }
 

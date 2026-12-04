@@ -302,6 +302,61 @@ fn bell(w: &impl ReadWorld, pos: BlockPos) -> Result<BellState> {
     }
 }
 
+/// The block facts of the game rules' tags (`#causes_suffocation`): the server's, which a view
+/// while the world ticks does not reach.
+trait Facts {
+    fn facts(&self) -> Result<&soulshale_game::survival::blocks::BlockFacts>;
+}
+
+impl Facts for PluginWorld<'_> {
+    fn facts(&self) -> Result<&soulshale_game::survival::blocks::BlockFacts> {
+        Ok(&self.1.level.block_facts)
+    }
+}
+
+impl Facts for LevelView<'_> {
+    fn facts(&self) -> Result<&soulshale_game::survival::blocks::BlockFacts> {
+        Err(Error::wrong_owner())
+    }
+}
+
+/// `BlockState.isSuffocating` of the block at `pos`.
+fn is_suffocating(w: &(impl ReadWorld + Facts), pos: BlockPos) -> Result<bool> {
+    let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+    let state = w.level()?.loaded_block(at).ok_or_else(not_loaded)?;
+    Ok(w.facts()?.is_suffocating(state))
+}
+
+/// `getDestroyProgress` of the block at `pos` for the player `player`.
+fn destroy_progress(w: &impl ReadWorld, pos: BlockPos, player: Uuid) -> Result<f32> {
+    let level = w.level()?;
+    let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+    let state = level.loaded_block(at).ok_or_else(not_loaded)?;
+    let id = level
+        .entities
+        .player_by_uuid(player.to_u128())
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let (Some(entity), Some(p)) = (level.entities.store.get(id), level.entities.player(id)) else {
+        return Err(Error::not_found("no such player in this world"));
+    };
+    let data = soulshale_game::player::play::game_data()
+        .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+    let actor = crate::players::player_actor(
+        &entity,
+        p.game_mode,
+        &p.survival,
+        &p.inventory,
+        0,
+        &level.chunks,
+    );
+    Ok(soulshale_game::player::mining::destroy_progress(
+        &actor,
+        &p.inventory,
+        &data,
+        state,
+    ))
+}
+
 macro_rules! blocks_read {
     ($ty:ty) => {
         impl BlocksRead for $ty {
@@ -362,6 +417,19 @@ macro_rules! blocks_read {
                 state: BlockState,
             ) -> Result<bool> {
                 can_survive(self, pos, state)
+            }
+
+            fn destroy_progress(
+                &self,
+                _world: WorldHandle,
+                pos: BlockPos,
+                player: Uuid,
+            ) -> Result<f32> {
+                destroy_progress(self, pos, player)
+            }
+
+            fn is_suffocating(&self, _world: WorldHandle, pos: BlockPos) -> Result<bool> {
+                is_suffocating(self, pos)
             }
         }
     };
@@ -482,6 +550,20 @@ impl BlocksWrite for PluginWorld<'_> {
             return Err(not_loaded());
         }
         Ok(soulshale_game::block::bonemeal::apply(level, at, face))
+    }
+
+    fn dispense(&mut self, _world: WorldHandle, pos: BlockPos) -> Result<bool> {
+        let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+        let level = self.0.level_mut();
+        level.loaded_block(at).ok_or_else(not_loaded)?;
+        Ok(soulshale_game::block::dispenser::dispense_from(level, at))
+    }
+
+    fn stop_jukebox(&mut self, _world: WorldHandle, pos: BlockPos) -> Result<bool> {
+        let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+        let level = self.0.level_mut();
+        level.loaded_block(at).ok_or_else(not_loaded)?;
+        Ok(soulshale_game::block::jukebox::stop_playing(level, at))
     }
 
     fn ring_bell(

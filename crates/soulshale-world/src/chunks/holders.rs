@@ -328,3 +328,33 @@ impl Deref for Holders {
         &self.map
     }
 }
+
+impl super::Chunks {
+    /// Sets the `InhabitedTime` of a full chunk (Bukkit's `Chunk.setInhabitedTime`) and marks
+    /// it unsaved; false when the chunk is not full.
+    pub fn set_inhabited_time(&mut self, pos: ChunkPos, ticks: i64) -> bool {
+        let Some(holder) = self.holders.map.get_mut(&pos) else {
+            return false;
+        };
+        let Some(saved) = holder
+            .chunk
+            .meta()
+            .filter(|c| c.status == ChunkStatus::Full)
+            .map(|c| c.inhabited_time)
+        else {
+            return false;
+        };
+        holder.inhabited = ticks.saturating_sub(saved);
+        holder.touch(pos, &mut self.changed);
+        true
+    }
+
+    /// Calls `f` with every full chunk's position (Bukkit's `World.getLoadedChunks`).
+    pub fn for_each_full(&self, f: &mut dyn FnMut(ChunkPos)) {
+        for (&pos, holder) in &self.holders.map {
+            if holder.is_full() {
+                f(pos);
+            }
+        }
+    }
+}

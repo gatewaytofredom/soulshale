@@ -332,6 +332,16 @@ fn play(level: &mut Level, pos: BlockPos, s: JukeboxSong) {
     on_song_changed(level, pos);
 }
 
+/// Stops the song of the jukebox at `pos` (Bukkit's `Jukebox.stopPlaying`); the disc stays
+/// in. False when no song plays there.
+pub fn stop_playing(level: &mut Level, pos: BlockPos) -> bool {
+    if jukebox(level, pos).is_none_or(|j| j.song.is_none()) {
+        return false;
+    }
+    stop(level, pos);
+    true
+}
+
 /// `JukeboxSongPlayer.stop`.
 fn stop(level: &mut Level, pos: BlockPos) {
     let Some(j) = jukebox_mut(level, pos) else {

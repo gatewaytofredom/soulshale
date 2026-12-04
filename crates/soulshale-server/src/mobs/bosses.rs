@@ -47,3 +47,25 @@ impl WorldMobs {
         seed.map(|seed| wither::plugin_bar(&mut self.cx, id, seed))
     }
 }
+
+impl WorldMobs {
+    /// The world's dragon fight, for plugins (Bukkit's `DragonBattle`).
+    pub(crate) fn fight(&self) -> Option<&soulshale_game::mob::boss::dragon::fight::DragonFight> {
+        self.fight.as_ref()
+    }
+
+    /// Runs a plugin's change on the world's dragon fight with the level (the fight is taken
+    /// out of the world meanwhile); `None` without a fight.
+    pub(crate) fn with_fight<R>(
+        world: &mut crate::world::ServerWorld,
+        f: impl FnOnce(
+            &mut soulshale_game::mob::boss::dragon::fight::DragonFight,
+            &mut soulshale_game::level::Level,
+        ) -> R,
+    ) -> Option<R> {
+        let mut fight = world.mobs.fight.take()?;
+        let r = f(&mut fight, world.level_mut());
+        world.mobs.fight = Some(fight);
+        Some(r)
+    }
+}

@@ -1,8 +1,8 @@
 //! `soulshale.chunks` for plugins (ABI 2): how far chunks are loaded, loading and keeping
 //! them, snapshots for other threads and whole-section batches.
 
-use soulshale_abi::v2::chunks::ChunkData;
-use soulshale_abi::v2::{WorldHandle, status};
+use soulshale_abi::v2::chunks::{ChunkData, StructureRef};
+use soulshale_abi::v2::{BlockPos as AbiPos, WorldHandle, status};
 use soulshale_plugin_host::v2::{
     Caller, ChunksGlobal, ChunksRead, ChunksWrite, Error, Result, chunks as host_chunks,
 };
@@ -16,6 +16,70 @@ fn valid_chunk(x: i32, z: i32) -> Result<()> {
     } else {
         Err(Error::invalid("the chunk is outside the world"))
     }
+}
+
+/// A loaded chunk of a level; [`status::NOT_LOADED`] otherwise.
+fn loaded_chunk(
+    level: &soulshale_game::level::Level,
+    x: i32,
+    z: i32,
+) -> Result<&soulshale_chunk::ProtoChunk> {
+    valid_chunk(x, z)?;
+    level
+        .chunks
+        .chunk(soulshale_base::ChunkPos::new(x, z))
+        .map(|c| &**c)
+        .ok_or_else(|| Error::new(status::NOT_LOADED, "the chunk is not loaded"))
+}
+
+/// The structures reaching into a loaded chunk.
+fn structures(
+    level: &soulshale_game::level::Level,
+    x: i32,
+    z: i32,
+    out: &mut dyn FnMut(&StructureRef),
+) -> Result<()> {
+    loaded_chunk(level, x, z)?;
+    let found = soulshale_game::mob::structures::chunk_structures(
+        level,
+        soulshale_base::ChunkPos::new(x, z),
+    )
+    .unwrap_or_default();
+    let pos = |p: soulshale_base::BlockPos| AbiPos {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+    };
+    for (name, bounds) in found {
+        out(&StructureRef {
+            size: soulshale_abi::size_of::<StructureRef>(),
+            structure: soulshale_plugin_host::v2::keys::intern(&name)?,
+            min: pos(bounds.min),
+            max: pos(bounds.max),
+        });
+    }
+    Ok(())
+}
+
+/// The sky and block light of a loaded chunk, section by section as `DataLayer`s.
+fn light(level: &soulshale_game::level::Level, x: i32, z: i32) -> Result<Vec<u8>> {
+    let chunk = loaded_chunk(level, x, z)?;
+    let sections = chunk.chunk.sections().len();
+    let min_y = chunk.chunk.min_section().saturating_mul(16);
+    let mut out = vec![0u8; sections * 2048 * 2];
+    let (sky, block) = out.split_at_mut(sections * 2048);
+    let int = |v: usize| i32::try_from(v).unwrap_or(0);
+    for index in 0..sections * 4096 {
+        // `y << 8 | z << 4 | x` over all sections: y counts from the chunk's bottom.
+        let (lx, lz, y) = (index & 15, (index >> 4) & 15, index >> 8);
+        let pos = soulshale_base::BlockPos::new(x * 16 + int(lx), min_y + int(y), z * 16 + int(lz));
+        let (sky_light, block_light) = level.light(pos);
+        let shift = (index & 1) * 4;
+        let byte = index >> 1;
+        sky[byte] |= u8::try_from(sky_light.clamp(0, 15)).unwrap_or(0) << shift;
+        block[byte] |= u8::try_from(block_light.clamp(0, 15)).unwrap_or(0) << shift;
+    }
+    Ok(out)
 }
 
 impl ChunksGlobal for Services {
@@ -53,6 +117,27 @@ macro_rules! chunks_read {
                 }
                 Ok(())
             }
+
+            fn structures(
+                &self,
+                _world: WorldHandle,
+                x: i32,
+                z: i32,
+                out: &mut dyn FnMut(&StructureRef),
+            ) -> Result<()> {
+                structures(self.level()?, x, z, out)
+            }
+
+            fn light(&self, _world: WorldHandle, x: i32, z: i32) -> Result<Vec<u8>> {
+                light(self.level()?, x, z)
+            }
+
+            fn loaded(&self, _world: WorldHandle, out: &mut dyn FnMut(&i64)) -> Result<()> {
+                self.level()?
+                    .chunks
+                    .for_each_full(&mut |pos| out(&soulshale_game::level::forced::pack(pos)));
+                Ok(())
+            }
         }
     };
 }
@@ -86,6 +171,28 @@ impl ChunksWrite for PluginWorld<'_> {
             .0
             .chunks_mut()
             .request_unload(soulshale_base::ChunkPos::new(x, z), save))
+    }
+
+    fn set_inhabited_time(
+        &mut self,
+        _world: WorldHandle,
+        x: i32,
+        z: i32,
+        ticks: i64,
+    ) -> Result<()> {
+        valid_chunk(x, z)?;
+        if ticks < 0 {
+            return Err(Error::invalid("the time is negative"));
+        }
+        if self
+            .0
+            .chunks_mut()
+            .set_inhabited_time(soulshale_base::ChunkPos::new(x, z), ticks)
+        {
+            Ok(())
+        } else {
+            Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"))
+        }
     }
 
     fn refresh(&mut self, _world: WorldHandle, x: i32, z: i32) -> Result<bool> {
