@@ -19,6 +19,7 @@ mod entity_storage;
 pub mod explosion;
 pub mod forced;
 pub mod game_event;
+mod generation;
 pub mod locate;
 pub mod mob_env;
 mod neighbors;
@@ -62,6 +63,8 @@ use crate::entities::Entities;
 
 pub use block_entity::{BlockEntities, BlockEntity};
 pub use neighbors::NeighborUpdater;
+
+pub use generation::Generation;
 
 /// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).
 pub const UPDATE_LIMIT: i32 = 512;
@@ -499,32 +502,6 @@ pub struct LevelOutput {
         f64,
         Arc<soulshale_protocol::SharedPacket>,
     )>,
-}
-
-/// The terrain generator of a world (`getChunkSource().getGenerator()`).
-#[derive(Clone)]
-pub struct Generation {
-    /// Released while the server is empty; [`Generation::terrain`] builds it again.
-    pub shared: soulshale_worldgen::SharedTerrain,
-    /// The dimension it generates.
-    pub dimension: String,
-    /// `WorldOptions.generateStructures`.
-    pub structures: bool,
-}
-
-impl Generation {
-    /// The generator.
-    pub fn terrain(&self) -> Arc<soulshale_worldgen::generator::TerrainGenerator> {
-        self.shared.get()
-    }
-}
-
-impl std::fmt::Debug for Generation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Generation")
-            .field("structures", &self.structures)
-            .finish_non_exhaustive()
-    }
 }
 
 /// The game state of one world.

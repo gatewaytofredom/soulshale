@@ -7,7 +7,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_nbt::Compound;
 use soulshale_world::entity::{Dimensions, EntityId};
@@ -18,10 +18,10 @@ use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::CommonGoal;
 use crate::mob::equipment;
-use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
+use crate::mob::fam::{Hurt, Interact, SpawnContext};
 use crate::mob::goals::{self, flag};
 use crate::mob::nav::{self, MoveKind, NavKind, Operation};
-use crate::mob::{Environment, Kind, MobData, Tick, kinds};
+use crate::mob::{Kind, MobData, Tick, kinds};
 use crate::player::encode::DataWriter;
 
 /// The state of a cube mob.
@@ -378,60 +378,6 @@ pub fn dimensions(m: &MobData) -> Option<Dimensions> {
         width: d.width * scale,
         height: d.height * scale,
     })
-}
-
-/// `WorldgenRandom.seedSlimeChunk(x, z, seed, 987234911).nextInt(10) == 0`.
-pub fn is_slime_chunk(x: i32, z: i32, seed: i64) -> bool {
-    let a = i64::from(x.wrapping_mul(x).wrapping_mul(4_987_142));
-    let b = i64::from(x.wrapping_mul(5_947_611));
-    let c = i64::from(z.wrapping_mul(z)).wrapping_mul(4_392_871);
-    let d = i64::from(z.wrapping_mul(389_711));
-    let s = seed
-        .wrapping_add(a)
-        .wrapping_add(b)
-        .wrapping_add(c)
-        .wrapping_add(d)
-        ^ 987_234_911;
-    LegacyRandom::new(s).next_int_bounded(10) == 0
-}
-
-pub fn check_spawn_rules(
-    kind: Kind,
-    level: &Level,
-    env: &Environment,
-    pos: BlockPos,
-    random: &mut LegacyRandom,
-    reason: SpawnReason,
-) -> bool {
-    use super::zombies::{biome_is, is_spawner, mob_rules};
-    match kind {
-        Kind::Slime => {
-            if is_spawner(reason) {
-                return mob_rules(kind, level, pos, reason);
-            }
-            if biome_is(level, pos, "minecraft:allows_surface_slime_spawns")
-                && pos.y > 50
-                && pos.y < 70
-                && random.next_float()
-                    < level.float_attribute_at(
-                        crate::environment::attr::SURFACE_SLIME_SPAWN_CHANCE,
-                        crate::level::attributes::center(pos),
-                        env.surface_slime_chance,
-                    )
-                && crate::mob::max_local_raw_brightness(level, env, pos)
-                    <= random.next_int_bounded(8)
-            {
-                return mob_rules(kind, level, pos, reason);
-            }
-            let slime_chunk = is_slime_chunk(pos.x >> 4, pos.z >> 4, env.world_seed);
-            if random.next_int_bounded(10) == 0 && slime_chunk && pos.y < 40 {
-                return mob_rules(kind, level, pos, reason);
-            }
-            false
-        }
-        // `checkMagmaCubeSpawnRules` and `checkSulfurCubeSpawnRules`.
-        _ => true,
-    }
 }
 
 // --- Setup ------------------------------------------------------------------------------
@@ -2074,9 +2020,12 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
     }
 }
 
+mod spawn;
+pub use spawn::{check_spawn_rules, is_slime_chunk};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mob::fam::SpawnReason;
     use crate::survival::rules::Difficulty;
 
     #[test]

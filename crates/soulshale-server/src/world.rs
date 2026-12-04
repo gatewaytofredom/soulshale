@@ -50,6 +50,7 @@ pub(crate) mod overload;
 /// ([`ServerWorld::pump_chunks`]).
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
+mod raids;
 mod travel;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
@@ -1205,29 +1206,7 @@ impl ServerWorld {
             ctx.global,
             &self.dimension,
         );
-        {
-            // `CAN_START_RAID` at the raid's position.
-            let constant = crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid;
-            let mut ents = std::mem::take(&mut self.level.entities);
-            let level = &self.level;
-            let can_start = |pos: soulshale_base::BlockPos| match level.attribute_at(
-                soulshale_game::environment::attr::CAN_START_RAID,
-                soulshale_game::level::attributes::center(pos),
-            ) {
-                Some(soulshale_game::environment::Discrete::Bool(b)) => b,
-                _ => constant,
-            };
-            soulshale_game::raid::start_pending_raids(
-                &mut ents,
-                ctx.global
-                    .level
-                    .rules()
-                    .bool(soulshale_game::survival::rules::Rule::RAIDS),
-                &can_start,
-                ctx.global.level.difficulty(),
-            );
-            self.level.entities = ents;
-        }
+        self.start_pending_raids(ctx.global);
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
             soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
