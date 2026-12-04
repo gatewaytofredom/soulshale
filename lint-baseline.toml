@@ -52,7 +52,7 @@
 "crates/soulshale-protocol/src/packets/play/world.rs" = 1532
 "crates/soulshale-protocol/src/text.rs" = 2028
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
-"crates/soulshale-server/src/commands/items.rs" = 2142
+"crates/soulshale-server/src/commands/items.rs" = 2136
 "crates/soulshale-server/src/mobs.rs" = 2345
 "crates/soulshale-server/src/players.rs" = 2259
 "crates/soulshale-server/src/server.rs" = 3187
