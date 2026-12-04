@@ -317,6 +317,15 @@ impl Commands {
     pub(crate) fn begin_reload(&self, plugin: u32) {
         *self.reload.lock().unwrap_or_else(PoisonError::into_inner) = Some((plugin, 0));
     }
+
+    /// Empties the trees of a restarted plugin: the next dispatcher the server builds leaves
+    /// them out (their places stay, so the keys of the other trees do not change).
+    pub(crate) fn drop_plugin(&self, plugin: u32) {
+        let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
+        for tree in trees.iter_mut().filter(|t| t.plugin == plugin) {
+            tree.nodes.clear();
+        }
+    }
 }
 
 fn leak(s: String) -> &'static str {
@@ -708,7 +717,7 @@ fn encode_sender(sender: &Sender) -> abi::Sender {
     }
 }
 
-fn encode_sender_v2(inner: &Inner, sender: &Sender) -> v2::Sender {
+pub(crate) fn encode_sender_v2(inner: &Inner, sender: &Sender) -> v2::Sender {
     let v1 = encode_sender(sender);
     v2::Sender {
         kind: v1.kind,

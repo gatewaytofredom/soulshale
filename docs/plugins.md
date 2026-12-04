@@ -164,6 +164,14 @@ The static Linux builds (release archives, Docker image) cannot load libraries. 
 must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
 or another build, the server starts without plugins and says why.
 
+### Reloading Paper and Spigot plugins
+
+`/soulshale plugins reload` (console or operators of level 4) loads all Paper/Spigot plugins anew
+while the server runs: players stay online, new and changed jars and their configs take
+effect, and the old plugins' classes leave memory. `/soulshale plugins` lists the plugins with
+their state; `enable`, `disable`, `reload` and `load` act on a single plugin. See
+[Soulshale commands](commands.md).
+
 ### Packet-level plugins (ViaVersion, PacketEvents)
 
 Plugins that hook into the server's network the Paper way, with a Netty handler on the server
