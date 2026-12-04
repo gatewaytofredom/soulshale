@@ -1,4 +1,4 @@
-abi 2.0
+abi 2.1
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -33,6 +33,7 @@ const event::PLAYER_CHANGE_WORLD: u32 = 286
 const event::PLAYER_GAME_MODE_CHANGE: u32 = 287
 const event::PLAYER_ADVANCEMENT_DONE: u32 = 288
 const event::PLAYER_PLUGIN_MESSAGE: u32 = 289
+const event::PLAYER_CUSTOM_CLICK: u32 = 290
 const event::ENTITY_DAMAGE: u32 = 513
 const event::ENTITY_DEATH: u32 = 514
 const event::ENTITY_SPAWN: u32 = 515
@@ -343,6 +344,11 @@ struct PluginMessageEvent size=64 align=8
   player: Uuid @16
   channel: Str @32
   data: Bytes @48
+struct CustomClickEvent size=64 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  id: Str @32
+  payload: Str @48
 struct EntityDamageEvent size=88 align=8
   header: EventHeader @0
   world: WorldHandle @12

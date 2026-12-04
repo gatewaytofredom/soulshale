@@ -667,6 +667,14 @@ impl PlayersWrite for PluginWorld<'_> {
     fn set_entity_hidden(&mut self, player: AbiUuid, entity: AbiUuid, hidden: bool) -> Result<()> {
         set_entity_hidden(self, player.to_u128(), entity.to_u128(), hidden)
     }
+
+    fn show_dialog(&mut self, player: AbiUuid, dialog: &str) -> Result<()> {
+        super::dialogs::show(self, player.to_u128(), dialog)
+    }
+
+    fn clear_dialog(&mut self, player: AbiUuid) -> Result<()> {
+        super::dialogs::clear(self, player.to_u128())
+    }
 }
 
 impl PlayersWrite for LevelView<'_> {}

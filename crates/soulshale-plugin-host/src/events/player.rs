@@ -359,3 +359,39 @@ impl PluginHost {
         )
     }
 }
+
+impl PluginHost {
+    /// Whether a plugin listens to dialog custom clicks (check before decoding a payload).
+    pub fn wants_custom_click(&self) -> bool {
+        self.wants(kinds::PLAYER_CUSTOM_CLICK)
+    }
+
+    /// A player clicked a dialog button or link with a custom action (`custom_click_action`):
+    /// `payload` is its payload as SNBT, empty without one. ABI 2 only.
+    pub fn player_custom_click(&self, player: u128, action: &str, payload: &str) {
+        let slot = kinds::PLAYER_CUSTOM_CLICK;
+        if !self.wants(slot) {
+            return;
+        }
+        self.inner.fire_kind(
+            slot,
+            None,
+            false,
+            &mut Both(
+                |_: &mut bool, _: bus::Handlers<'_>| {},
+                |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
+                    record!(
+                        h,
+                        c,
+                        e2::event::PLAYER_CUSTOM_CLICK,
+                        e2::CustomClickEvent {
+                            player: id(player),
+                            id: abi::Str::new(action),
+                            payload: abi::Str::new(payload),
+                        }
+                    );
+                },
+            ),
+        );
+    }
+}
