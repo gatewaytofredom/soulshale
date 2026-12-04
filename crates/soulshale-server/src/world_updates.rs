@@ -118,11 +118,14 @@ impl WorldUpdates {
             if kind == u16::MAX {
                 continue;
             }
+            // `getUpdatePacket`: a block entity without client data (a command block) sends
+            // nothing; the packet needs a compound, the client disconnects on anything else.
+            let Some(tag) = soulshale_game::level::block_entity::update_tag(entity, state) else {
+                continue;
+            };
             let mut nbt = Vec::new();
-            match soulshale_game::level::block_entity::update_tag(entity, state) {
-                Some(tag)
-                    if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_ok() => {}
-                _ => nbt = vec![0],
+            if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
+                continue;
             }
             let packet = SharedPacket::of(
                 &soulshale_protocol::packets::play::clientbound::BlockEntityData {

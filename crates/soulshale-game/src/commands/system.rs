@@ -184,6 +184,11 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
         d.register(operator_nodes(
             literal(label)
                 .executes(run(SoulshaleOp::Help))
+                .then(
+                    literal("help")
+                        .executes(run(SoulshaleOp::Help))
+                        .then(page().executes(run(SoulshaleOp::Help))),
+                )
                 .then(guarded(
                     SoulshaleOp::Version,
                     literal("version").executes(run(SoulshaleOp::Version)),
@@ -210,6 +215,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                                 max: Some(600),
                             },
                         )
+                        .suggests(suggest::SOULSHALE_SECONDS)
                         .executes(run(SoulshaleOp::Profile)),
                     ),
                 ))
@@ -294,6 +300,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                     SoulshaleOp::Replay,
                     literal("replay").executes(run(SoulshaleOp::Replay)).then(
                         argument("args", ArgumentType::String(StringKind::GreedyPhrase))
+                            .suggests(suggest::SOULSHALE_REPLAY)
                             .executes(run(SoulshaleOp::Replay)),
                     ),
                 )),
@@ -328,6 +335,17 @@ fn reason(op: SoulshaleOp) -> Builder<CommandId> {
         .executes(CommandId::Soulshale(op))
 }
 
+/// `<page>` of a list in pages.
+fn page() -> Builder<CommandId> {
+    argument(
+        "page",
+        ArgumentType::Integer {
+            min: Some(1),
+            max: None,
+        },
+    )
+}
+
 fn one_player() -> ArgumentType {
     ArgumentType::Entity {
         single: true,
@@ -342,7 +360,7 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
     let status = |name: &str, op: SoulshaleOp| literal(name).executes(run(op));
     root.then(guarded(
         SoulshaleOp::Players,
-        status("players", SoulshaleOp::Players),
+        status("players", SoulshaleOp::Players).then(page().executes(run(SoulshaleOp::Players))),
     ))
     .then(guarded(
         SoulshaleOp::Ping,
@@ -384,6 +402,7 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
                         max: Some(86_400),
                     },
                 )
+                .suggests(suggest::SOULSHALE_SECONDS)
                 .executes(run(SoulshaleOp::Restart))
                 .then(reason(SoulshaleOp::Restart)),
             ),
@@ -393,7 +412,10 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
         status("backup", SoulshaleOp::BackupStatus)
             .then(status("status", SoulshaleOp::BackupStatus))
             .then(status("now", SoulshaleOp::BackupNow))
-            .then(status("list", SoulshaleOp::BackupList)),
+            .then(
+                status("list", SoulshaleOp::BackupList)
+                    .then(page().executes(run(SoulshaleOp::BackupList))),
+            ),
     ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
     .then(guarded(
@@ -430,6 +452,7 @@ fn pregen_node() -> Builder<CommandId> {
                             max: Some(30_000_000),
                         },
                     )
+                    .suggests(suggest::SOULSHALE_RADIUS)
                     .executes(run(start))
                     .then(center(start)),
                 )
@@ -448,7 +471,11 @@ fn plugins_node() -> Builder<CommandId> {
     };
     literal("plugins")
         .executes(run(SoulshaleOp::Plugins))
-        .then(literal("list").executes(run(SoulshaleOp::Plugins)))
+        .then(
+            literal("list")
+                .executes(run(SoulshaleOp::Plugins))
+                .then(page().executes(run(SoulshaleOp::Plugins))),
+        )
         .then(
             literal("reload")
                 .executes(run(SoulshaleOp::PluginsReload))

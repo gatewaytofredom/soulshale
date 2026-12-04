@@ -28,6 +28,7 @@ use soulshale_chunk::{Chunk, Heightmap, HeightmapKind, Section};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::registry::BLOCK_ENTITY_TYPE;
 
+use crate::feature::region::FarBlocks;
 use crate::generator::TerrainMemo;
 use crate::proto::ProtoTick;
 use crate::structure::long_set::LongOpenHashSet;
@@ -288,6 +289,22 @@ impl VanillaChunkGenerator {
 }
 
 /// The generation state of a runtime chunk.
+/// The chunks around a features area, read as they are ([`FarBlocks`]).
+struct FarNeighbours<'n, 'a>(&'n Neighbours<'a>);
+
+impl FarBlocks for FarNeighbours<'_, '_> {
+    fn far_block(&self, pos: BlockPos) -> Option<BlockState> {
+        let chunk = self.0.get(ChunkPos::new(pos.x >> 4, pos.z >> 4))?;
+        let (x, z) = ((pos.x & 15).cast_unsigned(), (pos.z & 15).cast_unsigned());
+        Some(match chunk.chunk.block(x, pos.y, z) {
+            Some(state) => BlockState(state),
+            // Outside the build height: `LevelChunk` answers air, `ProtoChunk` void air.
+            None if chunk.status == ChunkStatus::Full => BlockState::AIR,
+            None => crate::proto::void_air(),
+        })
+    }
+}
+
 fn state(chunk: &slots::ProtoChunk) -> Option<&ProtoChunk> {
     chunk
         .generation
@@ -877,10 +894,12 @@ impl VanillaChunkGenerator {
             self.start_at(target, neighbours, pos, s)
         });
         let [a0, a1, a2, a3, a4, a5, a6, a7, a8] = &mut area;
+        let far = FarNeighbours(neighbours);
         self.terrain.get().generate_features_steps(
             [a0, a1, a2, a3, a4, a5, a6, a7, a8],
             &structures,
             steps,
+            Some(&far),
         );
         for (i, proto) in area.into_iter().enumerate() {
             if i == 4 {

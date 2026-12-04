@@ -1267,7 +1267,10 @@ impl ServerWorld {
             self.overload.average_millis,
             &self.rules.overload,
             self.rule_simulation_distance,
-            self.rules.mobs.path_nodes_per_tick > 0,
+            overload::Limited {
+                paths: self.rules.mobs.path_nodes_per_tick > 0,
+                loads: self.rules.chunks.max_load_rate.get().is_some(),
+            },
         ) {
             self.apply_relief(&change, ctx.global);
         }
@@ -1510,44 +1513,6 @@ impl ServerWorld {
             now.deferred_actions - self.reported.deferred_actions
         );
         self.reported = now;
-    }
-
-    /// Applies a level change of the overload regulator: logs it, hands the relief to the
-    /// mobs, sets the simulation distance and tells the plugins (`WORLD_OVERLOAD`).
-    fn apply_relief(&mut self, change: &overload::LevelChange, global: &Global) {
-        let what = overload::Regulator::describe(&change.relief);
-        if change.to > change.from {
-            log::warn!(
-                "{} is overloaded ({:.1} ms per tick): overload level {}, {what} \
-                 (performance.overload)",
-                self.dimension,
-                change.millis,
-                change.to
-            );
-        } else {
-            log::info!(
-                "{}: overload level {} ({:.1} ms per tick), {what}",
-                self.dimension,
-                change.to,
-                change.millis
-            );
-        }
-        self.mobs.set_relief(change.relief);
-        self.set_simulation_distance(
-            change
-                .relief
-                .simulation_distance
-                .unwrap_or(self.rule_simulation_distance),
-        );
-        let mut ev = soulshale_game::hooks::Event {
-            key: self.dimension.clone(),
-            value: i64::try_from(change.to).unwrap_or(i64::MAX),
-            extra: i64::try_from(change.from).unwrap_or(i64::MAX),
-            amount: change.millis,
-            text: what,
-            ..soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_OVERLOAD)
-        };
-        crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
     }
 
     /// The memory limit the view distance follows (`performance.overload.memory-percent`).

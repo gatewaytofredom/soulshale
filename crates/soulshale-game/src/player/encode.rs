@@ -1165,4 +1165,90 @@ pub(crate) mod layout_tests {
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
+
+    /// Every entity type the server models, loaded from `{id}` like stored data: each data
+    /// item of its full synched data (what pairing and `set_entity_data` send) has the index
+    /// and serializer Vanilla declares for that type, once. A wrong one disconnects every
+    /// client that tracks the entity.
+    #[test]
+    fn every_entity_type_data_matches_vanilla_layout() {
+        let json = std::fs::read_to_string(format!(
+            "{}/entity_data.json",
+            soulshale_data::VANILLA_DATA_DIR
+        ))
+        .expect("entity_data.json");
+        let layout: Value = serde_json::from_str(&json).expect("entity_data.json");
+        let types = layout["types"].as_object().expect("types");
+        let mut level = crate::level::tests::flat_level();
+        let mut wrong = Vec::new();
+        let mut checked = 0;
+        for (i, (name, fields)) in types.iter().enumerate() {
+            if name == "minecraft:player" {
+                continue;
+            }
+            let fields = fields.as_array().expect(name);
+            let x = f64::from(u32::try_from(i % 8).unwrap_or(0)) + 0.5;
+            let z = f64::from(u32::try_from(i / 8).unwrap_or(0)) + 0.5;
+            let mut nbt = soulshale_nbt::Compound::new();
+            nbt.insert("id", soulshale_nbt::Tag::String(name.clone()));
+            nbt.insert(
+                "Pos",
+                soulshale_nbt::Tag::List(soulshale_nbt::List(
+                    [x, -60.0, z]
+                        .into_iter()
+                        .map(soulshale_nbt::Tag::Double)
+                        .collect(),
+                )),
+            );
+            // An item entity without an item is discarded at once.
+            if name == "minecraft:item" {
+                let mut stack = soulshale_nbt::Compound::new();
+                stack.insert(
+                    "id",
+                    soulshale_nbt::Tag::String("minecraft:stone".to_owned()),
+                );
+                stack.insert("count", soulshale_nbt::Tag::Int(1));
+                nbt.insert("Item", soulshale_nbt::Tag::Compound(stack));
+            }
+            let uuid = u32::try_from(i + 1).unwrap_or(0);
+            nbt.insert(
+                "UUID",
+                soulshale_nbt::Tag::IntArray(vec![1, 0, 0, uuid.cast_signed()]),
+            );
+            if !level.load_entity(nbt) {
+                continue;
+            }
+            let Some(id) = level
+                .entities
+                .store
+                .by_uuid((1u128 << 96) | u128::from(uuid))
+            else {
+                continue;
+            };
+            checked += 1;
+            WRITTEN.with_borrow_mut(Vec::clear);
+            let data = super::all_entity_data(&level.entities, id);
+            assert_eq!(data.as_ref().and_then(|d| d.last()), Some(&0xFF), "{name}");
+            let mut seen = std::collections::HashSet::new();
+            for (index, serializer) in WRITTEN.take() {
+                if !seen.insert(index) {
+                    wrong.push(format!("{name} {index}: written twice"));
+                }
+                let expected = fields
+                    .iter()
+                    .find(|f| f[0].as_u64() == Some(u64::from(index)))
+                    .and_then(|f| f[1].as_str());
+                let actual = usize::try_from(serializer)
+                    .ok()
+                    .and_then(|i| layout["serializers"][i].as_str());
+                if expected != actual {
+                    wrong.push(format!(
+                        "{name} {index}: writes {actual:?}, is {expected:?}"
+                    ));
+                }
+            }
+        }
+        assert!(checked > 100, "only {checked} entity types loaded");
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }

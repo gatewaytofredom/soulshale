@@ -25,7 +25,7 @@ use soulshale_world::chunks::SaveSettings;
 use soulshale_world::entity::NetworkIds;
 use soulshale_world::tracking::{ChunkTrackerProvider, EntityTrackerProvider};
 
-use crate::budget::{Budget, Limits};
+use crate::budget::Budget;
 use crate::clock::Clock;
 use crate::compute::{Compute, ComputePool, Scheduler};
 use crate::global::Global;
@@ -336,8 +336,9 @@ impl ServerBuilder {
         let dir = self.dir;
         fs::create_dir_all(&dir).map_err(|e| StartError::io(&dir, e))?;
         log::info!("Loading properties");
-        let config = Config::load(&dir)?;
+        let mut config = Config::load(&dir)?;
         log::info!("Using profile {}", config.profile);
+        let (budget, hardware) = crate::hardware::Hardware::setup(&dir, &mut config, self.network);
         if config.profile != Profile::Vanilla {
             log::info!(
                 "Profile \"{}\": {}. Set profile = \"vanilla\" for the most exact Vanilla \
@@ -368,10 +369,6 @@ impl ServerBuilder {
         let parallel = config.server.tick.parallel_dimensions;
         // One worker per core at a lower OS priority: the tick threads take a core whenever they
         // need one, generation gets every core they leave.
-        let budget = Arc::new(Budget::new(
-            Limits::detect(config.server.budget.cpu, config.server.budget.memory),
-            config.server.threads.compute_nice,
-        ));
         if let Some(release) = self.memory_release {
             budget.set_memory_release(release);
         }
@@ -875,6 +872,7 @@ impl ServerBuilder {
         let mut server = Server {
             dir,
             config,
+            hardware,
             compute,
             budget,
             global,
@@ -1121,6 +1119,7 @@ impl ServerHandle {
 pub struct Server {
     dir: PathBuf,
     config: Config,
+    hardware: crate::hardware::Hardware,
     compute: Compute,
     budget: Arc<Budget>,
     global: Arc<Global>,
@@ -2051,6 +2050,7 @@ impl Server {
             }
         };
         new.properties = self.config.properties.clone();
+        self.hardware.adapt(&mut new);
         let mut report = ReloadReport::default();
         changed_rules(&self.config.server, &new.server, None, &mut report);
         for dimension in self.global.dimensions.names() {

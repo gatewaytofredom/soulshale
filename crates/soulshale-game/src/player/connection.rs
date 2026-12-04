@@ -19,7 +19,7 @@ mod inventory;
 mod place_recipe;
 pub use client_events::{client_options, client_options_event};
 use soulshale_protocol::packets::play::serverbound::{
-    ClientCommandAction, PlayerAction, SeenAdvancementsAction,
+    ClientCommandAction, MoveFlags, PlayerAction, SeenAdvancementsAction,
 };
 use soulshale_protocol::sets::ServerboundPlay;
 use soulshale_protocol::text::{Color, Component, NamedColor};
@@ -512,19 +512,15 @@ impl Connection {
                 .level
                 .level()
                 .map(|l| -> &dyn crate::mob::physics::Blocks { l }),
+            chunks: Some(&self.chunks),
             ..ctx
         };
-        let mv =
-            |pos: Option<(f64, f64, f64)>,
-             rot,
-             flags: soulshale_protocol::packets::play::serverbound::MoveFlags| {
-                MoveRequest {
-                    pos: pos.map(|(x, y, z)| Vec3::new(x, y, z)),
-                    rot,
-                    on_ground: flags.on_ground,
-                    horizontal_collision: flags.horizontal_collision,
-                }
-            };
+        let mv = |pos: Option<(f64, f64, f64)>, rot, flags: MoveFlags| MoveRequest {
+            pos: pos.map(|(x, y, z)| Vec3::new(x, y, z)),
+            rot,
+            on_ground: flags.on_ground,
+            horizontal_collision: flags.horizontal_collision,
+        };
         match packet {
             ServerboundPlay::MovePlayerPos(p) => self.movement.handle_move(
                 mv(Some((p.x, p.y, p.z)), None, p.flags),

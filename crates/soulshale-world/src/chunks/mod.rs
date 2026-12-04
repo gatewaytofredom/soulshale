@@ -41,6 +41,7 @@
 //! (Vanilla's `SimulationChunkTracker`) decide which chunks tick.
 
 mod cold;
+mod guard;
 mod holders;
 mod idle;
 pub mod levels;
@@ -2815,7 +2816,7 @@ impl Chunks {
                     priority,
                     Box::new(move || {
                         let mut targets = vec![target];
-                        light.initialize_light(&mut targets);
+                        guard::run(pos, next, || light.initialize_light(&mut targets));
                         tx.send(Done::Stepped {
                             status: next,
                             targets,
@@ -2841,7 +2842,8 @@ impl Chunks {
                         {
                             chunk.chunk.light_mut().darken();
                         }
-                        light.light_chunks(&mut targets, &mut Neighbours::new(&mut neighbours));
+                        let mut area = Neighbours::new(&mut neighbours);
+                        guard::run(pos, next, || light.light_chunks(&mut targets, &mut area));
                         // The blocks are packed here, off the world thread, which takes the
                         // packed sections when it applies the light (nothing writes the blocks
                         // of a busy chunk meanwhile), instead of packing them itself at full.
@@ -2883,11 +2885,7 @@ impl Chunks {
                             })
                             .cloned()
                             .collect();
-                        generator.generate(
-                            next,
-                            &mut targets,
-                            &mut Neighbours::new(&mut neighbours),
-                        );
+                        guard::generate(&*generator, pos, next, &mut targets, &mut neighbours);
                         let relight = before
                             .iter()
                             .filter_map(|old| {
