@@ -198,7 +198,13 @@ decl! {
     }
 }
 
-output_by_pointer!(BlockTypeInfo, ItemTypeInfo, BlockStateInfo, EntityTypeInfo, AttributeInfo);
+output_by_pointer!(
+    BlockTypeInfo,
+    ItemTypeInfo,
+    BlockStateInfo,
+    EntityTypeInfo,
+    AttributeInfo
+);
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
