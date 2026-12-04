@@ -79,7 +79,7 @@ fn rotate(logs: &Path, latest: &Path) -> io::Result<()> {
 
 /// The first `<date>-<n>.log.gz` in `logs` that does not exist, `n` from 1.
 fn archive_path(logs: &Path, date: &str) -> PathBuf {
-    (1u32..)
+    (1..=u32::MAX)
         .map(|n| logs.join(format!("{date}-{n}.log.gz")))
         .find(|path| !path.exists())
         .unwrap_or_else(|| logs.join(format!("{date}.log.gz")))
