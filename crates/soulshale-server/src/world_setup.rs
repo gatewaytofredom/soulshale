@@ -721,10 +721,10 @@ impl Executor for ComputeExecutor {
 }
 
 /// Chunk packets for the players' chunk sending, encoded once per chunk and shared by every
-/// player that receives it. Entries are dropped when a chunk's blocks or light change or it
-/// unloads. Once a writer built an entry's compressed frame, the entry keeps only that
-/// ([`SharedPacket::compacted`]): at the next request for it, or at the latest at the next
-/// sweep ([`COMPACT_INTERVAL`]). An entry a further player asks for is compressed again at
+/// player that receives it. Entries are dropped when a chunk's blocks or light change, and at
+/// the next sweep ([`COMPACT_INTERVAL`]) once it unloaded. Once a writer built an entry's
+/// compressed frame, the entry keeps only that ([`SharedPacket::compacted`]): at the next
+/// request for it, or at the latest at the next sweep. An entry a further player asks for is compressed again at
 /// `performance.chunks.packet-recompression` by a background job and replaced by the smaller
 /// copy if the chunk did not change meanwhile ([`ChunkPackets::recompress`]): the writers keep
 /// their fast level, the players that load the chunk later get fewer bytes.
@@ -888,10 +888,19 @@ impl ChunkPackets {
         }
         if self.until_compact == 0 {
             self.until_compact = COMPACT_INTERVAL;
-            for packet in cache.values_mut() {
+            // Packets of unloaded chunks go too: after a fast flight thousands of them stayed
+            // until the next cache overflow (#508).
+            cache.retain(|pos, packet| {
+                if !chunks.is_loaded_full(*pos) {
+                    return false;
+                }
                 if let Some(compacted) = packet.compacted() {
                     *packet = Arc::new(compacted);
                 }
+                true
+            });
+            if cache.capacity() > 4 * cache.len().max(256) {
+                cache.shrink_to_fit();
             }
         }
         self.until_compact -= 1;
