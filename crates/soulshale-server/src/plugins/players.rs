@@ -668,6 +668,14 @@ impl PlayersWrite for PluginWorld<'_> {
         set_entity_hidden(self, player.to_u128(), entity.to_u128(), hidden)
     }
 
+    fn show_dialog(&mut self, player: AbiUuid, dialog: &str) -> Result<()> {
+        super::dialogs::show(self, player.to_u128(), dialog)
+    }
+
+    fn clear_dialog(&mut self, player: AbiUuid) -> Result<()> {
+        super::dialogs::clear(self, player.to_u128())
+    }
+
     fn chat(&mut self, player: AbiUuid, text: &str) -> Result<()> {
         if text.chars().count() > 256
             || soulshale_game::player::chat::is_chat_message_illegal(text)

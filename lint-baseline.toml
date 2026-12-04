@@ -40,7 +40,7 @@
 "crates/soulshale-game/src/mob/path.rs" = 2906
 "crates/soulshale-game/src/mob/projectile.rs" = 1646
 "crates/soulshale-game/src/mob/spawn.rs" = 2897
-"crates/soulshale-game/src/player/connection.rs" = 1973
+"crates/soulshale-game/src/player/connection.rs" = 1951
 "crates/soulshale-game/src/player/play.rs" = 3002
 "crates/soulshale-game/src/player/play/item_use.rs" = 1723
 "crates/soulshale-game/src/recipe/mod.rs" = 2327

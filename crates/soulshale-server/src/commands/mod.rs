@@ -237,16 +237,19 @@ pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::Op
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
 pub(crate) fn load_advancements(
     packs: &[soulshale_datapack::OpenedPack],
+    plugin: &std::collections::BTreeMap<String, String>,
 ) -> soulshale_game::advancements::Advancements {
     let roots: Vec<std::path::PathBuf> = packs.iter().flat_map(|p| p.layers.clone()).collect();
-    load_advancements_from(&roots)
+    load_advancements_from(&roots, plugin)
 }
 
-/// The advancements of the pack directories `roots`, in load order.
+/// The advancements of the pack directories `roots`, in load order, and those of plugins
+/// (`plugin`, id → JSON; a pack's file of the same id wins).
 pub(crate) fn load_advancements_from(
     roots: &[std::path::PathBuf],
+    plugin: &std::collections::BTreeMap<String, String>,
 ) -> soulshale_game::advancements::Advancements {
-    let files = functions::list(roots, "advancement", ".json")
+    let mut files = functions::list(roots, "advancement", ".json")
         .into_iter()
         .filter_map(|(id, file)| match std::fs::read_to_string(&file) {
             Ok(text) => Some((id, text)),
@@ -256,6 +259,9 @@ pub(crate) fn load_advancements_from(
             }
         })
         .collect::<std::collections::BTreeMap<_, _>>();
+    for (id, json) in plugin {
+        files.entry(id.clone()).or_insert_with(|| json.clone());
+    }
     soulshale_game::advancements::Advancements::load(&files)
 }
 

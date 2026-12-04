@@ -139,6 +139,9 @@ pub(crate) struct GameSystems {
     /// Held while the advancements are read, so they are read once; `true` once they were
     /// read, so reading them again after a memory release is not logged at info level.
     advancements_loading: Mutex<bool>,
+    /// The advancements plugins added (`soulshale.advancements` `load`): id → JSON, read with
+    /// the packs' files on every load and `/reload`.
+    plugin_advancements: Mutex<BTreeMap<String, String>>,
     post_reload: AtomicBool,
     /// `function-permission-level`.
     pub(crate) function_level: u8,
@@ -182,6 +185,7 @@ impl GameSystems {
             advancements: RwLock::default(),
             advancement_roots: RwLock::default(),
             advancements_loading: Mutex::new(false),
+            plugin_advancements: Mutex::default(),
             post_reload: AtomicBool::new(false),
             function_level,
             level_dir,
@@ -386,7 +390,10 @@ impl GameSystems {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let set = Arc::new(crate::commands::load_advancements_from(&roots));
+        let set = Arc::new(crate::commands::load_advancements_from(
+            &roots,
+            &lock(&self.plugin_advancements),
+        ));
         if !*loaded_before {
             log::info!("Loaded {} advancements", set.len());
             *loaded_before = true;
@@ -403,6 +410,47 @@ impl GameSystems {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// The advancements plugins added, for a `/reload`.
+    pub(crate) fn plugin_advancements(&self) -> BTreeMap<String, String> {
+        lock(&self.plugin_advancements).clone()
+    }
+
+    /// Adds a plugin advancement from its JSON to the loaded set; `Ok(false)` when one of this
+    /// id exists, the parser's message when it rejects the JSON.
+    pub(crate) fn add_plugin_advancement(&self, id: &str, json: &str) -> Result<bool, String> {
+        let loaded = self.advancements();
+        let _loading = lock(&self.advancements_loading);
+        let set = self.loaded_advancements().unwrap_or(loaded);
+        let mut plugin = lock(&self.plugin_advancements);
+        if set.index(id).is_some() || plugin.contains_key(id) {
+            return Ok(false);
+        }
+        let added = set.with_added(id, json)?;
+        plugin.insert(id.to_owned(), json.to_owned());
+        *self
+            .advancements
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(added));
+        Ok(true)
+    }
+
+    /// Removes a plugin advancement; false when no plugin added one of this id.
+    pub(crate) fn remove_plugin_advancement(&self, id: &str) -> bool {
+        let loaded = self.advancements();
+        let _loading = lock(&self.advancements_loading);
+        let set = self.loaded_advancements().unwrap_or(loaded);
+        if lock(&self.plugin_advancements).remove(id).is_none() {
+            return false;
+        }
+        if let Some(rest) = set.without(id) {
+            *self
+                .advancements
+                .write()
+                .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(rest));
+        }
+        true
     }
 
     /// Reads the advancements on a background thread if they are not loaded (a player logs in).

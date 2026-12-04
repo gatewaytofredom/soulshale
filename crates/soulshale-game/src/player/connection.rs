@@ -204,36 +204,7 @@ pub enum ChatRequest {
     Admin(AdminRequest),
 }
 
-/// The packets of the operator screens, handled by the server in packet order with the chat
-/// requests (Vanilla's `ServerGamePacketListenerImpl.handleChangeDifficulty` and friends).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AdminRequest {
-    /// `change_difficulty` with the raw difficulty id.
-    ChangeDifficulty(i32),
-    /// `lock_difficulty`.
-    LockDifficulty(bool),
-    /// `change_game_mode` (F3+F4) with the raw game mode id.
-    ChangeGameMode(i32),
-    /// `set_game_rule`: rule keys and serialized values.
-    SetGameRules(Vec<(String, String)>),
-    /// `client_command` `REQUEST_GAMERULE_VALUES`.
-    RequestGameRuleValues,
-    /// `block_entity_tag_query` (F3+I on a block).
-    BlockEntityTagQuery { transaction_id: i32, pos: BlockPos },
-    /// `entity_tag_query` (F3+I on an entity).
-    EntityTagQuery { transaction_id: i32, entity_id: i32 },
-    /// `teleport_to_entity`: the spectator menu teleport to the entity with this UUID.
-    TeleportToEntity(u128),
-    /// `debug_subscription_request`: the requested `debug_subscription` ids as a bit mask.
-    DebugSubscriptions(u32),
-    /// `custom_payload` on a channel outside the `minecraft` namespace, for plugins.
-    PluginMessage {
-        /// The channel.
-        channel: String,
-        /// The payload.
-        data: Vec<u8>,
-    },
-}
+pub use super::admin::AdminRequest;
 
 /// A player's chat state.
 #[derive(Debug)]
@@ -1167,10 +1138,17 @@ impl Connection {
                     vec![],
                 ))));
             }
+            // `handleCustomClickAction` only logs in Vanilla; plugins get it (Paper's
+            // `PlayerCustomClickEvent`).
+            ServerboundPlay::CustomClickAction(p) => {
+                self.admin(AdminRequest::CustomClick {
+                    id: p.id.to_string(),
+                    payload: p.payload.0,
+                });
+            }
             // Keep-alives and ping requests are answered by the network task; custom payloads
-            // and pongs are no-ops in Vanilla (`handleCustomClickAction` only logs).
-            ServerboundPlay::CustomClickAction(_)
-            | ServerboundPlay::CustomPayload(_)
+            // and pongs are no-ops in Vanilla.
+            ServerboundPlay::CustomPayload(_)
             | ServerboundPlay::KeepAlive(_)
             | ServerboundPlay::PingRequest(_)
             | ServerboundPlay::Pong(_)

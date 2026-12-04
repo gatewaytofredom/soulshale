@@ -378,6 +378,46 @@ impl Advancements {
         set
     }
 
+    /// This set with the advancement `id` parsed from `text` (replacing one of that id), the
+    /// tree built and laid out again (`Bukkit.getUnsafe().loadAdvancement`).
+    pub fn with_added(&self, id: &str, text: &str) -> Result<Advancements, String> {
+        let added = parse(id, text)?;
+        let mut list: Vec<Advancement> = self.list.iter().filter(|a| a.id != id).cloned().collect();
+        list.push(added);
+        Ok(Self::rebuilt(list))
+    }
+
+    /// This set without the advancement `id` (its children leave the tree with it); `None`
+    /// when there is none of that id.
+    pub fn without(&self, id: &str) -> Option<Advancements> {
+        self.index(id)?;
+        Some(Self::rebuilt(
+            self.list.iter().filter(|a| a.id != id).cloned().collect(),
+        ))
+    }
+
+    /// The set of `list` (any order) as [`Advancements::load`] builds it from parsed files.
+    fn rebuilt(mut list: Vec<Advancement>) -> Advancements {
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut set = Advancements {
+            list: Vec::with_capacity(list.len()),
+            ..Advancements::default()
+        };
+        for mut a in list {
+            a.parent = None;
+            a.in_tree = false;
+            a.children.clear();
+            a.x = 0.0;
+            a.y = 0.0;
+            let index = u32::try_from(set.list.len()).unwrap_or(u32::MAX);
+            set.by_id.insert(a.id.clone(), index);
+            set.list.push(a);
+        }
+        set.build_tree();
+        set.reposition();
+        set
+    }
+
     /// `AdvancementTree.addAll`: passes over the advancements until no more fit.
     fn build_tree(&mut self) {
         let mut pending: Vec<u32> = (0..self.list.len())
