@@ -32,10 +32,32 @@ pub fn packs() -> &'static LoadedPacks {
         let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
         let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
             .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
-        let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
+        let packs = match std::env::var_os("SOULSHALE_SWEEP_PACKS") {
+            Some(folder) => world_packs(&pack, PathBuf::from(folder), &cache),
+            None => soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack"),
+        };
         install_facts(&packs);
         packs
     })
+}
+
+/// The Vanilla pack and every pack of a `datapacks` `folder`, selected like a new world's
+/// (`SOULSHALE_SWEEP_PACKS`, the worldgen pack sweep); load warnings are printed.
+fn world_packs(vanilla: &std::path::Path, folder: PathBuf, cache: &std::path::Path) -> LoadedPacks {
+    use soulshale_datapack::repository::{DataPackConfig, PackRepository, configure};
+    let mut repository = PackRepository::new(Some(vanilla.to_path_buf()), folder);
+    configure(&mut repository, &DataPackConfig::vanilla(), &[], true);
+    let opened: Vec<_> = repository
+        .selected_packs()
+        .iter()
+        .map(|p| p.open(&cache.join("world-packs")).expect("open data pack"))
+        .collect();
+    println!("data packs: {:?}", repository.selected());
+    let packs = soulshale_datapack::load_opened(&opened).expect("load data packs");
+    for warning in &packs.warnings {
+        println!("data pack warning: {warning}");
+    }
+    packs
 }
 
 /// Installs the per-state chunk facts from the generated block data and the pack's tags.
