@@ -32,6 +32,7 @@ pub mod experience_orb;
 pub mod firework;
 pub mod fishing;
 pub mod hook_events;
+pub mod inventory_events;
 pub mod hooks;
 pub mod inventory;
 pub mod item;

@@ -15,6 +15,7 @@ mod entity;
 mod inventory;
 mod kinds;
 mod player;
+mod vehicle;
 mod world;
 
 pub use block::*;
@@ -22,6 +23,7 @@ pub use entity::*;
 pub use inventory::*;
 pub use kinds::*;
 pub use player::*;
+pub use vehicle::*;
 pub use world::*;
 
 /// The events unit: the interface, its kinds and every event record.
@@ -36,6 +38,7 @@ pub(crate) mod declared {
                 super::entity::declared::$field,
                 super::block::declared::$field,
                 super::inventory::declared::$field,
+                super::vehicle::declared::$field,
                 super::world::declared::$field,
             ];
             const N: usize = {
@@ -59,7 +62,7 @@ pub(crate) mod declared {
 
 interface! {
     /// Subscribing to events, and plugin events.
-    pub interface Events = "soulshale.events" (2, 2), export soulshale_events {
+    pub interface Events = "soulshale.events" (2, 3), export soulshale_events {
         /// Adds a handler (`load` only); writes its handle.
         fn subscribe(plugin: PluginId, spec: In<SubscribeSpec>) -> u64 [host];
         /// Removes a handler by its handle, at any time; calls that are running finish first.

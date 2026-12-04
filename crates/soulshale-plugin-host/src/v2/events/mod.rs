@@ -18,6 +18,7 @@ soulshale_abi::soulshale_events!(crate::v2::generate::host_interface {
 
 pub(crate) mod convert;
 pub(crate) mod game;
+mod inventory_v2;
 mod only_v2;
 mod text;
 

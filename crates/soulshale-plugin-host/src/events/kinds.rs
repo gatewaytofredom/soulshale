@@ -131,16 +131,74 @@ const V2_ONLY: &[(u32, u32)] = &[
     (171, v2::PLAYER_RECIPE_BOOK_CLICK),
     (172, v2::PLAYER_ADVANCEMENT_CRITERION),
     (173, v2::BLOCK_RECEIVE_GAME_EVENT),
+    // Vehicles, inventories and crafting: 448 to 511.
+    (448, v2::VEHICLE_CREATE),
+    (449, v2::VEHICLE_DAMAGE),
+    (450, v2::VEHICLE_DESTROY),
+    (451, v2::VEHICLE_MOVE),
+    (452, v2::VEHICLE_UPDATE),
+    (453, v2::VEHICLE_BLOCK_COLLISION),
+    (454, v2::VEHICLE_ENTITY_COLLISION),
+    (455, v2::PREPARE_RESULT),
+    (456, v2::ENCHANT_PREPARE),
+    (457, v2::FURNACE_START_SMELT),
+    (458, v2::CAMPFIRE_START),
+    (459, v2::BREWING_START),
+    (460, v2::CAMPFIRE_COOK),
+    (461, v2::BREWING_FUEL),
+    (462, v2::INVENTORY_PICKUP_ITEM),
+    (463, v2::HOPPER_SEARCH),
+    (464, v2::CRAFTER_CRAFT),
+    (465, v2::INVENTORY_CREATIVE),
+    (466, v2::TRADE_SELECT),
+    (467, v2::PLAYER_TRADE),
+    (468, v2::VILLAGER_ACQUIRE_TRADE),
+    (469, v2::VILLAGER_REPLENISH_TRADE),
+    (470, v2::INVENTORY_SLOT_CHANGE),
+    (471, v2::ARMOR_CHANGE),
+    (472, v2::RECIPE_BOOK_SETTINGS),
+    (473, v2::RECIPE_DISCOVER),
+    (474, v2::MENU_SELECT),
+    (475, v2::BEACON_EFFECT),
+    (476, v2::BUNDLE_SELECT),
+    (477, v2::ANVIL_DAMAGE),
+    (478, v2::LECTERN_TAKE),
+    (479, v2::LECTERN_INSERT),
+    (480, v2::LECTERN_PAGE),
 ];
+
+/// The ABI 2 kinds of built-in events start here; [`SLOT_OF`] covers this many kinds from it.
+const FIRST_V2: u32 = 0x100;
+const V2_SPAN: usize = 0x900;
+
+/// The slot of each ABI 2 kind of an event of ABI 2 only (0: none), so that a hook point's
+/// [`host_kind`] costs one load, however many such events there are.
+static SLOT_OF: [u16; V2_SPAN] = {
+    let mut table = [0u16; V2_SPAN];
+    let mut i = 0;
+    while i < V2_ONLY.len() {
+        let (slot, kind) = V2_ONLY[i];
+        assert!(slot > 0 && slot < 512 && kind >= FIRST_V2);
+        let at = (kind - FIRST_V2) as usize;
+        assert!(at < V2_SPAN && table[at] == 0);
+        #[allow(clippy::cast_possible_truncation, reason = "asserted below 512")]
+        {
+            table[at] = slot as u16;
+        }
+        i += 1;
+    }
+    table
+};
 
 /// The host's slot of a built-in event of ABI 2 only, by its ABI 2 kind (above the ABI 1
 /// kinds, which end below 256).
 #[inline]
 pub(crate) fn slot_of_v2_only(kind: u32) -> Option<u32> {
-    V2_ONLY
-        .iter()
-        .find(|&&(_, k2)| k2 == kind)
-        .map(|&(slot, _)| slot)
+    let at = usize::try_from(kind.checked_sub(FIRST_V2)?).ok()?;
+    SLOT_OF
+        .get(at)
+        .filter(|&&slot| slot != 0)
+        .map(|&slot| u32::from(slot))
 }
 
 /// The kind the subscription mask and the slots use: an ABI 1 kind as it is, an event of ABI
