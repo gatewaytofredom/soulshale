@@ -54,7 +54,7 @@
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2142
 "crates/soulshale-server/src/mobs.rs" = 2300
-"crates/soulshale-server/src/players.rs" = 2214
+"crates/soulshale-server/src/players.rs" = 2220
 "crates/soulshale-server/src/server.rs" = 3166
 "crates/soulshale-server/src/server/replay.rs" = 2401
 "crates/soulshale-server/src/survival.rs" = 1777

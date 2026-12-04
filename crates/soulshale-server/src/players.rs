@@ -592,6 +592,12 @@ impl WorldPlayers {
             pos.y,
             pos.z
         );
+        arrival::initial_client_options(
+            global,
+            self.level.dimension.as_str(),
+            arrival.uuid,
+            &player.client,
+        );
         let rules = global.level.rules().clone();
         join::send_login(
             sink.as_ref(),

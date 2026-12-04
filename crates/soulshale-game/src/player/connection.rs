@@ -16,7 +16,7 @@ use crate::block::technical;
 
 mod client_events;
 mod place_recipe;
-pub use client_events::client_options;
+pub use client_events::{client_options, client_options_event};
 use soulshale_protocol::packets::play::serverbound::{
     ClientCommandAction, PlayerAction, SeenAdvancementsAction,
 };

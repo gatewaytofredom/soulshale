@@ -156,16 +156,28 @@ pub fn client_options(
     let (Some(client), Some(hooks)) = (&state.client, level.hooks_for(kind)) else {
         return;
     };
-    let world = crate::hooks::HookWorld::of(level);
-    super::super::player_event(&*hooks, world, kind, player, |e| {
-        e.key.clone_from(&client.language);
-        e.value = i64::from(client.view_distance);
-        e.cause = u32::try_from(client.chat_visibility.id()).unwrap_or(0);
-        e.extra = i64::from(client.model_customisation);
-        let hand = i32::from(client.main_hand == MainHand::Right);
-        e.pos = soulshale_base::BlockPos::new(hand, client.particle_status.id(), 0);
-        e.flags = u32::from(client.chat_colors)
+    let mut ev = client_options_event(player, client);
+    hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+}
+
+/// The `PLAYER_CLIENT_OPTIONS` event of a player's options (the server also fires one with
+/// the options of the configuration when the player joins).
+pub fn client_options_event(player: u128, client: &ClientInformation) -> crate::hooks::Event {
+    crate::hooks::Event {
+        entity: player,
+        entity_type: "minecraft:player".to_owned(),
+        key: client.language.clone(),
+        value: i64::from(client.view_distance),
+        cause: u32::try_from(client.chat_visibility.id()).unwrap_or(0),
+        extra: i64::from(client.model_customisation),
+        pos: soulshale_base::BlockPos::new(
+            i32::from(client.main_hand == MainHand::Right),
+            client.particle_status.id(),
+            0,
+        ),
+        flags: u32::from(client.chat_colors)
             | u32::from(client.text_filtering) << 1
-            | u32::from(client.allows_listing) << 2;
-    });
+            | u32::from(client.allows_listing) << 2,
+        ..crate::hooks::Event::new(v2::PLAYER_CLIENT_OPTIONS)
+    }
 }

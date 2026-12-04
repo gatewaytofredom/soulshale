@@ -2,9 +2,12 @@
 //! a plugin puts it.
 
 use soulshale_base::Vec3;
+use soulshale_game::hooks::GameHooks;
+use soulshale_game::player::ClientInformation;
 use soulshale_nbt::Tag;
 
 use super::Arrival;
+use crate::global::Global;
 
 /// Where a plugin put a new player (`PLAYER_SPAWN_LOCATION`): it lands exactly there instead
 /// of around the world spawn.
@@ -73,4 +76,19 @@ pub(super) fn load_post_effects(data: &soulshale_nbt::Compound) -> Vec<String> {
         .filter_map(|id| soulshale_protocol::types::Identifier::new(id).ok())
         .map(|id| id.to_string())
         .collect()
+}
+
+/// Paper's `PlayerClientOptionsChangeEvent` with the options the client sent while it
+/// configured, once it joins (`PLAYER_CLIENT_OPTIONS`).
+pub(super) fn initial_client_options(
+    global: &Global,
+    dimension: &str,
+    player: u128,
+    client: &ClientInformation,
+) {
+    let hooks = crate::plugins::Hooks::of(global, dimension);
+    if hooks.wants(soulshale_abi::v2::events::event::PLAYER_CLIENT_OPTIONS) {
+        let mut ev = soulshale_game::player::client_options_event(player, client);
+        hooks.event(&mut ev);
+    }
 }
