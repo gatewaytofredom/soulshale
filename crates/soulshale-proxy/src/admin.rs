@@ -72,13 +72,13 @@ pub(crate) fn run(shared: &Shared, sender: &Sender<'_>, line: &str) -> Option<Co
 }
 
 /// A console command line; the answer as plain text.
-pub(crate) fn console(shared: &Shared, line: &str) -> String {
+pub(crate) fn console(shared: &Arc<Shared>, line: &str) -> String {
     let line = line.trim().trim_start_matches('/');
     let mut words = line.split_whitespace();
     match words.next() {
         None => String::new(),
         Some("help") => "Commands: glist [server], send <player|all> <server>, alert <message>, \
-                         kick <player> [reason], proxy <reload|info>, end"
+                         kick <player> [reason], proxy <reload|info|upgrade>, end"
             .to_owned(),
         Some("kick") => {
             let Some(name) = words.next() else {
@@ -96,6 +96,9 @@ pub(crate) fn console(shared: &Shared, line: &str) -> String {
             } else {
                 format!("There is no player named {name}.")
             }
+        }
+        Some("proxy") if line.split_whitespace().nth(1) == Some("upgrade") => {
+            crate::handover::upgrade(shared)
         }
         Some(_) => match run(shared, &Sender::Console, line) {
             Some(out) => strip_codes(&out.plain()),

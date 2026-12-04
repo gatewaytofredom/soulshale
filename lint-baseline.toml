@@ -53,7 +53,7 @@
 "crates/soulshale-server/src/commands/items.rs" = 2131
 "crates/soulshale-server/src/mobs.rs" = 2293
 "crates/soulshale-server/src/players.rs" = 1979
-"crates/soulshale-server/src/server.rs" = 3094
+"crates/soulshale-server/src/server.rs" = 3082
 "crates/soulshale-server/src/server/replay.rs" = 2401
 "crates/soulshale-server/src/survival.rs" = 1677
 "crates/soulshale-server/src/world.rs" = 1916
@@ -66,7 +66,7 @@
 "crates/soulshale-world/src/chunks/mod.rs" = 4038
 "crates/soulshale-worldgen/src/behaviour/class.rs" = 1593
 "crates/soulshale-worldgen/src/density/exec.rs" = 2382
-"crates/soulshale-worldgen/src/generator.rs" = 1630
+"crates/soulshale-worldgen/src/generator.rs" = 1614
 "crates/soulshale-worldgen/src/structure/kinds/ocean_monument.rs" = 2968
 "crates/soulshale-worldgen/src/structure/kinds/woodland_mansion.rs" = 1653
 "crates/soulshale-worldgen/tests/structure_goldens.rs" = 1559

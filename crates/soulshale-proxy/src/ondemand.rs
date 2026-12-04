@@ -64,6 +64,12 @@ pub(crate) trait Ops: Send + Sync {
     fn console(&self, name: &str, line: &str) -> Result<(), String>;
     /// Whether the server at `address` answers a status ping.
     fn alive(&self, address: &str) -> BoxFuture<bool>;
+    /// Copies of the console inputs of the processes `command` starts launched, by server, for
+    /// a new proxy process (`proxy upgrade`).
+    #[cfg(unix)]
+    fn inputs(&self) -> Vec<(String, std::os::fd::OwnedFd)> {
+        Vec::new()
+    }
 }
 
 /// One server on demand.
@@ -369,6 +375,12 @@ impl OnDemand {
 }
 
 impl OnDemand {
+    /// Copies of the console inputs of the servers this proxy started (`proxy upgrade`).
+    #[cfg(unix)]
+    pub(crate) fn inputs(&self) -> Vec<(String, std::os::fd::OwnedFd)> {
+        self.ops.inputs()
+    }
+
     /// Writes `line` to the console of server `name` (a process a `command` start launched).
     pub(crate) fn console(&self, name: &str, line: &str) -> Result<(), String> {
         self.ops.console(name, line)
@@ -477,6 +489,10 @@ pub(crate) fn watch_idle(shared: &Arc<Shared>) {
             let Some(shared) = weak.upgrade() else {
                 return;
             };
+            if shared.handover.draining() {
+                // The new proxy process looks after the servers now.
+                continue;
+            }
             let mut counts: HashMap<Arc<str>, usize> = HashMap::new();
             if let Ok(players) = shared.players.lock() {
                 for server in players.values().filter_map(|p| p.server.as_ref()) {
@@ -484,6 +500,8 @@ pub(crate) fn watch_idle(shared: &Arc<Shared>) {
                     *n = n.saturating_add(1);
                 }
             }
+            // Players still on the previous proxy process (`proxy upgrade`).
+            shared.handover.add_remote(&mut counts);
             let now = Instant::now();
             if let Some(worlds) = &shared.worlds {
                 worlds.tick(&shared.on_demand, &counts, now);

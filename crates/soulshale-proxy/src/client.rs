@@ -29,6 +29,8 @@ pub(crate) enum End {
     Timeout,
     /// Disconnect with a message.
     Kick(Box<Component>),
+    /// The client was sent a transfer packet and reconnects elsewhere.
+    Transferred,
 }
 
 impl From<Error> for End {
@@ -48,7 +50,7 @@ fn kick_key(key: &str) -> End {
 /// The reason shown to the client for an end.
 pub(crate) fn reason(end: End) -> Option<Component> {
     match end {
-        End::Closed => None,
+        End::Closed | End::Transferred => None,
         End::Kick(c) => Some(*c),
         End::Timeout => Some(Component::translatable("disconnect.timeout", vec![])),
         End::Protocol(_) => Some(Component::translatable(
@@ -75,6 +77,9 @@ async fn recv<T>(
         }
     }
 }
+
+/// The first protocol with the transfer packet (1.20.5).
+const TRANSFER_SINCE: i32 = 766;
 
 /// Removes the player from the table when the connection ends.
 pub(crate) struct Registered {
@@ -191,13 +196,16 @@ async fn pre_play(
     let ServerboundHandshake::Intention(hs) =
         recv(rx, deadline, ServerboundHandshake::decode).await?;
     // Forge and similar clients append data after a NUL; a trailing dot is a FQDN.
-    let host = hs
+    let address = hs
         .host
         .split('\0')
         .next()
         .unwrap_or_default()
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
+        .trim_end_matches('.');
+    let host = address.to_ascii_lowercase();
+    // Where the client reconnects to after a transfer: the address it used.
+    let transfer_to = (hs.protocol_version >= TRANSFER_SINCE && vouched.is_none())
+        .then(|| (Arc::from(address), hs.port));
     if hs.intent == Intent::Status {
         *state = State::Status;
         rx.set_state(State::Status);
@@ -248,10 +256,12 @@ async fn pre_play(
             vec![Component::text(soulshale_protocol::VERSION_ID)],
         ))));
     }
-    if hs.intent == Intent::Transfer && !config.accepts_transfers {
+    // A player the previous proxy process moves here (`proxy upgrade`) just logged in there.
+    let handed_over = hs.intent == Intent::Transfer && shared.handover.expects(addr.ip());
+    if hs.intent == Intent::Transfer && !config.accepts_transfers && !handed_over {
         return Err(kick_key("multiplayer.disconnect.transfers_disabled"));
     }
-    if !shared.login_allowed(addr.ip()) {
+    if !handed_over && !shared.login_allowed(addr.ip()) {
         return Err(kick(
             "Connection throttled! Please wait before reconnecting.",
         ));
@@ -269,7 +279,7 @@ async fn pre_play(
         profile
     } else if !is_valid_player_name(&hello.name) {
         return Err(kick_key("multiplayer.disconnect.invalid_player_data"));
-    } else if let Some(keys) = shared.keys.as_ref() {
+    } else if let Some(keys) = shared.keys.as_ref().filter(|_| config.online_mode) {
         let challenge: [u8; 4] = soulshale_net::rand_bytes();
         tx.send(&login::EncryptionRequest {
             server_id: String::new(),
@@ -321,6 +331,7 @@ async fn pre_play(
                 server: None,
                 address: addr,
                 control,
+                transfer_to,
             },
         );
         shared.update_status(&players);
