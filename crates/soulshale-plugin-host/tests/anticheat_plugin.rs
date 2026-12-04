@@ -371,6 +371,13 @@ mod v2_fakes {
         FakeServer
     );
     soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_maps,
+        soulshale_abi::v2::maps,
+        global,
+        v2::MapsGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_items,
         soulshale_abi::v2::items,
         global,

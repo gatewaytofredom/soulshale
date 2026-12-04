@@ -74,6 +74,7 @@ pub mod inventories;
 pub mod items;
 pub mod lifecycle;
 pub mod loot;
+pub mod maps;
 pub mod network;
 pub mod players;
 pub mod raids;
@@ -649,6 +650,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("bedrock", &bedrock::LAYOUT),
     ("loot", &loot::LAYOUT),
     ("raids", &raids::LAYOUT),
+    ("maps", &maps::LAYOUT),
 ];
 
 /// A unit of one interface: its records and constants (the `declared` module of its file) and

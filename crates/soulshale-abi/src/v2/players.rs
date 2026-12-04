@@ -229,7 +229,7 @@ output_by_pointer!(PlayerInfo, PlayerState);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 1), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 3), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -291,6 +291,10 @@ interface! {
         /// [`super::entities::prop::VISIBLE_BY_DEFAULT`] is off. Kept with the player while it
         /// is online; the entity leaves or enters the player's view with the next tick.
         fn set_entity_hidden(ctx: Ctx, player: Uuid, entity: Uuid, hidden: Bool) [write(player)];
+        /// Since 2.3. The player says `text` in chat (Bukkit's `Player.chat`) as an unsigned
+        /// message: the chat event, then everyone sees it like the player's own. Not for
+        /// commands; at most 256 characters, without illegal characters.
+        fn chat(ctx: Ctx, player: Uuid, text: Str) [write(player)];
     }
 }
 
