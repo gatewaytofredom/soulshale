@@ -35,6 +35,8 @@ soulshale.org
 
 The test server runs the newest development build, and its world is reset every day.
 
+Or get your own free Soulshale test server at [megapanel.cloud](https://megapanel.cloud).
+
 ## What works
 
 - **Minecraft 26.3**, with Vanilla world generation, mobs, redstone, commands and survival.
@@ -71,8 +73,6 @@ docker run -d -p 25565:25565 -v soulshale-data:/data -e SOULSHALE_EULA=true thoe
 
 Installation, Pterodactyl, configuration and everything else:
 [docs.soulshale.org](https://docs.soulshale.org).
-
-**Hosted:** [megapanel.cloud](https://megapanel.cloud) offers free Soulshale servers for testing.
 
 ## Contributing
 
