@@ -22,6 +22,7 @@ soulshale_abi::soulshale_hosting!(crate::v2::generate::host_interface {
 });
 
 use crate::v2::{Error, HostCall, Result};
+use soulshale_abi::v2::status;
 
 impl HostingHost for HostCall<'_> {
     fn set_hosted(&self, plugins: &[HostedPlugin]) -> Result<()> {
@@ -40,6 +41,21 @@ impl HostingHost for HostCall<'_> {
         .ok_or_else(|| Error::invalid("a hosted plugin record is invalid"))?;
         self.inner.set_hosted(self.plugin.local, entries);
         Ok(())
+    }
+
+    fn vanilla_server_jar(&self) -> Result<String> {
+        let provider = self.inner.settings.server_jar.as_ref().ok_or_else(|| {
+            Error::new(
+                status::UNSUPPORTED,
+                "the server runs without Mojang's server jar",
+            )
+        })?;
+        (provider.0)()
+            .map(|path| path.to_string_lossy().into_owned())
+            .map_err(|e| {
+                log::error!("[{}] Mojang's server jar: {e}", self.plugin.id());
+                Error::new(status::ERROR, e)
+            })
     }
 }
 

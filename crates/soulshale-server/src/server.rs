@@ -723,10 +723,15 @@ impl ServerBuilder {
             this: this.clone(),
         });
         phases.lap("global");
-        global.plugins.set_server(Arc::new(
-            crate::plugins::Services::new(&global, &compute, &config, &dir, &player_store)
-                .with_server_jar(&dir, &self.vanilla_pack),
-        ));
+        global
+            .plugins
+            .set_server(Arc::new(crate::plugins::Services::new(
+                &global,
+                &compute,
+                &config,
+                &dir,
+                &player_store,
+            )));
         if let Some(packs) = packs.as_deref() {
             global.systems.set_tags(crate::packs::registry_tags(packs));
         }

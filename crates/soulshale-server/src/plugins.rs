@@ -167,8 +167,6 @@ pub(crate) struct Services {
     pub(crate) player_store: soulshale_storage::player_data::PlayerDataStore,
     /// Batch block calls of plugin threads, per world (`chunk_read`, `chunk_write`).
     batches: chunk_batch::Queues,
-    /// Mojang's server jar (`vanilla_server_jar`); `None` when the server has none.
-    pub(super) server_jar: Option<soulshale_plugin_host::ServerJar>,
     /// The item stacks plugins hold ([`Global::item_stacks`]).
     stacks: Arc<Stacks>,
 }
@@ -202,7 +200,6 @@ impl Services {
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),
             batches: chunk_batch::Queues::default(),
-            server_jar: None,
             stacks: Arc::clone(&global.item_stacks),
         }
     }

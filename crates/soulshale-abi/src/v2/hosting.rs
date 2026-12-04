@@ -48,7 +48,7 @@ interface! {
         /// pinned SHA-1; downloaded into the server's cache first when needed, which blocks
         /// (call it from `load` or a background thread, never from a tick).
         /// [`status::ERROR`] when the jar cannot be had.
-        fn vanilla_server_jar(plugin: PluginId) -> Str [global];
+        fn vanilla_server_jar(plugin: PluginId) -> Str [host];
         /// Reserves `count` (1 to 2^20) consecutive network entity ids from the server's
         /// counter and writes the first: ids for entities that exist only in packets a plugin
         /// sends, so they never collide with the server's own. From any thread.
