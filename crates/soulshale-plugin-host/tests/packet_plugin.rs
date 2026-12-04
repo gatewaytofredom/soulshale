@@ -425,7 +425,9 @@ fn packet_plugin_listens_rewrites_and_cancels() {
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 
-    use soulshale_abi::v2::WorldHandle;
+    use soulshale_abi::v2::players::PlayerInfo;
+    use soulshale_abi::v2::{Uuid, WorldHandle};
+    use soulshale_plugin_host::Text;
     use soulshale_plugin_host::v2::{self, Owned, Subject};
 
     use super::{FakeServer, FakeWorld};
@@ -439,10 +441,60 @@ mod v2_fakes {
     impl v2::HostingGlobal for FakeServer {}
     impl v2::ItemsGlobal for FakeServer {}
     impl v2::NetworkGlobal for FakeServer {}
-    impl v2::PlayersGlobal for FakeServer {}
+    impl v2::PlayersGlobal for FakeServer {
+        fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
+            for p in [super::ALEX, super::STEVE] {
+                out(&Uuid::from_u128(p));
+            }
+            Ok(())
+        }
+        fn name(&self, _: &v2::Caller<'_>, player: Uuid) -> v2::Result<String> {
+            match player.to_u128() {
+                super::ALEX => Ok("Alex".to_owned()),
+                super::STEVE => Ok("Steve".to_owned()),
+                _ => Err(v2::Error::not_found("offline")),
+            }
+        }
+        fn info(&self, _: &v2::Caller<'_>, _: Uuid) -> v2::Result<PlayerInfo> {
+            Ok(PlayerInfo {
+                size: soulshale_abi::size_of::<PlayerInfo>(),
+                world: WorldHandle {
+                    index: 0,
+                    generation: 0,
+                },
+                game_mode: 0,
+                op_level: 0,
+                ping: 0,
+            })
+        }
+        fn send_message(&self, _: &v2::Caller<'_>, _: Uuid, text: Text<'_>) -> v2::Result<()> {
+            let (Text::Plain(s) | Text::Json(s)) = text;
+            self.messages
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(s.to_owned());
+            Ok(())
+        }
+        fn kick(&self, _: &v2::Caller<'_>, _: Uuid, _: Text<'_>) -> v2::Result<()> {
+            Ok(())
+        }
+        fn set_tab_list(
+            &self,
+            _: &v2::Caller<'_>,
+            _: Uuid,
+            _: Text<'_>,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Ok(())
+        }
+    }
     impl v2::SchedulerGlobal for FakeServer {}
     impl v2::ScoreboardGlobal for FakeServer {}
-    impl v2::ServerGlobal for FakeServer {}
+    impl v2::ServerGlobal for FakeServer {
+        fn broadcast(&self, _: &v2::Caller<'_>, _: Text<'_>) -> v2::Result<()> {
+            Ok(())
+        }
+    }
     impl v2::WorldsGlobal for FakeServer {}
     impl v2::AiRead for FakeWorld {}
     impl v2::AiWrite for FakeWorld {}

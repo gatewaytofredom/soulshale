@@ -1,3 +1,370 @@
-//! `soulshale.scoreboard` for plugins (ABI 2).
+//! `soulshale.scoreboard` for plugins (ABI 2): objectives, scores and teams of the main
+//! scoreboard. Each change works like the `/scoreboard` or `/team` command that does the same,
+//! without its feedback, and is sent to the players.
 
-impl soulshale_plugin_host::v2::ScoreboardGlobal for super::Services {}
+use soulshale_abi::v2::scoreboard::{TeamInfo, display_slot, team_option};
+use soulshale_abi::v2::{Items, Str};
+use soulshale_game::scoreboard::{
+    COLOR_NAMES, CollisionRule, CriteriaKind, Objective, Scoreboard, Team, Visibility,
+};
+use soulshale_plugin_host::Text;
+use soulshale_plugin_host::v2::{Caller, Error, Result, ScoreboardGlobal};
+use soulshale_protocol::text::Component;
+
+use super::{Services, component};
+use crate::global::Global;
+
+/// Runs `f` on the main scoreboard and sends what changed.
+fn with_board<R>(global: &Global, f: impl FnOnce(&mut Scoreboard) -> Result<R>) -> Result<R> {
+    let result = f(&mut global.systems.scoreboard());
+    crate::scoreboard::flush(global);
+    result
+}
+
+/// A name of an objective, holder or team.
+fn name(s: &str) -> Result<&str> {
+    if s.is_empty() || s.len() > 32767 {
+        return Err(Error::invalid("a name is empty or too long"));
+    }
+    Ok(s)
+}
+
+/// A text component from a plugin's JSON or a plain text.
+pub(super) fn json_or_text(value: &str) -> Component {
+    match serde_json::from_str::<serde_json::Value>(value) {
+        Ok(v) if v.is_object() || v.is_array() || v.is_string() => Component::from_json(&v),
+        _ => Component::text(value),
+    }
+}
+
+/// `/scoreboard objectives add <name> <criterion> <display>`.
+pub(super) fn objective_add(
+    global: &Global,
+    objective: &str,
+    criterion: &str,
+    display: Component,
+) -> Result<()> {
+    let (objective, criterion) = (name(objective)?, name(criterion)?);
+    let criteria =
+        CriteriaKind::by_name(criterion).ok_or_else(|| Error::invalid("unknown criterion"))?;
+    with_board(global, |board| {
+        if objective.contains(' ') || board.objective(objective).is_some() {
+            return Err(Error::invalid(
+                "the objective exists or its name has a space",
+            ));
+        }
+        board.add_objective(Objective {
+            name: objective.to_owned(),
+            render_type: criteria.default_render_type(),
+            criteria,
+            display_name: display,
+            display_auto_update: false,
+            number_format: None,
+        });
+        Ok(())
+    })
+}
+
+/// `/scoreboard objectives remove <name>`.
+pub(super) fn objective_remove(global: &Global, objective: &str) -> Result<()> {
+    let objective = name(objective)?;
+    with_board(global, |board| {
+        if board.remove_objective(objective) {
+            Ok(())
+        } else {
+            Err(Error::not_found("no such objective"))
+        }
+    })
+}
+
+/// `/scoreboard objectives setdisplay <slot> [<objective>]`.
+pub(super) fn objective_display(global: &Global, slot: u32, objective: Option<&str>) -> Result<()> {
+    let slot = u8::try_from(slot)
+        .ok()
+        .filter(|s| u32::from(*s) < display_slot::SIDEBAR_TEAM_BLACK + 16)
+        .ok_or_else(|| Error::invalid("unknown display slot"))?;
+    with_board(global, |board| {
+        if objective.is_some_and(|o| board.objective(o).is_none()) {
+            return Err(Error::not_found("no such objective"));
+        }
+        board.set_display(slot, objective);
+        Ok(())
+    })
+}
+
+/// A holder's score in an objective.
+pub(super) fn score(global: &Global, objective: &str, holder: &str) -> Result<i32> {
+    let (objective, holder) = (name(objective)?, name(holder)?);
+    with_board(global, |board| {
+        if board.objective(objective).is_none() {
+            return Err(Error::not_found("no such objective"));
+        }
+        board
+            .score(holder, objective)
+            .map(|s| s.value)
+            .ok_or_else(|| Error::not_found("the holder has no score"))
+    })
+}
+
+/// `/scoreboard players set <holder> <objective> <value>`.
+pub(super) fn score_set(global: &Global, objective: &str, holder: &str, value: i32) -> Result<()> {
+    let (objective, holder) = (name(objective)?, name(holder)?);
+    with_board(global, |board| {
+        if board
+            .objective(objective)
+            .is_some_and(|o| o.criteria.is_read_only())
+        {
+            return Err(Error::invalid("the objective is read-only"));
+        }
+        if board.set_score(holder, objective, value, None) {
+            Ok(())
+        } else {
+            Err(Error::not_found("no such objective"))
+        }
+    })
+}
+
+/// `/scoreboard players reset <holder> [<objective>]`.
+pub(super) fn score_reset(global: &Global, objective: Option<&str>, holder: &str) -> Result<()> {
+    let holder = name(holder)?;
+    with_board(global, |board| {
+        match objective {
+            Some(o) => board.reset_score(holder, o),
+            None => board.reset_all(holder),
+        };
+        Ok(())
+    })
+}
+
+/// `/team add <name>`.
+pub(super) fn team_add(global: &Global, team: &str) -> Result<()> {
+    let team = name(team)?;
+    with_board(global, |board| {
+        if team.contains(' ') || !board.add_team(team) {
+            return Err(Error::invalid("the team exists or its name has a space"));
+        }
+        Ok(())
+    })
+}
+
+/// `/team remove <name>`.
+pub(super) fn team_remove(global: &Global, team: &str) -> Result<()> {
+    let team = name(team)?;
+    with_board(global, |board| {
+        if board.remove_team(team) {
+            Ok(())
+        } else {
+            Err(Error::not_found("no such team"))
+        }
+    })
+}
+
+/// `/team join <team> <holder>`.
+pub(super) fn team_join(global: &Global, team: &str, holder: &str) -> Result<()> {
+    let (team, holder) = (name(team)?, name(holder)?);
+    with_board(global, |board| {
+        if board.team(team).is_none() {
+            return Err(Error::not_found("no such team"));
+        }
+        board.join_team(holder, team);
+        Ok(())
+    })
+}
+
+/// `/team leave <holder>`.
+pub(super) fn team_leave(global: &Global, holder: &str) -> Result<()> {
+    let holder = name(holder)?;
+    with_board(global, |board| {
+        board.leave_team(holder);
+        Ok(())
+    })
+}
+
+/// `/team modify <team> <option> <value>`, the option by its `/team modify` name.
+pub(super) fn team_modify(global: &Global, team: &str, option: &str, value: &str) -> Result<()> {
+    let team = name(team)?;
+    with_board(global, |board| {
+        let mut changed = board
+            .team(team)
+            .cloned()
+            .ok_or_else(|| Error::not_found("no such team"))?;
+        modify_team(&mut changed, option, value)?;
+        board.modify_team(team, |t| *t = changed);
+        Ok(())
+    })
+}
+
+/// The team of a holder.
+pub(super) fn team_of(global: &Global, holder: &str) -> Result<String> {
+    let holder = name(holder)?;
+    with_board(global, |board| {
+        board
+            .team_of(holder)
+            .map(|t| t.name.clone())
+            .ok_or_else(|| Error::not_found("the holder is in no team"))
+    })
+}
+
+/// The `/team modify` name of a [`team_option`].
+fn option_name(option: u32) -> Result<&'static str> {
+    Ok(match option {
+        team_option::DISPLAY_NAME => "displayName",
+        team_option::COLOR => "color",
+        team_option::PREFIX => "prefix",
+        team_option::SUFFIX => "suffix",
+        team_option::FRIENDLY_FIRE => "friendlyFire",
+        team_option::SEE_FRIENDLY_INVISIBLES => "seeFriendlyInvisibles",
+        team_option::NAMETAG_VISIBILITY => "nametagVisibility",
+        team_option::DEATH_MESSAGE_VISIBILITY => "deathMessageVisibility",
+        team_option::COLLISION_RULE => "collisionRule",
+        _ => return Err(Error::invalid("unknown team option")),
+    })
+}
+
+/// Changes a team option by its `/team modify` name.
+fn modify_team(team: &mut Team, option: &str, value: &str) -> Result<()> {
+    let invalid = || Error::invalid("invalid value for the team option");
+    let visibility = |v: &str| {
+        Visibility::ALL
+            .into_iter()
+            .find(|x| x.name() == v)
+            .ok_or_else(invalid)
+    };
+    let flag = |v: &str| match v {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(invalid()),
+    };
+    match option {
+        "displayName" => team.display_name = json_or_text(value),
+        "prefix" => team.prefix = json_or_text(value),
+        "suffix" => team.suffix = json_or_text(value),
+        "color" => {
+            team.color = match value {
+                "reset" => None,
+                v => Some(
+                    COLOR_NAMES
+                        .iter()
+                        .position(|c| *c == v)
+                        .and_then(|i| u8::try_from(i).ok())
+                        .ok_or_else(invalid)?,
+                ),
+            };
+        }
+        "friendlyFire" => team.allow_friendly_fire = flag(value)?,
+        "seeFriendlyInvisibles" => team.see_friendly_invisibles = flag(value)?,
+        "nametagVisibility" => team.nametag_visibility = visibility(value)?,
+        "deathMessageVisibility" => team.death_message_visibility = visibility(value)?,
+        "collisionRule" => {
+            team.collision_rule = CollisionRule::ALL
+                .into_iter()
+                .find(|x| x.name() == value)
+                .ok_or_else(invalid)?;
+        }
+        _ => return Err(Error::invalid("unknown team option")),
+    }
+    Ok(())
+}
+
+impl ScoreboardGlobal for Services {
+    fn objective_add(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        criterion: &str,
+        display: Text<'_>,
+    ) -> Result<()> {
+        objective_add(&*self.live()?, objective, criterion, component(display))
+    }
+
+    fn objective_remove(&self, _caller: &Caller<'_>, objective: &str) -> Result<()> {
+        objective_remove(&*self.live()?, objective)
+    }
+
+    fn objective_display(&self, _caller: &Caller<'_>, slot: u32, objective: &str) -> Result<()> {
+        let objective = (!objective.is_empty()).then_some(objective);
+        objective_display(&*self.live()?, slot, objective)
+    }
+
+    fn score(&self, _caller: &Caller<'_>, objective: &str, holder: &str) -> Result<i32> {
+        score(&*self.live()?, objective, holder)
+    }
+
+    fn score_set(
+        &self,
+        _caller: &Caller<'_>,
+        objective: &str,
+        holder: &str,
+        value: i32,
+    ) -> Result<()> {
+        score_set(&*self.live()?, objective, holder, value)
+    }
+
+    fn score_reset(&self, _caller: &Caller<'_>, objective: &str, holder: &str) -> Result<()> {
+        let objective = (!objective.is_empty()).then_some(objective);
+        score_reset(&*self.live()?, objective, holder)
+    }
+
+    fn team_add(&self, _caller: &Caller<'_>, team: &str) -> Result<()> {
+        team_add(&*self.live()?, team)
+    }
+
+    fn team_remove(&self, _caller: &Caller<'_>, team: &str) -> Result<()> {
+        team_remove(&*self.live()?, team)
+    }
+
+    fn team_join(&self, _caller: &Caller<'_>, team: &str, holder: &str) -> Result<()> {
+        team_join(&*self.live()?, team, holder)
+    }
+
+    fn team_leave(&self, _caller: &Caller<'_>, holder: &str) -> Result<()> {
+        team_leave(&*self.live()?, holder)
+    }
+
+    fn team_set(&self, _caller: &Caller<'_>, team: &str, option: u32, value: &str) -> Result<()> {
+        team_modify(&*self.live()?, team, option_name(option)?, value)
+    }
+
+    fn team_of(&self, _caller: &Caller<'_>, holder: &str) -> Result<String> {
+        team_of(&*self.live()?, holder)
+    }
+
+    fn teams(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
+        let global = self.live()?;
+        let board = global.systems.scoreboard();
+        for team in board.teams() {
+            out(&Str::new(&team.name));
+        }
+        Ok(())
+    }
+
+    fn team(&self, _caller: &Caller<'_>, team: &str, out: &mut dyn FnMut(&TeamInfo)) -> Result<()> {
+        let global = self.live()?;
+        let board = global.systems.scoreboard();
+        let team = board
+            .team(name(team)?)
+            .ok_or_else(|| Error::not_found("no such team"))?;
+        let texts =
+            [&team.display_name, &team.prefix, &team.suffix].map(|t| t.to_json().to_string());
+        let color = team
+            .color
+            .and_then(|c| COLOR_NAMES.get(usize::from(c)).copied())
+            .unwrap_or("reset");
+        let members: Vec<Str> = team.players.iter().map(|p| Str::new(p)).collect();
+        out(&TeamInfo {
+            size: soulshale_abi::size_of::<TeamInfo>(),
+            name: Str::new(&team.name),
+            display_name: Str::new(&texts[0]),
+            prefix: Str::new(&texts[1]),
+            suffix: Str::new(&texts[2]),
+            color: Str::new(color),
+            friendly_fire: u32::from(team.allow_friendly_fire),
+            see_friendly_invisibles: u32::from(team.see_friendly_invisibles),
+            nametag_visibility: Str::new(team.nametag_visibility.name()),
+            death_message_visibility: Str::new(team.death_message_visibility.name()),
+            collision_rule: Str::new(team.collision_rule.name()),
+            members: Items::new(&members),
+        });
+        Ok(())
+    }
+}

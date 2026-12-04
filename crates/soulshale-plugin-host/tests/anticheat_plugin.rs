@@ -434,7 +434,10 @@ fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 
-    use soulshale_abi::v2::WorldHandle;
+    use soulshale_abi::v2::players::{ClientInfo, PlayerInfo, PlayerState};
+    use soulshale_abi::v2::{Uuid, WorldHandle};
+    use soulshale_abi::{self as abi};
+    use soulshale_plugin_host::Text;
     use soulshale_plugin_host::v2::{self, Owned, Subject};
 
     use super::{FakeServer, FakeWorld};
@@ -448,10 +451,81 @@ mod v2_fakes {
     impl v2::HostingGlobal for FakeServer {}
     impl v2::ItemsGlobal for FakeServer {}
     impl v2::NetworkGlobal for FakeServer {}
-    impl v2::PlayersGlobal for FakeServer {}
+    impl v2::PlayersGlobal for FakeServer {
+        fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
+            for p in [super::ALEX, super::STEVE] {
+                out(&Uuid::from_u128(p));
+            }
+            Ok(())
+        }
+        fn name(&self, _: &v2::Caller<'_>, player: Uuid) -> v2::Result<String> {
+            (player.to_u128() == super::ALEX)
+                .then(|| "Alex".to_owned())
+                .ok_or_else(|| v2::Error::not_found("offline"))
+        }
+        fn info(&self, _: &v2::Caller<'_>, _: Uuid) -> v2::Result<PlayerInfo> {
+            Ok(PlayerInfo {
+                size: abi::size_of::<PlayerInfo>(),
+                world: WorldHandle {
+                    index: 0,
+                    generation: 0,
+                },
+                game_mode: abi::game_mode::SURVIVAL,
+                op_level: 4,
+                ping: 0,
+            })
+        }
+        fn client(
+            &self,
+            _: &v2::Caller<'_>,
+            _: Uuid,
+            out: &mut dyn FnMut(&ClientInfo),
+        ) -> v2::Result<()> {
+            out(&ClientInfo {
+                size: abi::size_of::<ClientInfo>(),
+                edition: 0,
+                protocol: soulshale_protocol::PROTOCOL_VERSION,
+                flags: 0,
+                input_mode: 0,
+                device_os: 0,
+                version: abi::Str::new(soulshale_protocol::VERSION_ID),
+                brand: abi::Str::new("vanilla"),
+                address: abi::Str::new(""),
+            });
+            Ok(())
+        }
+        fn send_message(&self, _: &v2::Caller<'_>, _: Uuid, text: Text<'_>) -> v2::Result<()> {
+            let (Text::Plain(s) | Text::Json(s)) = text;
+            self.messages
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(s.to_owned());
+            Ok(())
+        }
+        fn kick(&self, _: &v2::Caller<'_>, player: Uuid, _: Text<'_>) -> v2::Result<()> {
+            self.kicks
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(player.to_u128());
+            Ok(())
+        }
+        fn set_tab_list(
+            &self,
+            _: &v2::Caller<'_>,
+            _: Uuid,
+            _: Text<'_>,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Ok(())
+        }
+    }
     impl v2::SchedulerGlobal for FakeServer {}
     impl v2::ScoreboardGlobal for FakeServer {}
-    impl v2::ServerGlobal for FakeServer {}
+    impl v2::ServerGlobal for FakeServer {
+        fn broadcast(&self, _: &v2::Caller<'_>, _: Text<'_>) -> v2::Result<()> {
+            Ok(())
+        }
+    }
     impl v2::WorldsGlobal for FakeServer {}
     impl v2::AiRead for FakeWorld {}
     impl v2::AiWrite for FakeWorld {}
@@ -463,7 +537,28 @@ mod v2_fakes {
     impl v2::EntitiesWrite for FakeWorld {}
     impl v2::InventoriesRead for FakeWorld {}
     impl v2::InventoriesWrite for FakeWorld {}
-    impl v2::PlayersRead for FakeWorld {}
+    impl v2::PlayersRead for FakeWorld {
+        fn state(&self, _: Uuid) -> v2::Result<PlayerState> {
+            let v = |x, y, z| abi::Vec3 { x, y, z };
+            Ok(PlayerState {
+                size: abi::size_of::<PlayerState>(),
+                flags: abi::player_flag::ON_GROUND,
+                pos: v(0.0, 64.0, 0.0),
+                bounds: abi::Aabb {
+                    min: v(-0.3, 64.0, -0.3),
+                    max: v(0.3, 65.8, 0.3),
+                },
+                velocity: v(0.0, 0.0, 0.0),
+                // Looking towards +X, at Steve.
+                yaw: -90.0,
+                pitch: 0.0,
+                fall_distance: 0.0,
+                attack_strength: 1.0,
+                input: 0,
+                teleport_id: -1,
+            })
+        }
+    }
     impl v2::PlayersWrite for FakeWorld {}
     impl v2::WorldsRead for FakeWorld {}
     impl v2::WorldsWrite for FakeWorld {}

@@ -367,6 +367,11 @@ impl Access {
             || lists.ops.iter().any(|o| o.uuid.0 == uuid)
     }
 
+    /// UUIDs on the whitelist, in list order.
+    pub fn whitelisted(&self) -> Vec<u128> {
+        self.lock().whitelist.iter().map(|w| w.uuid.0).collect()
+    }
+
     /// Names on the whitelist, in list order.
     pub fn whitelisted_names(&self) -> Vec<String> {
         self.lock()

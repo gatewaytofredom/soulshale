@@ -1,7 +1,639 @@
-//! `soulshale.players` for plugins (ABI 2).
+//! `soulshale.players` for plugins (ABI 2): online players by UUID (identity, messages,
+//! titles, the tab list, sounds, particles, kicks, transfers, moves, the client, saved data)
+//! and, on the player's owner, its movement state, statistics and advancements.
 
-impl soulshale_plugin_host::v2::PlayersGlobal for super::Services {}
-impl soulshale_plugin_host::v2::PlayersRead for super::PluginWorld<'_> {}
-impl soulshale_plugin_host::v2::PlayersWrite for super::PluginWorld<'_> {}
-impl soulshale_plugin_host::v2::PlayersRead for super::LevelView<'_> {}
-impl soulshale_plugin_host::v2::PlayersWrite for super::LevelView<'_> {}
+use std::sync::Arc;
+
+use soulshale_abi::v2::players::{
+    ClientInfo, ParticleSpec, PlayerInfo, PlayerState, SoundSpec, TitleSpec, client_edition,
+    client_flag, input_key, player_flag, sound_source,
+};
+use soulshale_abi::v2::{
+    Aabb, Location, Str, Uuid as AbiUuid, Vec3 as AbiVec3, WorldHandle, status,
+};
+use soulshale_base::Vec3;
+use soulshale_game::advancements::Grant;
+use soulshale_game::player::PacketSink;
+use soulshale_plugin_host::Text;
+use soulshale_plugin_host::v2::{
+    Caller, Error, PlayersGlobal, PlayersRead, PlayersWrite, Result, record_str, record_text,
+};
+use soulshale_protocol::packets::play::clientbound::{
+    LevelParticles, SetActionBarText, SetSubtitleText, SetTitleText, SetTitlesAnimation,
+    SoundDirect, StopSound, SystemChat, TabList, Transfer,
+};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Identifier;
+use soulshale_world::entity::EntityFlags;
+
+use super::{LevelView, PluginWorld, ReadWorld, Services, component};
+use crate::global::Global;
+use crate::player_list::{PlayerEntry, Uuid};
+
+impl Services {
+    /// The global state, or `WRONG_PHASE` while the server starts or stops.
+    pub(super) fn live(&self) -> Result<Arc<Global>> {
+        self.global.upgrade().ok_or_else(Error::wrong_phase)
+    }
+
+    /// An online player's entry.
+    fn entry(&self, player: AbiUuid) -> Result<PlayerEntry> {
+        let player = player.to_u128();
+        self.live()?
+            .players
+            .snapshot()
+            .into_iter()
+            .find(|p| p.uuid.0 == player)
+            .ok_or_else(|| Error::not_found("the player is not online"))
+    }
+
+    /// An online player's connection.
+    fn sink(&self, player: AbiUuid) -> Result<Arc<dyn PacketSink>> {
+        self.live()?
+            .players
+            .connection(Uuid(player.to_u128()))
+            .map(|(sink, _)| sink)
+            .ok_or_else(|| Error::not_found("the player is not online"))
+    }
+}
+
+/// A sound source of a plugin (`sound_source`, up to `UI`).
+fn source(source: u32) -> Result<u8> {
+    u8::try_from(source)
+        .ok()
+        .filter(|&s| u32::from(s) <= sound_source::UI)
+        .ok_or_else(|| Error::invalid("unknown sound source"))
+}
+
+/// A world handle of an index (its generation is not tracked here).
+fn world_handle(index: u32) -> WorldHandle {
+    WorldHandle {
+        index,
+        generation: 0,
+    }
+}
+
+impl PlayersGlobal for Services {
+    fn online(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&AbiUuid)) -> Result<()> {
+        for p in self.live()?.players.snapshot() {
+            out(&AbiUuid::from_u128(p.uuid.0));
+        }
+        Ok(())
+    }
+
+    fn find(&self, _caller: &Caller<'_>, name: &str) -> Result<AbiUuid> {
+        self.live()?
+            .players
+            .snapshot()
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))
+            .map(|p| AbiUuid::from_u128(p.uuid.0))
+            .ok_or_else(|| Error::not_found("no online player has that name"))
+    }
+
+    fn name(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<String> {
+        Ok(self.entry(player)?.name)
+    }
+
+    fn info(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<PlayerInfo> {
+        let global = self.live()?;
+        let entry = self.entry(player)?;
+        Ok(PlayerInfo {
+            size: soulshale_abi::size_of::<PlayerInfo>(),
+            world: world_handle(u32::from(entry.world.0)),
+            game_mode: super::plugin_game_mode(entry.info.game_mode),
+            op_level: global
+                .access
+                .op_level(player.to_u128())
+                .map_or(0, u32::from),
+            ping: i32::try_from(entry.info.latency).unwrap_or(i32::MAX),
+        })
+    }
+
+    fn client(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        out: &mut dyn FnMut(&ClientInfo),
+    ) -> Result<()> {
+        let global = self.live()?;
+        let entry = self.entry(player)?;
+        let own = soulshale_protocol::PROTOCOL_VERSION;
+        let protocol = entry.details.as_ref().map_or(own, |d| d.protocol());
+        let mut version = if protocol == own {
+            soulshale_protocol::VERSION_ID.to_owned()
+        } else {
+            soulshale_multiversion::Accepted::all()
+                .version(protocol)
+                .and_then(|v| v.names.first().map(|n| (*n).to_owned()))
+                .unwrap_or_default()
+        };
+        let brand = entry
+            .details
+            .as_ref()
+            .and_then(|d| d.brand())
+            .unwrap_or_default()
+            .to_owned();
+        let mut info = ClientInfo {
+            size: soulshale_abi::size_of::<ClientInfo>(),
+            edition: client_edition::JAVA,
+            protocol,
+            flags: 0,
+            input_mode: 0,
+            device_os: 0,
+            version: Str::new(""),
+            brand: Str::new(""),
+            address: Str::new(""),
+        };
+        if protocol != own {
+            info.flags |= client_flag::TRANSLATED;
+        }
+        if entry.details.is_none() || entry.bedrock {
+            info.flags |= client_flag::VIRTUAL;
+        }
+        if entry.bedrock {
+            info.edition = client_edition::BEDROCK;
+            if let Some(b) = global
+                .bedrock
+                .get()
+                .and_then(|f| f.player(player.to_u128()))
+            {
+                info.input_mode = u32::try_from(b.input_mode).unwrap_or(0);
+                info.device_os = b.device_os;
+                version.clone_from(&b.version);
+            }
+        }
+        info.version = Str::new(&version);
+        info.brand = Str::new(&brand);
+        info.address = Str::new(&entry.ip);
+        out(&info);
+        Ok(())
+    }
+
+    fn send_message(&self, _caller: &Caller<'_>, player: AbiUuid, message: Text<'_>) -> Result<()> {
+        self.sink(player)?.send(&SystemChat {
+            content: component(message),
+            overlay: false,
+        });
+        Ok(())
+    }
+
+    fn send_action_bar(&self, _caller: &Caller<'_>, player: AbiUuid, text: Text<'_>) -> Result<()> {
+        self.sink(player)?.send(&SetActionBarText {
+            text: component(text),
+        });
+        Ok(())
+    }
+
+    fn send_title(&self, _caller: &Caller<'_>, player: AbiUuid, title: &TitleSpec) -> Result<()> {
+        if (title.size as usize) < size_of::<TitleSpec>() {
+            return Err(Error::invalid("the title record is too small"));
+        }
+        let part = |t: soulshale_abi::v2::Text| -> Result<Option<Text<'_>>> {
+            if t.text.len == 0 {
+                return Ok(None);
+            }
+            // SAFETY: the plugin's record is valid for the call.
+            unsafe { record_text(t) }.map(Some)
+        };
+        let (main, subtitle) = (part(title.title)?, part(title.subtitle)?);
+        let sink = self.sink(player)?;
+        sink.send(&SetTitlesAnimation {
+            fade_in: title.fade_in_ticks,
+            stay: title.stay_ticks,
+            fade_out: title.fade_out_ticks,
+        });
+        if let Some(subtitle) = subtitle {
+            sink.send(&SetSubtitleText {
+                text: component(subtitle),
+            });
+        }
+        // The title shows the subtitle too: it is sent even when empty.
+        sink.send(&SetTitleText {
+            text: main.map_or_else(Component::empty, component),
+        });
+        Ok(())
+    }
+
+    fn set_tab_list(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        header: Text<'_>,
+        footer: Text<'_>,
+    ) -> Result<()> {
+        self.sink(player)?.send(&TabList {
+            header: component(header),
+            footer: component(footer),
+        });
+        Ok(())
+    }
+
+    fn play_sound(&self, _caller: &Caller<'_>, player: AbiUuid, sound: &SoundSpec) -> Result<()> {
+        // SAFETY: the plugin's record is valid for the call.
+        let name = unsafe { record_str(sound.sound) }?;
+        let id = Identifier::new(name)
+            .map_err(|_| Error::invalid("the sound is no resource location"))?;
+        let category = crate::commands::sound_source(source(sound.source)?);
+        let sink = self.sink(player)?;
+        // `(int)(x * 8.0)`: Java's saturating cast.
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Java's saturating `(int)` cast"
+        )]
+        let eighths = |v: f64| (v * 8.0) as i32;
+        sink.send(&SoundDirect {
+            sound: id,
+            fixed_range: None,
+            source: category,
+            x: eighths(sound.pos.x),
+            y: eighths(sound.pos.y),
+            z: eighths(sound.pos.z),
+            volume: sound.volume,
+            pitch: sound.pitch,
+            seed: sound.seed,
+        });
+        Ok(())
+    }
+
+    fn stop_sound(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        sound: &str,
+        source_id: u32,
+    ) -> Result<()> {
+        let sound = if sound.is_empty() {
+            None
+        } else {
+            Some(
+                Identifier::new(sound)
+                    .map_err(|_| Error::invalid("the sound is no resource location"))?,
+            )
+        };
+        let category = match source_id {
+            sound_source::ANY => None,
+            s => Some(crate::commands::sound_source(source(s)?)),
+        };
+        self.sink(player)?.send(&StopSound {
+            source: category,
+            sound,
+        });
+        Ok(())
+    }
+
+    fn spawn_particle(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        particles: &ParticleSpec,
+    ) -> Result<()> {
+        // SAFETY: the plugin's record is valid for the call.
+        let text = unsafe { record_str(particles.particle) }?;
+        let (name, options) = match text.find('{') {
+            Some(at) => (
+                text[..at].trim(),
+                soulshale_nbt::snbt::parse_compound(&text[at..])
+                    .map_err(|_| Error::invalid("the particle options are no SNBT compound"))?,
+            ),
+            None => (text.trim(), soulshale_nbt::Compound::new()),
+        };
+        let particle = crate::commands::particle(name, Some(&options))
+            .map_err(|_| Error::invalid("unknown particle or invalid options"))?;
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "the packet's spread is a float"
+        )]
+        let spread = |v: f64| v as f32;
+        let d = particles.delta;
+        self.sink(player)?.send(&LevelParticles {
+            particle,
+            override_limiter: particles.force != 0,
+            always_show: false,
+            x: particles.pos.x,
+            y: particles.pos.y,
+            z: particles.pos.z,
+            x_dist: spread(d.x),
+            y_dist: spread(d.y),
+            z_dist: spread(d.z),
+            x_max_speed: particles.speed,
+            y_max_speed: particles.speed,
+            z_max_speed: particles.speed,
+            count: particles.count,
+            randomization: 0,
+        });
+        Ok(())
+    }
+
+    fn kick(&self, _caller: &Caller<'_>, player: AbiUuid, reason: Text<'_>) -> Result<()> {
+        let global = self.live()?;
+        let entry = self.entry(player)?;
+        let world = u32::from(entry.world.0);
+        if let Some(reason) =
+            super::player_kick(&global.plugins, world, player.to_u128(), component(reason))
+        {
+            entry.sink.kick(reason);
+        }
+        Ok(())
+    }
+
+    fn transfer(&self, _caller: &Caller<'_>, player: AbiUuid, host: &str, port: u32) -> Result<()> {
+        let port = u16::try_from(port).map_err(|_| Error::invalid("the port is out of range"))?;
+        if host.is_empty() || host.len() > 255 {
+            return Err(Error::invalid("the host name is empty or too long"));
+        }
+        self.sink(player)?.send(&Transfer {
+            host: host.to_owned(),
+            port: i32::from(port),
+        });
+        Ok(())
+    }
+
+    fn move_to(&self, _caller: &Caller<'_>, player: AbiUuid, to: &Location) -> Result<()> {
+        let pos = Vec3::new(to.pos.x, to.pos.y, to.pos.z);
+        let finite = [pos.x, pos.y, pos.z]
+            .iter()
+            .all(|v| v.is_finite() && v.abs() < 3.0e7);
+        if !finite || !to.yaw.is_finite() || !to.pitch.is_finite() {
+            return Err(Error::invalid("the location is not finite"));
+        }
+        let global = self.live()?;
+        let from = self.entry(player)?.world;
+        let dest = crate::commands::exec::plugin_world(&global, to.world.index)
+            .ok_or_else(|| Error::invalid("unknown world"))?;
+        if !crate::commands::exec::in_spawnable_bounds(pos) {
+            return Err(Error::invalid("the position is outside the world"));
+        }
+        let player = player.to_u128();
+        let cause = soulshale_abi::teleport_cause::PLUGIN;
+        let (g, rotation) = (Arc::clone(&global), (to.yaw, to.pitch));
+        global.run_in_world(from, move |w| {
+            if dest != w.id() {
+                w.teleport_to_world(&g, player, dest, pos, Some(rotation), Some(cause));
+                return;
+            }
+            let entities = w.entities();
+            let target = crate::commands::find_uuid(entities, player)
+                .and_then(|id| crate::commands::local_target(entities, dest, id));
+            if let Some(target) = target {
+                let _ = crate::commands::exec::teleport_local(
+                    w.level_mut(),
+                    &g,
+                    &target,
+                    pos,
+                    0,
+                    rotation.0,
+                    rotation.1,
+                    cause,
+                );
+            }
+        });
+        Ok(())
+    }
+
+    fn saved_data(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<Vec<u8>> {
+        let player = player.to_u128();
+        let root = self
+            .player_store
+            .load_nbt(player)
+            .map_err(|e| {
+                log::warn!("Cannot read the data of player {player:032x}: {e}");
+                Error::new(status::ERROR, "cannot read the player's data")
+            })?
+            .ok_or_else(|| Error::not_found("the player has no saved data"))?;
+        let mut out = Vec::new();
+        soulshale_nbt::write::write_named("", &root, &mut out)
+            .map_err(|_| Error::code(status::ERROR))?;
+        Ok(out)
+    }
+
+    fn save_data(&self, _caller: &Caller<'_>, player: AbiUuid, mut nbt: &[u8]) -> Result<()> {
+        let root =
+            soulshale_nbt::read::read_named(&mut nbt, &mut soulshale_nbt::read::Budget::file())
+                .map_err(|_| Error::invalid("the data is no NBT compound"))?;
+        let global = self.live()?;
+        let player = Uuid(player.to_u128());
+        if self
+            .player_store
+            .merge_offline(player.0, root, || global.players.contains(player))
+        {
+            Ok(())
+        } else {
+            Err(Error::new(status::WRONG_PHASE, "the player is online"))
+        }
+    }
+}
+
+/// `state`: the entity's part always, the player data's part (`DETAILED`) when the player's
+/// data is in the world (not while its packets are handled).
+pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> {
+    let entities = w.entities()?;
+    let id = entities
+        .player_by_uuid(player.to_u128())
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let e = entities
+        .store
+        .get(id)
+        .ok_or_else(|| Error::not_found("no such player"))?;
+    let vec = |v: Vec3| AbiVec3 {
+        x: v.x,
+        y: v.y,
+        z: v.z,
+    };
+    let bounds = e.aabb();
+    let now = e.flags();
+    let mut flags = 0;
+    for (have, bit) in [
+        (EntityFlags::ON_GROUND, player_flag::ON_GROUND),
+        (EntityFlags::SPRINTING, player_flag::SPRINTING),
+        (EntityFlags::CROUCHING, player_flag::SNEAKING),
+        (EntityFlags::SWIMMING, player_flag::SWIMMING),
+        (EntityFlags::FALL_FLYING, player_flag::FALL_FLYING),
+        (EntityFlags::PASSENGER, player_flag::PASSENGER),
+    ] {
+        if now.contains(have) {
+            flags |= bit;
+        }
+    }
+    let rot = e.rot();
+    let mut state = PlayerState {
+        size: soulshale_abi::size_of::<PlayerState>(),
+        flags,
+        pos: vec(e.pos()),
+        bounds: Aabb {
+            min: vec(Vec3::new(bounds.min_x, bounds.min_y, bounds.min_z)),
+            max: vec(Vec3::new(bounds.max_x, bounds.max_y, bounds.max_z)),
+        },
+        velocity: vec(e.velocity()),
+        yaw: rot.y_rot,
+        pitch: rot.x_rot,
+        fall_distance: 0.0,
+        attack_strength: 0.0,
+        input: 0,
+        teleport_id: -1,
+    };
+    if let Some(p) = entities.player(id) {
+        let movement = &p.connection.movement;
+        state.flags |= player_flag::DETAILED;
+        if p.survival.flying {
+            state.flags |= player_flag::FLYING;
+        }
+        if let Some((teleport, _)) = movement.pending_teleport() {
+            state.flags |= player_flag::AWAITING_TELEPORT;
+            state.teleport_id = teleport;
+        }
+        if movement.has_client_loaded() {
+            state.flags |= player_flag::CLIENT_LOADED;
+        }
+        state.fall_distance = p.survival.fall_distance;
+        state.attack_strength =
+            soulshale_game::mob::attack::attack_strength_scale(entities, id, 0.5);
+        let keys = p.connection.vehicle.input;
+        for (on, bit) in [
+            (keys.forward, input_key::FORWARD),
+            (keys.backward, input_key::BACKWARD),
+            (keys.left, input_key::LEFT),
+            (keys.right, input_key::RIGHT),
+            (keys.jump, input_key::JUMP),
+            (keys.shift, input_key::SHIFT),
+            (keys.sprint, input_key::SPRINT),
+        ] {
+            if on {
+                state.input |= bit;
+            }
+        }
+    }
+    Ok(state)
+}
+
+/// A statistic of a player by its criterion name (`minecraft.mined:minecraft.stone`).
+fn stat(name: &str) -> Result<soulshale_game::stats::Stat> {
+    soulshale_game::stats::Stat::by_criteria_name(name)
+        .ok_or_else(|| Error::not_found("unknown statistic"))
+}
+
+/// A statistic of a player of this world.
+pub(super) fn statistic(w: &impl ReadWorld, player: u128, name: &str) -> Result<i32> {
+    let stat = stat(name)?;
+    let entities = w.entities()?;
+    let p = entities
+        .player_by_uuid(player)
+        .and_then(|id| entities.player(id))
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    Ok(p.stats.get(stat))
+}
+
+/// Sets a statistic of a player; its scores follow at the end of the player's tick.
+pub(super) fn set_statistic(
+    w: &mut PluginWorld<'_>,
+    player: u128,
+    name: &str,
+    value: i32,
+) -> Result<()> {
+    if value < 0 {
+        return Err(Error::invalid("a statistic is never negative"));
+    }
+    let stat = stat(name)?;
+    let id =
+        w.0.entities()
+            .player_by_uuid(player)
+            .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let p =
+        w.0.entities_mut()
+            .player_mut(id)
+            .ok_or_else(|| Error::not_found("no such player"))?;
+    p.stats.set_by_plugin(stat, value);
+    Ok(())
+}
+
+/// `/advancement (grant|revoke) <player> only <advancement> [<criterion>]`, with the rewards
+/// of what it completes; an empty criterion means all of them.
+pub(super) fn set_advancement(
+    w: &mut PluginWorld<'_>,
+    player: u128,
+    advancement: &str,
+    criterion: &str,
+    grant: bool,
+) -> Result<()> {
+    let set = w.1.systems.advancements();
+    let index = set
+        .index(&super::world_api::qualified(advancement))
+        .ok_or_else(|| Error::invalid("unknown advancement"))?;
+    let criterion = if criterion.is_empty() {
+        None
+    } else {
+        Some(
+            set.get(index)
+                .and_then(|a| a.criterion(criterion))
+                .ok_or_else(|| Error::invalid("unknown criterion"))?,
+        )
+    };
+    let action = if grant { Grant::Grant } else { Grant::Revoke };
+    let mut env = super::world_api::env(w);
+    let id = env
+        .level
+        .entities
+        .player_by_uuid(player)
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    crate::commands::perform_advancement(env.level, id, action, &[index], criterion, true);
+    crate::progress::grant_rewards(&mut env, id);
+    Ok(())
+}
+
+/// Whether a player of this world has completed an advancement.
+pub(super) fn advancement_done(
+    w: &impl ReadWorld,
+    player: u128,
+    advancement: &str,
+) -> Result<bool> {
+    let entities = w.entities()?;
+    let p = entities
+        .player_by_uuid(player)
+        .and_then(|id| entities.player(id))
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let index = p
+        .advancements
+        .advancements()
+        .index(&super::world_api::qualified(advancement))
+        .ok_or_else(|| Error::invalid("unknown advancement"))?;
+    Ok(p.advancements.is_done(index))
+}
+
+macro_rules! players_read {
+    ($ty:ty) => {
+        impl PlayersRead for $ty {
+            fn state(&self, player: AbiUuid) -> Result<PlayerState> {
+                state(self, player)
+            }
+
+            fn statistic(&self, player: AbiUuid, name: &str) -> Result<i32> {
+                statistic(self, player.to_u128(), name)
+            }
+
+            fn advancement_done(&self, player: AbiUuid, advancement: &str) -> Result<bool> {
+                advancement_done(self, player.to_u128(), advancement)
+            }
+        }
+    };
+}
+
+players_read!(PluginWorld<'_>);
+players_read!(LevelView<'_>);
+
+impl PlayersWrite for PluginWorld<'_> {
+    fn set_statistic(&mut self, player: AbiUuid, name: &str, value: i32) -> Result<()> {
+        set_statistic(self, player.to_u128(), name, value)
+    }
+
+    fn set_advancement(
+        &mut self,
+        player: AbiUuid,
+        advancement: &str,
+        criterion: &str,
+        granted: bool,
+    ) -> Result<()> {
+        set_advancement(self, player.to_u128(), advancement, criterion, granted)
+    }
+}
+
+impl PlayersWrite for LevelView<'_> {}

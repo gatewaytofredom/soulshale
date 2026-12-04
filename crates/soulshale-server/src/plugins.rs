@@ -85,27 +85,9 @@ pub(crate) fn load(
             development: rules.development,
             pins: rules.pins.clone(),
             data_version: soulshale_data::version::DATA_VERSION,
-            server_jar: server_jar(dir, pack),
+            server_jar: hosting::server_jar(dir, pack),
         },
     )
-}
-
-/// Provides Mojang's server jar to plugins (`vanilla_server_jar`): the local copy the server
-/// was started with, or one kept in `<server dir>/cache`.
-fn server_jar(
-    dir: &std::path::Path,
-    pack: &crate::net::VanillaPack,
-) -> Option<soulshale_plugin_host::ServerJar> {
-    let local = match pack {
-        crate::net::VanillaPack::None => return None,
-        crate::net::VanillaPack::Jar(jar) => Some(jar.clone()),
-        crate::net::VanillaPack::Download => None,
-    };
-    let cache = dir.join("cache");
-    Some(soulshale_plugin_host::ServerJar(Arc::new(move || {
-        soulshale_datapack::vanilla::ensure_server_jar(&cache, local.as_deref())
-            .map_err(|e| e.to_string())
-    })))
 }
 
 /// A block state as text: `minecraft:oak_log[axis=y]`.
@@ -215,6 +197,8 @@ pub(crate) struct Services {
     pub(crate) player_store: soulshale_storage::player_data::PlayerDataStore,
     /// Batch block calls of plugin threads, per world (`chunk_read`, `chunk_write`).
     batches: batch_api::Queues,
+    /// Mojang's server jar (`vanilla_server_jar`); `None` when the server has none.
+    pub(super) server_jar: Option<soulshale_plugin_host::ServerJar>,
 }
 
 impl Services {
@@ -246,6 +230,7 @@ impl Services {
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),
             batches: batch_api::Queues::default(),
+            server_jar: None,
         }
     }
 
