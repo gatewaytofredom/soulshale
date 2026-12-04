@@ -53,7 +53,7 @@ mkdir -p "$TMPDIR"
 export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
 
 rustup toolchain install --profile minimal > /dev/null 2>&1
-step build 30 bash -c 'cargo build --locked -q -p xtask -p soulshale-test --bins &&
+step build 30 bash -c 'cargo build --locked -q -p xtask -p soulshale-test --bins -p soulshale -p loadbot &&
     cargo build --locked -q --profile release-fast -p soulshale-test --bin parity_soak --bin parity_fuzz &&
     cargo test --locked -q --release -p soulshale-worldgen --test vanilla_sweep --no-run &&
     cargo test --locked -q --release -p soulshale-light --test vanilla_light_sweep --no-run'
@@ -79,6 +79,12 @@ step parity-worlds 45 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 30
 # world seeds every night, every dimension and world type.
 step light-sweep 20 cargo xtask light sweep --seed "$(($(date -u +%s) / 86400 + 500000))" --seeds 4
 [ -f target/light-sweep/summary.md ] && cp target/light-sweep/summary.md "$out/light-sweep.md"
+
+# World round trips (#476): a test world through Vanilla, Paper and Spigot and Soulshale (Anvil
+# and own format with export), NBT compared against each server's own reload; new differences
+# fail the step. Jars cached in ~/.cache/soulshale/roundtrip/; two legs at a time.
+step roundtrip 30 cargo xtask roundtrip --jobs 2
+[ -f target/roundtrip/summary.md ] && cp target/roundtrip/summary.md "$out/roundtrip.md"
 
 # Session replays (#152, #257) are no nightly step: the replay worker (#392,
 # replay-worker.sh) replays the recordings outside the nightly window. As a step one long
@@ -147,6 +153,9 @@ if [ -f "$out/light-sweep.md" ]; then
 fi
 if [ -f "$out/parity-worlds.md" ]; then
     { echo; echo "## parity worlds"; sed '1d' "$out/parity-worlds.md"; } >> "$out/summary.md"
+fi
+if [ -f "$out/roundtrip.md" ]; then
+    { echo; echo "## world round trips"; sed '1d' "$out/roundtrip.md"; } >> "$out/summary.md"
 fi
 if [ -f "$out/parity-coverage.md" ]; then
     { echo; echo "## parity coverage"; sed -n '/^## Per system/,/^## The/p' "$out/parity-coverage.md" | sed '1d;$d'; } >> "$out/summary.md"

@@ -279,10 +279,6 @@ impl WorldFactory {
             light: self.light.create(&info),
             executor: Arc::clone(&self.executor),
         };
-        let generator = Arc::clone(&slots.generator);
-        slots
-            .executor
-            .spawn(0, Box::new(move || generator.prepare()));
         let settings = ChunkSettings {
             view_distance: i32::from(view_distance),
             unload_delay: u64::from(rules.chunks.unload_delay),

@@ -1,22 +1,30 @@
 //! The Vanilla data pack, taken from Mojang's server jar on first start.
 //!
 //! Mojang content is never shipped with Soulshale. The server downloads `server.jar` from the
-//! URL pinned in `soulshale_data::version` (the user has accepted the EULA), checks its SHA-1,
-//! and extracts `data/**` of the inner server jar into `<cache>/vanilla/<sha1>/`. Offline
-//! installs pass a local copy of the same jar instead.
+//! URL pinned in `soulshale_data::version` (the user has accepted the EULA) and extracts
+//! `data/**` of the inner server jar into `<cache>/vanilla/<sha1>/`. Only the inner server jar
+//! is downloaded (HTTP range requests) and checked against its pinned SHA-256; if that fails,
+//! the whole jar and its SHA-1. Offline installs pass a local copy of the same jar instead.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use sha1::{Digest, Sha1};
-use soulshale_data::version::{SERVER_JAR_SHA1, SERVER_JAR_URL, VERSION_ID};
+use soulshale_data::version::{
+    SERVER_INNER_JAR_SHA256, SERVER_JAR_SHA1, SERVER_JAR_URL, VERSION_ID,
+};
 
 use crate::{Error, io_err};
 
+mod partial;
+
 /// Marks a completely extracted pack.
 const COMPLETE: &str = ".complete";
+/// The fewest threads that extract the pack, also on one core: they mostly wait for the file
+/// system.
+const EXTRACT_THREADS: usize = 4;
 /// Vanilla's English translations inside the pack directory (`Language.loadDefault`).
 pub const LANGUAGE_FILE: &str = "assets/minecraft/lang/en_us.json";
 
@@ -43,36 +51,23 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     );
     std::fs::create_dir_all(&root).map_err(io_err(&root))?;
 
-    let kept = kept_jar(&root);
-    let (jar, downloaded) = match local_jar {
-        Some(p) => (p.to_path_buf(), false),
-        // A jar kept by `ensure_server_jar` saves the download.
-        None if kept.is_file() => (kept, false),
-        None => {
-            let p = root.join(format!("server-{VERSION_ID}.{unique}.jar"));
-            download(SERVER_JAR_URL, &p)?;
-            (p, true)
-        }
-    };
-    check_jar(&jar, downloaded)?;
+    let started = std::time::Instant::now();
+    let (source, inner) = inner_jar(&root, local_jar, &unique)?;
+    let fetched = started.elapsed();
 
     let tmp = root.join(format!("{SERVER_JAR_SHA1}.{unique}.tmp"));
     if tmp.exists() {
         std::fs::remove_dir_all(&tmp).map_err(io_err(&tmp))?;
     }
     std::fs::create_dir_all(&tmp).map_err(io_err(&tmp))?;
-    let inner = tmp.join("server.jar");
-    copy_entry(
-        &jar,
-        &format!("META-INF/versions/{VERSION_ID}/server-{VERSION_ID}.jar"),
-        &inner,
-    )?;
-    extract_data(&inner, &tmp)?;
-    std::fs::remove_file(&inner).map_err(io_err(&inner))?;
+    let files = extract_data(Path::new(&source), &inner, &tmp)?;
+    drop(inner);
+    log::debug!(
+        "Vanilla data pack: server jar from {source} in {fetched:.0?}, {files} files extracted \
+         in {:.0?}",
+        started.elapsed() - fetched
+    );
     File::create(tmp.join(COMPLETE)).map_err(io_err(&tmp))?;
-    if downloaded {
-        let _ = std::fs::remove_file(&jar);
-    }
     if pack.join(COMPLETE).exists() {
         // Another process finished first.
         let _ = std::fs::remove_dir_all(&tmp);
@@ -89,6 +84,46 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
         return Err(io_err(&pack)(e));
     }
     Ok(pack)
+}
+
+/// The bundler's entry with the server jar of this version.
+fn inner_jar_name() -> String {
+    format!("META-INF/versions/{VERSION_ID}/server-{VERSION_ID}.jar")
+}
+
+/// The pinned server jar inside the bundler jar, checked, and where it came from: from
+/// `local_jar` or the jar [`ensure_server_jar`] kept, else downloaded. A download fetches only
+/// that part of the bundler jar (a third of it) when the pin has its SHA-256 and the server
+/// answers range requests; otherwise the whole jar.
+fn inner_jar(
+    root: &Path,
+    local_jar: Option<&Path>,
+    unique: &str,
+) -> Result<(String, Vec<u8>), Error> {
+    let kept = kept_jar(root);
+    let local = local_jar
+        .map(Path::to_path_buf)
+        // A jar kept by `ensure_server_jar` saves the download.
+        .or_else(|| kept.is_file().then_some(kept));
+    if let Some(jar) = local {
+        check_jar(&jar, false)?;
+        let inner = read_entry(&jar, &inner_jar_name())?;
+        return Ok((jar.display().to_string(), inner));
+    }
+    if let Some(sha256) = SERVER_INNER_JAR_SHA256 {
+        match partial::download_entry(SERVER_JAR_URL, &inner_jar_name(), sha256) {
+            Ok(inner) => return Ok((format!("{SERVER_JAR_URL} (part)"), inner)),
+            Err(e) => {
+                log::debug!("Downloading only the inner server jar failed, so the whole jar: {e}")
+            }
+        }
+    }
+    let jar = root.join(format!("server-{VERSION_ID}.{unique}.jar"));
+    let inner = download(SERVER_JAR_URL, &jar)
+        .and_then(|()| check_jar(&jar, true))
+        .and_then(|()| read_entry(&jar, &inner_jar_name()));
+    let _ = std::fs::remove_file(&jar);
+    Ok((SERVER_JAR_URL.to_owned(), inner?))
 }
 
 /// Where [`ensure_server_jar`] keeps the downloaded server jar in the cache's `vanilla` folder.
@@ -159,11 +194,7 @@ pub fn ensure_language(pack: &Path, local_jar: Option<&Path>) -> Result<PathBuf,
     };
     check_jar(&jar, downloaded)?;
     let inner = root.join(format!("inner-{VERSION_ID}.{}.jar", std::process::id()));
-    let copied = copy_entry(
-        &jar,
-        &format!("META-INF/versions/{VERSION_ID}/server-{VERSION_ID}.jar"),
-        &inner,
-    );
+    let copied = copy_entry(&jar, &inner_jar_name(), &inner);
     if downloaded {
         let _ = std::fs::remove_file(&jar);
     }
@@ -195,17 +226,31 @@ fn copy_entry(jar: &Path, name: &str, to: &Path) -> Result<(), Error> {
     out.flush().map_err(io_err(to))
 }
 
-/// Extracts every file under `data/` and the English translations of the inner server jar into
-/// `dir`.
-fn extract_data(jar: &Path, dir: &Path) -> Result<(), Error> {
+/// Reads one entry of a zip file into memory.
+fn read_entry(jar: &Path, name: &str) -> Result<Vec<u8>, Error> {
     let mut zip = open_zip(jar)?;
+    let mut entry = zip
+        .by_name(name)
+        .map_err(|e| Error::Jar(jar.to_path_buf(), format!("{name}: {e}")))?;
+    let mut bytes = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or(0));
+    std::io::Read::read_to_end(&mut entry, &mut bytes).map_err(io_err(jar))?;
+    Ok(bytes)
+}
+
+/// Extracts every file under `data/` and the English translations of the inner server jar
+/// `inner` (read from `jar`) into `dir`; returns how many files it wrote.
+///
+/// The pack has about ten thousand small files: they are inflated and written by several
+/// threads, because creating that many files one after another takes seconds on some file
+/// systems.
+fn extract_data(jar: &Path, inner: &[u8], dir: &Path) -> Result<usize, Error> {
+    let jar_err = |e: zip::result::ZipError| Error::Jar(jar.to_path_buf(), e.to_string());
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(inner)).map_err(jar_err)?;
+    let mut files = Vec::new();
+    let mut dirs = std::collections::BTreeSet::new();
     for i in 0..zip.len() {
-        let mut entry = zip
-            .by_index(i)
-            .map_err(|e| Error::Jar(jar.to_path_buf(), e.to_string()))?;
-        let name = entry
-            .name()
-            .map_err(|e| Error::Jar(jar.to_path_buf(), e.to_string()))?;
+        let entry = zip.by_index_raw(i).map_err(jar_err)?;
+        let name = entry.name().map_err(jar_err)?;
         if entry.is_dir() || !(name.starts_with("data/") || name == LANGUAGE_FILE) {
             continue;
         }
@@ -215,13 +260,41 @@ fn extract_data(jar: &Path, dir: &Path) -> Result<(), Error> {
         };
         let to = dir.join(rel);
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+            dirs.insert(parent.to_path_buf());
         }
-        let mut out = BufWriter::new(File::create(&to).map_err(io_err(&to))?);
-        std::io::copy(&mut entry, &mut out).map_err(io_err(&to))?;
-        out.flush().map_err(io_err(&to))?;
+        files.push((i, to));
     }
-    Ok(())
+    for parent in &dirs {
+        std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(EXTRACT_THREADS, std::num::NonZeroUsize::get)
+        .clamp(EXTRACT_THREADS, 4 * EXTRACT_THREADS);
+    let next = AtomicUsize::new(0);
+    let (next, files) = (&next, &files);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                let mut zip = zip.clone();
+                scope.spawn(move || -> Result<(), Error> {
+                    let mut buf = Vec::new();
+                    while let Some((i, to)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let mut entry = zip.by_index(*i).map_err(jar_err)?;
+                        buf.clear();
+                        std::io::Read::read_to_end(&mut entry, &mut buf).map_err(io_err(to))?;
+                        std::fs::write(to, &buf).map_err(io_err(to))?;
+                    }
+                    Ok(())
+                })
+            })
+            .collect();
+        workers.into_iter().try_for_each(|worker| {
+            worker
+                .join()
+                .map_err(|_| Error::Jar(jar.to_path_buf(), "extraction thread panicked".into()))?
+        })
+    })?;
+    Ok(files.len())
 }
 
 fn sha1_hex(path: &Path) -> Result<String, Error> {
