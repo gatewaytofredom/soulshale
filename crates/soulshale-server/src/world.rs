@@ -1725,7 +1725,7 @@ impl ServerWorld {
     /// One step of `prepareLevels` for the saved tickets: runs the chunk system without a game
     /// tick and returns how many ticketed chunks are not full yet.
     pub(crate) fn prepare_step(&mut self) -> usize {
-        self.level.chunks.tick();
+        self.level.chunks.prepare_tick();
         self.level.chunks.pending_full()
     }
 

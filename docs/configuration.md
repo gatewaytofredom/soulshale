@@ -226,6 +226,12 @@ These apply to the whole server.
 | `session-checkpoint-minutes` | setting | yes | `10` | `10` | `10` | `10` | `10` | `10` | Minutes between two checkpoints of a running session recording: the chunks around the recorded players with their entities, and the players' state, written as Anvil into `checkpoints/<tick>/` in the background, so the replay can start a segment from each checkpoint. 0 turns them off. Integer from 0 to 1440. Environment: `SOULSHALE_DEBUG__SESSION_CHECKPOINT_MINUTES`. |
 | `replay-library` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | The replay viewer (`/soulshale replay`): folder of the recording library, relative to the server folder (one session recording per folder, as `session-recording` writes them). A recording loads into the world `replay` and plays tick by tick with its players as in-process players. All players of the server watch in creative mode and cannot change any world; players with the permission `soulshale.command.replay` (default: operator level 3) control it with hotbar items and menus (recordings by source server, play, speed, seek, follow a player), the others may follow a player and read the info. Empty turns it off. Environment: `SOULSHALE_DEBUG__REPLAY_LIBRARY`. |
 
+#### `[network]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `compression-level` | performance | yes | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | zlib level of compressed packets: 1 (fastest) to 9 (smallest) as in zlib, 10 to 12 smaller still but many times slower (a chunk packet takes about 15 times as long at 10 as at 4). "auto": level 4; while a player's connection is slower than what is sent (a slow upload), its chunk packets get the smallest of the levels 6, 9 and 10 that still compresses at least four times as fast as the connection carries the data, measured per connection: 4 to 10 % fewer bytes, and the CPU never holds the connection up. With a single network thread always level 4. A chunk packet compressed at a slower level is kept and serves every player. Integer from 1 to 12. Also accepts `"auto"`. Environment: `SOULSHALE_NETWORK__COMPRESSION_LEVEL`. |
+
 #### `[proxy]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

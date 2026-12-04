@@ -5,6 +5,7 @@
 //! [`Outbound::flush`] (a world at the end of each tick), the writer waits for the flushes
 //! instead: one wake-up and one write per tick, not one per packet.
 
+use crate::compression::{self, AutoLevel};
 use crate::sent_log::SentLog;
 use soulshale_multiversion::ClientboundHalf;
 use soulshale_protocol::compress::Codec;
@@ -73,6 +74,8 @@ pub struct Outbound {
     connection: u64,
     /// Writes wait for [`Outbound::flush`].
     flushes: Arc<Flushes>,
+    /// [`Outbound::is_congested`].
+    congested: Arc<AtomicBool>,
 }
 
 /// The writer's side of [`Outbound::flush`].
@@ -96,10 +99,12 @@ impl Outbound {
         let queued = Arc::new(AtomicUsize::new(0));
         let closed = Arc::new(AtomicBool::new(false));
         let flushes = Arc::new(Flushes::default());
+        let congested = Arc::new(AtomicBool::new(false));
         let rx = OutReceiver {
             rx,
             closed: Arc::clone(&closed),
             flushes: Arc::clone(&flushes),
+            congested: Arc::clone(&congested),
         };
         (
             Self {
@@ -111,6 +116,7 @@ impl Outbound {
                 sent: Arc::new(SentLog::new()),
                 connection,
                 flushes,
+                congested,
             },
             rx,
             queued,
@@ -189,6 +195,11 @@ impl Outbound {
         (t != NO_COMPRESSION).then_some(t)
     }
 
+    /// Whether the writer waits for the socket now: the link is slower than what was sent.
+    pub fn is_congested(&self) -> bool {
+        self.congested.load(Ordering::Relaxed)
+    }
+
     /// Queues a shared packet.
     pub fn send_shared(&self, packet: &Arc<SharedPacket>) -> bool {
         self.push(Out::Shared(Arc::clone(packet)), packet.len())
@@ -229,6 +240,7 @@ pub(crate) struct OutReceiver {
     rx: mpsc::UnboundedReceiver<Out>,
     closed: Arc<AtomicBool>,
     flushes: Arc<Flushes>,
+    congested: Arc<AtomicBool>,
 }
 
 impl OutReceiver {
@@ -443,6 +455,8 @@ fn framed(around: &Around, body: Option<&[u8]>, codec: &mut Codec) -> Option<Out
 struct Wire {
     encoder: FrameEncoder,
     codec: Codec,
+    /// `network.compression-level = "auto"`, `None` with a fixed level.
+    auto: Option<AutoLevel>,
     buf: Vec<u8>,
     adapter: Option<Box<ClientboundHalf>>,
 }
@@ -468,6 +482,7 @@ impl Wire {
         let Self {
             encoder,
             codec,
+            auto,
             buf,
             adapter,
         } = self;
@@ -502,12 +517,39 @@ impl Wire {
                 }
                 None => {
                     let threshold = encoder.threshold();
-                    let cached = p.frame(threshold, |body| {
-                        let mut f = Vec::new();
-                        // An unencodable body yields an empty frame that is skipped below.
-                        let _ = encode_frame(body, threshold, codec, &mut f);
-                        f
-                    });
+                    // A recompressed copy is small already.
+                    let large = p.len() >= compression::MIN_BYTES && !p.is_recompressed();
+                    let auto = auto.as_mut().filter(|_| large);
+                    // An unencodable body yields an empty frame that is skipped below.
+                    let cached = match auto {
+                        // A smaller copy built for a slow connection serves every one.
+                        _ if p.small_frame_built(threshold).is_some() => {
+                            p.small_frame_built(threshold)
+                        }
+                        Some(auto) => {
+                            if let Some(level) = auto.level() {
+                                p.small_frame(threshold, |body| {
+                                    timed_frame(
+                                        body,
+                                        threshold,
+                                        &mut Codec::new(level),
+                                        auto,
+                                        level,
+                                    )
+                                })
+                            } else {
+                                let base = auto.base();
+                                p.frame(threshold, |body| {
+                                    timed_frame(body, threshold, codec, auto, base)
+                                })
+                            }
+                        }
+                        None => p.frame(threshold, |body| {
+                            let mut f = Vec::new();
+                            let _ = encode_frame(body, threshold, codec, &mut f);
+                            f
+                        }),
+                    };
                     match cached {
                         Some(frame) if !frame.is_empty() => {
                             encoder.frame(frame, buf);
@@ -550,22 +592,39 @@ impl Wire {
     }
 }
 
+/// A large shared packet's frame at `level`, its compression measured for `auto`.
+fn timed_frame(
+    body: &[u8],
+    threshold: Option<usize>,
+    codec: &mut Codec,
+    auto: &mut AutoLevel,
+    level: i32,
+) -> Vec<u8> {
+    let started = std::time::Instant::now();
+    let mut f = Vec::new();
+    let _ = encode_frame(body, threshold, codec, &mut f);
+    auto.compressed(level, body.len(), f.len(), started.elapsed());
+    f
+}
+
 /// Writes to a TCP socket.
 pub(crate) async fn tcp_writer(
     mut socket: tokio::net::tcp::OwnedWriteHalf,
     mut rx: OutReceiver,
     queued: Arc<AtomicUsize>,
-    compression_level: i32,
+    levels: compression::Levels,
     sent: Arc<SentLog>,
     tap: Arc<PacketTap>,
     peer: Peer,
 ) {
     let mut wire = Wire {
         encoder: FrameEncoder::new(),
-        codec: Codec::new(compression_level),
+        codec: Codec::new(levels.base),
+        auto: levels.auto.then(|| AutoLevel::new(levels.base)),
         buf: Vec::with_capacity(8192),
         adapter: None,
     };
+    let congested = Arc::clone(&rx.congested);
     let mut tap = OutTap::new(tap, peer);
     let mut open = true;
     // A full buffer was written with messages left in the queue.
@@ -615,8 +674,25 @@ pub(crate) async fn tcp_writer(
             }
         }
         if !wire.buf.is_empty() {
-            if socket.write_all(&wire.buf).await.is_err() {
-                break;
+            let done = match socket.try_write(&wire.buf) {
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => 0,
+                Err(_) => break,
+            };
+            if done < wire.buf.len() {
+                // The link is slower than what was sent: the senders hold back meanwhile.
+                congested.store(true, Ordering::Relaxed);
+                let started = std::time::Instant::now();
+                let written = socket
+                    .write_all(wire.buf.get(done..).unwrap_or_default())
+                    .await;
+                congested.store(false, Ordering::Relaxed);
+                if written.is_err() {
+                    break;
+                }
+                if let Some(auto) = &mut wire.auto {
+                    auto.waited(wire.buf.len().saturating_sub(done), started.elapsed());
+                }
             }
             wire.buf.clear();
         }

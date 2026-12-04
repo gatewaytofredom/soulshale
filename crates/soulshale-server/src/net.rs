@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use soulshale_base::Vec3;
-use soulshale_config::Config;
+use soulshale_config::{AutoOr, Config};
 use soulshale_datapack::LoadedPacks;
 use soulshale_game::player::join::LevelInfo;
 use soulshale_game::player::{ClientInformation, GameProfile, PacketSink, ProfileProperty};
@@ -360,9 +360,17 @@ impl NetState {
             std::net::SocketAddr::from(([127, 0, 0, 1], 0))
         };
         let security = &config.server.security;
+        // `network.compression-level`: `auto` needs a second network thread, so a slower
+        // level holds up no other connection.
+        let (compression_level, auto_compression) = match config.server.network.compression_level {
+            AutoOr::Auto => (NetConfig::default().compression_level, io_threads > 1),
+            AutoOr::Value(level) => (i32::from(level), false),
+        };
         let net = NetConfig {
             bind,
             io_threads,
+            compression_level,
+            auto_compression,
             online_mode: p.online_mode,
             prevent_proxy_connections: p.prevent_proxy_connections,
             compression_threshold: p.network_compression_threshold,

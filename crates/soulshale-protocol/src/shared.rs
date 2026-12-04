@@ -32,6 +32,8 @@ pub struct SharedPacket {
     /// Made by [`SharedPacket::recompressed`].
     recompressed: bool,
     frame: OnceLock<(Option<usize>, Vec<u8>)>,
+    /// [`SharedPacket::small_frame`].
+    small: OnceLock<(Option<usize>, Vec<u8>)>,
     translated: OnceLock<Box<[Translation; TRANSLATIONS]>>,
     /// What the broadcast listeners of the packet tap decided (allocated by the first
     /// listener that sees the packet).
@@ -53,6 +55,7 @@ impl SharedPacket {
             compacted: false,
             recompressed: false,
             frame: OnceLock::new(),
+            small: OnceLock::new(),
             translated: OnceLock::new(),
             tapped: OnceLock::new(),
         }
@@ -103,7 +106,9 @@ impl SharedPacket {
         if self.compacted {
             return None;
         }
-        let (threshold, frame) = self.frame.get()?;
+        // The smaller frame of slow connections serves everybody once it exists.
+        let small = self.small.get().filter(|(_, frame)| !frame.is_empty());
+        let (threshold, frame) = small.or(self.frame.get())?;
         if frame.is_empty() {
             return None;
         }
@@ -112,8 +117,9 @@ impl SharedPacket {
             len: self.len,
             id: self.id,
             compacted: true,
-            recompressed: false,
+            recompressed: small.is_some(),
             frame: OnceLock::from((*threshold, frame.clone())),
+            small: OnceLock::new(),
             translated: OnceLock::new(),
             tapped: OnceLock::new(),
         })
@@ -160,6 +166,7 @@ impl SharedPacket {
             compacted: true,
             recompressed: true,
             frame: OnceLock::from((Some(*threshold), smaller)),
+            small: OnceLock::new(),
             translated: OnceLock::new(),
             tapped: OnceLock::new(),
         })
@@ -179,6 +186,39 @@ impl SharedPacket {
     ) -> Option<&[u8]> {
         let (t, frame) = self.frame.get_or_init(|| (threshold, build(self.body())));
         (*t == threshold).then_some(frame.as_slice())
+    }
+
+    /// Like [`SharedPacket::frame`], a second cached frame compressed at a slower, smaller
+    /// level for receivers on slow connections: built once by the first of them. The body of
+    /// a [`SharedPacket::compacted`] copy is inflated for this only and not kept.
+    pub fn small_frame(
+        &self,
+        threshold: Option<usize>,
+        build: impl FnOnce(&[u8]) -> Vec<u8>,
+    ) -> Option<&[u8]> {
+        let (t, frame) = self.small.get_or_init(|| {
+            let frame = match (self.body.get(), self.frame.get()) {
+                (None, Some((at, frame))) => {
+                    let mut inflated = Vec::new();
+                    let _ = crate::frame::for_each_body(frame, *at, |b| {
+                        inflated.extend_from_slice(b);
+                        Ok(false)
+                    });
+                    build(&inflated)
+                }
+                _ => build(self.body()),
+            };
+            (threshold, frame)
+        });
+        (*t == threshold).then_some(frame.as_slice())
+    }
+
+    /// The frame [`SharedPacket::small_frame`] built for `threshold`, if any.
+    pub fn small_frame_built(&self, threshold: Option<usize>) -> Option<&[u8]> {
+        self.small
+            .get()
+            .filter(|(t, frame)| *t == threshold && !frame.is_empty())
+            .map(|(_, frame)| frame.as_slice())
     }
 
     /// The cached translation of the body for clients of protocol `version`, built with
