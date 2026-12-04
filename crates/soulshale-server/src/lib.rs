@@ -26,6 +26,7 @@ mod global;
 mod level;
 mod mobs;
 mod net;
+mod net_sink;
 mod packs;
 mod player_list;
 mod players;

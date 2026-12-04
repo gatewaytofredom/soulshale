@@ -749,6 +749,9 @@ pub(crate) struct ChunkPackets {
     anti_xray: Option<crate::anti_xray::AntiXray>,
     /// Block changes of the tick, for Anti-Xray.
     changes: Vec<soulshale_base::BlockPos>,
+    /// The [`Chunks::light_stamp`] of cached packets encoded while their chunk had a light
+    /// change not broadcast yet.
+    stamps: RefCell<FxHashMap<ChunkPos, u64>>,
 }
 
 impl ChunkPackets {
@@ -756,6 +759,7 @@ impl ChunkPackets {
     pub(crate) fn release_memory(&mut self) {
         *self.cache.get_mut() = FxHashMap::default();
         *self.reused.get_mut() = FxHashSet::default();
+        *self.stamps.get_mut() = FxHashMap::default();
         self.recompressing = None;
         self.changes.shrink_to_fit();
     }
@@ -861,6 +865,8 @@ impl ChunkPackets {
         for (pos, _) in light {
             cache.remove(pos);
         }
+        // Every stamp belonged to a change taken now: its packet left the cache above.
+        self.stamps.get_mut().clear();
         let blocks = &mut self.changes;
         blocks.clear();
         chunks.take_block_changes(blocks);
@@ -927,6 +933,7 @@ impl ChunkPackets {
             chunks,
             block_entities,
             cache: &self.cache,
+            stamps: &self.stamps,
             reused: (self.recompress_level > 0).then_some(&self.reused),
             anti_xray: self.anti_xray.as_ref(),
         }
@@ -950,6 +957,7 @@ pub(crate) struct WorldChunkSource<'a> {
     chunks: &'a Chunks,
     block_entities: &'a soulshale_game::level::BlockEntities,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
+    stamps: &'a RefCell<FxHashMap<ChunkPos, u64>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
     anti_xray: Option<&'a crate::anti_xray::AntiXray>,
@@ -957,10 +965,17 @@ pub(crate) struct WorldChunkSource<'a> {
 
 impl ChunkSource for WorldChunkSource<'_> {
     fn is_ready(&self, pos: ChunkPos) -> bool {
-        self.chunks.is_loaded_full(pos)
+        self.chunks.is_ready_to_send(pos)
+    }
+
+    fn light_stamp(&self, pos: ChunkPos) -> u64 {
+        self.stamps.borrow().get(&pos).copied().unwrap_or(0)
     }
 
     fn chunk_packet(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {
+        if !self.chunks.is_ready_to_send(pos) {
+            return None;
+        }
         if let Some(packet) = self.cache.borrow_mut().get_mut(&pos) {
             if let Some(compacted) = packet.compacted() {
                 *packet = Arc::new(compacted);
@@ -1057,6 +1072,10 @@ impl ChunkSource for WorldChunkSource<'_> {
         );
         let packet = Arc::new(SharedPacket::new(body));
         self.cache.borrow_mut().insert(pos, Arc::clone(&packet));
+        let stamp = self.chunks.light_stamp(pos);
+        if stamp != 0 {
+            self.stamps.borrow_mut().insert(pos, stamp);
+        }
         Some(packet)
     }
 }

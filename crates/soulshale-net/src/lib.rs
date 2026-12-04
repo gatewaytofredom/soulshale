@@ -7,6 +7,7 @@
 //! validated play packets and an [`Outbound`] handle.
 
 mod auth;
+mod compression;
 mod config;
 mod configuration;
 mod conn;
@@ -340,6 +341,32 @@ impl Network {
     }
 }
 
+/// Limits the unsent bytes the kernel keeps for a connection before its writer waits
+/// (`TCP_NOTSENT_LOWAT`, Linux only): a slow link shows as a waiting writer (and held-back
+/// chunks) instead of seconds of data queued in the kernel in the order they were sent.
+#[cfg(target_os = "linux")]
+fn limit_unsent(socket: &tokio::net::TcpStream) {
+    use std::os::fd::AsRawFd;
+    let value: libc::c_int = 128 * 1024;
+    // SAFETY: the descriptor belongs to `socket`, which outlives the call; the option value
+    // is a `c_int` that lives across the call, and its size is passed along.
+    let result = unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            libc::IPPROTO_TCP,
+            libc::TCP_NOTSENT_LOWAT,
+            std::ptr::from_ref(&value).cast(),
+            libc::socklen_t::try_from(std::mem::size_of::<libc::c_int>()).unwrap_or(4),
+        )
+    };
+    if result != 0 {
+        log::debug!("TCP_NOTSENT_LOWAT: {}", std::io::Error::last_os_error());
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn limit_unsent(_socket: &tokio::net::TcpStream) {}
+
 async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
     loop {
         let (socket, addr) = match listener.accept().await {
@@ -355,6 +382,7 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
             continue;
         };
         let _ = socket.set_nodelay(true);
+        limit_unsent(&socket);
         let (read, write) = socket.into_split();
         let tap = Arc::clone(&shared.config.tap);
         let connection = tap.next_connection();
@@ -363,7 +391,10 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
             write,
             out_rx,
             queued,
-            shared.config.compression_level,
+            compression::Levels {
+                base: shared.config.compression_level,
+                auto: shared.config.auto_compression,
+            },
             out.sent_log(),
             tap,
             soulshale_protocol::tap::Peer {

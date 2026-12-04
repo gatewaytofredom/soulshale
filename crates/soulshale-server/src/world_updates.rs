@@ -22,6 +22,9 @@ const EVENT_RANGE: f64 = 64.0;
 pub(crate) struct WorldUpdates {
     light: Vec<(ChunkPos, LightChange)>,
     per_chunk: FxHashMap<ChunkPos, Vec<Arc<SharedPacket>>>,
+    /// The [`LightChange::stamp`] of the chunks whose first packet in `per_chunk` is a light
+    /// update.
+    light_stamps: FxHashMap<ChunkPos, u64>,
     /// The block changes up to this tick's [`Self::chunk_source_tick`], sent by
     /// [`Self::broadcast`]; later ones wait in the level's output for the next tick.
     ready: Changes,
@@ -86,13 +89,20 @@ impl WorldUpdates {
                 for (&pos, packets) in &self.per_chunk {
                     // `ChunkMap.isChunkTracked`.
                     if view.contains(pos, true) && !chunks.is_pending(pos) {
-                        for packet in packets {
+                        // A chunk packet encoded after the light change holds its light.
+                        let skip = usize::from(
+                            self.light_stamps
+                                .get(&pos)
+                                .is_some_and(|&stamp| chunks.has_light(pos, stamp)),
+                        );
+                        for packet in packets.iter().skip(skip) {
                             player.connection.sink.send_shared(packet);
                         }
                     }
                 }
             }
             self.per_chunk.clear();
+            self.light_stamps.clear();
         }
         // `sendBlockUpdated` of block entities: their data to the players tracking the chunk.
         let mut sent = std::collections::HashSet::new();
@@ -176,6 +186,9 @@ impl WorldUpdates {
             *reuse = output;
         }
         merge_changes(&mut level.output().changed, later);
+        for (_, player) in level.entities.players.iter_mut() {
+            player.connection.chunks.clear_sent_light();
+        }
     }
 
     /// Light updates first, then the changed blocks of each section, per chunk.
@@ -198,6 +211,7 @@ impl WorldUpdates {
                 .entry(pos)
                 .or_default()
                 .push(Arc::new(SharedPacket::new(body)));
+            self.light_stamps.insert(pos, change.stamp);
         }
         let mut sections: Vec<_> = output.changed.drain().collect();
         // Deterministic order for the clients: by section.
