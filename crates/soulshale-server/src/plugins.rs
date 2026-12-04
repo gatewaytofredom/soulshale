@@ -31,7 +31,7 @@ mod ai;
 mod bedrock;
 mod bedrock_forms;
 mod biomes_light;
-mod block_spawn;
+pub(crate) mod block_spawn;
 mod blocks;
 mod bossbars;
 mod bukkit_setup;
