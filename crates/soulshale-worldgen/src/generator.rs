@@ -31,7 +31,7 @@ use crate::biome::{BiomeManager, BiomeRegistry, BiomeSource};
 use crate::blocks::BlockSet;
 use crate::carver::{CarverId, CarverPlans, CarverRegistry, carve_chunk};
 use crate::density::{ContextSampler, CornerCache, DensityCompiler, FnId, Program, SamplerContext};
-use crate::feature::{FeatureSet, WorldGenRegion};
+use crate::feature::{FeatureSet, region::FarBlocks};
 use crate::material::MaterialSystem;
 use crate::proto::{ProtoChunk, WgHeightmap};
 use crate::random::WorldgenRandom;
@@ -46,6 +46,7 @@ use crate::template::{BoundingBox, StructureTemplateManager};
 use crate::volume::DensityVolume;
 
 mod memo;
+mod regions;
 pub use memo::{TerrainMemo, memo_key};
 
 /// A generation step of Vanilla's chunk pyramid that this crate implements.
@@ -788,18 +789,21 @@ impl TerrainGenerator {
     /// their pieces are placed before the features of their decoration step. With
     /// [`ReferencedStarts::empty`] this is decoration with structures disabled.
     pub fn generate_features(&self, area: [&mut ProtoChunk; 9], structures: &ReferencedStarts) {
-        self.generate_features_steps(area, structures, FeatureSteps::ALL);
+        self.generate_features_steps(area, structures, FeatureSteps::ALL, None);
     }
 
-    /// [`Self::generate_features`] with only the parts of `steps`: the decoration steps run as
-    /// always and skip the structure pieces or the features, so the others stay bit-equal.
-    pub fn generate_features_steps(
+    /// [`Self::generate_features`] with only the parts of `steps` (the decoration steps run as
+    /// always and skip the structure pieces or the features, so the others stay bit-equal) and
+    /// the chunks around the area to read ([`FarBlocks`]).
+    pub fn generate_features_steps<'a>(
         &self,
-        area: [&mut ProtoChunk; 9],
+        area: [&'a mut ProtoChunk; 9],
         structures: &ReferencedStarts,
         steps: FeatureSteps,
+        far: Option<&'a dyn FarBlocks>,
     ) {
         let mut region = self.feature_region(area.into());
+        region.set_far_blocks(far);
         region.set_structure_starts(structures.clone());
         let center = region.center();
         let (min_y, height) = (region.min_y(), region.height());
@@ -1092,27 +1096,6 @@ impl TerrainGenerator {
             }
         }
         None
-    }
-
-    /// The `WorldGenRegion` of the features stage over `chunks` (3×3, row-major, `dz` outer),
-    /// set up for this dimension.
-    pub fn feature_region<'a>(&self, chunks: Vec<&'a mut ProtoChunk>) -> WorldGenRegion<'a> {
-        self.region(chunks, 1)
-    }
-
-    /// A `WorldGenRegion` over `chunks` (`2 * radius + 1` square, row-major, `dz` outer) that
-    /// may write anywhere in it, set up for this dimension.
-    pub fn region<'a>(&self, chunks: Vec<&'a mut ProtoChunk>, radius: i32) -> WorldGenRegion<'a> {
-        let mut region = WorldGenRegion::new(
-            chunks,
-            radius,
-            radius,
-            &self.random_state,
-            self.settings.sea_level,
-        );
-        region.set_generation_context(self.features.env.context);
-        region.set_has_sky_light(self.has_sky_light);
-        region
     }
 
     /// [`Stage::Biomes`] for a batch (`ChunkGenerator.createBiomes`).
