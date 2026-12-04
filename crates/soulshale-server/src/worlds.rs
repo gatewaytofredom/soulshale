@@ -366,6 +366,7 @@ impl WorldFactory {
         }
         let survival = crate::survival::WorldSurvival::new(
             dimension,
+            global.dimensions.can_have_weather(id),
             &global.level,
             bounds,
             global
