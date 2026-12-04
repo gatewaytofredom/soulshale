@@ -1,6 +1,8 @@
-//! The entity properties of hits and visibility: `NO_DAMAGE_TICKS`, `LAST_DAMAGE`,
+//! The entity properties of hits, healing and visibility: `NO_DAMAGE_TICKS`, `LAST_DAMAGE`,
 //! `MAX_NO_DAMAGE_TICKS` (`LivingEntity.getNoDamageTicks`, `getLastDamage`,
-//! `getMaximumNoDamageTicks`) and `VISIBLE_BY_DEFAULT` (`Entity.isVisibleByDefault`).
+//! `getMaximumNoDamageTicks`), a player's food rates (`HumanEntity.getSaturatedRegenRate`,
+//! `getUnsaturatedRegenRate`, `getStarvationRate`) and `VISIBLE_BY_DEFAULT`
+//! (`Entity.isVisibleByDefault`).
 
 use soulshale_abi::status;
 use soulshale_abi::v2::entities::prop;
@@ -23,6 +25,19 @@ fn ours(prop: u32) -> bool {
             | prop::LAST_DAMAGE
             | prop::MAX_NO_DAMAGE_TICKS
             | prop::VISIBLE_BY_DEFAULT
+            | prop::PLAYER_SATURATED_REGEN_RATE
+            | prop::PLAYER_UNSATURATED_REGEN_RATE
+            | prop::PLAYER_STARVATION_RATE
+    )
+}
+
+/// Whether `prop` is one of a player's food rates.
+fn food_rate(prop: u32) -> bool {
+    matches!(
+        prop,
+        prop::PLAYER_SATURATED_REGEN_RATE
+            | prop::PLAYER_UNSATURATED_REGEN_RATE
+            | prop::PLAYER_STARVATION_RATE
     )
 }
 
@@ -35,6 +50,17 @@ pub(super) fn get(entities: &Entities, id: EntityId, p: u32) -> Option<Result<f6
         let e = entities.store.get(id)?;
         let hidden = e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT);
         return Some(Ok(if hidden { 0.0 } else { 1.0 }));
+    }
+    if food_rate(p) {
+        let Some(player) = entities.player(id) else {
+            return Some(Err(status::INVALID_ARGUMENT));
+        };
+        let rates = player.survival.food.rates;
+        return Some(Ok(f64::from(match p {
+            prop::PLAYER_SATURATED_REGEN_RATE => rates.saturated,
+            prop::PLAYER_UNSATURATED_REGEN_RATE => rates.unsaturated,
+            _ => rates.starvation,
+        })));
     }
     let (cooldown, last, max) = if let Some(player) = entities.player(id) {
         let s = &player.survival;
@@ -66,6 +92,9 @@ pub(super) fn set(w: &mut PluginWorld<'_>, id: EntityId, p: u32, value: f64) -> 
     if p == prop::VISIBLE_BY_DEFAULT {
         return Some(set_visible_by_default(entities, id, value));
     }
+    if food_rate(p) {
+        return Some(set_food_rate(entities, id, p, value));
+    }
     Some(set_hurt(entities, id, p, value))
 }
 
@@ -78,6 +107,18 @@ fn set_visible_by_default(entities: &mut Entities, id: EntityId, value: f64) -> 
     e.set_flags(EntityFlags::HIDDEN_BY_DEFAULT, hidden);
     for (_, player) in entities.players.iter_mut() {
         player.connection.movement.chunk_move = true;
+    }
+    Ok(())
+}
+
+fn set_food_rate(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result<()> {
+    let player = entities.player_mut(id).ok_or(status::INVALID_ARGUMENT)?;
+    let rate = whole(value, 0..=i32::MAX)?;
+    let rates = &mut player.survival.food.rates;
+    match p {
+        prop::PLAYER_SATURATED_REGEN_RATE => rates.saturated = rate,
+        prop::PLAYER_UNSATURATED_REGEN_RATE => rates.unsaturated = rate,
+        _ => rates.starvation = rate,
     }
     Ok(())
 }

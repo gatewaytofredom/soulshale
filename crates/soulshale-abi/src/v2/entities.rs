@@ -154,6 +154,15 @@ decl! {
             /// Players: an own weather, only sent to the player (not saved): 0 the world's, 1
             /// clear, 2 downfall.
             PLAYER_WEATHER = 79,
+            /// Since 2.3. Players: ticks per heal while saturated with a full food bar (Vanilla's
+            /// 10, not saved; a respawn starts over at it).
+            PLAYER_SATURATED_REGEN_RATE = 80,
+            /// Since 2.3. Players: ticks per heal at a food level of 18 or more without
+            /// saturation (Vanilla's 80, not saved).
+            PLAYER_UNSATURATED_REGEN_RATE = 81,
+            /// Since 2.3. Players: ticks per starvation hit at food level 0 (Vanilla's 80, not
+            /// saved).
+            PLAYER_STARVATION_RATE = 82,
         }
         /// How [`prop::ITEM_USE_END`] ends an item use.
         pub mod item_use_end: u32 {
