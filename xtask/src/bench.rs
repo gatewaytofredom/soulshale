@@ -259,7 +259,8 @@ const SCENARIOS: &[Scenario] = &[
                1 and 2 threads), median of 3 runs. \
                Soulshale: the chunk pipeline benchmark (`chunk_bench`: generation, light, \
                storage, then loading the same chunks from disk). Paper: the Chunky plugin \
-               (radius 800, square) in the running server. Pumpkin has no pre-generation \
+               (radius 800, square) in the running server, with as many chunk worker threads \
+               as CPUs (`chunk-system.worker-threads`). Pumpkin has no pre-generation \
                command (its chunk generation under load: Flying players).",
         servers: &["soulshale", "paper", "pumpkin"],
         headline: ("chunks generated per second", "chunks/s", Better::Higher),
@@ -1226,10 +1227,14 @@ fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {
             let mut rates = Vec::new();
             let mut cpu = Vec::new();
             let mut last_error = None;
+            let mut threads = String::new();
             for _ in 0..REPS {
                 let profile = ctx.profile.clone();
                 reset(ctx, "paper", &profile)?;
-                bench_cmd(&ctx.host, &["chunky", "on"])?;
+                // As many chunk workers as the profile has CPUs, like Soulshale's 4 threads
+                // (Paper's default is 1 worker on 4 CPUs).
+                threads = ctx.limits["cpus"].as_u64().unwrap_or(4).to_string();
+                bench_cmd(&ctx.host, &["chunky", "on", &threads])?;
                 let run = (|| -> Result<(f64, f64)> {
                     let started = bench_json(&ctx.host, &["start", "paper"])?;
                     if let Some(v) = started["version"].as_str() {
@@ -1274,7 +1279,10 @@ fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {
                 return Err(last_error.unwrap_or_default());
             }
             Ok(json!({
-                "method": "Chunky 1.5.66: chunky radius 800, shape square, start",
+                "method": format!(
+                    "Chunky 1.5.66: chunky radius 800, shape square, start; \
+                     chunk-system worker-threads {threads}"
+                ),
                 "runs": rates.len(),
                 "chunks_per_s": round(median(rates)),
                 "cpu_ms_per_chunk": round(median(cpu)),
