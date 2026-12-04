@@ -3,6 +3,17 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.10
+
+Minecraft Java Edition 26.3.
+
+### Server and plugins
+
+- Paper and Spigot plugins: the Bukkit layer 0.1.15. Plugins receive many more events (blocks,
+  entities, players, worlds and chunks), and more of the Paper API works, such as
+  launching projectiles, warden anger, mob and armor stand properties, minecart speeds and more
+  world and chunk calls. EssentialsX no longer falls back to its mode for server internals at start.
+
 ## 0.1.0-beta.9
 
 Minecraft Java Edition 26.3.
