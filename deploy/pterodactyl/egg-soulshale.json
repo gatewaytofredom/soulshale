@@ -893,6 +893,26 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Chunks › Player Max Send Rate",
+      "description": "Most chunks per second sent to a player whose view moves (it crossed a chunk border in the last 2 seconds without a teleport), like Paper's `player-max-chunk-send-rate`; a joining, teleported or standing player gets its view at full speed. Deviation: a player flying faster than the limit carries meets the edge of its chunks sooner and waits there. \"disabled\" = Vanilla. Applies to every world. Range: 1 to 10000. Also accepts disabled. Empty: the profile's value (paper profile: 75). soulshale.toml: performance.chunks.player-max-send-rate.",
+      "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__PLAYER_MAX_SEND_RATE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Chunks › Player Max Load Rate",
+      "description": "Most chunks per second a moving player's view may newly load or generate, like Paper's `player-max-chunk-load-rate`: the player's load and simulation tickets follow it to the next chunk only once the chunks entering its view fit into the rate (up to one second of it kept); a joining or teleported player loads at once. Deviation: a player flying faster than the limit carries waits at the edge of its loaded chunks, and the chunks behind it stay loaded and ticking a moment longer. \"disabled\" = Vanilla. Applies to every world. Range: 1 to 10000. Also accepts disabled. Empty: the profile's value (paper profile: 100). soulshale.toml: performance.chunks.player-max-load-rate.",
+      "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__PLAYER_MAX_LOAD_RATE",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Chunks › Vanilla Feature Order",
       "description": "Decorates neighbouring chunks in Vanilla's order (features of chunks that must become full by ticket level, then position), so trees and leaf litter at chunk borders come out as on a Vanilla server that generated the same chunks in the same order. The order depends on when players load chunks, so Vanilla itself differs between runs there. Costs a fifth to a third of the generation throughput: chunks wait for earlier neighbours. `false`: features run as soon as a chunk's neighbours are ready. Applies to every world. default: the profile's value (paper profile: false). soulshale.toml: performance.chunks.vanilla-feature-order.",
       "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__VANILLA_FEATURE_ORDER",

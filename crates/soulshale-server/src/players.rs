@@ -1164,17 +1164,21 @@ impl WorldPlayers {
 
     /// Writes what was queued for a player just placed (it may be placed between ticks). With
     /// `fast_fill` (`performance.chunks.fast-view-fill`) its first chunk batch goes out with it,
-    /// not with the world's next tick; `min_rate`: `performance.chunks.min-chunks-per-tick`.
+    /// not with the world's next tick; also `min-chunks-per-tick` and `player-max-send-rate`.
     pub(crate) fn send_first_chunks(
         entities: &mut Entities,
         player: EntityId,
         source: &dyn ChunkSource,
-        (fast_fill, min_rate): (bool, u8),
+        rules: &soulshale_config::ChunkRules,
     ) {
         if let Some(player) = entities.player_mut(player) {
             let connection = &mut player.connection;
-            connection.chunks.set_pacing(fast_fill, min_rate);
-            if fast_fill {
+            connection.chunks.set_pacing(
+                rules.fast_view_fill,
+                rules.min_rate,
+                rules.max_send_rate.get(),
+            );
+            if rules.fast_view_fill {
                 connection
                     .chunks
                     .send_next_chunks(source, connection.sink.as_ref());
