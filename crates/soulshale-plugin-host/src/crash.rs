@@ -285,12 +285,55 @@ mod signals {
         });
     }
 
+    /// Writes `parts` to stderr (async-signal-safe).
+    fn say(parts: &[&[u8]]) {
+        for part in parts {
+            // SAFETY: a valid buffer; a failed write is ignored.
+            unsafe { libc::write(libc::STDERR_FILENO, part.as_ptr().cast(), part.len()) };
+        }
+    }
+
+    fn name(signal: libc::c_int) -> &'static [u8] {
+        match signal {
+            libc::SIGSEGV => b"SIGSEGV",
+            libc::SIGBUS => b"SIGBUS",
+            libc::SIGILL => b"SIGILL",
+            libc::SIGFPE => b"SIGFPE",
+            libc::SIGABRT => b"SIGABRT",
+            _ => b"signal",
+        }
+    }
+
     extern "C" fn handler(signal: libc::c_int, _: *mut libc::siginfo_t, _: *mut libc::c_void) {
         // Only async-signal-safe work: reads of a thread-local pointer, open, write, close and
         // sigaction.
-        if let Some(slot) = super::SLOT.with(std::cell::Cell::get)
-            // SAFETY: tags are leaked and never freed.
-            && let Some(tag) = unsafe { slot.plugin.load(Ordering::Acquire).as_ref() }
+        let slot = super::SLOT.with(std::cell::Cell::get);
+        // SAFETY: tags are leaked and never freed.
+        let tag = slot.and_then(|slot| unsafe { slot.plugin.load(Ordering::Acquire).as_ref() });
+        // One line in the log before the process dies, naming the thread and the plugin; a JVM
+        // crash report (hs_err_pid<pid>.log) is in the server folder.
+        match (slot, tag) {
+            (Some(slot), Some(tag)) => say(&[
+                b"\nFatal ",
+                name(signal),
+                b" in thread \"",
+                slot.thread.as_bytes(),
+                b"\" during a call into plugin ",
+                tag.id.as_bytes(),
+                b" (recorded in ",
+                super::CRASH_PATH.get().map_or(&b".crashed"[..], |p| p.as_bytes()),
+                b"; the crash report of a Java plugin is hs_err_pid<pid>.log in the server folder)\n",
+            ]),
+            (Some(slot), None) => say(&[
+                b"\nFatal ",
+                name(signal),
+                b" in thread \"",
+                slot.thread.as_bytes(),
+                b"\"\n",
+            ]),
+            (None, _) => say(&[b"\nFatal ", name(signal), b"\n"]),
+        }
+        if let Some(tag) = tag
             && let Some(path) = super::CRASH_PATH.get()
         {
             // SAFETY: valid C string and buffer; the descriptor is closed again.
