@@ -47,7 +47,7 @@
 "crates/soulshale-multiversion/src/legacy.rs" = 1539
 "crates/soulshale-multiversion/src/step.rs" = 2617
 "crates/soulshale-protocol/src/components.rs" = 1615
-"crates/soulshale-protocol/src/components_nbt.rs" = 1971
+"crates/soulshale-protocol/src/components_nbt.rs" = 1953
 "crates/soulshale-protocol/src/packets/play/world.rs" = 1532
 "crates/soulshale-protocol/src/text.rs" = 2028
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
