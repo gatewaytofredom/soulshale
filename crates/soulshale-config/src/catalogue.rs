@@ -289,6 +289,11 @@ rules! {
             /// level 2 or more get them filled in; for others the pages stay as written.
             book_resolution_for_everyone: bool = "book-resolution-for-everyone", Security,
                 restart = true, vanilla = true, paper = false;
+            /// A command that does not parse gets a single error message: the error and, on
+            /// a second line, where it is in the command (Paper). Vanilla sends them as two
+            /// messages.
+            joined_parse_error: bool = "joined-parse-error", Setting, restart = true,
+                vanilla = false, paper = true;
         }
         /// Survival: time and weather.
         survival: SurvivalRules = "performance.survival" {
