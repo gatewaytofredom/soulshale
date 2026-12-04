@@ -2,7 +2,7 @@
 //! (pregeneration) resume it and are served.
 
 use soulshale_base::ChunkPos;
-use soulshale_plugin_host::ServerAccess;
+use soulshale_plugin_host::ServerHost;
 
 use super::super::*;
 

@@ -52,6 +52,7 @@ mod network;
 mod npcs;
 mod owners;
 mod physics;
+mod player_events;
 mod player_props;
 mod players;
 mod populators;
@@ -65,6 +66,9 @@ pub(crate) use bedrock_forms::BedrockForms;
 pub(crate) use chunk_requests::tick_chunk_runtime;
 pub(crate) use chunk_state::PluginTickets;
 pub(crate) use items::Stacks;
+pub(crate) use player_events::{
+    game_mode_change, login, new_component, player_kick, player_message, plugin_game_mode,
+};
 pub(crate) use populators::with_populators;
 
 /// Priority of plugin background jobs in the compute pool (after urgent world work).

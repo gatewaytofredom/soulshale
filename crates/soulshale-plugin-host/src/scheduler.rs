@@ -464,7 +464,10 @@ impl Tasks {
         spec: &v2::chunks::ChunkRequestSpec,
     ) -> Result<u64, Status> {
         let server = inner.server().ok_or(status::WRONG_PHASE)?;
-        if server.current_handle(world.index) != Some(world) {
+        if server
+            .current_handle(world.index)
+            .is_none_or(|h| h.generation != world.generation)
+        {
             return Err(status::NOT_FOUND);
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
