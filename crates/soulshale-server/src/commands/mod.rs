@@ -60,7 +60,7 @@ pub(crate) use bans::ban_reason;
 pub(crate) use blocks_cmd::{fill_biome_box, resend_biomes};
 pub(crate) use data::{apply_entity_nbt, entity_nbt};
 pub(crate) use data_cmd::merge_compound;
-pub(crate) use entities_cmd::{dismount, kill_any, mount, mount_refusal};
+pub(crate) use entities_cmd::{dismount, hurt_any, kill_any, mount, mount_refusal};
 pub(crate) use exec::permission_event;
 pub(crate) use execute::summon_for;
 pub(crate) use operator::handle as handle_admin;
@@ -224,7 +224,9 @@ impl LentLevels {
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
 pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
-    global.systems.set_functions(functions::load(global, packs));
+    global
+        .systems
+        .set_functions(functions::load(global, packs, None, None));
     global
         .systems
         .load(&global.level.data, &|key| global.level.legacy(key));
@@ -348,6 +350,32 @@ pub(crate) enum BookAt {
     /// On the lectern at the position, loaded from its block entity data: resolved by the
     /// lectern itself (`Lectern` at its centre, game master permissions, no entity).
     PlacedLectern(soulshale_base::BlockPos),
+}
+
+/// `WrittenBookContent.resolveForItem` of a stack outside the world (`Player.openBook`), with
+/// the player's command source.
+pub(crate) fn resolve_book_stack(
+    level: &mut soulshale_game::level::Level,
+    global: &Global,
+    id: EntityId,
+    world: WorldId,
+    stack: &mut soulshale_game::item::ItemStack,
+) {
+    if !soulshale_game::book::needs_resolving(stack) {
+        return;
+    }
+    let Some(source) = player_source(&level.entities, global, id, world) else {
+        return;
+    };
+    let env = Env {
+        level,
+        global,
+        world,
+        others: Vec::new(),
+    };
+    soulshale_game::book::resolve_for_item(stack, &mut |c| {
+        text::resolve(&env, &source, c, None).ok()
+    });
 }
 
 /// `WrittenBookContent.resolveForItem` with the player's command source.
