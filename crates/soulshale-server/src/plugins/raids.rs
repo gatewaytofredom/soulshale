@@ -91,21 +91,21 @@ raids_read!(LevelView<'_>);
 
 impl RaidsWrite for PluginWorld<'_> {
     /// Paper's `Raid.setBadOmenLevel`: 0 to the maximum raid omen level.
-    fn set_bad_omen(&mut self, _world: WorldHandle, id: u32, level: u32) -> Result<Bool> {
+    fn set_bad_omen(&mut self, _world: WorldHandle, id: u32, level: u32) -> Result<bool> {
         let level = i32::try_from(level)
             .ok()
             .filter(|l| *l <= MAX_RAID_OMEN_LEVEL)
             .ok_or_else(|| Error::invalid("the bad omen level is above the maximum"))?;
         let Ok(id) = i32::try_from(id) else {
-            return Ok(0);
+            return Ok(false);
         };
         let raids = &mut self.0.entities_mut().raids;
         let Some(raid) = raids.get_mut(id) else {
-            return Ok(0);
+            return Ok(false);
         };
         raid.raid_omen_level = level;
         raids.dirty = true;
-        Ok(1)
+        Ok(true)
     }
 }
 

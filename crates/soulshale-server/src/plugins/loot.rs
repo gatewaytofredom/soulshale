@@ -24,9 +24,9 @@ impl LootRead for PluginWorld<'_> {
         if !data.loot.contains(name) {
             return Err(Error::not_found("unknown loot table"));
         }
-        if !(params.origin.x.is_finite()
-            && params.origin.y.is_finite()
-            && params.origin.z.is_finite())
+        if !params.origin.x.is_finite()
+            || !params.origin.y.is_finite()
+            || !params.origin.z.is_finite()
             || !params.luck.is_finite()
         {
             return Err(Error::invalid("the origin or the luck is not finite"));
