@@ -182,6 +182,26 @@ pub fn use_on(
     true
 }
 
+/// Attaches a rocket to the living entity `to` as one used while gliding
+/// (`attachedToEntity`, Paper's `fireworkBoost`); `false` when `rocket` is no rocket.
+pub fn attach(ents: &mut Entities, rocket: EntityId, to: EntityId) -> bool {
+    let Some(network) = ents.store.get(to).map(|e| e.network_id().0) else {
+        return false;
+    };
+    let Some(d) = ents
+        .missile_mut(rocket)
+        .filter(|d| d.kind == MissileKind::FireworkRocket)
+    else {
+        return false;
+    };
+    d.target = Some(to);
+    d.ints[ATTACHED] = network.saturating_add(1);
+    if let Some(mut e) = ents.store.get_mut(rocket) {
+        e.mark_data_dirty();
+    }
+    true
+}
+
 /// `isFallFlying` (shared flag 7).
 pub fn is_fall_flying(ents: &Entities, id: EntityId) -> bool {
     ents.store

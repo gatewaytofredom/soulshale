@@ -384,6 +384,21 @@ fn play_listening_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, me
     play_sound(ents, env, id, sound, 10.0, pitch);
 }
 
+/// Paper's `Warden.setDisturbanceLocation`: [`set_disturbance_location`] of the warden `id`;
+/// `false` for other mobs.
+pub fn disturb(ents: &mut Entities, env: &Env<'_>, id: EntityId, pos: BlockPos) -> bool {
+    if ents
+        .mob(id)
+        .is_none_or(|m| m.kind != crate::mob::Kind::Warden)
+    {
+        return false;
+    }
+    with_memories(ents, id, |ents, mem| {
+        set_disturbance_location(ents, env, id, mem, pos);
+    })
+    .is_some()
+}
+
 /// `WardenAi.setDisturbanceLocation`.
 pub fn set_disturbance_location(
     ents: &Entities,

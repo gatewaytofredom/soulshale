@@ -1024,7 +1024,7 @@ impl Digging {
     }
 
     /// `ServerPlayerGameMode.destroyBlock`.
-    fn destroy_block(
+    pub fn destroy_block(
         &mut self,
         ctx: &mut PlayContext<'_>,
         pos: BlockPos,

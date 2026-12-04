@@ -44,6 +44,8 @@ mod data;
 mod dialogs;
 mod entities;
 mod entity_actions;
+mod entity_gap_acts;
+mod entity_gaps;
 mod entity_objects;
 mod entity_ops;
 mod entity_props;

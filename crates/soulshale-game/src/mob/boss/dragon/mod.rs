@@ -106,6 +106,8 @@ pub struct State {
     pub nearest_crystal: Option<EntityId>,
     /// `fightOrigin`.
     pub fight_origin: BlockPos,
+    /// Paper's podium override (`setPodium`; not saved): the dragon lands there instead.
+    pub podium: Option<BlockPos>,
     /// `dragonFight != null`: this dragon belongs to the world's fight.
     pub in_fight: bool,
     pub sitting_damage_received: f32,
@@ -130,6 +132,7 @@ impl Default for State {
             y_rot_a: 0.0,
             nearest_crystal: None,
             fight_origin: BlockPos::new(0, 0, 0),
+            podium: None,
             in_fight: false,
             sitting_damage_received: 0.0,
             graph: None,
@@ -212,6 +215,11 @@ pub fn height(level: &Level, kind: HeightmapKind, x: i32, z: i32) -> i32 {
     )]
     let h = map.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y();
     h
+}
+
+/// Paper's `getPodium`: a plugin's podium or the fight origin.
+pub fn podium_origin(s: &State) -> BlockPos {
+    s.podium.unwrap_or(s.fight_origin)
 }
 
 /// `EnderDragonFight.getPodiumLocation(origin)` at the surface (`MOTION_BLOCKING_NO_LEAVES`).

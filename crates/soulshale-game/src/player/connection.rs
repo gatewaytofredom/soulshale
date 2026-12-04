@@ -286,15 +286,14 @@ pub struct Connection {
     /// A virtual connection (test bot, Bedrock player). These have no chat session, so their
     /// chat is accepted unsigned even when the server enforces secure chat.
     pub is_virtual: bool,
-    /// The last action of the player (`ServerPlayer.lastActionTime`), for
-    /// `player-idle-timeout`.
+    /// The last action of the player (`lastActionTime`, for `player-idle-timeout`).
     pub last_action: std::time::Instant,
     /// The packets handled since the session recording (`debug.session-recording`) last took
     /// them; `None` while the player is not recorded.
     pub recorded: Option<Vec<ServerboundPlay>>,
-    /// Where the player is as the other worlds see it (the server shares it through the player
-    /// list).
+    /// Where the other worlds see the player (shared through the player list).
     pub presence: Arc<crate::presence::Presence>,
+    pub paper: crate::paper_extra::PaperPlayer,
 }
 
 impl std::fmt::Debug for Connection {
@@ -360,6 +359,7 @@ impl Connection {
             is_virtual,
             recorded: None,
             presence: Arc::default(),
+            paper: crate::paper_extra::PaperPlayer::default(),
         }
     }
 

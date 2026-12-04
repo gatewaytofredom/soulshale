@@ -223,7 +223,7 @@ fn parts<'a>(t: &'a mut Tick<'_, '_>) -> (&'a mut LegacyRandom, &'a mut State) {
 fn egg(t: &Tick<'_, '_>) -> BlockPos {
     podium(
         t.level,
-        st_ref(t).fight_origin,
+        super::podium_origin(st_ref(t)),
         HeightmapKind::MotionBlockingNoLeaves,
     )
 }
@@ -944,7 +944,7 @@ fn dying_tick(t: &mut Tick<'_, '_>) {
     if st_ref(t).phases.dying.target.is_none() {
         let egg = podium(
             t.level,
-            st_ref(t).fight_origin,
+            super::podium_origin(st_ref(t)),
             HeightmapKind::MotionBlocking,
         );
         st(t).phases.dying.target = Some(bottom_center(egg));

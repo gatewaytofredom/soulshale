@@ -480,6 +480,11 @@ fn is_hand(slot: EquipmentSlot) -> bool {
     matches!(slot, EquipmentSlot::MainHand | EquipmentSlot::OffHand)
 }
 
+/// `ArmorStand.canUseSlot`: no body or saddle, nor a disabled slot.
+pub fn can_use_slot(m: &MobData, slot: EquipmentSlot) -> bool {
+    !matches!(slot, EquipmentSlot::Body | EquipmentSlot::Saddle) && !is_disabled(m, slot)
+}
+
 /// `ArmorStand.isDisabled(slot)`.
 fn is_disabled(m: &MobData, slot: EquipmentSlot) -> bool {
     let disabled = state(m).map_or(0, |s| s.disabled_slots);

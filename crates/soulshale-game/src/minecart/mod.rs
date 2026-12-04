@@ -520,6 +520,28 @@ fn horizontal_sqr(v: Vec3) -> f64 {
     v.x * v.x + v.z * v.z
 }
 
+/// Paper's `ExplosiveMinecart.explode()`: [`explode`] with the minecart's horizontal speed;
+/// `false` for other entities.
+pub fn explode_tnt_now(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    id: EntityId,
+) -> bool {
+    if ents
+        .minecart(id)
+        .is_none_or(|m| m.kind != MinecartKind::Tnt)
+    {
+        return false;
+    }
+    let speed = ents
+        .store
+        .get(id)
+        .map_or(0.0, |e| horizontal_sqr(e.velocity()));
+    explode(ents, env, cx, id, speed);
+    true
+}
+
 /// `MinecartTNT.explode`: an explosion stronger with speed; the minecart is gone.
 pub(crate) fn explode(
     ents: &mut Entities,

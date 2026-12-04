@@ -260,6 +260,138 @@ decl! {
             /// 2 under flowing water, 3 on land, 4 in the air; -1 before its first tick; read
             /// only).
             BOAT_STATUS = 137,
+            /// Since 2.8. Why the entity was added to its world (one of `spawn_reason` of the
+            /// events, [`value_tag::INT`]; read only): recorded while a plugin is loaded and saved
+            /// as Paper's `Paper.SpawnReason`; `DEFAULT` (0) when it is not known.
+            SPAWN_REASON = 150,
+            /// Since 2.8. Where the entity was added to its world (Paper's `getOrigin`), a
+            /// [`value_tag::VEC3`]; [`value_tag::NONE`] when it is not known. Recorded with
+            /// [`prop::SPAWN_REASON`], saved as Paper's `Paper.Origin`; read only.
+            ORIGIN = 151,
+            /// Since 2.8. The world of [`prop::ORIGIN`], a [`value_tag::UUID`] (Java's
+            /// `UUID.nameUUIDFromBytes` of its dimension key); nil without an origin. Read only.
+            ORIGIN_WORLD = 152,
+            /// Since 2.8. Whether the entity moves through blocks without collisions
+            /// (`Entity.noPhysics`). Mobs keep a plugin's value (not saved, as on Paper); Vanilla
+            /// sets it anew each tick for items and players, as it does on Paper.
+            NO_PHYSICS = 153,
+            /// Since 2.8. The gravity of the entity's type (`getDefaultGravity`; living entities:
+            /// the `gravity` attribute), a [`value_tag::FLOAT`]; read only.
+            DEFAULT_GRAVITY = 154,
+            /// Since 2.8. A living entity jumps (`LivingEntity.jumping`; its next tick may
+            /// change it, as in Vanilla).
+            JUMPING = 155,
+            /// Since 2.8. A living entity's riptide spin (living flag 4, `isAutoSpinAttack`):
+            /// set as Paper's `setRiptiding` (the flag only, not saved); a player's own spin
+            /// reads true too.
+            RIPTIDING = 156,
+            /// Since 2.8. Ticks a living entity did nothing (`noActionTime`).
+            NO_ACTION_TICKS = 157,
+            /// Since 2.8. A mob's aggressive flag (`Mob.isAggressive`, mob data bit 4; its
+            /// next tick may change it, as in Vanilla).
+            AGGRESSIVE = 158,
+            /// Since 2.8. The player a living entity was last hurt by (`lastHurtByPlayer`), a
+            /// [`value_tag::UUID`] (nil: none). Set as Paper's `setKiller`: that player for 100
+            /// ticks (a player of the entity's world), nil forgets it.
+            KILLER = 159,
+            /// Since 2.8. How far a mob turns its head per tick (`getHeadRotSpeed`); read only.
+            HEAD_ROT_SPEED = 160,
+            /// Since 2.8. How far a mob tilts its head (`getMaxHeadXRot`); read only.
+            MAX_HEAD_PITCH = 161,
+            /// Since 2.8. A panda eats (`Panda.eat`, `isEating`).
+            PANDA_EATING = 162,
+            /// Since 2.8. A panda lies on its back (`setOnBack`).
+            PANDA_ON_BACK = 163,
+            /// Since 2.8. A panda rolls (`roll`).
+            PANDA_ROLLING = 164,
+            /// Since 2.8. A panda sneezes (`sneeze`; false also resets the sneeze counter).
+            PANDA_SNEEZING = 165,
+            /// Since 2.8. A worried panda in a thunderstorm (`isScared`); read only.
+            PANDA_SCARED = 166,
+            /// Since 2.8. An enderman screams with its mouth open (`DATA_CREEPY`).
+            ENDERMAN_SCREAMING = 167,
+            /// Since 2.8. An enderman's `DATA_STARED_AT` (`hasBeenStaredAt`): the client plays
+            /// the stare sound when it screams after it. The server plays its own stare sound,
+            /// so only plugins set it.
+            ENDERMAN_STARED_AT = 168,
+            /// Since 2.8. A camel dashes (`DASH`).
+            CAMEL_DASHING = 169,
+            /// Since 2.8. An allay, piglin or parrot dances (`isDancing`; a parrot's party is
+            /// only the client's, so it reads false as on Paper). Set: a piglin's `dancing`
+            /// memory without expiry (false erases it), an allay dances without a jukebox until
+            /// set false (Paper's `forceDancing`; false also forgets its jukebox).
+            DANCING = 170,
+            /// Since 2.8. Setting n gives a piglin the `dancing` memory for n ticks (Paper's
+            /// `setDancing(duration)`; 0 or less erases it); reads 0.
+            DANCE_TICKS = 171,
+            /// Since 2.8. The jukebox an allay dances to (`jukeboxPos`), a [`value_tag::VEC3`]
+            /// of the block; [`value_tag::NONE`] without one. Set: a block as
+            /// `setJukeboxPlaying(pos, true)`; [`value_tag::NONE`] stops as
+            /// `setJukeboxPlaying(null, false)`.
+            ALLAY_JUKEBOX = 172,
+            /// Since 2.8. A fishing hook's shortest wait for a fish in ticks (Paper's
+            /// `minWaitTime`, 100): the lure countdown rolls between it and
+            /// [`prop::HOOK_MAX_WAIT`]. Not saved, as on Paper.
+            HOOK_MIN_WAIT = 173,
+            /// Since 2.8. A fishing hook's longest wait in ticks (Paper's `maxWaitTime`, 600).
+            HOOK_MAX_WAIT = 174,
+            /// Since 2.8. The smallest angle a fish comes from in degrees (Paper's
+            /// `minLureAngle`, 0), a [`value_tag::FLOAT`].
+            HOOK_MIN_LURE_ANGLE = 175,
+            /// Since 2.8. The largest angle a fish comes from in degrees (Paper's
+            /// `maxLureAngle`, 360), a [`value_tag::FLOAT`].
+            HOOK_MAX_LURE_ANGLE = 176,
+            /// Since 2.8. Whether the Lure enchantment shortens the wait (Paper's `applyLure`,
+            /// true).
+            HOOK_APPLY_LURE = 177,
+            /// Since 2.8. The player whose Channeling summoned a lightning bolt (`cause`), a
+            /// [`value_tag::UUID`] (nil: none); read only.
+            LIGHTNING_CAUSE = 178,
+            /// Since 2.8. The damage of a minecart or boat (`DATA_ID_DAMAGE`), a
+            /// [`value_tag::FLOAT`]; it breaks at 40 when hit again.
+            VEHICLE_DAMAGE = 179,
+            /// Since 2.8. Players: ticks until the next experience orb (`takeXpDelay`).
+            PLAYER_EXP_COOLDOWN = 180,
+            /// Since 2.8. Players: milliseconds since the last action (`lastActionTime`, the
+            /// `player-idle-timeout`); setting 0 resets it (`resetLastActionTime`).
+            PLAYER_IDLE_MILLIS = 181,
+            /// Since 2.8. Players: connected through a transfer from another server; read only.
+            PLAYER_TRANSFERRED = 182,
+            /// Since 2.8. Players: the score on the death screen (`Player.getScore`, saved as
+            /// `Score`).
+            PLAYER_DEATH_SCORE = 183,
+            /// Since 2.8. Players: Paper's `flyingFallDamage`, -1 not set (Vanilla), 0 false,
+            /// 1 true: a player that may fly takes fall damage too (not saved).
+            PLAYER_FLYING_FALL_DAMAGE = 184,
+            /// Since 2.8. Players: an own view distance, 2 to 32, or -1 for the world's (not
+            /// saved). Chunks are sent within it and the client's own distance; the world's
+            /// view distance still bounds what is loaded.
+            PLAYER_VIEW_DISTANCE = 185,
+            /// Since 2.8. Players: an own simulation distance, 2 to 32, or -1 for the world's
+            /// (not saved). The client learns it; the server simulates the world's.
+            PLAYER_SIMULATION_DISTANCE = 186,
+            /// Since 2.8. Players: the fishing hook of the player (`fishing`), a
+            /// [`value_tag::UUID`] (nil: none); read only.
+            PLAYER_FISHING = 187,
+            /// Since 2.8. The podium an ender dragon flies to (Paper's `getPodium`: a plugin's
+            /// or its fight origin's), a [`value_tag::VEC3`] of the block. Set a block or
+            /// [`value_tag::NONE`] for the fight origin's again (not saved).
+            DRAGON_PODIUM = 188,
+            /// Since 2.8. The player a villager or wandering trader trades with
+            /// (`tradingPlayer`), a [`value_tag::UUID`] (nil: none); read only.
+            TRADING_PLAYER = 189,
+            /// Since 2.8. Whether a sulfur cube can explode (`canExplode`: an explosive block
+            /// swallowed, alive, not primed); read only.
+            CAN_EXPLODE = 190,
+            /// Since 2.8. The entity keeps its pose (Paper's `setPose(pose, true)`): its own
+            /// tick no longer changes it, and [`prop::POSE`] may be set for every entity while
+            /// this is set. Not saved, as on Paper.
+            POSE_FIXED = 191,
+            /// Since 2.8. A fishing hook's shortest wait in ticks between a fish starting to
+            /// swim to it and the bite (Paper's `minLureTime`, 20; not saved).
+            HOOK_MIN_LURE_TIME = 192,
+            /// Since 2.8. The longest of these waits (Paper's `maxLureTime`, 80).
+            HOOK_MAX_LURE_TIME = 193,
         }
         /// How [`prop::ITEM_USE_END`] ends an item use.
         pub mod item_use_end: u32 {
@@ -329,6 +461,56 @@ decl! {
             /// head, 1 neck, 2 body, 3 to 5 tail, 6 and 7 wings), a [`value_tag::VEC3`]; its
             /// network id is the dragon's plus `arg` plus 1.
             DRAGON_PART = 36,
+            /// Since 2.8. A warden notices a disturbance at `pos`
+            /// (`WardenAi.setDisturbanceLocation`). Writes true.
+            WARDEN_DISTURB = 40,
+            /// Since 2.8. An enderman teleports to a random spot within 32 blocks
+            /// (`EnderMan.teleport()`). Writes whether it moved.
+            ENDERMAN_TELEPORT = 41,
+            /// Since 2.8. An enderman teleports towards the entity `target`
+            /// (`teleportTowards`). Writes whether it moved.
+            ENDERMAN_TELEPORT_TOWARDS = 42,
+            /// Since 2.8. A wind charge bursts where it is and goes, a TNT minecart explodes
+            /// with its speed (Paper's `explode()`). Writes true.
+            EXPLODE = 43,
+            /// Since 2.8. A ranged mob attacks the entity `target` as its ranged attack goal
+            /// does (`performRangedAttack`), `arg` the charge in thousandths (0 to 1000).
+            /// Writes true.
+            RANGED_ATTACK = 44,
+            /// Since 2.8. Writes whether an entity sits on a player's shoulder `arg` (0 left,
+            /// 1 right); its data is the player's `ShoulderEntityLeft` or `ShoulderEntityRight`
+            /// in `nbt`.
+            SHOULDER = 45,
+            /// Since 2.8. Puts the entity `target` on the player's shoulder `arg` (saved as a
+            /// passenger and removed from the world, as Bukkit's `setShoulderEntityLeft`); nil
+            /// empties the shoulder. Writes whether anything changed.
+            SET_SHOULDER = 46,
+            /// Since 2.8. The entity on the player's shoulder `arg` comes back into the world
+            /// above the player (`respawnEntityOnShoulder`) and leaves the shoulder. Writes its
+            /// UUID, nil without one.
+            RELEASE_SHOULDER = 47,
+            /// Since 2.8. A player breaks the block at `pos` as with its tool in hand
+            /// (`ServerPlayerGameMode.destroyBlock`, events and drops included) at its next
+            /// tick. Writes whether a break was queued (a loaded block that is not air).
+            BREAK_BLOCK = 48,
+            /// Since 2.8. Sets a player's last death location (`lastDeathLocation`) to `pos` in
+            /// the world whose UUID is `target` (as [`prop::ORIGIN_WORLD`]); nil forgets it.
+            /// Writes true.
+            SET_LAST_DEATH = 49,
+            /// Since 2.8. A firework rocket attaches to the living entity `target` as one used
+            /// while gliding (it pushes the glider). Writes true.
+            FIREWORK_ATTACH = 50,
+            /// Since 2.8. An allay duplicates (`duplicateAllay`, both get the duplication
+            /// cooldown). Writes the new allay's UUID, nil when none was added.
+            ALLAY_DUPLICATE = 51,
+            /// Since 2.8. A painting or item frame after a change of its data (Paper's
+            /// `setFacingDirection`, `setArt`): `arg` 1 first checks that it survives where it
+            /// is. Writes whether it survives (true for `arg` 0); then its viewers get it anew.
+            HANGING_REFRESH = 52,
+            /// Since 2.8. Whether a living entity can use the equipment slot `arg`
+            /// (`canUseSlot`: 0 main hand, 1 off hand, 2 feet, 3 legs, 4 chest, 5 head, 6 body,
+            /// 7 saddle). Writes it.
+            CAN_USE_SLOT = 53,
         }
         /// Flags of [`EffectSpec::flags`].
         pub mod effect_flag: u32 {
@@ -447,7 +629,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 7), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 8), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

@@ -2835,7 +2835,7 @@ pub fn do_tick_ai(
         // Levitation do too (`LivingEntity.aiStep`).
         let s = &mut player.survival;
         let riding = entity.as_ref().flags().contains(EntityFlags::PASSENGER);
-        if (s.flying && !riding)
+        if (s.flying && !riding && player.connection.paper.flying_spares_falls())
             || s.effects.has(crate::effect::MobEffect::SLOW_FALLING)
             || s.effects.has(crate::effect::MobEffect::LEVITATION)
         {
@@ -4084,7 +4084,7 @@ fn cause_fall_damage(
     multiplier: f32,
     kind: DamageKind,
 ) -> bool {
-    if player.survival.abilities.mayfly {
+    if player.survival.abilities.mayfly && player.connection.paper.flying_spares_falls() {
         return false;
     }
     // `LivingEntity.causeFallDamage`: a fall after an impulse counts from its impact point.

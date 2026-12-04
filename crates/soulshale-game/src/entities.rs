@@ -183,6 +183,9 @@ pub struct Entities {
     /// The Paper state of the entities a plugin changed ([`Entities::paper`]); empty in a world
     /// without any.
     pub(crate) paper: FxHashMap<EntityId, crate::paper_entity::PaperState>,
+    /// Why and where entities were added while plugins were loaded
+    /// ([`Entities::spawn_info`]); empty in a world without plugins.
+    pub(crate) spawn_info: FxHashMap<EntityId, crate::paper_extra::SpawnInfo>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,
@@ -369,10 +372,17 @@ impl Entities {
             entities: Some(self),
         };
         if self.spawn_event(world, id, reason, parent) {
+            self.record_spawn(id, reason);
             return true;
         }
         self.despawn(id);
         false
+    }
+
+    /// Whether plugins are loaded in this world.
+    #[inline]
+    pub(crate) fn has_hooks(&self) -> bool {
+        self.hooks.0.is_some()
     }
 
     /// The spawn event of [`Self::spawned`] with what plugins may read; whether the entity may
@@ -841,7 +851,10 @@ impl Entities {
     }
 
     /// Replaces the keys of another server an entity keeps (loading).
-    pub fn set_foreign_data(&mut self, id: EntityId, data: soulshale_nbt::Compound) {
+    pub fn set_foreign_data(&mut self, id: EntityId, mut data: soulshale_nbt::Compound) {
+        if self.store.contains(id) {
+            self.load_spawn_info(id, &mut data);
+        }
         if data.is_empty() {
             self.foreign.remove(&id);
         } else if self.store.contains(id) {
@@ -1045,6 +1058,9 @@ impl Entities {
         if !self.paper.is_empty() {
             self.paper.remove(&id);
         }
+        if !self.spawn_info.is_empty() {
+            self.spawn_info.remove(&id);
+        }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);
@@ -1085,6 +1101,9 @@ impl Entities {
         }
         if !self.paper.is_empty() {
             self.paper.remove(&id);
+        }
+        if !self.spawn_info.is_empty() {
+            self.spawn_info.remove(&id);
         }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {

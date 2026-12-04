@@ -1394,7 +1394,7 @@ pub fn item_interact_pub(ix: &mut super::fam::Interact<'_, '_>) -> Interaction {
 }
 
 /// `LivingEntity.canUseSlot` of the kinds that restrict their saddle or body slot.
-pub(crate) fn can_use_slot(m: &MobData, slot: item::EquipmentSlot) -> bool {
+pub fn can_use_slot(m: &MobData, slot: item::EquipmentSlot) -> bool {
     use item::EquipmentSlot::{Body, Saddle};
     let adult = m.is_alive() && !m.baby;
     match (m.kind, slot) {

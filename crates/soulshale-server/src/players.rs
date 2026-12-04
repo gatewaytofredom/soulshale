@@ -553,6 +553,7 @@ impl WorldPlayers {
         if let Some((_, presence)) = global.players.presence(Uuid(arrival.uuid)) {
             data.connection.presence = presence;
         }
+        data.connection.paper.transferred = arrival.transferred;
         let id = entities.spawn_player(
             &global.network_ids,
             arrival.uuid,
@@ -971,7 +972,10 @@ impl WorldPlayers {
             }
             let view = ChunkView {
                 center: chunk_of(body.pos),
-                view_distance: effective_view_distance(&player.client, self.view_distance),
+                view_distance: player
+                    .connection
+                    .paper
+                    .view_distance(&player.client, self.view_distance),
             };
             if view != player.chunk_view {
                 player.chunk_view = view;
@@ -1299,6 +1303,10 @@ impl WorldPlayers {
                     cooldowns: Some(&mut player.survival.cooldowns),
                 };
                 player.connection.play.tick(&mut play, sink.as_ref());
+                for pos in std::mem::take(&mut player.connection.paper.breaks) {
+                    let dig = &mut player.connection.play;
+                    dig.destroy_block(&mut play, pos, sink.as_ref());
+                }
             }
             // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
             // the player's server-side travel took it (as its push and the cubes' touch,

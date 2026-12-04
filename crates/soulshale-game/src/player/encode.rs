@@ -301,7 +301,12 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
         });
     }
     if let Some(player) = player {
-        let living = crate::player::using::living_flags(player.survival.using_item);
+        let living = crate::player::using::living_flags(player.survival.using_item)
+            | if entities.plugin_riptide(entity.id()) {
+                4
+            } else {
+                0
+            };
         if all || living != 0 {
             item(&mut out, data_id::LIVING_FLAGS, serializer::BYTE, |o| {
                 o.push(living);
@@ -371,7 +376,8 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             .copied()
             .unwrap_or_default();
         let as_player = entities.npc_player(entity.id()).is_some();
-        mob_data(&mut out, mob, arrows, all, as_player);
+        let riptide = entities.plugin_riptide(entity.id());
+        mob_data(&mut out, mob, arrows, all, (as_player, riptide));
     }
     if let Some(special) = entities.special(entity.id()) {
         crate::mob::boss::special::entity_data(&mut out, special, all);
@@ -691,10 +697,10 @@ fn mob_data(
     mob: &crate::mob::MobData,
     arrows: crate::mob::projectile::StuckArrows,
     all: bool,
-    as_player: bool,
+    (as_player, riptide): (bool, bool),
 ) {
     use crate::mob::Kind;
-    let living = crate::mob::kinds::living_flags(mob);
+    let living = crate::mob::kinds::living_flags(mob) | if riptide { 4 } else { 0 };
     if all || living != 0 {
         item(out, data_id::LIVING_FLAGS, serializer::BYTE, |o| {
             o.push(living)
@@ -778,6 +784,7 @@ fn mob_data(
                 );
             }
             boolean(out, data_id::KIND_17, e.creepy);
+            boolean(out, data_id::KIND_18, e.stared_at);
         }
         Kind::Skeleton => boolean(
             out,
@@ -1144,7 +1151,7 @@ pub(crate) mod layout_tests {
                 &crate::mob::MobData::new(kind, 1),
                 Default::default(),
                 true,
-                false,
+                (false, false),
             );
             for (id, serializer) in WRITTEN.take() {
                 let expected = fields.iter().find(|f| f[0].as_u64() == Some(u64::from(id)));

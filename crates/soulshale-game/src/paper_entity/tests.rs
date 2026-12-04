@@ -261,3 +261,39 @@ fn derailed_modifier_scales_motion() {
     assert!(moved(false) > 0.1);
     assert!(moved(true).abs() < 1e-9);
 }
+
+/// Paper's spawn reason and origin come in with an entity and are saved with it again; a
+/// reason without a counterpart here stays with the other server's keys as it was.
+#[test]
+fn spawn_reason_and_origin_round_trip() {
+    let mut level = flat_level();
+    let id = load(
+        &mut level,
+        "{id:\"minecraft:zombie\",Pos:[8.5d,-60.0d,4.5d],UUID:[I;1,2,3,4],\
+         \"Paper.SpawnReason\":\"SPAWNER\",\"Paper.Origin\":[1.0d,2.0d,3.0d]}",
+    );
+    let info = level.entities.spawn_info(id).expect("spawn info");
+    assert_eq!(info.reason, 3);
+    assert_eq!(info.origin, Some(Vec3::new(1.0, 2.0, 3.0)));
+    assert!(
+        level.entities.foreign_data(id).is_none(),
+        "taken out of the foreign keys"
+    );
+    let saved = level.save_entity(id).expect("saved");
+    assert_eq!(
+        saved.get("Paper.SpawnReason").and_then(|t| t.as_str()),
+        Some("SPAWNER")
+    );
+    assert!(saved.get("Paper.Origin").is_some());
+    let other = load(
+        &mut level,
+        "{id:\"minecraft:zombie\",Pos:[8.5d,-60.0d,4.5d],UUID:[I;5,6,7,8],\
+         \"Paper.SpawnReason\":\"INFECTION\"}",
+    );
+    assert!(level.entities.spawn_info(other).is_none());
+    let saved = level.save_entity(other).expect("saved");
+    assert_eq!(
+        saved.get("Paper.SpawnReason").and_then(|t| t.as_str()),
+        Some("INFECTION")
+    );
+}
