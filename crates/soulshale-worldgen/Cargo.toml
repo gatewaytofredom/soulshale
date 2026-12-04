@@ -26,6 +26,8 @@ soulshale-data.workspace = true
 soulshale-datapack.workspace = true
 soulshale-nbt.workspace = true
 soulshale-storage.workspace = true
+# Key of the generator memo kept across starts.
+twox-hash.workspace = true
 
 # `build.rs` compiles the crate's density modules to generate the density kernels (#291 S7).
 [build-dependencies]

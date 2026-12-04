@@ -433,25 +433,10 @@ fn process_cpu() -> Duration {
 
 /// Lowers the calling thread's scheduling priority (raising the nice value needs no rights).
 fn lower_thread_priority(nice: i32) {
-    #[cfg(target_os = "linux")]
-    {
-        // SAFETY: plain syscalls on the calling thread.
-        unsafe {
-            let tid = libc::syscall(libc::SYS_gettid);
-            if let Ok(tid) = libc::id_t::try_from(tid)
-                && libc::setpriority(libc::PRIO_PROCESS, tid, nice) != 0
-            {
-                // Not allowed here (a sandbox or seccomp filter): the worker keeps the
-                // default priority.
-                log::debug!(
-                    "Compute worker priority unchanged: {}",
-                    std::io::Error::last_os_error()
-                );
-            }
-        }
+    if let Err(e) = soulshale_base::thread::set_nice(nice) {
+        // Not allowed here (a sandbox or seccomp filter): the worker keeps the default priority.
+        log::debug!("Compute worker priority unchanged: {e}");
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = nice;
 }
 
 /// Reading the limits of the process's cgroup (v2, and v1 as found in older containers).
