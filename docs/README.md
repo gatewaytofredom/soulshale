@@ -9,6 +9,7 @@ kept with the code:
 | [Configuration reference](configuration.md) | Every `server.properties` key and `soulshale.toml` rule with its values in each profile. Generated from `soulshale-config` by `cargo xtask config-docs` (also part of `cargo xtask egg`). |
 | [Soulshale commands](commands.md) | `/soulshale` (`/soul`): version, status, TPS, tick times, profiler, chunks, entities, memory, config reload and player debug, with their permission nodes. |
 | [Moving from Paper or Spigot](migration.md) | What the first start in a Paper, Spigot or Bukkit server folder takes over: settings, worlds and plugins. |
+| [Proxy](proxy.md) | `soulshale-proxy` servers and starting them on demand when a player joins (command, Docker, HTTP). |
 | [Worlds](worlds.md) | World formats, folder layouts, conversion and export, saving and backups. |
 | [Plugin development](plugins.md) | Writing native plugins with the Rust SDK, `plugin.toml`, threads, the API and ABI versioning. |
 | [Architecture](architecture/README.md) | Crates, principles, threads and the way of a chunk; details on the server, configuration and world access. |
