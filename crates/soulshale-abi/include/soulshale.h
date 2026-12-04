@@ -4619,7 +4619,9 @@ struct SsMenuSpec {
     uint32_t size;
     /**
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
-     * `crafter_3x3`, `hopper`, `shulker_box`.
+     * `crafter_3x3`, `hopper`, `shulker_box`; since 2.2 also the workstations
+     * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
+     * `cartography_table`, which work as at their block (without a `container`).
      */
     SsStr menu_type;
     /**

@@ -53,6 +53,9 @@ Since `soulshale.inventories` 2.1:
 
 Since `soulshale.inventories` 2.2:
 
+- `open_menu` also opens the workstations `anvil`, `crafting`, `grindstone`, `stonecutter`,
+  `smithing`, `loom` and `cartography_table` without their block: they work as at the block
+  and give their inputs back when they close (they take no `container`).
 - `menu_data` and `set_menu_data` read and change the data slots of any open menu
   (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an enchanting table's
   costs, seed and offers, a beacon's levels and powers, a lectern's page, ...). Menus of a block
