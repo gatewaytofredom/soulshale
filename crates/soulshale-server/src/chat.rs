@@ -130,6 +130,9 @@ pub(crate) fn plugin_chat(global: &Global, name: &str, uuid: u128, text: &str) {
 /// The chat event, then the broadcast of a player's message; `false` when a plugin cancelled
 /// it.
 fn deliver(global: &Global, name: &str, uuid: u128, mut message: ChatMessage) -> bool {
+    if let Some(log) = &global.dashboard {
+        log.chat(name, &message.decorated_content().plain());
+    }
     // Bukkit's `AsyncPlayerChatEvent`: cancelled, nobody sees the message; a new text is
     // shown as its unsigned content (`PlayerChatMessage.withUnsignedContent`), the signature
     // stays.
@@ -220,6 +223,6 @@ fn session(global: &Global, uuid: u128, data: ChatSessionData) {
             actions: info_action::INITIALIZE_CHAT,
             ..soulshale_game::player::join::player_info_add([&entry])
         };
-        global.players.broadcast(&update, None);
+        global.players.broadcast_info(&update, None);
     }
 }

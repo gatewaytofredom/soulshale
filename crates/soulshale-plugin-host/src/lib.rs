@@ -29,6 +29,7 @@ mod goals;
 pub mod loader;
 mod packets;
 mod permissions;
+mod restart;
 mod scheduler;
 mod serial_lock;
 mod server;
@@ -48,6 +49,7 @@ pub use generator::PluginPopulator;
 pub use generator::{NamedGenerator, PluginGeneratorProvider};
 pub use goals::PluginGoal;
 pub use loader::{Manifest, Threading};
+pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, manager_op};
 pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
 pub use server::ServerHost;
@@ -416,6 +418,10 @@ pub(crate) struct Inner {
     phase: AtomicU8,
     /// Local index + 1 of the plugin being reloaded (its registrations replace the old ones).
     reloading: AtomicU32,
+    /// Local index + 1 of the plugin a restart (`soulshale plugins reload`) loads again.
+    restarting: AtomicU32,
+    /// The running restart.
+    restart: restart::Restart,
     pub(crate) events: events::Events,
     pub(crate) packets: packets::Packets,
     pub(crate) commands: commands::Commands,
@@ -487,6 +493,12 @@ impl Inner {
     pub(crate) fn may_register(&self, plugin: &Plugin) -> bool {
         self.phase.load(Ordering::Acquire) == LOADING
             || self.reloading.load(Ordering::Acquire) == plugin.local + 1
+            || self.is_restarting(plugin)
+    }
+
+    /// Whether a restart loads `plugin` again right now.
+    pub(crate) fn is_restarting(&self, plugin: &Plugin) -> bool {
+        self.restarting.load(Ordering::Acquire) == plugin.local + 1
     }
 
     /// Whether the plugins are enabled (after `load`).
@@ -529,6 +541,8 @@ impl PluginHost {
             plugins: RwLock::new(Vec::new()),
             phase: AtomicU8::new(LOADING),
             reloading: AtomicU32::new(0),
+            restarting: AtomicU32::new(0),
+            restart: restart::Restart::default(),
             events: events::Events::default(),
             packets: packets::Packets::default(),
             commands: commands::Commands::default(),

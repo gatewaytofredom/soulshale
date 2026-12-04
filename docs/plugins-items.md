@@ -50,3 +50,37 @@ Since `soulshale.inventories` 2.1:
   `container_version` changes with every change, so a plugin can tell when to read again.
 - `set_menu_title` changes the title of an open menu (`InventoryView.setTitle`).
 - `menu_cursor` and `set_menu_cursor` read and set the stack on the player's cursor.
+
+Since `soulshale.inventories` 2.2:
+
+- `open_menu` also opens the workstations `anvil`, `crafting`, `grindstone`, `stonecutter`,
+  `smithing`, `loom` and `cartography_table` without their block: they work as at the block
+  and give their inputs back when they close (they take no `container`).
+- `menu_data` and `set_menu_data` read and change the data slots of any open menu
+  (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an enchanting table's
+  costs, seed and offers, a beacon's levels and powers, a lectern's page, ...). Menus of a block
+  change the block itself. `anvil_text` is the name typed into an open anvil; `anvil` and
+  `set_anvil` read and change its repair item count, the level cost from which it gives no result
+  (40 by default) and whether combined enchantments may exceed their maximum level.
+
+## What one player sees
+
+Since `soulshale.players` 2.4 a plugin can show a single player something else than the world
+holds, as Paper's `Player.send…Change` methods do. Nothing of it changes the world: the next
+real change, or the chunk sent again, shows the world's state again.
+
+- `send_block_changes` shows other block states (up to 4096 per call, grouped per section);
+  `send_sign` shows a sign's text, front and back, colour and glow, also on a sign that only
+  `send_block_changes` put there (`sign_flag::HANGING` for hanging signs).
+- `send_equipment` shows other equipment of an entity, by its network id
+  (`entities::prop::NETWORK_ID`).
+- `push_resource_pack` and `pop_resource_pack` load and unload resource packs; the client's
+  answers arrive as `PLAYER_RESOURCE_PACK` events.
+- `set_list_name` and `set_list_order` change the player's entry in everyone's player list,
+  also for players that join later. A player hidden with `set_entity_hidden` also leaves the
+  viewer's player list.
+- `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
+  group or the item id, e.g. `minecraft:ender_pearl`).
+- `open_book` opens a book's screen without touching the player's items; `open_sign` opens
+  the sign editor: on a real sign the edit is applied with the `SIGN_CHANGE` event, elsewhere
+  only packet listeners see it.
