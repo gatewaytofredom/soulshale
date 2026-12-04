@@ -19,9 +19,9 @@ use soulshale_protocol::packets::login::{
     CookieResponse, CustomQueryAnswer, Hello, LoginAcknowledged,
 };
 use soulshale_protocol::packets::play::clientbound::{
-    AddEntity, DisguisedChat, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, PlayerChat,
-    PlayerPosition, PositionPath, RemoveEntities, SetTitleText, SystemChat, TabList,
-    TeleportEntity, VecDelta, relative,
+    AddEntity, DisguisedChat, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, OpenScreen,
+    PlayerChat, PlayerPosition, PositionPath, RemoveEntities, SetActionBarText, SetTitleText,
+    SystemChat, TabList, TeleportEntity, VecDelta, relative,
 };
 use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
@@ -178,6 +178,8 @@ enum Action {
     Respawned,
     /// Text the player sees (`--log-chat`): kind, component JSON, sender name JSON.
     Chat(&'static str, String, Option<String>),
+    /// A menu opened (`--log-chat`): its container id and title JSON.
+    Screen(i32, String),
 }
 
 /// A survival bot's building round: place a block next to it, then dig it away.
@@ -308,6 +310,8 @@ impl Bot {
         let mut next_build: u64 = BUILD_EVERY / 2 + self.rng.next_u64() % BUILD_EVERY;
         let mut next_attack: u64 = 0;
         let mut sequence: i32 = 0;
+        // The container id of the menu opened last (`!click`, `!close`).
+        let mut screen: i32 = 0;
         let mut dead = false;
         // Cheat modes: their state, created at their first tick.
         let mut cheat: Option<CheatState> = None;
@@ -404,6 +408,10 @@ impl Bot {
                             }
                             Action::Chat(kind, json, name) => {
                                 crate::control::log_text(&self.name, kind, &json, name.as_deref());
+                            }
+                            Action::Screen(id, title) => {
+                                screen = id;
+                                crate::control::log_text(&self.name, "screen", &title, None);
                             }
                             Action::Disconnect(reason, json) => {
                                 self.metrics.kicks.fetch_add(1, Ordering::Relaxed);
@@ -653,7 +661,7 @@ impl Bot {
                     if self.say.has_changed().unwrap_or(false) {
                         let text = self.say.borrow_and_update().clone();
                         if let Some(text) = crate::control::addressed(&self.name, &text) {
-                            crate::control::say(conn, text, &mut sequence)?;
+                            crate::control::say(conn, text, &mut sequence, screen)?;
                         }
                     }
                     if let Movement::Cheat(kind) = movement {
@@ -1407,6 +1415,15 @@ impl Conn {
                     let name = m.chat_type.name.to_json_string();
                     Action::Chat("player", m.message.to_json_string(), Some(name))
                 }
+                id::OPEN_SCREEN if chat => {
+                    let o = OpenScreen::decode(&mut r)?;
+                    Action::Screen(o.container_id, o.title.to_json_string())
+                }
+                id::SET_ACTION_BAR_TEXT if chat => Action::Chat(
+                    "actionbar",
+                    SetActionBarText::decode(&mut r)?.text.to_json_string(),
+                    None,
+                ),
                 id::SET_TITLE_TEXT if chat => Action::Chat(
                     "title",
                     SetTitleText::decode(&mut r)?.text.to_json_string(),

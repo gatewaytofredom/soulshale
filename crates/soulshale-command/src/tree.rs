@@ -319,6 +319,24 @@ impl<C: Copy> Dispatcher<C> {
         id
     }
 
+    /// Renames the top-level literal `from` to `to` (its node and what redirects to it stay);
+    /// false when there is no such command or `to` exists already.
+    pub fn rename_command(&mut self, from: &str, to: &str) -> bool {
+        if self.child(Self::ROOT, to).is_some() {
+            return false;
+        }
+        let Some(id) = self.child(Self::ROOT, from) else {
+            return false;
+        };
+        match self.nodes.get_mut(id.0).map(|n| &mut n.kind) {
+            Some(NodeKind::Literal(name)) => {
+                to.clone_into(name);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Follows literal names from the root, e.g. `["time", "query"]`.
     pub fn find(&self, path: &[&str]) -> Option<NodeId> {
         path.iter()

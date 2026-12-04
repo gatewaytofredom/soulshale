@@ -296,6 +296,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                         ),
                     ),
                 ))
+                .then(guarded(SoulshaleOp::Plugins, plugins_node()))
                 .then(guarded(
                     SoulshaleOp::Replay,
                     literal("replay").executes(run(SoulshaleOp::Replay)).then(
@@ -317,6 +318,34 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
         };
         d.register(guarded(op, literal(label).executes(run(op))));
     }
+}
+
+/// `soulshale plugins [list | reload [<plugin>] | enable <plugin> | disable <plugin> |
+/// load <file>]`.
+fn plugins_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let plugin = |op: SoulshaleOp| {
+        argument("plugin", ArgumentType::String(StringKind::GreedyPhrase))
+            .suggests(suggest::PLUGINS)
+            .executes(run(op))
+    };
+    literal("plugins")
+        .executes(run(SoulshaleOp::Plugins))
+        .then(literal("list").executes(run(SoulshaleOp::Plugins)))
+        .then(
+            literal("reload")
+                .executes(run(SoulshaleOp::PluginsReload))
+                .then(plugin(SoulshaleOp::PluginsReload)),
+        )
+        .then(literal("enable").then(plugin(SoulshaleOp::PluginsEnable)))
+        .then(literal("disable").then(plugin(SoulshaleOp::PluginsDisable)))
+        .then(
+            literal("load").then(
+                argument("file", ArgumentType::String(StringKind::GreedyPhrase))
+                    .suggests(suggest::PLUGIN_FILES)
+                    .executes(run(SoulshaleOp::PluginsLoad)),
+            ),
+        )
 }
 
 /// `SpectateCommand`.
