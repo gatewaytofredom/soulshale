@@ -104,6 +104,9 @@ decl! {
             /// Since 2.1. Whether players see the entity unless one is told otherwise by
             /// `Players.set_entity_hidden` (not saved).
             VISIBLE_BY_DEFAULT = 41,
+            /// Since 2.2. Whether a `Shearable` (sheep, mooshroom, snow golem, bogged, copper
+            /// golem, sulfur cube) is ready to be sheared (`readyForShearing`; read only).
+            READY_TO_SHEAR = 42,
             /// Players: food level, 0 to 20.
             PLAYER_FOOD = 64,
             /// Players: saturation, 0 to the food level.
@@ -153,6 +156,43 @@ decl! {
             RELEASE = 1,
             /// `completeUsingItem`: the use finishes now, a consumable is consumed.
             COMPLETE = 2,
+        }
+        /// Since 2.2. Actions of [`Entities::act`]: what entities do that no property or data
+        /// merge gives. Each says what it takes from [`ActionSpec`] and what it writes.
+        pub mod entity_action: u32 {
+            /// A creeper explodes at once as at the end of its fuse (`Creeper.explodeCreeper`).
+            /// Writes true.
+            CREEPER_EXPLODE = 1,
+            /// A `Shearable` ready for it ([`prop::READY_TO_SHEAR`]) is sheared as by shears, its
+            /// sounds in the sound source `arg` (`SoundSource` in protocol order: 0 master, 1
+            /// music, 2 records, 3 weather, 4 blocks, 5 hostile, 6 neutral, 7 players, ...).
+            /// Writes whether it was sheared.
+            SHEAR = 2,
+            /// A goat rams the entity `target` (its `ram_target` memory set to the target's
+            /// position). Writes true.
+            GOAT_RAM = 3,
+            /// A villager restocks every offer (`Villager.restock`). Writes true.
+            VILLAGER_RESTOCK = 4,
+            /// A villager updates the demand of its offers (`updateDemand`). Writes true.
+            VILLAGER_UPDATE_DEMAND = 5,
+            /// A villager rises `arg` levels (`increaseMerchantCareer` per level: the offers of
+            /// each new level added). [`status::INVALID_ARGUMENT`] when `arg` is below 1 or the
+            /// level would pass 5. Writes true.
+            VILLAGER_INCREASE_LEVEL = 6,
+            /// A villager gets the offers of its current level `arg` times more
+            /// (`updateTrades`). [`status::INVALID_ARGUMENT`] when `arg` is below 1. Writes true.
+            VILLAGER_ADD_TRADES = 7,
+            /// A villager shakes its head with a no (`setUnhappy`). Writes true.
+            VILLAGER_SHAKE_HEAD = 8,
+            /// A sleeping villager wakes up (`stopSleeping`). Writes whether it slept.
+            VILLAGER_WAKE_UP = 9,
+            /// A villager lies down in the bed at `pos` (`startSleeping`). Writes false when no
+            /// free villager bed is there or it sleeps already.
+            VILLAGER_SLEEP = 10,
+            /// A villager turns into a zombie villager as one a zombie killed
+            /// (`convertVillagerToZombieVillager`, on any difficulty). Writes the UUID of the
+            /// zombie villager; [`status::ERROR`] when a plugin cancelled the conversion.
+            VILLAGER_ZOMBIFY = 11,
         }
         /// Flags of [`EffectSpec::flags`].
         pub mod effect_flag: u32 {
@@ -236,6 +276,19 @@ decl! {
             /// Bits of [`effect_flag`].
             pub flags: u32,
         }
+        /// Since 2.2. An action of an entity ([`Entities::act`]).
+        pub struct ActionSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// One of [`entity_action`].
+            pub action: u32,
+            /// The number the action takes, 0 otherwise.
+            pub arg: i64,
+            /// The entity the action is aimed at, [`Uuid::NIL`] otherwise.
+            pub target: Uuid,
+            /// The block the action is aimed at.
+            pub pos: BlockPos,
+        }
     }
 }
 
@@ -243,7 +296,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 1), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 2), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -316,6 +369,9 @@ interface! {
         /// when it has the attribute already. [`status::INVALID_ARGUMENT`] for a key that is no
         /// attribute.
         fn register_attribute(ctx: Ctx, entity: Uuid, attribute: Key) -> Bool [write(entity)];
+        /// Since 2.2. The entity does an action ([`entity_action`]); writes what the action
+        /// says. [`status::INVALID_ARGUMENT`] for an entity the action is not for.
+        fn act(ctx: Ctx, entity: Uuid, spec: In<ActionSpec>) -> Value [write(entity)];
     }
 }
 

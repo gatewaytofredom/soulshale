@@ -43,6 +43,7 @@ mod commands;
 mod data;
 mod dialogs;
 mod entities;
+mod entity_actions;
 mod entity_ops;
 mod entity_props;
 mod goals;

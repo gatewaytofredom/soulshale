@@ -25,6 +25,7 @@ use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
+use crate::survival::player::Env;
 use crate::trading::MerchantOffers;
 
 /// `getAmbientSoundInterval` of villagers and wandering traders (the `Mob` default).
@@ -459,6 +460,15 @@ fn catch_up_demand(t: &mut Tick<'_, '_>) {
     update_prices_in_tick(t);
 }
 
+/// `Villager.updateDemand`.
+pub fn update_demand(t: &mut Tick<'_, '_>) {
+    if let Some(offers) = state_mut(t.mob()).merchant.offers.as_mut() {
+        for o in &mut offers.0 {
+            o.update_demand();
+        }
+    }
+}
+
 /// `Villager.restock()`.
 pub fn restock(t: &mut Tick<'_, '_>) {
     ensure_offers(t);
@@ -677,13 +687,12 @@ fn title(m: &MobData) -> soulshale_protocol::text::Component {
     soulshale_protocol::text::Component::translatable(key, Vec::new())
 }
 
-/// `setUnhappy`: the head shakes for two seconds with a no.
-fn set_unhappy(ix: &mut Interact<'_, '_>) {
-    let target = ix.target;
-    if let Some(m) = ix.ents.mob_mut(target) {
+/// `setUnhappy`: the head of the merchant `id` shakes for two seconds with a no.
+pub fn set_unhappy(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
+    if let Some(m) = ents.mob_mut(id) {
         state_mut(m).merchant.unhappy_counter = 40;
     }
-    crate::mob::combat::mob_sound(ix.ents, ix.env, target, "minecraft:entity.villager.no");
+    crate::mob::combat::mob_sound(ents, env, id, "minecraft:entity.villager.no");
 }
 
 /// `Villager.mobInteract` / `WanderingTrader.mobInteract`: opens the trading screen.
@@ -707,7 +716,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         if kind == Kind::WanderingTrader {
             return Interaction::Pass;
         }
-        set_unhappy(ix);
+        set_unhappy(ix.ents, ix.env, ix.target);
         return Interaction::Success;
     }
     ensure_offers_in(ix.level, ix.ents, target, ix.env.random);
@@ -720,7 +729,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     });
     if ix.hand == soulshale_protocol::packets::play::serverbound::Hand::MainHand {
         if no_offers && kind == Kind::Villager {
-            set_unhappy(ix);
+            set_unhappy(ix.ents, ix.env, ix.target);
         }
         if let Some(p) = ix.ents.player_mut(ix.player) {
             p.stats.award(crate::stats::custom::TALKED_TO_VILLAGER, 1);
