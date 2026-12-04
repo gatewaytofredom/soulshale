@@ -432,8 +432,7 @@ fn execute(
             let Some(kind) = crate::minecart::MinecartKind::of_item(item::item_id(&stack)) else {
                 return default_execute(level, source, stack);
             };
-            if crate::minecart::dispense(level, kind, source.pos, source.facing, &stack) {
-                stack.shrink(1);
+            if crate::minecart::dispense(level, kind, source.pos, source.facing, &mut stack) {
                 stack
             } else {
                 dispense(level, source, stack, B::Default)
@@ -749,7 +748,11 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
         data,
     );
     crate::vehicle::apply_stack_entity_data(ents, id, &stack, false);
-    if ents.spawned(id, soulshale_abi::spawn_reason::DISPENSER, 0) {
+    if crate::minecart::hooks::created_in(level, id)
+        && level
+            .entities
+            .spawned(id, soulshale_abi::spawn_reason::DISPENSER, 0)
+    {
         stack.shrink(1);
     }
     stack
