@@ -153,8 +153,9 @@ impl LoadRates {
             return Some(center);
         }
         // One chunk towards the centre: the chunks of the new square the old one did not hold.
-        let (sx, sz) = (dx.signum(), dz.signum());
-        let entering = side * side - (side - sx.abs()) * (side - sz.abs());
+        let sx = i32::from(center.x > old.x) - i32::from(center.x < old.x);
+        let sz = i32::from(center.z > old.z) - i32::from(center.z < old.z);
+        let entering = side * side - (side - i64::from(sx.abs())) * (side - i64::from(sz.abs()));
         #[allow(
             clippy::cast_precision_loss,
             reason = "at most 3 * (2 * 34 + 1) chunks, exact in f32"
@@ -167,11 +168,7 @@ impl LoadRates {
             return None;
         }
         entry.0 -= cost;
-        #[allow(clippy::cast_possible_truncation, reason = "signum is -1, 0 or 1")]
-        let next = ChunkPos::new(
-            old.x.saturating_add(sx as i32),
-            old.z.saturating_add(sz as i32),
-        );
+        let next = ChunkPos::new(old.x.saturating_add(sx), old.z.saturating_add(sz));
         entry.1 = next != center;
         Some(next)
     }

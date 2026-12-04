@@ -1173,11 +1173,7 @@ impl WorldPlayers {
     ) {
         if let Some(player) = entities.player_mut(player) {
             let connection = &mut player.connection;
-            connection.chunks.set_pacing(
-                rules.fast_view_fill,
-                rules.min_rate,
-                rules.max_send_rate.get(),
-            );
+            connection.chunks.set_pacing(rules);
             if rules.fast_view_fill {
                 connection
                     .chunks

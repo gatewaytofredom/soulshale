@@ -190,20 +190,22 @@ impl PlayerChunks {
         }
     }
 
-    /// The pacing beyond Vanilla. `fast_fill` (`performance.chunks.fast-view-fill`): a first
+    /// The pacing beyond Vanilla (`performance.chunks`). `fast-view-fill`: a first
     /// batch with the ready chunks around the centre, then a tick's chunks in several small
     /// batches while none is unacknowledged; only the framing changes, so the client's
-    /// batch-size estimate settles sooner. `min_rate` (`performance.chunks.min-chunks-per-tick`):
+    /// batch-size estimate settles sooner. `min-chunks-per-tick`:
     /// each tick the player gets at least that many chunks (as far as ready), even when its
     /// client asks for fewer: the Vanilla client takes the time its chunks spend on a slow link
     /// for its own work and asks for a fraction of what the link carries. A congested
-    /// connection still gets nothing until it drained. `max_send_rate`
-    /// (`performance.chunks.player-max-send-rate`, chunks per second): the most chunks a view
-    /// that moves gets (Paper's per-player send rate).
-    pub fn set_pacing(&mut self, fast_fill: bool, min_rate: u8, max_send_rate: Option<u16>) {
-        self.fast_fill = fast_fill;
-        self.min_rate = f32::from(min_rate);
-        self.max_moving_rate = max_send_rate.map_or(0.0, |r| f32::from(r) / 20.0);
+    /// connection still gets nothing until it drained. `player-max-send-rate` (chunks per
+    /// second): the most chunks a view that moves gets (Paper's per-player send rate).
+    pub fn set_pacing(&mut self, rules: &soulshale_config::ChunkRules) {
+        self.fast_fill = rules.fast_view_fill;
+        self.min_rate = f32::from(rules.min_rate);
+        self.max_moving_rate = rules
+            .max_send_rate
+            .get()
+            .map_or(0.0, |r| f32::from(r) / 20.0);
     }
 
     /// Whether the player is an in-process client (test bots).
