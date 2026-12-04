@@ -67,11 +67,38 @@ pub(crate) fn run(
     if depth >= MAX_DEPTH {
         return Err(Refused::TooDeep);
     }
+    // Paper's commands exist as soon as a plugin registers them: trees added since the tick
+    // began join the tree now.
+    add_late_plugin_commands(global);
     let source = source(world, global, sender).ok_or(Refused::NoSender)?;
     DEPTH.set(depth + 1);
     let outcome = run_as(world, global, &source, line);
     DEPTH.set(depth);
     Ok(outcome)
+}
+
+/// Adds the command trees plugins registered since the last call and sends every player its
+/// tree again; under the tree's lock, so concurrent callers add each tree once.
+pub(crate) fn add_late_plugin_commands(global: &Global) {
+    if !global.plugins.late_commands_pending() {
+        return;
+    }
+    {
+        let mut tree = global
+            .commands
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(next) = global
+            .plugins
+            .add_late_commands(&tree, soulshale_game::commands::CommandId::Plugin)
+        else {
+            return;
+        };
+        *tree = Arc::new(next);
+    }
+    for player in global.players.snapshot() {
+        super::permissions_changed(global, player.uuid.0);
+    }
 }
 
 fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<CommandSource> {

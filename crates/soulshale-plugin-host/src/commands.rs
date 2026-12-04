@@ -403,9 +403,15 @@ impl PluginHost {
         commands.applied.store(trees.len(), Ordering::Release);
     }
 
+    /// Whether plugins registered commands since the last [`Self::add_late_commands`].
+    pub fn late_commands_pending(&self) -> bool {
+        self.inner.commands.late.load(Ordering::Acquire)
+    }
+
     /// The commands plugins registered after the start (ABI 1.12), collected since the last
     /// call: a copy of `dispatcher` with their trees appended (existing nodes keep their ids),
-    /// or `None` when there are none. Call once per tick from the global phase.
+    /// or `None` when there are none. Callers serialize the calls (the server under the lock
+    /// of its command tree).
     pub fn add_late_commands<C: Copy>(
         &self,
         dispatcher: &Dispatcher<C>,
@@ -488,7 +494,8 @@ impl PluginHost {
 
     /// Runs plugin command `command` (the number given to the key mapping). `world` is the
     /// sender's world when the caller owns it. Returns the command's result, `None` when the
-    /// plugin failed or is disabled.
+    /// plugin failed or is disabled. It may nest into a call of the plugin on this thread (the
+    /// plugin ran the line itself).
     pub fn execute_command(
         &self,
         command: u32,
@@ -524,7 +531,7 @@ impl PluginHost {
                     arg_count: raw_args.len(),
                     arg_stride: size_of::<abi::CommandArg>(),
                 };
-                plugin.call("a command", || {
+                plugin.call_command(|| {
                     // SAFETY: the plugin's callback and user data live as long as its library;
                     // the records, strings and context are valid for the call.
                     unsafe { execute(user.0, ctx.as_raw(), &raw const invocation, &raw mut result) }
@@ -539,7 +546,7 @@ impl PluginHost {
                     line: abi::Str::new(line),
                     args: abi::v2::Items::new(&raw_args),
                 };
-                plugin.call("a command", || {
+                plugin.call_command(|| {
                     // SAFETY: as above.
                     unsafe { execute(user.0, ctx.as_raw(), &raw const invocation, &raw mut result) }
                 })

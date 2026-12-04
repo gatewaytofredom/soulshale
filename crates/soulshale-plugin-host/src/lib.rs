@@ -319,6 +319,16 @@ impl Plugin {
         self.enter("an event handler", Some((kind, nested)), true, f)
     }
 
+    /// [`Plugin::call`] of one of its commands: it may nest into a call of the plugin running on
+    /// this thread, which ran the command line itself (`commands.run`, Paper's synchronous
+    /// `dispatchCommand`, e.g. `execute as @a run <its command>`).
+    pub(crate) fn call_command(&self, f: impl FnOnce() -> Status) -> Status {
+        if !self.enabled.load(Ordering::Acquire) {
+            return status::DISABLED;
+        }
+        self.enter("a command", Some((u32::MAX, true)), true, f)
+    }
+
     /// [`Plugin::call`] also for a disabled plugin (cleanup: `disable`, dropping user data).
     pub(crate) fn call_always(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
         self.enter(what, None, true, f)
