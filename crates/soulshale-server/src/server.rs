@@ -1370,15 +1370,6 @@ impl Server {
         self.shutdown();
     }
 
-    /// What came in while the server started (console input, RCON commands) is taken before
-    /// the first tick, so it runs in the first tick like Vanilla's console input (a `tick
-    /// freeze` then stops the game from the second tick on).
-    fn take_startup_messages(&mut self) {
-        while let Ok(msg) = self.receiver.try_recv() {
-            self.dispatch(msg);
-        }
-    }
-
     /// Vanilla's `tickServer`: pause check, global pre-phase, world phase, global post-phase.
     fn tick_server(&mut self) {
         let clock = self.global.clock;
@@ -2942,14 +2933,13 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StartError::Config(e) => write!(f, "invalid configuration: {e}"),
-            StartError::Io(e) => f.write_str(e),
+            StartError::Io(e) | StartError::Plugins(e) => f.write_str(e),
             StartError::WorldInUse(path) => write!(
                 f,
                 "the world is in use by another server ({} is locked)",
                 path.display()
             ),
             StartError::Slot(e) => e.fmt(f),
-            StartError::Plugins(e) => f.write_str(e),
             // The first sentences are Vanilla's: panels such as Pterodactyl detect them.
             StartError::Eula(file) => write!(
                 f,
@@ -3074,35 +3064,6 @@ fn initial_spawn(worlds: &mut [ServerWorld], global: &Global, flat_height: Optio
     for world in worlds.iter_mut() {
         world.players.level.spawn = (at, 0.0);
     }
-}
-
-/// `MinecraftServer.prepareLevels`: the chunks of the saved tickets (forced chunks, portal
-/// tickets) become full before the first tick, so forced chunks tick from the first tick on.
-fn prepare_levels(worlds: &mut [ServerWorld]) {
-    let mut waiting: Vec<&mut ServerWorld> = worlds
-        .iter_mut()
-        .filter(|w| w.has_saved_tickets())
-        .collect();
-    if waiting.is_empty() {
-        return;
-    }
-    let started = Instant::now();
-    let mut next_report = started + Duration::from_secs(5);
-    loop {
-        let pending: usize = waiting.iter_mut().map(|w| w.prepare_step()).sum();
-        if pending == 0 {
-            break;
-        }
-        if Instant::now() >= next_report {
-            log::info!("Loading the chunks of the saved chunk tickets: {pending} left");
-            next_report += Duration::from_secs(5);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    log::info!(
-        "Loaded the chunks of the saved chunk tickets in {} ms",
-        started.elapsed().as_millis()
-    );
 }
 
 /// A score for the parity harness: objective, holder, value, locked.
@@ -3342,6 +3303,10 @@ impl Server {
 
 #[path = "server/lent.rs"]
 mod lent;
+
+#[path = "server/startup.rs"]
+mod startup;
+use startup::prepare_levels;
 
 #[path = "server/replay.rs"]
 mod replay;
