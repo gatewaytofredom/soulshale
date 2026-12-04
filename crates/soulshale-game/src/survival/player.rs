@@ -57,8 +57,10 @@ fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
 
 /// Entity event ids (`EntityEvent`).
 mod air;
+mod client_travel;
 mod defaults;
 mod freeze;
+use client_travel::{handle_on_climbable, server_step, travel_motion};
 use freeze::{player_can_freeze, tick_freezing};
 mod lend;
 pub use lend::{LendSpares, PlayerLend, regain, with_player};
@@ -2663,9 +2665,10 @@ pub fn do_tick_ai(
                 simulate_travel(entity, player, env);
             }
         } else {
+            let climbing = handle_on_climbable(entity, player, env);
             let (step, vertical) = server_step(entity, env);
             player.survival.server_step = step;
-            travel_motion(entity, player, env, vertical);
+            travel_motion(entity, player, env, vertical, climbing);
             // `Entity.move` → `setOnGroundWithMovement(verticalCollisionBelow)` when it moved
             // vertically: the server's own move lands the player, or lifts it off the ground,
             // until its client's next move says otherwise (a spectator has `noPhysics`).
@@ -4086,136 +4089,6 @@ fn simulate_travel(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
     } else {
         travel_in_air(entity, player, env);
     }
-}
-
-/// The vertical collision of the server's own move of a player (`Entity.move`).
-#[derive(Clone, Copy, Debug, Default)]
-struct VerticalCollision {
-    /// `verticalCollision`: the move hit a block above or below.
-    any: bool,
-    /// `verticalCollisionBelow`.
-    below: bool,
-    /// The move had a vertical part (`movedVertically`): only then does it set `onGround`.
-    moved: bool,
-}
-
-/// The `Entity.move(MoverType.SELF, deltaMovement)` of `Player.travel` for a player its client
-/// moves: how far the motion takes it past the blocks in the way (after the small motion
-/// cut-off of `aiStep`), and its vertical collision.
-fn server_step(entity: &EntityMut<'_>, env: &Env<'_>) -> (Vec3, VerticalCollision) {
-    let v = entity.as_ref().velocity();
-    let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
-        (0.0, 0.0)
-    } else {
-        (v.x, v.z)
-    };
-    let y = if v.y.abs() < 0.003 { 0.0 } else { v.y };
-    let delta = Vec3::new(x, y, z);
-    let blocks = MoveBlocks(env.blocks, env.border);
-    let mut scratch = Vec::new();
-    let movement = crate::mob::physics::collide(
-        &blocks,
-        entity.as_ref().aabb(),
-        delta,
-        0.6,
-        entity.as_ref().flags().contains(EntityFlags::ON_GROUND),
-        &mut scratch,
-    );
-    let any = delta.y != movement.y;
-    let vertical = VerticalCollision {
-        any,
-        below: any && delta.y < 0.0,
-        moved: delta.y != 0.0,
-    };
-    let length = movement.length_sqr();
-    let step = if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
-        movement
-    } else {
-        Vec3::ZERO
-    };
-    (step, vertical)
-}
-
-/// `LivingEntity.aiStep` → `Player.travel` without input for a player its client moves
-/// (`canSimulateMovement` is true for players on the server too): only the motion, as the next
-/// movement packet replaces the position. Knockback and other impulses decay with friction and
-/// gravity like in Vanilla, so the motion sent with a later hurt (`syncVelocity`, e.g. fall
-/// damage) and the next knockback start from it instead of from a stale impulse.
-fn travel_motion(
-    entity: &mut EntityMut<'_>,
-    player: &mut PlayerData,
-    env: &mut Env<'_>,
-    vertical: VerticalCollision,
-) {
-    let v = entity.as_ref().velocity();
-    let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
-        (0.0, 0.0)
-    } else {
-        (v.x, v.z)
-    };
-    let y = if v.y.abs() < 0.003 { 0.0 } else { v.y };
-    let v = Vec3::new(x, y, z);
-    if player.survival.is_dead_or_dying() {
-        entity.set_velocity(v);
-        return;
-    }
-    let flags = entity.as_ref().flags();
-    let flying = player.survival.flying;
-    if flags.contains(EntityFlags::FALL_FLYING) && !flying {
-        // The glide follows the look the server sees only through the client's moves.
-        entity.set_velocity(player.connection.movement.known_movement);
-        return;
-    }
-    let gravity = player_gravity(entity, player);
-    let fluids = player.survival.fluids;
-    let on_ground = flags.contains(EntityFlags::ON_GROUND);
-    // A move into a block above or below stops the vertical motion
-    // (`updateEntityMovementAfterFallOn`); the ground the client reports does too.
-    let fall = if vertical.any || (on_ground && v.y < 0.0) {
-        0.0
-    } else {
-        v.y
-    };
-    let m = if fluids.in_water() {
-        let slow_down = if player
-            .survival
-            .effects
-            .has(crate::effect::MobEffect::DOLPHINS_GRACE)
-        {
-            0.96_f32
-        } else {
-            0.8
-        };
-        Vec3::new(
-            v.x * f64::from(slow_down),
-            fall * f64::from(0.8_f32) - gravity / 16.0,
-            v.z * f64::from(slow_down),
-        )
-    } else if fluids.in_lava() {
-        Vec3::new(v.x * 0.5, fall * 0.5 - gravity / 4.0, v.z * 0.5)
-    } else {
-        let pos = entity.as_ref().pos();
-        let below = env.blocks.block_state(pos_below_affecting_movement(pos));
-        let block_friction = match below {
-            Some(state) if on_ground => state.block().info().friction,
-            _ => 1.0,
-        };
-        let friction = f64::from(block_friction * 0.91);
-        let y = if let Some(a) = player
-            .survival
-            .effects
-            .amplifier(crate::effect::MobEffect::LEVITATION)
-        {
-            fall + (0.05 * f64::from(a + 1) - fall) * 0.2
-        } else {
-            // `travelInAir`: the server always applies gravity, also below the world.
-            fall - gravity
-        };
-        Vec3::new(v.x * friction, y * f64::from(0.98_f32), v.z * friction)
-    };
-    // `Player.travel` while flying keeps 60 % of the vertical motion instead.
-    let y = if flying { v.y * 0.6 } else { m.y };
-    entity.set_velocity(Vec3::new(m.x, y, m.z));
 }
 
 /// `move(SELF, (0, dy, 0))` of a player the server moves itself (the riptide lift).
