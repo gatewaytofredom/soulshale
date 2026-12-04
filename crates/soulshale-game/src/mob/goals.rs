@@ -22,6 +22,8 @@ use crate::survival::damage::tag;
 use crate::survival::rules::{Difficulty, Rule};
 
 pub mod plugin;
+mod removal;
+pub use removal::vanilla_key;
 
 /// `Goal.Flag` bits.
 pub mod flag {
@@ -627,39 +629,9 @@ fn tick_unit(t: &mut Tick<'_, '_>, which: Which, n: usize, i: usize) {
     }
 }
 
-/// `GoalSelector.removeAllGoals` of the Vanilla goals a plugin cleared (`mob_goals_clear`):
-/// the running ones stop, the locks of the plugin goals move with them.
-fn clear_vanilla(t: &mut Tick<'_, '_>, which: Which) {
-    if !plugin::take_clear(t, which) {
-        return;
-    }
-    let n = selector_ref(t, which).slots.len();
-    for i in 0..n {
-        if !t.exists() {
-            return;
-        }
-        stop_slot(t, which, i);
-    }
-    if !t.exists() {
-        return;
-    }
-    let s = selector(t, which);
-    s.slots.clear();
-    for l in &mut s.locked {
-        if *l != NO_SLOT {
-            let i = usize::from(*l);
-            *l = if i < n {
-                NO_SLOT
-            } else {
-                u8::try_from(i - n).unwrap_or(NO_SLOT)
-            };
-        }
-    }
-}
-
 /// `GoalSelector.tick`.
 pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
-    clear_vanilla(t, which);
+    removal::clear_vanilla(t, which);
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
     for i in 0..total {

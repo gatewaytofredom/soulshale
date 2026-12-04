@@ -12,6 +12,8 @@
 
 use soulshale_abi::{event, goal_action, goal_clear, goal_flag, target_reason};
 use soulshale_base::Vec3;
+use std::sync::Arc;
+
 use soulshale_base::hash::FxHashMap;
 use soulshale_config::GameMode;
 use soulshale_world::entity::{EntityFlags, EntityId};
@@ -19,7 +21,6 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::{NO_SLOT, Unit, Which};
 use crate::entities::Entities;
 use crate::hooks::{GameHooks, GoalAction, GoalMob, PluginGoal};
-use crate::level::Level;
 use crate::mob::brain::MemoryType;
 use crate::mob::{MobData, Tick, nav};
 
@@ -36,7 +37,7 @@ const MAX_COORD: f64 = 3.0e7;
 #[derive(Debug)]
 struct Slot {
     id: u64,
-    goal: Box<dyn PluginGoal>,
+    goal: Arc<dyn PluginGoal>,
     running: bool,
 }
 
@@ -48,6 +49,10 @@ struct MobGoals {
     /// `goal_clear` bits of the Vanilla goals to remove with the mob's next selector tick
     /// (stopping a running goal needs the tick).
     clear: u32,
+    /// Keys of Vanilla goals of the goal selector to remove with its next tick.
+    remove_goals: Vec<String>,
+    /// Keys of Vanilla goals of the target selector to remove with its next tick.
+    remove_targets: Vec<String>,
 }
 
 impl MobGoals {
@@ -65,8 +70,19 @@ impl MobGoals {
         }
     }
 
+    fn removals_mut(&mut self, which: Which) -> &mut Vec<String> {
+        match which {
+            Which::Goals => &mut self.remove_goals,
+            Which::Targets => &mut self.remove_targets,
+        }
+    }
+
     fn is_empty(&self) -> bool {
-        self.goals.is_empty() && self.targets.is_empty() && self.clear == 0
+        self.goals.is_empty()
+            && self.targets.is_empty()
+            && self.clear == 0
+            && self.remove_goals.is_empty()
+            && self.remove_targets.is_empty()
     }
 }
 
@@ -135,17 +151,17 @@ pub fn add(ents: &mut Entities, mob: EntityId, goal: Box<dyn PluginGoal>) -> Opt
     let id = all.next_id;
     list.push(Slot {
         id,
-        goal,
+        goal: Arc::from(goal),
         running: false,
     });
     Some(id)
 }
 
-/// Removes a plugin goal of a mob (`GoalSelector.removeGoal`: a running goal stops first);
-/// dropping it frees the plugin's data. Returns whether the mob had it.
-pub fn remove(level: &mut Level, mob: EntityId, id: u64, game_time: i64) -> bool {
-    let hooks = level.hooks_for(event::ENTITY_TARGET);
-    let ents = &mut level.entities;
+/// Removes a plugin goal of the mob `t` ticks (`GoalSelector.removeGoal`: a running goal
+/// stops first); dropping it frees the plugin's data. Returns whether the mob had it.
+pub fn remove(t: &mut Tick<'_, '_>, id: u64) -> bool {
+    let mob = t.id;
+    let ents = &mut *t.ents;
     let Some(entry) = ents.plugin_goals.mobs.get_mut(&mob) else {
         return false;
     };
@@ -182,12 +198,13 @@ pub fn remove(level: &mut Level, mob: EntityId, id: u64, game_time: i64) -> bool
         }
     }
     if slot.running {
-        if let Some(view) = goal_mob(ents, mob, game_time) {
-            slot.goal.stop(&view);
+        if let Some(view) = view(t) {
+            slot.goal.stop(t, &view);
         }
+        let hooks = t.level.hooks_for(event::ENTITY_TARGET);
         stopped(
             hooks.as_deref(),
-            ents,
+            t.ents,
             mob,
             which,
             flags_of(slot.goal.as_ref()),
@@ -207,6 +224,93 @@ pub fn request_clear(ents: &mut Entities, mob: EntityId, which: u32) -> bool {
         ents.plugin_goals.mobs.entry(mob).or_default().clear |= which;
     }
     true
+}
+
+/// Asks the mob's next selector ticks to remove its Vanilla goals with `key` (Paper's
+/// `removeGoal(mob, key)`). Returns `false` when the mob has none with that key.
+pub fn request_remove(ents: &mut Entities, mob: EntityId, key: &str) -> bool {
+    let Some(m) = ents.mob(mob) else {
+        return false;
+    };
+    let has = |s: &super::GoalSelector| s.slots.iter().any(|g| super::vanilla_key(&g.goal) == key);
+    let (goals, targets) = (has(&m.goals), has(&m.targets));
+    if !goals && !targets {
+        return false;
+    }
+    let entry = ents.plugin_goals.mobs.entry(mob).or_default();
+    for (which, yes) in [(Which::Goals, goals), (Which::Targets, targets)] {
+        let list = entry.removals_mut(which);
+        if yes && !list.iter().any(|k| k == key) {
+            list.push(key.to_owned());
+        }
+    }
+    true
+}
+
+/// A goal of a mob as `MobGoals.getAllGoals` lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GoalEntry {
+    /// Its key (`namespace:path`).
+    pub key: String,
+    /// A plugin goal's id; 0 for a Vanilla goal.
+    pub id: u64,
+    /// Its priority.
+    pub priority: i32,
+    /// Its `Goal.Flag` bits.
+    pub flags: u8,
+    /// It runs.
+    pub running: bool,
+    /// It belongs to the target selector.
+    pub target: bool,
+}
+
+/// The goals of a mob: the goal selector's, then the target selector's, each with its
+/// Vanilla goals before its plugin goals. `None` when `mob` is no mob.
+pub fn list(ents: &Entities, mob: EntityId) -> Option<Vec<GoalEntry>> {
+    let m = ents.mob(mob)?;
+    let plugin = ents.plugin_goals.mobs.get(&mob);
+    let mut out = Vec::new();
+    for which in [Which::Goals, Which::Targets] {
+        let target = which == Which::Targets;
+        for s in &super::selector_of(m, which).slots {
+            out.push(GoalEntry {
+                key: super::vanilla_key(&s.goal),
+                id: 0,
+                priority: i32::from(s.priority),
+                flags: s.goal.flags(),
+                running: s.running,
+                target,
+            });
+        }
+        for s in plugin.map(|p| p.list(which).as_slice()).unwrap_or_default() {
+            out.push(GoalEntry {
+                key: s.goal.key().to_owned(),
+                id: s.id,
+                priority: s.goal.priority(),
+                flags: flags_of(s.goal.as_ref()),
+                running: s.running,
+                target,
+            });
+        }
+    }
+    Some(out)
+}
+
+/// The keys of the Vanilla goals of the ticking mob's selector to remove now (the request is
+/// taken).
+pub(super) fn take_removals(t: &mut Tick<'_, '_>, which: Which) -> Vec<String> {
+    if t.ents.plugin_goals.is_empty() {
+        return Vec::new();
+    }
+    let mobs = &mut t.ents.plugin_goals.mobs;
+    let Some(entry) = mobs.get_mut(&t.id) else {
+        return Vec::new();
+    };
+    let keys = std::mem::take(entry.removals_mut(which));
+    if entry.is_empty() {
+        mobs.remove(&t.id);
+    }
+    keys
 }
 
 /// Whether the Vanilla goals of the ticking mob's selector are to be cleared now (the request
@@ -276,18 +380,23 @@ fn view(t: &Tick<'_, '_>) -> Option<GoalMob> {
     goal_mob(t.ents, t.id, t.game_time())
 }
 
+/// The goal of plugin slot `j`, shared so that its call may use the tick.
+fn goal_at(t: &Tick<'_, '_>, which: Which, j: usize) -> Option<Arc<dyn PluginGoal>> {
+    slot(t, which, j).map(|s| Arc::clone(&s.goal))
+}
+
 pub(super) fn can_use(t: &mut Tick<'_, '_>, which: Which, j: usize) -> bool {
-    let Some(mob) = view(t) else {
+    let (Some(mob), Some(goal)) = (view(t), goal_at(t, which, j)) else {
         return false;
     };
-    slot(t, which, j).is_some_and(|s| s.goal.can_use(&mob))
+    goal.can_use(t, &mob)
 }
 
 pub(super) fn can_continue(t: &mut Tick<'_, '_>, which: Which, j: usize) -> bool {
-    let Some(mob) = view(t) else {
+    let (Some(mob), Some(goal)) = (view(t), goal_at(t, which, j)) else {
         return false;
     };
-    slot(t, which, j).is_some_and(|s| s.goal.can_continue(&mob))
+    goal.can_continue(t, &mob)
 }
 
 pub(super) fn start(t: &mut Tick<'_, '_>, which: Which, j: usize) {
@@ -298,8 +407,8 @@ pub(super) fn start(t: &mut Tick<'_, '_>, which: Which, j: usize) {
         Some(s) if !s.running => s.running = true,
         _ => return,
     }
-    if let Some(s) = slot(t, which, j) {
-        s.goal.start(&mob);
+    if let Some(goal) = goal_at(t, which, j) {
+        goal.start(t, &mob);
     }
 }
 
@@ -308,15 +417,14 @@ pub(super) fn stop(t: &mut Tick<'_, '_>, which: Which, j: usize) {
         Some(s) if s.running => s.running = false,
         _ => return,
     }
-    let Some(mob) = view(t) else {
+    let (Some(mob), Some(goal)) = (view(t), goal_at(t, which, j)) else {
         return;
     };
-    let Some(flags) = slot(t, which, j).map(|s| {
-        s.goal.stop(&mob);
-        flags_of(s.goal.as_ref())
-    }) else {
+    goal.stop(t, &mob);
+    let flags = flags_of(goal.as_ref());
+    if !t.exists() {
         return;
-    };
+    }
     let hooks = t.level.hooks_for(event::ENTITY_TARGET);
     stopped(hooks.as_deref(), t.ents, t.id, which, flags);
 }
@@ -346,13 +454,13 @@ fn stopped(
 }
 
 pub(super) fn tick(t: &mut Tick<'_, '_>, which: Which, j: usize) {
-    let Some(mob) = view(t) else {
+    let (Some(mob), Some(goal)) = (view(t), goal_at(t, which, j)) else {
         return;
     };
-    let Some(action) = slot(t, which, j).map(|s| s.goal.tick(&mob)) else {
-        return;
-    };
-    act(t, &action);
+    let action = goal.tick(t, &mob);
+    if t.exists() {
+        act(t, &action);
+    }
 }
 
 /// A position a goal may send its mob to or look at.
