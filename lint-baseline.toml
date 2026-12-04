@@ -6,7 +6,7 @@
 [lines]
 "crates/soulshale-bedrock/src/items.rs" = 1615
 "crates/soulshale-bedrock/src/packets.rs" = 2639
-"crates/soulshale-bedrock/src/session.rs" = 2183
+"crates/soulshale-bedrock/src/session.rs" = 2173
 "crates/soulshale-bedrock/src/session/play.rs" = 2395
 "crates/soulshale-config/src/migrate.rs" = 1753
 "crates/soulshale-game/src/advancements/predicate.rs" = 2848

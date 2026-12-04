@@ -409,28 +409,28 @@ impl Conn {
         };
         let sent = self.out.sent_log();
         let level = match (&self.joined, end) {
-            (_, End::Closed(None)) | (None, _) => log::Level::Debug,
             (Some((at, _)), End::Timeout | End::Protocol(_)) if at.elapsed() < EARLY_DROP => {
                 log::Level::Warn
             }
             (Some(_), End::Closed(Some(_))) => log::Level::Info,
-            (Some(_), _) => log::Level::Debug,
+            _ => log::Level::Debug,
         };
-        if level != log::Level::Debug && log::log_enabled!(level) {
-            if let Some((at, name)) = &self.joined {
-                log::log!(
-                    level,
-                    "{}{name} ({}) dropped {:.1}s after joining: {why}; last packets: {}",
-                    if level == log::Level::Warn {
-                        "Suspicious disconnect: "
-                    } else {
-                        ""
-                    },
-                    self.addr,
-                    at.elapsed().as_secs_f32(),
-                    sent.summary(LAST_PACKETS_ON_CLOSE, SUMMARY_KINDS)
-                );
-            }
+        if level != log::Level::Debug
+            && log::log_enabled!(level)
+            && let Some((at, name)) = &self.joined
+        {
+            log::log!(
+                level,
+                "{}{name} ({}) dropped {:.1}s after joining: {why}; last packets: {}",
+                if level == log::Level::Warn {
+                    "Suspicious disconnect: "
+                } else {
+                    ""
+                },
+                self.addr,
+                at.elapsed().as_secs_f32(),
+                sent.summary(LAST_PACKETS_ON_CLOSE, SUMMARY_KINDS)
+            );
         }
         if log::log_enabled!(log::Level::Debug) {
             let after = self

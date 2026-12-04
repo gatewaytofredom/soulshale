@@ -176,7 +176,7 @@ impl SentLog {
             }
         }
         // Stable: equal counts keep the order of first appearance.
-        counts.sort_by(|a, b| b.1.cmp(&a.1));
+        counts.sort_by_key(|&(_, c)| std::cmp::Reverse(c));
         let mut out = String::new();
         for (name, c) in counts.iter().take(kinds) {
             if !out.is_empty() {
