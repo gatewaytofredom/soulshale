@@ -244,6 +244,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
         None => log::info!("CPU build: {}", cpu::level()),
     }
 
+    let early_console = terminal::read_early();
     // The tick loop runs on a thread named like Vanilla's, so log lines show "Server thread".
     let server_thread = std::thread::Builder::new()
         .name("Server thread".to_owned())
@@ -273,7 +274,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             if let Err(e) = ctrlc::set_handler(move || signal_handle.stop()) {
                 log::warn!("Cannot handle Ctrl-C and SIGTERM: {e}");
             }
-            terminal::spawn_console(handle);
+            terminal::spawn_console(handle, early_console);
             server.run();
             true
         });

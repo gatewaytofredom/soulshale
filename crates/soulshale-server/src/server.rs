@@ -54,12 +54,6 @@ const MEMORY_RELEASE_TICKS: u64 = 600;
 /// explorers never catches up, so a job behind chunk jobs never ran and freed memory stayed
 /// resident for the whole time (#321); a hand-back takes a few milliseconds.
 const MEMORY_RELEASE_PRIORITY: u32 = 0;
-/// Ticks after an empty server released its memory until what that freed (also in jobs that
-/// were still running) is handed back to the system.
-const EMPTY_RELEASE_SETTLE_TICKS: u32 = 100;
-/// Ticks after the start until a server nobody joined yet releases its memory the first time
-/// (`performance.memory.release-when-empty`): the start's world generation is over by then.
-const START_RELEASE_TICKS: u64 = 40;
 /// Minimum time between two "Can't keep up!" warnings (plus 100 ticks).
 const OVERLOADED_WARNING_INTERVAL: u64 = 10 * NANOS_PER_SECOND;
 /// Vanilla's autosave period in seconds of game time.
@@ -897,6 +891,7 @@ impl ServerBuilder {
             empty_ticks: 0,
             memory_settle_ticks: 0,
             generators_released: true,
+            last_join_hint: None,
             warmed_up: false,
             ticks_until_autosave: 0,
             average_tick_nanos: 0.0,
@@ -1186,9 +1181,10 @@ pub struct Server {
     /// Ticks until the memory an empty server released is handed back to the system; 0 = no
     /// hand-back is due.
     memory_settle_ticks: u32,
-    /// The worlds' generators are not built (none is at start) or were released: the next
-    /// login has them built ahead.
+    /// The worlds' generators are not built (yet or again): the next login builds them ahead.
     generators_released: bool,
+    /// The tick of the last server-list ping that built ahead what a join needs.
+    last_join_hint: Option<u64>,
     /// [`Server::warm_up`] ran after the start.
     warmed_up: bool,
     ticks_until_autosave: i64,
@@ -1319,6 +1315,7 @@ impl Server {
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
         let mut last_overload_warning = self.next_tick;
+        self.take_startup_messages();
         while self.running {
             let now = clock.now();
             let (sprint_tick, finished, nanos_per_tick) = {
@@ -1484,42 +1481,6 @@ impl Server {
             .spawn_background(MEMORY_RELEASE_PRIORITY, move || budget.release_memory());
     }
 
-    /// `performance.memory.release-when-empty`: after that time without players (and again
-    /// every such interval while the server stays empty; the first time soon after the start
-    /// if nobody joined) the worlds free what they can build again, and a little later the
-    /// allocator hands the freed memory back to the system.
-    fn release_memory_when_empty(&mut self) {
-        if self.empty_ticks == 0 {
-            self.memory_settle_ticks = 0;
-            return;
-        }
-        if self.memory_settle_ticks > 0 {
-            self.memory_settle_ticks -= 1;
-            if self.memory_settle_ticks == 0 {
-                // On this thread: nobody is online to notice, and the workers stay untouched.
-                self.budget.release_idle_memory();
-            }
-        }
-        let Some(seconds) = self.config.server.memory.release_when_empty.get() else {
-            return;
-        };
-        // Nobody joined since the start while the server was empty for every tick so far.
-        let after_start =
-            self.empty_ticks == START_RELEASE_TICKS && self.tick_count < self.empty_ticks;
-        if !after_start && !self.empty_ticks.is_multiple_of(u64::from(seconds) * 20) {
-            return;
-        }
-        log::debug!("Server empty: releasing memory");
-        self.global.templates.trim();
-        self.global.systems.release_advancements();
-        self.compute.release_memory();
-        for id in self.loaded_worlds() {
-            self.run_in_world(id, Box::new(ServerWorld::release_memory));
-        }
-        self.memory_settle_ticks = EMPTY_RELEASE_SETTLE_TICKS;
-        self.generators_released = true;
-    }
-
     /// G1: console commands and global tasks, with `&mut` to everything because no world is
     /// ticking.
     fn global_pre_phase(&mut self) {
@@ -1597,6 +1558,7 @@ impl Server {
             .as_ref()
             .is_some_and(|net| net.network.take_join_hint())
         {
+            self.last_join_hint = Some(self.tick_count);
             self.warm_up();
         }
         while let Some(check) = self.net.as_ref().and_then(NetState::next_login) {
@@ -2932,14 +2894,13 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StartError::Config(e) => write!(f, "invalid configuration: {e}"),
-            StartError::Io(e) => f.write_str(e),
+            StartError::Io(e) | StartError::Plugins(e) => f.write_str(e),
             StartError::WorldInUse(path) => write!(
                 f,
                 "the world is in use by another server ({} is locked)",
                 path.display()
             ),
             StartError::Slot(e) => e.fmt(f),
-            StartError::Plugins(e) => f.write_str(e),
             // The first sentences are Vanilla's: panels such as Pterodactyl detect them.
             StartError::Eula(file) => write!(
                 f,
@@ -3064,35 +3025,6 @@ fn initial_spawn(worlds: &mut [ServerWorld], global: &Global, flat_height: Optio
     for world in worlds.iter_mut() {
         world.players.level.spawn = (at, 0.0);
     }
-}
-
-/// `MinecraftServer.prepareLevels`: the chunks of the saved tickets (forced chunks, portal
-/// tickets) become full before the first tick, so forced chunks tick from the first tick on.
-fn prepare_levels(worlds: &mut [ServerWorld]) {
-    let mut waiting: Vec<&mut ServerWorld> = worlds
-        .iter_mut()
-        .filter(|w| w.has_saved_tickets())
-        .collect();
-    if waiting.is_empty() {
-        return;
-    }
-    let started = Instant::now();
-    let mut next_report = started + Duration::from_secs(5);
-    loop {
-        let pending: usize = waiting.iter_mut().map(|w| w.prepare_step()).sum();
-        if pending == 0 {
-            break;
-        }
-        if Instant::now() >= next_report {
-            log::info!("Loading the chunks of the saved chunk tickets: {pending} left");
-            next_report += Duration::from_secs(5);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    log::info!(
-        "Loaded the chunks of the saved chunk tickets in {} ms",
-        started.elapsed().as_millis()
-    );
 }
 
 /// A score for the parity harness: objective, holder, value, locked.
@@ -3330,8 +3262,16 @@ impl Server {
     }
 }
 
+#[path = "server/idle.rs"]
+mod idle;
+use idle::START_RELEASE_TICKS;
+
 #[path = "server/lent.rs"]
 mod lent;
+
+#[path = "server/startup.rs"]
+mod startup;
+use startup::prepare_levels;
 
 #[path = "server/replay.rs"]
 mod replay;

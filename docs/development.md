@@ -48,6 +48,7 @@ conflicts:
 | `cargo xtask egg --check` | The two Pterodactyl eggs and `docs/configuration.md` match the configuration schema (`cargo xtask egg` regenerates them). |
 | `cargo xtask dev [--release] [-- <args>]` | Build and run the server in `./run`. |
 | `cargo xtask regen` | After a merge: rewrite generated files (egg, configuration reference). |
+| `cargo xtask callgrind -p <crate> --test <name> [--base <rev>] [--set K=V]... [-- <args>]` | Instruction counts of one test binary at a base commit (default `origin/dev`) and in this checkout, totals and the functions that changed most. The base stays built in `target/callgrind/base`, so repeated comparisons only rebuild what changed. |
 
 ## Vanilla data
 
@@ -387,23 +388,29 @@ does not match them.
 
 To release: set the workspace version (and the `version` of every internal crate in
 `[workspace.dependencies]`), land it on dev, promote dev to main and push the tag
-`v<version>+mc<minecraft>` on that commit. The tag starts two workflows:
+`v<version>+mc<minecraft>` on that commit. The tag starts `.github/workflows/release.yml`:
 
-- `.github/workflows/release.yml` builds the release profile for Linux (static musl, x86_64 and
-  aarch64, cargo-zigbuild, plus `soulshale-gnu` for plugins), Windows (x86_64, static C runtime) and macOS (aarch64 and x86_64),
-  packs each binary with LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt
-  (`scripts/release/package.sh`, template `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and
-  generated notes. A manual run (`gh workflow run release.yml --ref <branch>`) is a dry run: the
-  archives become workflow artifacts and nothing is published.
-- `.github/workflows/docker.yml` pushes the linux/amd64 and linux/arm64 image to Docker Hub with
-  the tags above. The channel tags `beta` and `latest` move only for the newest Minecraft version of
-  `deploy/minecraft-versions.txt`, so an update for an older version does not take them back; a
-  stable release also moves `mc<minecraft>-beta` and `beta`. The Pterodactyl eggs offer every
-  version of that file (see "Pterodactyl eggs"). A manual run with `release_tag` and `retag`
-  builds nothing and only points the moving tags, as the branch's `meta.sh` computes them, at the
-  published image of that release (`gh workflow run docker.yml --ref dev -f
-  release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`). `-f dry_run=true` builds both platforms of
-  the ref and checks the image (`/licenses/`, `license --third-party`) without pushing.
+- It builds the release profile for Linux (static musl, x86_64 and aarch64, cargo-zigbuild,
+  plus `soulshale-x86-64-v3` and `soulshale-gnu` for plugins), Windows (x86_64, static C runtime)
+  and macOS (aarch64 and x86_64), one job per binary, packs each platform's binaries with
+  LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt (`scripts/release/package.sh`, template
+  `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and generated
+  notes. Every build job stops after 45 minutes; a stuck job can be re-run alone.
+- Its `docker` job builds the linux/amd64 and linux/arm64 image from the same Linux binaries
+  (`Dockerfile`, `BINARY=prebuilt`), checks it (`/licenses/`, `license --third-party`) and
+  pushes it to Docker Hub with the tags above. The channel tags `beta` and `latest` move only for
+  the newest Minecraft version of `deploy/minecraft-versions.txt`, so an update for an older
+  version does not take them back; a stable release also moves `mc<minecraft>-beta` and `beta`.
+  The Pterodactyl eggs offer every version of that file (see "Pterodactyl eggs").
+- A manual run (`gh workflow run release.yml --ref <branch>`) is a dry run: the archives become
+  workflow artifacts, the image is built and checked, and nothing is published.
+
+`.github/workflows/docker.yml` is for manual Docker Hub runs and compiles inside Docker. With
+`release_tag` it rebuilds that release's image with the branch's Dockerfile; with `release_tag`
+and `retag` it builds nothing and only points the moving tags, as the branch's `meta.sh` computes
+them, at the published image of that release (`gh workflow run docker.yml --ref dev -f
+release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`). `-f dry_run=true` builds both platforms of the
+ref and checks the image without pushing.
 
 THIRD-PARTY-LICENSES comes from `scripts/release/third-party-licenses.py` (needs cargo-about:
 `cargo install --locked cargo-about --features cli`): the licences of every crate in the

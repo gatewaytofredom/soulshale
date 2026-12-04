@@ -7,11 +7,12 @@
   "exported_at": "2026-11-24T00:00:00+00:00",
   "name": "Soulshale",
   "author": "soulshale@hthoene.de",
-  "description": "Soulshale: a Minecraft Java Edition server written in Rust that behaves like Vanilla in game; fast, multithreaded and low on RAM. The startup page shows the essential settings first, then every server.properties and soulshale.toml setting, grouped by area. For only the basic settings use the egg \"Soulshale (Simple)\". The image (Startup page) picks the Minecraft version; \"Latest Minecraft\" follows new versions on the next restart, other new versions appear after re-importing this egg. https://github.com/hthoene/soulshale",
+  "description": "Soulshale: a Minecraft Java Edition server written in Rust that behaves like Vanilla in game; fast, multithreaded and low on RAM. The startup page shows the essential settings first, then every server.properties and soulshale.toml setting, grouped by area. For only the basic settings use the egg \"Soulshale (Simple)\". The image (Startup page) picks the Minecraft version; the default \"Latest Minecraft\" always runs the newest release (the newest beta while no release exists) and follows new versions on the next restart, other new versions appear after re-importing this egg. https://github.com/hthoene/soulshale",
   "features": [
     "eula"
   ],
   "docker_images": {
+    "Latest Minecraft": "thoenehannes/soulshale:latest",
     "Minecraft 26.3 - Beta": "thoenehannes/soulshale:mc26.3-beta",
     "Latest Minecraft - Beta": "thoenehannes/soulshale:beta"
   },
@@ -693,7 +694,7 @@
     },
     {
       "name": "Performance: Memory › Release When Empty",
-      "description": "Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). What a join needs (the advancements, the spawn world's generator) is built again in the background right after the start's release and when a client pings the server list; the rest when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: 60). soulshale.toml: performance.memory.release-when-empty.",
+      "description": "Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). What a join needs (the advancements, the spawn world's generator) is built again in the background right after the start's release and when a client pings the server list (then kept for 5 minutes after the last ping); the rest when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: 60). soulshale.toml: performance.memory.release-when-empty.",
       "env_variable": "SOULSHALE_PERFORMANCE__MEMORY__RELEASE_WHEN_EMPTY",
       "default_value": "",
       "user_viewable": true,
@@ -873,12 +874,22 @@
     },
     {
       "name": "Performance: Chunks › Fast View Fill",
-      "description": "Fills a joining player's view faster, at the pace its client asks for: the first batch goes out the moment the player is placed (Vanilla waits for the next tick), carries all ready chunks around the spawn (as Vanilla sends to an in-process client), and while no batch is unacknowledged a tick's chunks go out as several small batches, so the client's chunks-per-tick estimate settles sooner. The chunks per tick stay within the client's request. Deviation: the client gets chunks earlier than from Vanilla, so a block changed meanwhile arrives as a block update instead of inside the chunk (same world). `false` (the `vanilla` and `technical` profiles) sends Vanilla's one batch per tick, 9 chunks first, from the tick after the join. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.chunks.fast-view-fill.",
+      "description": "Fills a joining player's view faster, at the pace its client asks for: the first batch goes out the moment the player is placed (Vanilla waits for the next tick), carries all ready chunks around the spawn (as Vanilla sends to an in-process client), and while no batch is unacknowledged a tick's chunks go out as several small batches, so the client's chunks-per-tick estimate settles sooner. The chunks per tick stay within the client's request. A chunk goes out once it is full, not once its neighbours are full and it ticks as in Vanilla: sooner where generating or loading is the bottleneck, at the cost of light updates following it. Deviation: the client gets chunks earlier than from Vanilla, so a block or light changed meanwhile arrives as an update instead of inside the chunk (same world). `false` (the `vanilla` and `technical` profiles) sends Vanilla's one batch per tick, 9 chunks first, from the tick after the join, each chunk once it ticks. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.chunks.fast-view-fill.",
       "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__FAST_VIEW_FILL",
       "default_value": "default",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Chunks › Min Chunks Per Tick",
+      "description": "Chunks per tick a player gets at least while chunks are ready for it, whatever its client asks for. The Vanilla client counts the time its chunks spend on the network as its own work, so behind a slow link it asks for only about a seventh of what the link carries and the view fills that much slower. The server still sends no faster than the connection drains. A slow client gets up to this many chunks per tick to process, as from Vanilla before its first answer. `0` (the `vanilla` and `technical` profiles) sends only what the client asks for. Applies to every world. Range: 0 to 64. Empty: the profile's value (paper profile: 9). soulshale.toml: performance.chunks.min-chunks-per-tick.",
+      "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__MIN_CHUNKS_PER_TICK",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,64",
       "field_type": "text"
     },
     {

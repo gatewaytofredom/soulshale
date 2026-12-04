@@ -374,7 +374,7 @@ impl Advancements {
         set.list.shrink_to_fit();
         set.build_tree();
         set.reposition();
-        log::info!("Loaded {} advancements", set.tree_order.len());
+        log::debug!("Loaded {} advancements", set.tree_order.len());
         set
     }
 

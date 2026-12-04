@@ -398,3 +398,24 @@ fn rcon_sees_commands_in_other_dimensions() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+/// #517: a console command that came in while the server started runs in the first tick, like
+/// Vanilla's console input in its first tick: `tick freeze` typed at once stops the game from the
+/// second tick on (the first already runs; it decided so when it began).
+#[test]
+fn console_input_from_the_start_runs_in_the_first_tick() {
+    let (dir, mut server) = start("startup-console", "");
+    let time = server.global.level.game_time();
+    server.handle().console("tick freeze".to_owned());
+    server.take_startup_messages();
+    server.tick_server();
+    assert!(server.global.tick_rate().is_frozen());
+    server.tick_server();
+    assert_eq!(
+        server.global.level.game_time(),
+        time + 1,
+        "only the first tick runs"
+    );
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

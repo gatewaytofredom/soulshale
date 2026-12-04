@@ -1,0 +1,121 @@
+//! `soulshale.chunks`: chunks of a world: how far they are loaded, loading and keeping them,
+//! snapshots for other threads and whole-section batches for world editors.
+
+use super::prelude::*;
+
+decl! {
+    types {}
+    consts {
+        /// How far a chunk is loaded, Vanilla's `FullChunkStatus`.
+        pub mod chunk_state: u32 {
+            /// Not loaded.
+            UNLOADED = 0,
+            /// Loaded at the border: blocks readable, nothing ticks.
+            FULL = 1,
+            /// Blocks tick.
+            BLOCK_TICKING = 2,
+            /// Blocks and entities tick.
+            ENTITY_TICKING = 3,
+        }
+        /// Options of `read` and `write` ([`ChunkData::flags`]).
+        pub mod batch_flag: u32 {
+            /// Loads the chunk first when it is not loaded (generating it if needed); without it
+            /// a chunk that is not loaded fails with [`status::NOT_LOADED`].
+            LOAD = 1,
+            /// Writes with Vanilla's updates for every changed block (neighbour and shape
+            /// updates, `onPlace` and drops). Without it the blocks are set as they are, like a
+            /// world editor's fast mode; block entities, points of interest, heightmaps and
+            /// light follow the new blocks either way.
+            UPDATE = 2,
+        }
+    }
+    structs {
+        /// One 16×16×16 section of a [`ChunkData`]: block states as a palette with 4096
+        /// indices, and the 64 biomes.
+        pub struct ChunkSection {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Section Y (block Y >> 4), inside the world's height.
+            pub y: i32,
+            /// Numeric block states. Reads: room for 4096 entries, `palette_len` set to the
+            /// entries written. Writes: an entry of [`block_state::NONE`] keeps the block that
+            /// is there.
+            pub palette: ItemsMut<BlockState>,
+            /// Entries of `palette` written by a read.
+            pub palette_len: u32,
+            /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x` in section coordinates.
+            /// Empty in a write that changes only biomes; reads always need it.
+            pub indices: ItemsMut<u16>,
+            /// 64 numeric biome ids (the order of `data.registry_entries` for
+            /// `minecraft:worldgen/biome`) at `(y * 4 + z) * 4 + x` in quart coordinates; empty
+            /// to skip them. In writes an entry of `u32::MAX` keeps the biome that is there.
+            pub biomes: ItemsMut<u32>,
+        }
+        /// A batch of whole sections of one chunk for `read` and `write`.
+        pub struct ChunkData {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Chunk X.
+            pub x: i32,
+            /// Chunk Z.
+            pub z: i32,
+            /// Flags from [`batch_flag`].
+            pub flags: u32,
+            /// The sections.
+            pub sections: ItemsMut<ChunkSection>,
+            /// Reads: receives the chunk's block entities as `/data get block` shows them (with
+            /// `x`, `y`, `z` and `id`) as binary NBT: an uncompressed compound with an empty name
+            /// holding the list `block_entities`; null to skip them.
+            pub block_entities_out: *const ByteSink,
+            /// Writes: block entity data in the same binary form, compounds with absolute `x`,
+            /// `y`, `z`, merged after the blocks are written as `/data merge block`; empty for
+            /// none.
+            pub block_entities_in: Bytes,
+            /// Writes: set to the number of blocks that changed.
+            pub changed: u32,
+        }
+    }
+}
+
+interface! {
+    /// Chunks of a world.
+    pub interface Chunks = "soulshale.chunks" (2, 0), export soulshale_chunks {
+        /// How far a chunk is loaded ([`chunk_state`]).
+        fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
+        /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
+        /// only as long as the world keeps it (a ticket keeps it longer).
+        fn load(ctx: Ctx, world: WorldHandle, x: i32, z: i32) [write(world)];
+        /// Force-loads (non-zero) a chunk or ends it, as `/forceload` (saved with the world).
+        fn set_force_loaded(ctx: Ctx, world: WorldHandle, x: i32, z: i32, loaded: Bool) [write(world)];
+        /// Adds (non-zero) or removes the plugin's ticket on a chunk: it stays loaded and
+        /// ticking while a plugin holds one (not saved; dropped when the plugin is disabled).
+        fn set_ticket(ctx: Ctx, world: WorldHandle, x: i32, z: i32, held: Bool) [write(world)];
+        /// Captures a chunk for `capture_nbt`: a full chunk in memory as it is now (a shared
+        /// copy, cheap), any other its saved record. Writes the capture's handle.
+        /// [`status::INVALID_ARGUMENT`] outside the world's coordinate limits.
+        fn capture(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u64 [read(world)];
+        /// Completes a capture: the chunk as Vanilla's chunk NBT, as a region file holds it (a
+        /// named root with an empty name, uncompressed); [`status::NOT_FOUND`] for a chunk
+        /// that was never saved or an unknown handle. Frees the handle, also on failure. From
+        /// any thread but a world's owner: it may wait for storage.
+        fn capture_nbt(plugin: PluginId, capture: u64) -> Bytes [global];
+        /// Reads whole sections of a chunk ([`ChunkData`]: blocks as palette and indices,
+        /// biomes, block entities). [`status::NOT_LOADED`] for a chunk that is not loaded (see
+        /// [`batch_flag::LOAD`]), [`status::INVALID_ARGUMENT`] for a section outside the
+        /// world's height.
+        fn read(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
+        /// Writes whole sections of a chunk ([`ChunkData`]): blocks, biomes and block entity
+        /// data. Light and heightmaps are recomputed; players get each changed section once.
+        /// [`status::INVALID_ARGUMENT`] for an unknown block state or biome id, a palette index
+        /// out of range or a section outside the world's height; nothing is written then.
+        fn write(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
+        /// `read` from a thread that runs no plugin callback (the plugin's own threads): it is
+        /// queued to the world's owner, runs between the world's ticks and the call waits.
+        /// [`status::WRONG_OWNER`] from a callback (waiting there could deadlock).
+        fn read_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
+        /// `write` from a thread that runs no plugin callback, as `read_queued`.
+        fn write_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
+    }
+}
+
+unit!(Chunks);

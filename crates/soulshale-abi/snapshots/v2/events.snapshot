@@ -1,0 +1,654 @@
+abi 2.0
+type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
+const event::PLAYER_JOIN: u32 = 257
+const event::PLAYER_LEAVE: u32 = 258
+const event::PLAYER_LOGIN: u32 = 259
+const event::PLAYER_CHAT: u32 = 260
+const event::PLAYER_COMMAND: u32 = 261
+const event::PLAYERS_MOVED: u32 = 262
+const event::PLAYER_MOVE: u32 = 263
+const event::PLAYER_TELEPORT: u32 = 264
+const event::PLAYER_INTERACT: u32 = 265
+const event::PLAYER_INTERACT_ENTITY: u32 = 266
+const event::PLAYER_ATTACK_ENTITY: u32 = 267
+const event::PLAYER_DROP_ITEM: u32 = 268
+const event::PLAYER_TOGGLE_SNEAK: u32 = 269
+const event::PLAYER_TOGGLE_SPRINT: u32 = 270
+const event::PLAYER_TOGGLE_FLIGHT: u32 = 271
+const event::PLAYER_ITEM_HELD: u32 = 272
+const event::PLAYER_ITEM_CONSUME: u32 = 273
+const event::PLAYER_KICK: u32 = 274
+const event::PLAYER_STATISTIC: u32 = 275
+const event::PLAYER_RESOURCE_PACK: u32 = 276
+const event::PLAYER_SWAP_HANDS: u32 = 277
+const event::PLAYER_EXP_CHANGE: u32 = 278
+const event::PLAYER_LAUNCH_PROJECTILE: u32 = 279
+const event::PLAYER_FISH: u32 = 280
+const event::PLAYER_BED_ENTER: u32 = 281
+const event::PLAYER_BED_LEAVE: u32 = 282
+const event::PLAYER_SPAWN_CHANGE: u32 = 283
+const event::PLAYER_DEATH: u32 = 284
+const event::PLAYER_RESPAWN: u32 = 285
+const event::PLAYER_CHANGE_WORLD: u32 = 286
+const event::PLAYER_GAME_MODE_CHANGE: u32 = 287
+const event::PLAYER_ADVANCEMENT_DONE: u32 = 288
+const event::PLAYER_PLUGIN_MESSAGE: u32 = 289
+const event::ENTITY_DAMAGE: u32 = 513
+const event::ENTITY_DEATH: u32 = 514
+const event::ENTITY_SPAWN: u32 = 515
+const event::ENTITY_DROPS: u32 = 516
+const event::ENTITY_TARGET: u32 = 517
+const event::ENTITY_EXPLODE: u32 = 518
+const event::ENTITY_PICKUP_ITEM: u32 = 519
+const event::ENTITY_TAME: u32 = 520
+const event::ENTITY_BREED: u32 = 521
+const event::ENTITY_PORTAL: u32 = 522
+const event::ENTITY_TRANSFORM: u32 = 523
+const event::ENTITY_RESURRECT: u32 = 524
+const event::SHEEP_DYE_WOOL: u32 = 525
+const event::ENTITY_DROP_ITEM: u32 = 526
+const event::ENTITY_ATTRIBUTE_CHANGE: u32 = 527
+const event::PROJECTILE_LAUNCH: u32 = 769
+const event::PROJECTILE_HIT: u32 = 770
+const event::VEHICLE_ENTER: u32 = 1025
+const event::VEHICLE_EXIT: u32 = 1026
+const event::BLOCK_BREAK: u32 = 1281
+const event::BLOCK_PLACE: u32 = 1282
+const event::BLOCK_DROP: u32 = 1283
+const event::BLOCK_GROW: u32 = 1284
+const event::BLOCK_FORM: u32 = 1285
+const event::BLOCK_SPREAD: u32 = 1286
+const event::BLOCK_FADE: u32 = 1287
+const event::LEAVES_DECAY: u32 = 1288
+const event::BLOCK_FLUID_FLOW: u32 = 1289
+const event::BLOCK_BURN: u32 = 1290
+const event::BLOCK_IGNITE: u32 = 1291
+const event::BLOCK_FERTILIZE: u32 = 1292
+const event::STRUCTURE_GROW: u32 = 1293
+const event::BLOCK_PISTON: u32 = 1294
+const event::SIGN_CHANGE: u32 = 1295
+const event::BLOCK_DISPENSE: u32 = 1296
+const event::INVENTORY_OPEN: u32 = 1537
+const event::INVENTORY_CLICK: u32 = 1538
+const event::INVENTORY_DRAG: u32 = 1539
+const event::INVENTORY_CLOSE: u32 = 1540
+const event::CRAFT_PREPARE: u32 = 1541
+const event::CRAFT_ITEM: u32 = 1542
+const event::ANVIL_PREPARE: u32 = 1543
+const event::FURNACE_SMELT: u32 = 1544
+const event::FURNACE_BURN: u32 = 1545
+const event::FURNACE_EXTRACT: u32 = 1546
+const event::INVENTORY_MOVE_ITEM: u32 = 1547
+const event::ENCHANT_ITEM: u32 = 1548
+const event::BREW: u32 = 1549
+const event::CHUNK_LOAD: u32 = 1793
+const event::CHUNK_UNLOAD: u32 = 1794
+const event::WORLD_SAVE: u32 = 1795
+const event::WEATHER_CHANGE: u32 = 1796
+const event::TIME_SKIP: u32 = 1797
+const event::PORTAL_CREATE: u32 = 1798
+const event::WORLD_LOAD: u32 = 1799
+const event::WORLD_UNLOAD: u32 = 1800
+const event::WORLD_OVERLOAD: u32 = 1801
+const event::BEDROCK_FORM_RESPONSE: u32 = 2305
+const event::FIRST_CUSTOM: u32 = 65536
+const subscribe_flag::IGNORE_CANCELLED: u32 = 1
+const subscribe_flag::NESTED: u32 = 2
+const login_reason::ALLOWED: u32 = 0
+const login_reason::BANNED: u32 = 1
+const login_reason::NOT_WHITELISTED: u32 = 2
+const login_reason::FULL: u32 = 3
+const login_reason::PLUGIN: u32 = 4
+const interact::USE_ON_BLOCK: u32 = 0
+const interact::USE_ITEM: u32 = 1
+const interact::LEFT_CLICK_BLOCK: u32 = 2
+const interact::LEFT_CLICK_AIR: u32 = 3
+const interact::PHYSICAL: u32 = 4
+const teleport_cause::UNKNOWN: u32 = 0
+const teleport_cause::COMMAND: u32 = 1
+const teleport_cause::PLUGIN: u32 = 2
+const teleport_cause::ENDER_PEARL: u32 = 3
+const teleport_cause::CONSUMABLE: u32 = 4
+const teleport_cause::SPECTATE: u32 = 5
+const teleport_cause::END_GATEWAY: u32 = 6
+const teleport_cause::DISMOUNT: u32 = 7
+const resource_pack_status::SUCCESSFULLY_LOADED: u32 = 0
+const resource_pack_status::DECLINED: u32 = 1
+const resource_pack_status::FAILED_DOWNLOAD: u32 = 2
+const resource_pack_status::ACCEPTED: u32 = 3
+const resource_pack_status::DOWNLOADED: u32 = 4
+const resource_pack_status::INVALID_URL: u32 = 5
+const resource_pack_status::FAILED_RELOAD: u32 = 6
+const resource_pack_status::DISCARDED: u32 = 7
+const fish_state::FISHING: u32 = 0
+const fish_state::CAUGHT_ENTITY: u32 = 1
+const fish_state::CAUGHT_FISH: u32 = 2
+const fish_state::IN_GROUND: u32 = 3
+const fish_state::REEL_IN: u32 = 4
+const spawn_reason::DEFAULT: u32 = 0
+const spawn_reason::NATURAL: u32 = 1
+const spawn_reason::CHUNK_GENERATION: u32 = 2
+const spawn_reason::SPAWNER: u32 = 3
+const spawn_reason::STRUCTURE: u32 = 4
+const spawn_reason::BREEDING: u32 = 5
+const spawn_reason::MOB_SUMMONED: u32 = 6
+const spawn_reason::JOCKEY: u32 = 7
+const spawn_reason::EVENT: u32 = 8
+const spawn_reason::CONVERSION: u32 = 9
+const spawn_reason::REINFORCEMENT: u32 = 10
+const spawn_reason::TRIGGERED: u32 = 11
+const spawn_reason::BUCKET: u32 = 12
+const spawn_reason::SPAWN_ITEM_USE: u32 = 13
+const spawn_reason::COMMAND: u32 = 14
+const spawn_reason::DISPENSER: u32 = 15
+const spawn_reason::PATROL: u32 = 16
+const spawn_reason::TRIAL_SPAWNER: u32 = 17
+const spawn_reason::DIMENSION_TRAVEL: u32 = 18
+const spawn_reason::PLUGIN: u32 = 19
+const target_reason::UNKNOWN: u32 = 0
+const target_reason::CLOSEST_PLAYER: u32 = 1
+const target_reason::CLOSEST_ENTITY: u32 = 2
+const target_reason::RETALIATE: u32 = 3
+const target_reason::OWNER: u32 = 4
+const target_reason::DEFEND_VILLAGE: u32 = 5
+const target_reason::FORGET: u32 = 6
+const target_reason::ANGER: u32 = 7
+const target_reason::PLUGIN: u32 = 8
+const portal_kind::NETHER: u32 = 0
+const portal_kind::END: u32 = 1
+const portal_kind::END_GATEWAY: u32 = 2
+const transform_reason::UNKNOWN: u32 = 0
+const transform_reason::CURED: u32 = 1
+const transform_reason::INFECTION: u32 = 2
+const transform_reason::DROWNED: u32 = 3
+const transform_reason::FROZEN: u32 = 4
+const transform_reason::LIGHTNING: u32 = 5
+const transform_reason::PIGLIN_ZOMBIFIED: u32 = 6
+const transform_reason::SHEARED: u32 = 7
+const transform_reason::SPLIT: u32 = 8
+const transform_reason::METAMORPHOSIS: u32 = 9
+const attribute_change::BASE: u32 = 0
+const attribute_change::MODIFIER_ADD: u32 = 1
+const attribute_change::MODIFIER_REMOVE: u32 = 2
+const ignite_cause::UNKNOWN: u32 = 0
+const ignite_cause::FLINT_AND_STEEL: u32 = 1
+const ignite_cause::LAVA: u32 = 2
+const ignite_cause::LIGHTNING: u32 = 3
+const ignite_cause::SPREAD: u32 = 4
+const ignite_cause::FIREBALL: u32 = 5
+const ignite_cause::EXPLOSION: u32 = 6
+const ignite_cause::ARROW: u32 = 7
+const click::PICKUP: u32 = 0
+const click::QUICK_MOVE: u32 = 1
+const click::SWAP: u32 = 2
+const click::CLONE: u32 = 3
+const click::THROW: u32 = 4
+const click::QUICK_CRAFT: u32 = 5
+const click::PICKUP_ALL: u32 = 6
+const drag_type::SPLIT: u32 = 0
+const drag_type::ONE_EACH: u32 = 1
+const drag_type::CLONE: u32 = 2
+const menu_flag::PLUGIN: u32 = 1
+const slot::OUTSIDE: i32 = -999
+struct SubscribeSpec size=40 align=8
+  size: u32 @0
+  kind: u32 @4
+  priority: i32 @8
+  flags: u32 @12
+  run: EventFn @16
+  drop: Option<DropFn> @24
+  user: *mutc_void @32
+struct CustomEvent size=64 align=8
+  header: EventHeader @0
+  name: Str @16
+  source: Str @32
+  data: Bytes @48
+struct PlayerJoinEvent size=80 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  name: Str @32
+  world: WorldHandle @48
+  message: Str @56
+  message_out: *constTextOut @72
+struct LoginEvent size=96 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  name: Str @32
+  address: Str @48
+  reason: u32 @64
+  message: Str @72
+  message_out: *constTextOut @88
+struct PlayerTextEvent size=72 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  name: Str @32
+  text: Str @48
+  text_out: *constTextOut @64
+struct PlayerMove size=64 align=8
+  player: Uuid @0
+  from: Vec3 @16
+  to: Vec3 @40
+struct PlayersMovedEvent size=40 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  moves: Items<PlayerMove> @24
+struct PlayerMoveEvent size=120 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  from: Location @32
+  to: Location @72
+  flags: u32 @112
+struct PlayerTeleportEvent size=120 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  cause: u32 @32
+  from: Location @40
+  to: Location @80
+struct InteractEvent size=80 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  action: u32 @40
+  hand: u32 @44
+  item: ItemStack @48
+  pos: BlockPos @56
+  face: u32 @68
+  state: BlockState @72
+struct InteractEntityEvent size=88 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  entity: Uuid @32
+  hand: u32 @48
+  item: ItemStack @56
+  point: Vec3 @64
+struct PlayerItemEvent size=48 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  item: ItemStack @32
+  hand: u32 @40
+struct PlayerToggleEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  on: Bool @32
+struct ItemHeldEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  slot: u32 @32
+  previous: u32 @36
+struct KickEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  reason: Str @32
+  reason_out: *constTextOut @48
+struct StatisticEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  statistic: Str @32
+  value: i32 @48
+  previous: i32 @52
+struct ResourcePackEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  pack: Uuid @32
+  status: u32 @48
+struct SwapHandsEvent size=48 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  main_hand: ItemStack @32
+  off_hand: ItemStack @40
+struct ExpChangeEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  orb: Uuid @32
+  amount: i32 @48
+struct LaunchProjectileEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  projectile: Key @32
+struct FishEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  state: u32 @32
+struct PlayerBlockEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  pos: BlockPos @40
+  state: BlockState @52
+struct PlayerDeathEvent size=96 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  damage_type: Key @40
+  killer: Uuid @48
+  message: Str @64
+  message_out: *constTextOut @80
+  keep_inventory: Bool @88
+struct PlayerWorldEvent size=80 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  from: WorldHandle @32
+  to: Location @40
+struct GameModeEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  from: u32 @32
+  to: u32 @36
+struct AdvancementEvent size=48 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  advancement: Str @32
+struct PluginMessageEvent size=64 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  channel: Str @32
+  data: Bytes @48
+struct EntityDamageEvent size=88 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  entity: Uuid @24
+  kind: Key @40
+  damage_type: Key @44
+  amount: f32 @48
+  attacker: Uuid @56
+  direct: Uuid @72
+struct EntityDeathEvent size=64 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  entity: Uuid @24
+  kind: Key @40
+  damage_type: Key @44
+  killer: Uuid @48
+struct EntitySpawnEvent size=96 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  reason: u32 @36
+  at: Location @40
+  parent: Uuid @80
+struct EntityDropsEvent size=104 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  entity: Uuid @24
+  kind: Key @40
+  killer: Uuid @48
+  damage_type: Key @64
+  drops: Items<ItemStack> @72
+  drops_out: *constItemsOut @88
+  experience: i32 @96
+struct EntityTargetEvent size=56 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  target: Uuid @32
+  reason: u32 @48
+struct ExplodeEvent size=120 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  source: Uuid @24
+  source_pos: BlockPos @40
+  source_state: BlockState @52
+  center: Vec3 @56
+  radius: f32 @80
+  flags: u32 @84
+  blocks: Items<BlockPos> @88
+  destroy: ItemsMut<u8> @104
+struct PickupEvent size=64 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  item_entity: Uuid @32
+  item: ItemStack @48
+  count: u32 @56
+struct TameEvent size=48 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  owner: Uuid @32
+struct BreedEvent size=88 align=8
+  header: EventHeader @0
+  child: Uuid @16
+  mother: Uuid @32
+  father: Uuid @48
+  breeder: Uuid @64
+  experience: i32 @80
+struct PortalEvent size=120 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  portal: u32 @32
+  from: Location @40
+  to: Location @80
+struct TransformEvent size=64 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  new_entity: Uuid @40
+  new_kind: Key @56
+  reason: u32 @60
+struct EntityEvent size=40 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+struct SheepDyeEvent size=64 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  player: Uuid @32
+  color: Str @48
+struct EntityDropItemEvent size=40 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  item: Key @36
+struct AttributeChangeEvent size=80 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  attribute: Key @36
+  change: u32 @40
+  modifier: Str @48
+  amount: f64 @64
+  operation: u32 @72
+struct ProjectileLaunchEvent size=56 align=8
+  header: EventHeader @0
+  projectile: Uuid @16
+  kind: Key @32
+  shooter: Uuid @40
+struct ProjectileHitEvent size=88 align=8
+  header: EventHeader @0
+  projectile: Uuid @16
+  shooter: Uuid @32
+  entity: Uuid @48
+  pos: BlockPos @64
+  state: BlockState @76
+  face: u32 @80
+struct VehicleEvent size=48 align=8
+  header: EventHeader @0
+  passenger: Uuid @16
+  vehicle: Uuid @32
+struct BlockDropEvent size=88 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  pos: BlockPos @40
+  state: BlockState @52
+  drops: Items<ItemStack> @56
+  drops_out: *constItemsOut @72
+  experience: i32 @80
+struct BlockChangeEvent size=40 align=4
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  old_state: BlockState @32
+  new_state: BlockState @36
+struct FluidFlowEvent size=52 align=4
+  header: EventHeader @0
+  world: WorldHandle @12
+  from: BlockPos @20
+  pos: BlockPos @32
+  old_state: BlockState @44
+  new_state: BlockState @48
+struct IgniteEvent size=72 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  cause: u32 @32
+  entity: Uuid @40
+  player: Uuid @56
+struct StructureGrowEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  player: Uuid @40
+struct PistonEvent size=80 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  extending: Bool @36
+  facing: u32 @40
+  moved: Items<BlockPos> @48
+  broken: Items<BlockPos> @64
+struct SignChangeEvent size=80 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  pos: BlockPos @40
+  front: Bool @52
+  lines: Items<Str> @56
+  lines_out: *constTextOut @72
+struct DispenseEvent size=48 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  item: ItemStack @40
+struct MenuEvent size=96 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  menu_type: Str @32
+  container: u32 @48
+  title: Str @56
+  pos: BlockPos @72
+  has_pos: Bool @84
+  flags: u32 @88
+struct ClickEvent size=88 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  menu_type: Str @32
+  slot: i32 @48
+  button: i32 @52
+  click: u32 @56
+  item: ItemStack @64
+  cursor: ItemStack @72
+  flags: u32 @80
+struct DragEvent size=88 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  menu_type: Str @32
+  slots: Items<i32> @48
+  drag: u32 @64
+  cursor: ItemStack @72
+  flags: u32 @80
+struct CraftPrepareEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  recipe: Str @32
+  result: ItemStack @48
+struct CraftEvent size=64 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  recipe: Str @32
+  result: ItemStack @48
+  click: u32 @56
+  button: i32 @60
+struct AnvilPrepareEvent size=64 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  result: ItemStack @32
+  cost: i32 @40
+  name: Str @48
+struct SmeltEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  input: ItemStack @40
+  result: ItemStack @48
+struct FuelBurnEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  fuel: ItemStack @40
+  burn_ticks: i32 @48
+struct FurnaceExtractEvent size=64 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  pos: BlockPos @32
+  item: ItemStack @48
+  experience: i32 @56
+struct ItemMoveEvent size=96 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  from: Vec3 @24
+  to: Vec3 @48
+  minecart: Uuid @72
+  item: ItemStack @88
+struct EnchantEvent size=80 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  pos: BlockPos @32
+  item: ItemStack @48
+  cost: i32 @56
+  enchantments: Str @64
+struct BrewEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  results: Items<ItemStack> @32
+  results_out: *constItemsOut @48
+struct ChunkEvent size=32 align=4
+  header: EventHeader @0
+  world: WorldHandle @12
+  x: i32 @20
+  z: i32 @24
+  generated: Bool @28
+struct WorldEvent size=20 align=4
+  header: EventHeader @0
+  world: WorldHandle @12
+struct WeatherChangeEvent size=28 align=4
+  header: EventHeader @0
+  world: WorldHandle @12
+  to: u32 @20
+  from: u32 @24
+struct TimeSkipEvent size=32 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  ticks: i64 @24
+struct PortalCreateEvent size=48 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  entity: Uuid @32
+struct WorldLoadEvent size=64 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  dimension: Str @24
+  folder: Str @40
+  save: Bool @56
+struct OverloadEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  level: u32 @20
+  previous: u32 @24
+  mspt: f64 @32
+  sheds: Str @40
+struct FormResponseEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  form: u32 @32
+  closed: Bool @36
+  data: Str @40
+struct Events size=40 align=8
+  subscribe(plugin:PluginId,spec:In<SubscribeSpec>)->u64 [host] @8
+  unsubscribe(plugin:PluginId,handler:u64) [host] @16
+  kind_of(plugin:PluginId,name:Str)->u32 [host] @24
+  fire(plugin:PluginId,ctx:Ctx,kind:u32,data:Bytes)->Bool [host] @32

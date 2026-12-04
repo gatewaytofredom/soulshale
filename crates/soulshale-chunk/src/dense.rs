@@ -243,6 +243,18 @@ impl DenseBlocks {
         (Arc::make_mut(slot), &mut self.non_air[section])
     }
 
+    /// Copies the section arrays nothing else shares into new allocations
+    /// ([`crate::chunk::Chunk::compact`]).
+    pub fn compact(&mut self) {
+        for slot in &mut self.sections {
+            if !Arc::ptr_eq(slot, &self.air) && Arc::strong_count(slot) == 1 {
+                *slot = Arc::new(**slot);
+            }
+        }
+        self.sections = self.sections.clone();
+        self.non_air = self.non_air.clone();
+    }
+
     /// The state at flat `index` for writing; the caller keeps the non-air count right.
     #[inline]
     pub fn slot_mut(&mut self, index: usize) -> &mut BlockStateId {

@@ -481,11 +481,11 @@ fn curl(url: &str, to: Option<&Path>) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-/// Runs a network request up to four times (1, 2, 4 s apart): one dropped connection must not
-/// fail a build.
+/// Runs a network request up to seven times (1, 2, 4, 8, 16, 32 s apart): neither a dropped
+/// connection nor a short rate limit (HTTP 429 while many builds start at once) may fail a build.
 fn retry<T>(url: &str, mut f: impl FnMut() -> Result<T>) -> Result<T> {
     let mut wait = std::time::Duration::from_secs(1);
-    for _ in 0..3 {
+    for _ in 0..6 {
         match f() {
             Ok(v) => return Ok(v),
             Err(e) => {

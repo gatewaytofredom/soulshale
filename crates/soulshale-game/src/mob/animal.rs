@@ -826,7 +826,7 @@ fn own_interact(
                 .mob(target)
                 .is_some_and(|m| m.is_alive() && !m.sheared && !m.baby);
             if ready {
-                shear_sheep(level, ents, env, _cx, target, SoundSource::Players);
+                shear_sheep(level, ents, env, target, SoundSource::Players, stack);
                 let event = crate::level::game_event::events().shear;
                 entity_game_event(ents, env, target, event, Some(player));
                 hurt_held(ents, env, player, hand, 1);
@@ -1052,9 +1052,9 @@ pub(crate) fn shear_sheep(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
-    cx: &mut MobContext,
     target: EntityId,
     source: SoundSource,
+    tool: &ItemStack,
 ) {
     crate::survival::play_entity_sound(
         env.out,
@@ -1070,16 +1070,11 @@ pub(crate) fn shear_sheep(
         return;
     };
     // `dropFromShearingLootTable` while the sheep still has its wool.
-    let drops = {
-        let mut t = super::Tick {
-            level,
-            ents: &mut *ents,
-            env: &mut *env,
-            cx,
-            id: target,
-        };
-        super::fam::brainy::gift_loot(&mut t, "minecraft:shearing/sheep")
-    };
+    let params = super::fam::brainy::InteractionParams::Shearing(tool);
+    let table = "minecraft:shearing/sheep";
+    let drops = super::fam::brainy::interaction_loot(
+        level, ents, env.types, env.random, target, table, &params,
+    );
     for drop in drops {
         for _ in 0..drop.count {
             let Some(m) = ents.mob_mut(target) else {

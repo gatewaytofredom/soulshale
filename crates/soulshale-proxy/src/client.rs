@@ -97,8 +97,11 @@ pub(crate) async fn handle(
     socket: TcpStream,
     addr: SocketAddr,
     guard: ConnectionGuard,
+    read_ahead: Vec<u8>,
 ) {
-    let (rx, tx) = link::split(socket, shared.config().compression_level);
+    let (mut rx, tx) = link::split(socket, shared.config().compression_level);
+    // Bytes that came with a PROXY protocol header.
+    rx.decoder.push(&read_ahead);
     run(shared, rx, tx, addr, guard, None).await;
 }
 
@@ -187,6 +190,14 @@ async fn pre_play(
     let flush = limits.read_timeout;
     let ServerboundHandshake::Intention(hs) =
         recv(rx, deadline, ServerboundHandshake::decode).await?;
+    // Forge and similar clients append data after a NUL; a trailing dot is a FQDN.
+    let host = hs
+        .host
+        .split('\0')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     if hs.intent == Intent::Status {
         *state = State::Status;
         rx.set_state(State::Status);
@@ -195,7 +206,7 @@ async fn pre_play(
         else {
             return Err(Error::Invalid("expected status request").into());
         };
-        let json = shared.status.get();
+        let json = shared.status_json(&host).await;
         // Clients of an accepted older version see the proxy as compatible.
         let json = if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION
             && config.multiversion.version(hs.protocol_version).is_some()
@@ -245,14 +256,6 @@ async fn pre_play(
             "Connection throttled! Please wait before reconnecting.",
         ));
     }
-    // Forge and similar clients append data after a NUL; a trailing dot is a FQDN.
-    let host = hs
-        .host
-        .split('\0')
-        .next()
-        .unwrap_or_default()
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
 
     let ServerboundLogin::Hello(hello) = recv(rx, deadline, ServerboundLogin::decode).await? else {
         return Err(Error::Invalid("expected login hello").into());
@@ -288,7 +291,8 @@ async fn pre_play(
         rx.decoder.enable_encryption(&secret);
         tx.encoder.enable_encryption(&secret);
         let hash = server_hash("", &secret, keys.public_der());
-        authenticate(shared, hello.name, hash).await?
+        let ip = config.prevent_client_proxy_connections.then(|| addr.ip());
+        authenticate(shared, hello.name, hash, ip).await?
     } else {
         GameProfile {
             id: Uuid::offline(&hello.name),
@@ -298,6 +302,9 @@ async fn pre_play(
     };
 
     let (control, orders) = tokio::sync::mpsc::channel(CONTROL_QUEUE);
+    if config.kick_existing_players {
+        replace_existing(shared, &profile, deadline).await;
+    }
     let registered = {
         let Ok(mut players) = shared.players.lock() else {
             return Err(End::Closed);
@@ -342,10 +349,39 @@ async fn pre_play(
     Ok(Some((profile, host, registered, orders)))
 }
 
+/// `kick-existing-players`: disconnects the player's earlier connection and waits (until
+/// `deadline`) for it to leave the player table.
+async fn replace_existing(shared: &Shared, profile: &GameProfile, deadline: Instant) {
+    let old = shared
+        .players
+        .lock()
+        .ok()
+        .and_then(|players| players.get(&profile.id).map(|p| p.control.clone()));
+    let Some(old) = old else {
+        return;
+    };
+    let reason = Component::translatable("multiplayer.disconnect.duplicate_login", vec![]);
+    if !matches!(
+        tokio::time::timeout_at(deadline, old.send(Control::Kick(reason))).await,
+        Ok(Ok(()))
+    ) {
+        return;
+    }
+    while Instant::now() < deadline
+        && shared
+            .players
+            .lock()
+            .is_ok_and(|players| players.contains_key(&profile.id))
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 async fn authenticate(
     shared: &Arc<Shared>,
     name: String,
     hash: String,
+    ip: Option<std::net::IpAddr>,
 ) -> Result<GameProfile, End> {
     let _permit = shared
         .auth_permits
@@ -354,7 +390,7 @@ async fn authenticate(
         .map_err(|_| End::Closed)?;
     let auth = Arc::clone(&shared.authenticator);
     let task = tokio::task::spawn_blocking(move || {
-        let r = auth.authenticate(&name, &hash, None);
+        let r = auth.authenticate(&name, &hash, ip);
         (name, r)
     });
     let (name, result) = task.await.map_err(|_| End::Closed)?;
