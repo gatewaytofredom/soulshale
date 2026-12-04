@@ -39,3 +39,14 @@ ctx.player(uuid).open(&menu)?;
 Clicks arrive as `event::InventoryClick` (cancel to keep the menu as it is), closing as
 `event::InventoryClose`. `menu_slot`, `set_menu_slot` and `close_menu` change an open menu.
 The example `shop-menu` shows a complete shop.
+
+Since `soulshale.inventories` 2.1:
+
+- `create_container(size)` makes a container of up to 54 slots that lives outside any world
+  until `release_container`. A menu opened over it (`MenuSpec::container`) shows its slots;
+  all players looking at it share them, as on Paper with one inventory opened for several
+  players, and what players put in stays when they close the menu. `container_slot` and
+  `set_container_slot` read and change it from any thread, also inside events;
+  `container_version` changes with every change, so a plugin can tell when to read again.
+- `set_menu_title` changes the title of an open menu (`InventoryView.setTitle`).
+- `menu_cursor` and `set_menu_cursor` read and set the stack on the player's cursor.

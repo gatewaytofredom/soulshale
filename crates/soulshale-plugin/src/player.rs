@@ -303,6 +303,7 @@ impl Menu {
             menu_type: abi::Str::new(&self.kind),
             title: self.title.raw(),
             items: abi::Items::new(&items),
+            container: 0,
         };
         raw::inventories::open_menu(ctx, player, &spec)
     }

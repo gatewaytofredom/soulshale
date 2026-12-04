@@ -4323,9 +4323,14 @@ struct SsMenuSpec {
      */
     SsText title;
     /**
-     * The items.
+     * The items (ignored with a `container`).
      */
     SsItems_SlotItem items;
+    /**
+     * Since 2.1. A container of `create_container` whose slots the menu shows and
+     * changes, shared with every other menu over it; 0: the menu's own `items`.
+     */
+    uint64_t container;
 };
 
 /**
@@ -5947,7 +5952,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 0
+#define SS_INVENTORIES_MINOR 1
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -5982,6 +5987,44 @@ struct SsInventories {
      * Closes the player's open menu.
      */
     SsStatus (*close_menu)(SsContext *ctx, SsUuid player);
+    /**
+     * Since 2.1. Creates a container of `size` empty slots (at most 54) that plugin menus
+     * show (`MenuSpec::container`): every viewer's menu shows and changes the same slots,
+     * and they stay when the menus close. Returns its handle; it lives until released.
+     */
+    SsStatus (*create_container)(SsPluginId plugin, uint32_t size, uint64_t *out);
+    /**
+     * Since 2.1. Releases a container: menus open over it keep it until they close.
+     */
+    SsStatus (*release_container)(SsPluginId plugin, uint64_t container);
+    /**
+     * Since 2.1. A copy of the stack in a slot of a container.
+     */
+    SsStatus (*container_slot)(SsPluginId plugin, uint64_t container, uint32_t slot, SsItemStack *out);
+    /**
+     * Since 2.1. Puts a copy of a stack into a slot of a container; the menus over it show
+     * it with their next tick. Callable from any thread and inside events.
+     */
+    SsStatus (*set_container_slot)(SsPluginId plugin, uint64_t container, uint32_t slot, SsItemStack stack);
+    /**
+     * Since 2.1. The version of a container's slots: it changes with every change, by
+     * plugins or by clicks.
+     */
+    SsStatus (*container_version)(SsPluginId plugin, uint64_t container, uint64_t *out);
+    /**
+     * Since 2.1. Changes the title of the player's open menu (`InventoryView.setTitle`):
+     * the screen opens again with it and keeps its slots and cursor.
+     */
+    SsStatus (*set_menu_title)(SsContext *ctx, SsUuid player, SsText title);
+    /**
+     * Since 2.1. A copy of the stack on the player's cursor (in its open menu or its own
+     * inventory).
+     */
+    SsStatus (*menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack *out);
+    /**
+     * Since 2.1. Puts a copy of a stack on the player's cursor and sends it.
+     */
+    SsStatus (*set_menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack stack);
 };
 
 /**

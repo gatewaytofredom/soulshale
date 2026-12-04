@@ -760,6 +760,13 @@ mod v2_fakes {
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_inventories,
         soulshale_abi::v2::inventories,
+        global,
+        v2::InventoriesGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_inventories,
+        soulshale_abi::v2::inventories,
         read,
         v2::InventoriesRead,
         FakeWorld
