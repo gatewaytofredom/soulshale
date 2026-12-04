@@ -592,8 +592,8 @@ fn example_plugin_runs_through_the_abi() {
         Some(1)
     );
     host.run_world_tasks(&mut overworld, 0);
-    let food = soulshale_abi::player_prop::FOOD;
-    let saturation = soulshale_abi::player_prop::SATURATION;
+    let food = soulshale_abi::v2::entities::prop::PLAYER_FOOD;
+    let saturation = soulshale_abi::v2::entities::prop::PLAYER_SATURATION;
     assert_eq!(
         overworld.changes,
         [
@@ -613,10 +613,13 @@ fn example_plugin_runs_through_the_abi() {
     );
     // The pig's goal walks it home once it is more than four blocks away.
     let goal = &overworld.goals[0];
-    let mut mob = soulshale_abi::GoalMob {
-        size: soulshale_abi::size_of::<soulshale_abi::GoalMob>(),
+    let mut mob = soulshale_abi::v2::ai::GoalMob {
+        size: soulshale_abi::size_of::<soulshale_abi::v2::ai::GoalMob>(),
         mob: soulshale_abi::Uuid::from_u128(42),
-        world: 0,
+        world: soulshale_abi::v2::WorldHandle {
+            index: 0,
+            generation: 0,
+        },
         pos: soulshale_abi::Vec3 {
             x: 4.5,
             y: 65.0,
@@ -883,10 +886,13 @@ fn example_plugin_runs_through_the_abi() {
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 
-    use soulshale_abi::v2::WorldHandle;
-    use soulshale_plugin_host::v2::{self, Owned, Subject};
+    use soulshale_abi::v2::ai::GoalSpec;
+    use soulshale_abi::v2::entities::{AttributeModifier, EffectSpec, SpawnSpec};
+    use soulshale_abi::v2::{DataValue, Key, Location, Str, Uuid, Value, Vec3, WorldHandle};
+    use soulshale_plugin_host::v2::{self, Owned, Subject, keys, persistent};
+    use soulshale_plugin_host::{PluginGoal, Text};
 
-    use super::{FakeServer, FakeWorld};
+    use super::{FakeServer, FakeWorld, PLAYER};
 
     impl v2::BedrockGlobal for FakeServer {}
     impl v2::BlocksGlobal for FakeServer {}
@@ -903,13 +909,136 @@ mod v2_fakes {
     impl v2::ServerGlobal for FakeServer {}
     impl v2::WorldsGlobal for FakeServer {}
     impl v2::AiRead for FakeWorld {}
-    impl v2::AiWrite for FakeWorld {}
+    impl v2::AiWrite for FakeWorld {
+        fn add_goal(&mut self, mob: Uuid, goal: &GoalSpec) -> v2::Result<u64> {
+            let goal = PluginGoal::of_caller(goal)?;
+            self.changes.push(format!(
+                "goal {} priority={} flags={}",
+                mob.to_u128(),
+                goal.priority(),
+                goal.flags()
+            ));
+            self.goals.push(goal);
+            Ok(self.goals.len() as u64)
+        }
+    }
     impl v2::BlocksRead for FakeWorld {}
     impl v2::BlocksWrite for FakeWorld {}
     impl v2::ChunksRead for FakeWorld {}
     impl v2::ChunksWrite for FakeWorld {}
-    impl v2::EntitiesRead for FakeWorld {}
-    impl v2::EntitiesWrite for FakeWorld {}
+    impl v2::EntitiesRead for FakeWorld {
+        fn location(&self, entity: Uuid) -> v2::Result<Location> {
+            if entity.to_u128() != PLAYER {
+                return Err(v2::Error::not_found("no such entity"));
+            }
+            Ok(Location {
+                world: self.handle(),
+                pos: Vec3 {
+                    x: 1.0,
+                    y: 64.0,
+                    z: 2.0,
+                },
+                yaw: 0.0,
+                pitch: 0.0,
+            })
+        }
+
+        fn data(&self, entity: Uuid, key: &str, out: &mut dyn FnMut(&DataValue)) -> v2::Result<()> {
+            if entity.to_u128() != PLAYER {
+                return Err(v2::Error::not_found("no such entity"));
+            }
+            let key = persistent::key(key)?;
+            let tag = self
+                .data
+                .get(&key)
+                .ok_or_else(|| v2::Error::not_found("no value"))?;
+            persistent::deliver(tag, out);
+            Ok(())
+        }
+
+        fn data_keys(&self, entity: Uuid, out: &mut dyn FnMut(&Str)) -> v2::Result<()> {
+            if entity.to_u128() != PLAYER {
+                return Err(v2::Error::not_found("no such entity"));
+            }
+            for (k, _) in self.data.iter() {
+                out(&Str::new(k));
+            }
+            Ok(())
+        }
+    }
+
+    impl v2::EntitiesWrite for FakeWorld {
+        fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> v2::Result<Uuid> {
+            let kind = keys::require(spec.kind)?;
+            // SAFETY: the plugin's string is valid for the call.
+            let text = unsafe { std::slice::from_raw_parts(spec.nbt.ptr, spec.nbt.len) };
+            let nbt =
+                soulshale_nbt::snbt::parse_compound(std::str::from_utf8(text).unwrap()).unwrap();
+            let glowing = nbt.get("Glowing").is_some();
+            let pos = [spec.pos.x, spec.pos.y, spec.pos.z];
+            self.changes
+                .push(format!("spawn {kind} {pos:?} glowing={glowing}"));
+            Ok(Uuid::from_u128(42))
+        }
+
+        fn set(&mut self, _entity: Uuid, prop: u32, value: &Value) -> v2::Result<()> {
+            self.changes.push(format!("prop {prop} {}", value.f));
+            Ok(())
+        }
+
+        fn set_name(&mut self, entity: Uuid, name: Text<'_>) -> v2::Result<()> {
+            let name = (!name.as_str().is_empty()).then(|| name.as_str().to_owned());
+            self.changes
+                .push(format!("name {} {name:?}", entity.to_u128()));
+            Ok(())
+        }
+
+        fn add_modifier(
+            &mut self,
+            entity: Uuid,
+            attribute: Key,
+            modifier: &AttributeModifier,
+        ) -> v2::Result<()> {
+            // SAFETY: the plugin's string is valid for the call.
+            let id = unsafe { std::slice::from_raw_parts(modifier.id.ptr, modifier.id.len) };
+            let id = std::str::from_utf8(id).map_err(|_| v2::Error::invalid("not UTF-8"))?;
+            let id = persistent::key(id)?;
+            let change = Some((modifier.amount, modifier.operation));
+            self.changes.push(format!(
+                "modifier {} {} {id} {change:?}",
+                entity.to_u128(),
+                keys::require(attribute)?
+            ));
+            Ok(())
+        }
+
+        fn add_effect(&mut self, _entity: Uuid, effect: &EffectSpec) -> v2::Result<()> {
+            self.changes.push(format!(
+                "effect {} {}",
+                keys::require(effect.effect)?,
+                effect.duration_ticks
+            ));
+            Ok(())
+        }
+
+        fn set_data(&mut self, entity: Uuid, key: &str, value: &DataValue) -> v2::Result<()> {
+            if entity.to_u128() != PLAYER {
+                return Err(v2::Error::not_found("no such entity"));
+            }
+            let key = persistent::key(key)?;
+            self.data.insert(key, persistent::to_tag(value)?);
+            Ok(())
+        }
+
+        fn remove_data(&mut self, entity: Uuid, key: &str) -> v2::Result<()> {
+            if entity.to_u128() != PLAYER {
+                return Err(v2::Error::not_found("no such entity"));
+            }
+            let key = persistent::key(key)?;
+            self.data.remove(&key);
+            Ok(())
+        }
+    }
     impl v2::InventoriesRead for FakeWorld {}
     impl v2::InventoriesWrite for FakeWorld {}
     impl v2::PlayersRead for FakeWorld {}

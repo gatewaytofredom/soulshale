@@ -1,9 +1,13 @@
-//! Plugin goals ([`abi::GoalSpec`]): an adapter the server's goal selector calls like its own
-//! goals. Calls run on the mob's owner during its AI tick, contained like every plugin call.
+//! Plugin goals ([`abi::GoalSpec`] of `soulshale.ai`): an adapter the server's goal selector
+//! calls like its own goals. Calls run on the mob's owner during its AI tick, contained like
+//! every plugin call.
 
 use std::sync::Arc;
 
-use soulshale_abi::{self as abi, status};
+use soulshale_abi::status;
+use soulshale_abi::v2::{Uuid, ai as abi};
+
+use crate::v2;
 
 use crate::Plugin;
 
@@ -30,8 +34,34 @@ impl std::fmt::Debug for PluginGoal {
 }
 
 impl PluginGoal {
-    pub(crate) fn new(plugin: Arc<Plugin>, spec: abi::GoalSpec) -> PluginGoal {
-        PluginGoal { plugin, spec }
+    /// A goal of the plugin whose owner-bound call runs now. Refuses a spec that is too small
+    /// or names unknown flags; its `drop` runs then.
+    pub fn of_caller(spec: &abi::GoalSpec) -> v2::Result<PluginGoal> {
+        let drop_user = || {
+            if let Some(drop) = spec.drop {
+                // SAFETY: the plugin's drop function for its own user data.
+                unsafe { drop(spec.user) };
+            }
+        };
+        let flags = abi::goal_flag::MOVE
+            | abi::goal_flag::LOOK
+            | abi::goal_flag::JUMP
+            | abi::goal_flag::TARGET;
+        if (spec.size as usize) < size_of::<abi::GoalSpec>() || spec.flags & !flags != 0 {
+            drop_user();
+            return Err(v2::Error::invalid(
+                "the goal spec is too small or has unknown flags",
+            ));
+        }
+        let Some((_, plugin)) = crate::api::calling_plugin().and_then(crate::Inner::resolve) else {
+            drop_user();
+            return Err(v2::Error::wrong_phase());
+        };
+        // From here the goal owns the user data: dropping it frees them.
+        Ok(PluginGoal {
+            plugin,
+            spec: *spec,
+        })
     }
 
     /// The goal's priority (lower runs first).
@@ -93,16 +123,16 @@ impl PluginGoal {
     /// One tick: what the mob does (`actions` 0 when the call failed).
     pub fn tick(&self, mob: &abi::GoalMob) -> abi::GoalAction {
         let mut action = abi::GoalAction {
-            size: abi::size_of::<abi::GoalAction>(),
+            size: v2::table_size::<abi::GoalAction>(),
             actions: 0,
             move_to: mob.pos,
             speed: 1.0,
             look_at: mob.pos,
-            target: abi::Uuid::NIL,
+            target: Uuid::NIL,
         };
         let s = self.plugin.call("a goal", || {
             // SAFETY: as in `check`; the action record is valid for the call.
-            unsafe { (self.spec.tick)(self.spec.user, mob, &mut action) };
+            unsafe { (self.spec.tick)(self.spec.user, mob, &raw mut action) };
             status::OK
         });
         if s != status::OK {

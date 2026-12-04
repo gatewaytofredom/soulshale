@@ -600,9 +600,9 @@ fn attribute_of(entities: &Entities, id: EntityId, name: &str) -> Result<Attribu
 }
 
 /// `/attribute ... base get` and `/attribute ... get`.
-pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<(f64, f64)> {
+pub(super) fn attribute(w: &impl ReadWorld, entity: u128, name: &str) -> Result<(f64, f64)> {
     use soulshale_game::effect::attribute_map as map;
-    let entities = w.0.entities();
+    let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
     let base = map::base(entities, id, a).map_err(|_| status::INVALID_ARGUMENT)?;
@@ -610,24 +610,34 @@ pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result
     Ok((base, value))
 }
 
-/// `AttributeInstance.getModifiers` as the JSON of `entity_attribute_modifiers`.
-pub(super) fn attribute_modifiers(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<String> {
+/// `AttributeInstance.getModifiers`: each modifier's id, amount and [`attribute_op`].
+pub(super) fn modifiers(
+    w: &impl ReadWorld,
+    entity: u128,
+    name: &str,
+    out: &mut dyn FnMut(&str, f64, u32),
+) -> Result<()> {
     use soulshale_game::effect::attribute_map as map;
-    let entities = w.0.entities();
+    let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
-    let list: Vec<serde_json::Value> = map::modifiers_of(entities, id, a)
-        .map_err(|_| status::INVALID_ARGUMENT)?
-        .iter()
-        .map(|m| {
-            let op = match m.operation {
-                Operation::AddValue => attribute_op::ADD_VALUE,
-                Operation::AddMultipliedBase => attribute_op::ADD_MULTIPLIED_BASE,
-                Operation::AddMultipliedTotal => attribute_op::ADD_MULTIPLIED_TOTAL,
-            };
-            serde_json::json!({ "id": &*m.id, "amount": m.amount, "operation": op })
-        })
-        .collect();
+    for m in map::modifiers_of(entities, id, a).map_err(|_| status::INVALID_ARGUMENT)? {
+        let op = match m.operation {
+            Operation::AddValue => attribute_op::ADD_VALUE,
+            Operation::AddMultipliedBase => attribute_op::ADD_MULTIPLIED_BASE,
+            Operation::AddMultipliedTotal => attribute_op::ADD_MULTIPLIED_TOTAL,
+        };
+        out(&m.id, m.amount, op);
+    }
+    Ok(())
+}
+
+/// The modifiers of an attribute as the JSON of ABI 1's `entity_attribute_modifiers`.
+pub(super) fn attribute_modifiers(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<String> {
+    let mut list = Vec::new();
+    modifiers(w, entity, name, &mut |id, amount, operation| {
+        list.push(serde_json::json!({ "id": id, "amount": amount, "operation": operation }));
+    })?;
     Ok(serde_json::Value::Array(list).to_string())
 }
 
@@ -781,18 +791,18 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
 #[derive(Debug)]
 struct GoalAdapter {
     goal: PluginGoal,
-    world: u32,
+    world: soulshale_abi::v2::WorldHandle,
 }
 
 impl GoalAdapter {
-    fn view(&self, m: &GoalMob) -> abi::GoalMob {
+    fn view(&self, m: &GoalMob) -> soulshale_abi::v2::ai::GoalMob {
         let vec = |p: [f64; 3]| abi::Vec3 {
             x: p[0],
             y: p[1],
             z: p[2],
         };
-        abi::GoalMob {
-            size: abi::size_of::<abi::GoalMob>(),
+        soulshale_abi::v2::ai::GoalMob {
+            size: abi::size_of::<soulshale_abi::v2::ai::GoalMob>(),
             mob: abi::Uuid::from_u128(m.mob),
             world: self.world,
             pos: vec(m.pos),
@@ -857,7 +867,7 @@ fn runs_goals(kind: Kind) -> bool {
 /// `GoalSelector.addGoal` of a plugin goal (after the mob's Vanilla goals): `UNSUPPORTED` for
 /// a mob without a goal selector, `ERROR` when its selector is full.
 pub(super) fn add_goal(w: &mut PluginWorld<'_>, mob: u128, goal: PluginGoal) -> Result<u64> {
-    let world = u32::from(w.0.id().0);
+    let world = soulshale_plugin_host::v2::Owned::handle(w);
     let entities = w.0.entities_mut();
     let id = mob_id(entities, mob)?;
     if !entities.mob(id).is_some_and(|m| runs_goals(m.kind)) {

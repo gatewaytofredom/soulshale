@@ -1,26 +1,10 @@
 //! The host functions added with ABI 1.27: plugin NPCs (mobs and player NPCs a plugin
-//! controls), straight movement and melee attacks of mobs.
+//! controls), straight movement and melee attacks of mobs; on `soulshale.ai`.
 
 use soulshale_abi::{self as abi, Status, status};
 
-use super::{arg, done, name_arg, on_world, valid_pos, write};
-use crate::NpcSpawn;
-
-/// The longest properties JSON of a player NPC (a skin's texture is about 1 KiB).
-const MAX_PROPERTIES: usize = 1 << 16;
-
-/// A player NPC's profile name: 1 to 16 characters without control characters.
-fn valid_profile_name(name: &str) -> bool {
-    (1..=16).contains(&name.chars().count()) && !name.chars().any(char::is_control)
-}
-
-fn properties<'a>(s: abi::Str) -> Result<&'a str, Status> {
-    let p = arg(s)?;
-    if p.len() > MAX_PROPERTIES {
-        return Err(status::INVALID_ARGUMENT);
-    }
-    Ok(p)
-}
+use super::{name_arg, on_world, v2_status, write};
+use crate::v2;
 
 /// `npc_spawn` (ABI 1.27).
 pub(crate) unsafe extern "C" fn npc_spawn(
@@ -37,36 +21,28 @@ pub(crate) unsafe extern "C" fn npc_spawn(
         if (spec.size as usize) < size_of::<abi::NpcSpec>() {
             return status::INVALID_ARGUMENT;
         }
-        let (Ok(kind), Ok(name), Ok(props)) = (
-            name_arg(spec.entity_type),
-            arg(spec.name),
-            properties(spec.properties),
-        ) else {
+        let Some(kind) = name_arg(spec.entity_type)
+            .ok()
+            .and_then(|k| v2::keys::intern(k).ok())
+        else {
             return status::INVALID_ARGUMENT;
         };
-        let pos = [spec.pos.x, spec.pos.y, spec.pos.z];
-        if !valid_pos(pos) || !spec.yaw.is_finite() || !spec.pitch.is_finite() {
-            return status::INVALID_ARGUMENT;
-        }
-        let player = kind == "minecraft:player" || kind == "player";
-        if player && !valid_profile_name(name) {
-            return status::INVALID_ARGUMENT;
-        }
-        let uuid = spec.uuid.to_u128();
-        let npc = NpcSpawn {
+        let handle = v2::Owned::handle(w.v2());
+        let npc = abi::v2::ai::NpcSpec {
+            size: v2::table_size::<abi::v2::ai::NpcSpec>(),
             kind,
-            pos,
+            pos: spec.pos,
             yaw: spec.yaw,
             pitch: spec.pitch,
-            uuid: (uuid != 0).then_some(uuid),
-            name,
-            properties: props,
+            uuid: spec.uuid,
+            name: spec.name,
+            properties: spec.properties,
             flags: spec.flags,
         };
-        match w.spawn_npc(&npc) {
+        match v2::AiWrite::spawn_npc(w.v2(), handle, &npc) {
             Ok(_) if out.is_null() => status::OK,
-            Ok(uuid) => write(out, abi::Uuid::from_u128(uuid)),
-            Err(s) => s,
+            Ok(uuid) => write(out, uuid),
+            Err(e) => e.code,
         }
     })
 }
@@ -80,13 +56,13 @@ pub(crate) unsafe extern "C" fn npc_set_profile(
     props: abi::Str,
 ) -> Status {
     on_world(raw, world, |w| {
-        let (Ok(name), Ok(props)) = (arg(name), properties(props)) else {
+        let (Ok(name), Ok(props)) = (super::arg(name), super::arg(props)) else {
             return status::INVALID_ARGUMENT;
         };
-        if !valid_profile_name(name) {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.set_npc_profile(npc.to_u128(), name, props))
+        v2_status(
+            v2::AiWrite::set_npc_profile(w.v2(), npc, name, props),
+            |()| status::OK,
+        )
     })
 }
 
@@ -99,11 +75,9 @@ pub(crate) unsafe extern "C" fn mob_move_to(
     speed: f64,
 ) -> Status {
     on_world(raw, world, |w| {
-        let to = [to.x, to.y, to.z];
-        if !valid_pos(to) || !speed.is_finite() || !(0.0..=100.0).contains(&speed) {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.move_to(mob.to_u128(), to, speed))
+        v2_status(v2::AiWrite::move_to(w.v2(), mob, to, speed), |()| {
+            status::OK
+        })
     })
 }
 
@@ -116,13 +90,10 @@ pub(crate) unsafe extern "C" fn entity_attack(
     out: *mut u32,
 ) -> Status {
     on_world(raw, world, |w| {
-        if mob.to_u128() == target.to_u128() {
-            return status::INVALID_ARGUMENT;
-        }
-        match w.attack(mob.to_u128(), target.to_u128()) {
+        match v2::AiWrite::attack(w.v2(), mob, target) {
             Ok(_) if out.is_null() => status::OK,
             Ok(hit) => write(out, u32::from(hit)),
-            Err(s) => s,
+            Err(e) => e.code,
         }
     })
 }
