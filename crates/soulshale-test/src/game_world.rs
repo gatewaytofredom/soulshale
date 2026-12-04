@@ -3190,6 +3190,7 @@ impl GameWorld {
             // The parity server keeps `MinecraftServer.allowFlight()`'s default.
             allow_flight: true,
             may_fly: false,
+            chunks: None,
         };
         let ids: Vec<EntityId> = self.clients.iter().map(|c| c.id).collect();
         let mut players = std::mem::take(&mut self.level.entities.players);

@@ -113,6 +113,8 @@ pub struct MoveContext<'a> {
     pub allow_flight: bool,
     /// This player may float ([`super::floating::may_fly`]).
     pub may_fly: bool,
+    /// The chunks the player was sent, for `movement.unsent-chunk-check` (`None`: no check).
+    pub chunks: Option<&'a super::chunks::PlayerChunks>,
 }
 
 impl std::fmt::Debug for MoveContext<'_> {
@@ -578,6 +580,21 @@ impl Movement {
         true
     }
 
+    /// `movement.unsent-chunk-check`: the move from `from` to `target` leads into a chunk the
+    /// client has no terrain of. Not for spectators, nor when the player does not move.
+    fn lacks_terrain(ctx: MoveContext<'_>, from: Vec3, target: Vec3) -> bool {
+        use soulshale_base::math::floor;
+        ctx.rules.unsent_chunk_check
+            && !ctx.no_physics
+            && target != from
+            && ctx.chunks.is_some_and(|chunks| {
+                chunks.lacks_terrain(soulshale_base::ChunkPos::new(
+                    floor(target.x) >> 4,
+                    floor(target.z) >> 4,
+                ))
+            })
+    }
+
     /// `shouldCheckPlayerMovement`: the game rules, and the server's own switches on top.
     fn should_check_movement(ctx: MoveContext<'_>, fall_flying: bool) -> bool {
         ctx.movement_check
@@ -638,6 +655,12 @@ impl Movement {
                     return;
                 }
             }
+        }
+        if Self::lacks_terrain(ctx, body.pos, target) {
+            log::debug!("Player held: it moved into a chunk it was not sent yet");
+            let pos = body.pos;
+            self.teleport(body, pos, y_rot, x_rot, sink);
+            return;
         }
         let from = body.pos;
         let was_on_ground = body.on_ground;
@@ -1154,6 +1177,7 @@ mod tests {
             ahead: None,
             allow_flight: true,
             may_fly: false,
+            chunks: None,
         }
     }
 
@@ -1338,5 +1362,87 @@ mod tests {
                 "{profile:?} after {elapsed_ms} ms"
             );
         }
+    }
+
+    /// Serves only the chunk at its position.
+    struct OnlyChunk(soulshale_base::ChunkPos);
+
+    impl crate::player::chunks::ChunkSource for OnlyChunk {
+        fn chunk_packet(&self, pos: soulshale_base::ChunkPos) -> Option<Arc<SharedPacket>> {
+            (pos == self.0).then(|| Arc::new(SharedPacket::new(vec![0])))
+        }
+    }
+
+    /// `movement.unsent-chunk-check`: a move into a chunk the client was not sent is held
+    /// (teleported back, so the client cannot fall through the missing ground) until the
+    /// chunk went out; spectators are not held, and without the rule the move is accepted.
+    #[test]
+    fn moves_into_unsent_chunks_are_held() {
+        use crate::player::chunks::PlayerChunks;
+        use soulshale_base::ChunkPos;
+        let world = World::default();
+        let sink = Sink::default();
+        let mut chunks = PlayerChunks::new(false);
+        chunks.update_view(ChunkPos::new(0, 0), 2, &sink);
+        let walk = |rules: &MovementRules,
+                    chunks: &PlayerChunks,
+                    no_physics: bool,
+                    x: f64|
+         -> (Body, bool) {
+            let (mut movement, mut body) = start();
+            let ctx = MoveContext {
+                chunks: Some(chunks),
+                no_physics,
+                ..ctx(rules, &world)
+            };
+            let request = MoveRequest {
+                pos: Some(Vec3::new(x, 64.0, 0.5)),
+                rot: None,
+                on_ground: true,
+                horizontal_collision: false,
+            };
+            movement
+                .handle_move(request, &mut body, ctx, &sink)
+                .unwrap();
+            (body, movement.awaiting_teleport())
+        };
+        let rules = rules();
+        assert!(rules.unsent_chunk_check, "on in the vanilla profile");
+        let start = Vec3::new(0.5, 64.0, 0.5);
+        // Nothing sent yet: held, also within the player's own chunk.
+        assert_eq!(
+            walk(&rules, &chunks, false, 0.8),
+            (
+                Body {
+                    pos: start,
+                    ..start_body()
+                },
+                true
+            )
+        );
+        // The own chunk went out: moves in it pass, moves into the unsent neighbour are held.
+        chunks.send_next_chunks(&OnlyChunk(ChunkPos::new(0, 0)), &sink);
+        let (body, held) = walk(&rules, &chunks, false, 0.8);
+        assert!(!held);
+        assert!((body.pos.x - 0.8).abs() < 1e-9);
+        assert_eq!(walk(&rules, &chunks, false, -0.2).0.pos, start);
+        // Outside the view: held.
+        let mut far = PlayerChunks::new(false);
+        far.update_view(ChunkPos::new(40, 40), 2, &sink);
+        assert!(walk(&rules, &far, false, 0.8).1);
+        // Spectators, and the rule off: accepted.
+        assert!(!walk(&rules, &chunks, true, -0.2).1);
+        let off = MovementRules {
+            unsent_chunk_check: false,
+            ..rules.clone()
+        };
+        assert!(!walk(&off, &chunks, false, -0.2).1);
+        // A plugin's refresh of a sent chunk: the client still has it.
+        assert!(chunks.resend(ChunkPos::new(0, 0)));
+        assert!(!walk(&rules, &chunks, false, 0.8).1);
+    }
+
+    fn start_body() -> Body {
+        start().1
     }
 }

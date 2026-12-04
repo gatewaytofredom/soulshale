@@ -512,6 +512,7 @@ impl Connection {
                 .level
                 .level()
                 .map(|l| -> &dyn crate::mob::physics::Blocks { l }),
+            chunks: Some(&self.chunks),
             ..ctx
         };
         let mv =
