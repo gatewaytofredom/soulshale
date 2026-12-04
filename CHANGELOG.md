@@ -22,6 +22,13 @@ Minecraft Java Edition 26.3.
 - `/plugins` lists plugins that failed to load (missing dependency, wrong plugin API, pin
   mismatch) in red, with the reason on hover.
 
+### Performance and memory
+
+- Chunks load around flying and fast players as fast as before 0.1.0-beta.8 again, nearest
+  first: `performance.chunks.player-max-send-rate` and `player-max-load-rate` are now
+  `"disabled"` in every profile. Their limits made chunks appear in rows at the edge of the view
+  and fall behind a fast player; set a value to throttle fast flights again.
+
 ### Proxy
 
 - Personal worlds (`[worlds]`, off by default): every player can get a server of their own with
