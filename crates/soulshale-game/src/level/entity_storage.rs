@@ -500,6 +500,14 @@ impl Level {
         self.chunks.set_stored_entities(chunk, list);
     }
 
+    /// [`Level::write_entities`] of a chunk whose entities are loaded; one whose entities are
+    /// not loaded yet keeps its stored entities instead of only those that moved in.
+    pub(super) fn write_loaded_entities(&mut self, chunk: ChunkPos) {
+        if self.chunks.entities_loaded(chunk) {
+            self.write_entities(chunk);
+        }
+    }
+
     /// `EntityType.loadEntityRecursive`: an entity with its `Tags` and the passengers stored in
     /// its `Passengers`, each riding it. The created entities are added to `loaded`; `None` if the
     /// entity's kind is not modelled, or with `strict` a passenger's (the caller discards what
@@ -991,16 +999,44 @@ impl Level {
         chunks.sort_unstable_by_key(|c| (c.x, c.z));
         chunks.dedup();
         for chunk in chunks {
-            // Chunks whose entities are still loading keep their stored entities
-            // (`storeChunkSections` of a pending chunk).
-            if self.chunks.visibility(chunk) != Visibility::Hidden
-                && self.chunks.entities_loaded(chunk)
-            {
+            if self.chunks.visibility(chunk) == Visibility::Hidden {
+                self.unload_hidden_entities(chunk);
+            } else if self.chunks.entities_loaded(chunk) {
+                // Chunks whose entities are still loading keep their stored entities
+                // (`storeChunkSections` of a pending chunk).
                 self.write_entities(chunk);
             }
         }
         let store = &self.entities.store;
         self.entity_nbt.retain(|&id, _| store.contains(id));
+    }
+
+    /// `processChunkUnload` of a hidden chunk at a save: entities moved into it (a teleport, a
+    /// plugin) join its stored entities, which load first like Vanilla's `requestChunkLoad`
+    /// of a fresh chunk, and are written back and removed with them. A chunk that is not
+    /// loaded loads here (Vanilla reads only its entity record); one that cannot load keeps
+    /// them live.
+    fn unload_hidden_entities(&mut self, chunk: ChunkPos) {
+        let store = &self.entities.store;
+        let any = store
+            .sections()
+            .in_chunk(chunk.x, chunk.z)
+            .any(|id| store.get(id).is_some_and(|e| e.kind() != ids::PLAYER));
+        if !any {
+            return;
+        }
+        if !self.chunks.is_loaded_full(chunk) {
+            self.chunks.load_now(chunk);
+            if !self.chunks.is_loaded_full(chunk) {
+                return;
+            }
+        }
+        if !self.chunks.entities_loaded(chunk) {
+            self.load_entities(chunk);
+        }
+        self.write_entities(chunk);
+        self.remove_entities(chunk);
+        self.chunks.set_entities_loaded(chunk, false);
     }
 }
 
