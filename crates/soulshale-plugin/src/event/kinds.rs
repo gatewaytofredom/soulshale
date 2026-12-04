@@ -314,6 +314,16 @@ impl EventKind for PlayerPluginMessage {
     type Event<'a> = PluginMessageEvent<'a>;
 }
 
+///  Since 2.1. A player clicked a dialog button or link with a custom action
+///  (`CustomClickEvent`).
+#[derive(Debug)]
+pub enum PlayerCustomClick {}
+
+impl EventKind for PlayerCustomClick {
+    const KIND: u32 = abi::events::event::PLAYER_CUSTOM_CLICK;
+    type Event<'a> = CustomClickEvent<'a>;
+}
+
 ///  An entity is about to take damage (`EntityDamageEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityDamage {}

@@ -224,7 +224,8 @@ impl DataPacks {
             None => (None, None),
         };
         let functions = functions::load(global, &opened);
-        let advancements = crate::commands::load_advancements(&opened);
+        let advancements =
+            crate::commands::load_advancements(&opened, &global.systems.plugin_advancements());
         log::info!("Loaded {} advancements", advancements.len());
         let roots: Vec<std::path::PathBuf> = opened
             .iter()

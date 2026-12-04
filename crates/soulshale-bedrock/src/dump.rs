@@ -91,3 +91,32 @@ impl Dump {
         ok.is_ok()
     }
 }
+
+/// The last Bedrock packet ids of one direction (disconnect logs).
+#[derive(Debug, Default)]
+pub(crate) struct Recent {
+    ids: [u32; 8],
+    count: usize,
+}
+
+impl Recent {
+    pub(crate) fn push(&mut self, id: u32) {
+        if let Some(slot) = self.ids.get_mut(self.count % 8) {
+            *slot = id;
+        }
+        self.count = self.count.wrapping_add(1);
+    }
+}
+
+impl std::fmt::Display for Recent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let shown = self.count.min(8);
+        write!(f, "{} packets, last [", self.count)?;
+        for i in 0..shown {
+            let at = self.count.wrapping_sub(shown).wrapping_add(i) % 8;
+            let sep = if i == 0 { "" } else { " " };
+            write!(f, "{sep}{}", self.ids.get(at).copied().unwrap_or_default())?;
+        }
+        f.write_str("]")
+    }
+}

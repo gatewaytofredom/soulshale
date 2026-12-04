@@ -49,7 +49,7 @@ impl ConnectionLimiter {
 
 /// The address a connection counts against for the per-IP limit: an IPv6 address by its /64
 /// prefix (one host usually holds a whole /64), an IPv4-mapped IPv6 address as IPv4.
-fn ip_key(ip: IpAddr) -> IpAddr {
+pub fn ip_key(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V4(_) => ip,
         IpAddr::V6(v6) => {
