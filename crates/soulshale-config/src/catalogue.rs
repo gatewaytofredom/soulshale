@@ -257,6 +257,16 @@ rules! {
             /// Vanilla's command for operators. `/plugins` is always there.
             bukkit_commands: bool = "bukkit-commands", Setting, restart = true,
                 vanilla = false, paper = true, spigot = true;
+            /// Commands refused for a broken signature count toward
+            /// `command-spam-threshold-seconds` like any other command (Vanilla counts only
+            /// the commands that pass the signature check).
+            count_refused_commands: bool = "count-refused-commands", Security, restart = true,
+                vanilla = false, paper = true, spigot = true;
+            /// Written books fill in the `nbt`, `score` and `selector` parts of their pages for
+            /// every player who opens them, like Vanilla. Off, only players with permission
+            /// level 2 or more get them filled in; for others the pages stay as written.
+            book_resolution_for_everyone: bool = "book-resolution-for-everyone", Security,
+                restart = true, vanilla = true, paper = false;
         }
         /// Survival: time and weather.
         survival: SurvivalRules = "performance.survival" {
@@ -587,8 +597,8 @@ rules! {
             /// wrongly") or that move into a block are teleported back, like Vanilla's
             /// `handleMovePlayer`. Off accepts every move that passes the other checks.
             wrong_movement_check: bool = "wrong-movement-check", Security, vanilla = true;
-            /// Players floating in the air longer than Vanilla allows are kicked unless
-            /// `allow-flight` is on. Not enforced yet: it needs block collision (milestone 3).
+            /// Players floating in the air (or steering a vehicle through it) longer than
+            /// Vanilla allows are kicked unless `allow-flight` is on.
             flying_kick: bool = "flying-kick", Security, vanilla = true;
         }
         /// World generation: the generator a world is created with. The choice is stored in
