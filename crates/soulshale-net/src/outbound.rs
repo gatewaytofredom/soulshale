@@ -7,6 +7,7 @@
 
 use crate::compression::{self, AutoLevel};
 use crate::sent_log::SentLog;
+use crate::urgent::Urgent;
 use soulshale_multiversion::ClientboundHalf;
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::{
@@ -43,6 +44,8 @@ pub(crate) enum Out {
     /// The player this connection belongs to and its address, the forwarded one behind a
     /// proxy (for the packet tap).
     Player(u128, std::net::SocketAddr),
+    /// Wakes the writer for [`Urgent`] bodies.
+    Wake,
     /// Flush and close the connection.
     Close,
 }
@@ -78,6 +81,8 @@ pub struct Outbound {
     congested: Arc<AtomicBool>,
     /// [`Outbound::close_cause`].
     cause: Arc<OnceLock<String>>,
+    /// What plugins send while a received packet passes their listeners.
+    urgent: Arc<Urgent>,
 }
 
 /// The writer's side of [`Outbound::flush`].
@@ -106,12 +111,14 @@ impl Outbound {
         let flushes = Arc::new(Flushes::default());
         let congested = Arc::new(AtomicBool::new(false));
         let cause = Arc::new(OnceLock::new());
+        let urgent = Arc::new(Urgent::default());
         let rx = OutReceiver {
             rx,
             closed: Arc::clone(&closed),
             flushes: Arc::clone(&flushes),
             congested: Arc::clone(&congested),
             cause: Arc::clone(&cause),
+            urgent: Arc::clone(&urgent),
         };
         (
             Self {
@@ -125,6 +132,7 @@ impl Outbound {
                 flushes,
                 congested,
                 cause,
+                urgent,
             },
             rx,
             queued,
@@ -180,10 +188,33 @@ impl Outbound {
     }
 
     /// Queues an encoded body that the listeners of the packet tap do not see (a packet a
-    /// plugin sends past them).
+    /// plugin sends past them). Sent while a received packet of this connection passes the
+    /// listeners, it goes out ahead of the packets they have not seen yet ([`Urgent`]).
     pub fn send_untapped(&self, body: Vec<u8>) -> bool {
         let n = body.len();
-        self.push(Out::Untapped(body), n)
+        if !Urgent::current(self.connection) {
+            return self.push(Out::Untapped(body), n);
+        }
+        if self.closed.load(Ordering::Relaxed) {
+            return false;
+        }
+        self.urgent.push(body);
+        let sent = self.push(Out::Wake, n);
+        if self.flushes.deferred.load(Ordering::Relaxed) {
+            self.flushes.notify.notify_one();
+        }
+        sent
+    }
+
+    /// Shows the listeners of `tap` a received packet of this connection with `f`, in the
+    /// connection's turn ([`Urgent`]); without serverbound listeners just runs `f`.
+    #[inline]
+    pub(crate) fn inbound<R>(&self, tap: &PacketTap, f: impl FnOnce() -> R) -> R {
+        if tap.active(Direction::Serverbound) {
+            self.urgent.inbound(self.connection, f)
+        } else {
+            f()
+        }
     }
 
     /// The connection's number for the packet tap.
@@ -264,6 +295,7 @@ pub(crate) struct OutReceiver {
     flushes: Arc<Flushes>,
     congested: Arc<AtomicBool>,
     cause: Arc<OnceLock<String>>,
+    urgent: Arc<Urgent>,
 }
 
 impl OutReceiver {
@@ -459,6 +491,22 @@ impl OutTap {
     }
 }
 
+/// Runs the listeners on `msg` in the connection's turn and takes the [`Urgent`] bodies sent
+/// before: they go out first, ahead of `msg` and what the listeners sent around it.
+fn ordered(
+    tap: &mut OutTap,
+    urgent: &Urgent,
+    msg: Out,
+    codec: &mut Codec,
+) -> (std::collections::VecDeque<Vec<u8>>, Option<Out>) {
+    let _turn = tap
+        .tap
+        .active(Direction::Clientbound)
+        .then(|| urgent.turn());
+    let msg = tap.filter(msg, codec);
+    (urgent.take(), msg)
+}
+
 /// A packet (`None`: cancelled) with the packets listeners sent around it, as one batch of
 /// uncompressed frames that passes no listener again.
 fn framed(around: &Around, body: Option<&[u8]>, codec: &mut Codec) -> Option<Out> {
@@ -614,7 +662,7 @@ impl Wire {
                 *adapter = Some(a);
                 true
             }
-            Out::State(_) | Out::Player(..) => true,
+            Out::State(_) | Out::Player(..) | Out::Wake => true,
             Out::Close => false,
         }
     }
@@ -744,12 +792,20 @@ pub(crate) async fn tcp_writer(
         more = false;
         while let Some(msg) = next.take() {
             let consumed = msg.queued();
-            if let Some(msg) = tap.filter(msg, &mut wire.codec) {
+            let (early, msg) = ordered(&mut tap, &rx.urgent, msg, &mut wire.codec);
+            let consumed = early
+                .iter()
+                .map(Vec::len)
+                .fold(consumed, usize::saturating_add);
+            for msg in early.into_iter().map(Out::Untapped).chain(msg) {
                 record(&sent, ms, &msg);
                 let closing = matches!(msg, Out::Close);
                 open = wire.write(msg);
-                if !open && !closing {
-                    rx.fail("a packet could not be framed (too large)".to_owned());
+                if !open {
+                    if !closing {
+                        rx.fail("a packet could not be framed (too large)".to_owned());
+                    }
+                    break;
                 }
             }
             queued.fetch_sub(consumed, Ordering::Relaxed);
@@ -823,85 +879,93 @@ pub(crate) async fn virtual_writer(
     let mut adapter: Option<Box<ClientboundHalf>> = None;
     let mut tap = OutTap::new(tap, peer);
     let mut codec = Codec::default();
-    while let Some(msg) = rx.recv().await {
+    'messages: while let Some(msg) = rx.recv().await {
         queued.fetch_sub(msg.queued(), Ordering::Relaxed);
-        let Some(msg) = tap.filter(msg, &mut codec) else {
-            continue;
-        };
-        record(&sent, sent.now_ms(), &msg);
-        let mut more = Vec::new();
-        let body = match msg {
-            Out::Batch(frames, threshold, _) => {
-                let mut bodies = Vec::new();
-                if for_each_body(&frames, threshold, |body| {
-                    match adapter.as_mut() {
-                        Some(a) => {
-                            match a.translate(body) {
-                                Ok(Some(t)) => bodies.push(t.to_vec()),
-                                Ok(None) => {}
-                                Err(e) => untranslatable(a.version(), body, &e),
+        let (early, msg) = ordered(&mut tap, &rx.urgent, msg, &mut codec);
+        let early = early.into_iter().map(|body| {
+            queued.fetch_sub(body.len(), Ordering::Relaxed);
+            Out::Untapped(body)
+        });
+        for msg in early.chain(msg) {
+            record(&sent, sent.now_ms(), &msg);
+            let mut more = Vec::new();
+            let body = match msg {
+                Out::Batch(frames, threshold, _) => {
+                    let mut bodies = Vec::new();
+                    if for_each_body(&frames, threshold, |body| {
+                        match adapter.as_mut() {
+                            Some(a) => {
+                                match a.translate(body) {
+                                    Ok(Some(t)) => bodies.push(t.to_vec()),
+                                    Ok(None) => {}
+                                    Err(e) => untranslatable(a.version(), body, &e),
+                                }
+                                while let Some(t) = a.pending() {
+                                    bodies.push(t.to_vec());
+                                }
                             }
-                            while let Some(t) = a.pending() {
-                                bodies.push(t.to_vec());
-                            }
+                            None => bodies.push(body.to_vec()),
                         }
-                        None => bodies.push(body.to_vec()),
+                        Ok(true)
+                    })
+                    .is_err()
+                    {
+                        break 'messages;
                     }
-                    Ok(true)
-                })
-                .is_err()
-                {
-                    break;
-                }
-                for body in bodies {
-                    if tx.send(body).await.is_err() {
-                        return;
+                    for body in bodies {
+                        if tx.send(body).await.is_err() {
+                            return;
+                        }
                     }
+                    continue;
                 }
-                continue;
+                Out::Body(b) | Out::Untapped(b) => match adapter.as_mut() {
+                    Some(a) => {
+                        let version = a.version();
+                        let t = a
+                            .translate(&b)
+                            .unwrap_or_else(|e| {
+                                untranslatable(version, &b, &e);
+                                None
+                            })
+                            .map(<[u8]>::to_vec);
+                        while let Some(t) = a.pending() {
+                            more.push(t.to_vec());
+                        }
+                        t
+                    }
+                    None => Some(b),
+                },
+                Out::Shared(p) => match adapter.as_mut() {
+                    Some(a) => {
+                        let t = a.translate_shared(&p).map(<[u8]>::to_vec);
+                        while let Some(t) = a.pending() {
+                            more.push(t.to_vec());
+                        }
+                        t
+                    }
+                    None => Some(p.body().to_vec()),
+                },
+                Out::Adapter(a) => {
+                    adapter = Some(a);
+                    continue;
+                }
+                Out::Compression(_)
+                | Out::Encryption(_)
+                | Out::State(_)
+                | Out::Player(..)
+                | Out::Wake => continue,
+                Out::Close => break 'messages,
+            };
+            if let Some(body) = body
+                && tx.send(body).await.is_err()
+            {
+                break 'messages;
             }
-            Out::Body(b) | Out::Untapped(b) => match adapter.as_mut() {
-                Some(a) => {
-                    let version = a.version();
-                    let t = a
-                        .translate(&b)
-                        .unwrap_or_else(|e| {
-                            untranslatable(version, &b, &e);
-                            None
-                        })
-                        .map(<[u8]>::to_vec);
-                    while let Some(t) = a.pending() {
-                        more.push(t.to_vec());
-                    }
-                    t
+            for body in more {
+                if tx.send(body).await.is_err() {
+                    return;
                 }
-                None => Some(b),
-            },
-            Out::Shared(p) => match adapter.as_mut() {
-                Some(a) => {
-                    let t = a.translate_shared(&p).map(<[u8]>::to_vec);
-                    while let Some(t) = a.pending() {
-                        more.push(t.to_vec());
-                    }
-                    t
-                }
-                None => Some(p.body().to_vec()),
-            },
-            Out::Adapter(a) => {
-                adapter = Some(a);
-                continue;
-            }
-            Out::Compression(_) | Out::Encryption(_) | Out::State(_) | Out::Player(..) => continue,
-            Out::Close => break,
-        };
-        if let Some(body) = body
-            && tx.send(body).await.is_err()
-        {
-            break;
-        }
-        for body in more {
-            if tx.send(body).await.is_err() {
-                return;
             }
         }
     }
