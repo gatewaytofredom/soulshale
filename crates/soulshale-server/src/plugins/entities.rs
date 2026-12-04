@@ -6,7 +6,8 @@
 use std::sync::OnceLock;
 
 use soulshale_abi::v2::entities::{
-    AttributeModifier, AttributeValue, EffectSpec, EntityInfo, SpawnSpec, entity_limits, prop,
+    ActionSpec, AttributeModifier, AttributeValue, EffectSpec, EntityInfo, SpawnSpec,
+    entity_limits, prop,
 };
 use soulshale_abi::v2::{
     Aabb, DataValue, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, data_limits, key, limits,
@@ -19,7 +20,9 @@ use soulshale_plugin_host::v2::{
 };
 use soulshale_plugin_host::{Location as HostLocation, Text};
 
-use super::{LevelView, PluginWorld, ReadWorld, entity_ops, entity_props, player_props};
+use super::{
+    LevelView, PluginWorld, ReadWorld, entity_actions, entity_ops, entity_props, player_props,
+};
 
 /// The largest radius of `near` in blocks.
 const MAX_RADIUS: f64 = 1024.0;
@@ -138,7 +141,8 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_MAY_FLY
         | prop::PLAYER_SLEEPING_IGNORED
         | prop::PLAYER_TIME_FIXED
-        | prop::VISIBLE_BY_DEFAULT => value_tag::BOOL,
+        | prop::VISIBLE_BY_DEFAULT
+        | prop::READY_TO_SHEAR => value_tag::BOOL,
         prop::FIRE_TICKS
         | prop::FREEZE_TICKS
         | prop::AIR
@@ -602,6 +606,10 @@ impl EntitiesWrite for PluginWorld<'_> {
         let id = persistent::key(unsafe { str_of(modifier.id) }?)?;
         let change = Some((modifier.amount, modifier.operation));
         entity_props::attribute_modifier(self, entity.to_u128(), name, &id, change).map_err(err)
+    }
+
+    fn act(&mut self, entity: Uuid, spec: &ActionSpec) -> Result<Value> {
+        entity_actions::act(self, entity.to_u128(), spec).map_err(err)
     }
 
     fn register_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<bool> {

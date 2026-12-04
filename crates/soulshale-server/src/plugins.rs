@@ -43,6 +43,7 @@ mod commands;
 mod data;
 mod dialogs;
 mod entities;
+mod entity_actions;
 mod entity_ops;
 mod entity_props;
 mod goals;
@@ -52,6 +53,7 @@ mod hurt_props;
 mod inventories;
 mod items;
 mod loot;
+mod maps;
 mod network;
 mod npcs;
 mod owners;
@@ -88,8 +90,13 @@ pub(crate) fn load(
     pack: &crate::net::VanillaPack,
 ) -> Result<PluginHost, String> {
     let rules = &config.server.plugins;
+    let mut skip = Vec::new();
     if rules.enabled {
-        bukkit_setup::prepare(&dir.join("plugins"), &config.server.bukkit);
+        if bukkit_setup::jars_allowed(&dir.join("plugins"), &config.server.bukkit) {
+            bukkit_setup::prepare(&dir.join("plugins"), &config.server.bukkit);
+        } else {
+            skip.push(bukkit_setup::LAYER_ID.to_owned());
+        }
     }
     PluginHost::load(
         &dir.join("plugins"),
@@ -98,6 +105,7 @@ pub(crate) fn load(
             skip_crashed: rules.skip_crashed,
             development: rules.development,
             pins: rules.pins.clone(),
+            skip,
             data_version: soulshale_data::version::DATA_VERSION,
             server_jar: hosting::server_jar(dir, pack),
         },

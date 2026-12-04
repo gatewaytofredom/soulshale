@@ -134,6 +134,7 @@ typedef struct SsEntityInfo SsEntityInfo;
 typedef struct SsAttributeValue SsAttributeValue;
 typedef struct SsAttributeModifier SsAttributeModifier;
 typedef struct SsEffectSpec SsEffectSpec;
+typedef struct SsActionSpec SsActionSpec;
 typedef struct SsGoalMob SsGoalMob;
 typedef struct SsGoalAction SsGoalAction;
 typedef struct SsGoalSpec SsGoalSpec;
@@ -179,6 +180,7 @@ typedef struct SsHostedPlugin SsHostedPlugin;
 typedef struct SsBedrockPlayer SsBedrockPlayer;
 typedef struct SsLootParams SsLootParams;
 typedef struct SsRaidInfo SsRaidInfo;
+typedef struct SsMapInfo SsMapInfo;
 typedef struct SsLifecycle SsLifecycle;
 typedef struct SsData SsData;
 typedef struct SsEvents SsEvents;
@@ -203,6 +205,7 @@ typedef struct SsHosting SsHosting;
 typedef struct SsBedrock SsBedrock;
 typedef struct SsLoot SsLoot;
 typedef struct SsRaids SsRaids;
+typedef struct SsMaps SsMaps;
 
 typedef int32_t SsStatus;
 typedef uint32_t SsPluginId;
@@ -3883,6 +3886,32 @@ struct SsEffectSpec {
 };
 
 /**
+ * Since 2.2. An action of an entity (`Entities::act`).
+ */
+struct SsActionSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * One of `entity_action`.
+     */
+    uint32_t action;
+    /**
+     * The number the action takes, 0 otherwise.
+     */
+    int64_t arg;
+    /**
+     * The entity the action is aimed at, `Uuid::NIL` otherwise.
+     */
+    SsUuid target;
+    /**
+     * The block the action is aimed at.
+     */
+    SsBlockPos pos;
+};
+
+/**
  * What a plugin goal sees of its mob.
  */
 struct SsGoalMob {
@@ -5387,6 +5416,36 @@ struct SsRaidInfo {
 };
 
 /**
+ * The state of a map.
+ */
+struct SsMapInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Flags from `map_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Its scale, 0 (1:1) to `map_limits::MAX_SCALE` (1:16).
+     */
+    uint32_t scale;
+    /**
+     * The block X of its centre.
+     */
+    int32_t center_x;
+    /**
+     * The block Z of its centre.
+     */
+    int32_t center_z;
+    /**
+     * The dimension it shows (`minecraft:overworld`).
+     */
+    SsKey dimension;
+};
+
+/**
  * The plugin's folder, the other plugins and services.
  */
 #define SS_LIFECYCLE_NAME "soulshale.lifecycle"
@@ -5596,7 +5655,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 2
+#define SS_PLAYERS_MINOR 3
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -5719,6 +5778,12 @@ struct SsPlayers {
      * Since 2.2. Closes the player's dialog, as `/dialog clear`.
      */
     SsStatus (*clear_dialog)(SsContext *ctx, SsUuid player);
+    /**
+     * Since 2.3. The player says `text` in chat (Bukkit's `Player.chat`) as an unsigned
+     * message: the chat event, then everyone sees it like the player's own. Not for
+     * commands; at most 256 characters, without illegal characters.
+     */
+    SsStatus (*chat)(SsContext *ctx, SsUuid player, SsStr text);
 };
 
 /**
@@ -5912,7 +5977,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 1
+#define SS_ENTITIES_MINOR 2
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -6051,6 +6116,11 @@ struct SsEntities {
      * attribute.
      */
     SsStatus (*register_attribute)(SsContext *ctx, SsUuid entity, SsKey attribute, SsBool *out);
+    /**
+     * Since 2.2. The entity does an action (`entity_action`); writes what the action
+     * says. `status::INVALID_ARGUMENT` for an entity the action is not for.
+     */
+    SsStatus (*act)(SsContext *ctx, SsUuid entity, const SsActionSpec *spec, SsValue *out);
 };
 
 /**
@@ -6946,6 +7016,45 @@ struct SsRaids {
 };
 
 /**
+ * The server's maps (`filled_map` items name them by their `map_id`).
+ */
+#define SS_MAPS_NAME "soulshale.maps"
+#define SS_MAPS_MAJOR 2
+#define SS_MAPS_MINOR 0
+struct SsMaps {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The state of a map; `status::NOT_FOUND` for an id without map data.
+     */
+    SsStatus (*info)(SsPluginId plugin, int32_t id, SsMapInfo *out);
+    /**
+     * Changes a map's state; its holders get the whole map again.
+     */
+    SsStatus (*set_info)(SsPluginId plugin, int32_t id, const SsMapInfo *info);
+    /**
+     * A new map of a dimension around a block position as `MapItem.createNewSavedData`
+     * (the centre snaps to the scale's grid; `flags`: `map_flag::TRACKING_POSITION`,
+     * `map_flag::UNLIMITED_TRACKING`); writes its id.
+     */
+    SsStatus (*create)(SsPluginId plugin, SsKey dimension, int32_t x, int32_t z, uint32_t scale, uint32_t flags, int32_t *out);
+    /**
+     * The map's colours (`map_limits::COLORS` map colour ids, row by row) into `out`.
+     */
+    SsStatus (*colors)(SsPluginId plugin, int32_t id, SsItemsMut_u8 out);
+    /**
+     * The players the map's updates go to now (carrying it or seeing it in a frame).
+     */
+    SsStatus (*holders)(SsPluginId plugin, int32_t id, const SsListSink_Uuid *out);
+    /**
+     * Whether a plugin draws the map (Bukkit's `MapRenderer`s): the server then sends its
+     * holders no colours of its own (markers still), the plugin sends its pixels.
+     */
+    SsStatus (*set_plugin_drawn)(SsPluginId plugin, int32_t id, SsBool drawn);
+};
+
+/**
  * Result codes (`Status`).
  */
 #define SS_STATUS_OK 0
@@ -7622,6 +7731,7 @@ struct SsRaids {
 #define SS_PROP_LAST_DAMAGE 39u
 #define SS_PROP_MAX_NO_DAMAGE_TICKS 40u
 #define SS_PROP_VISIBLE_BY_DEFAULT 41u
+#define SS_PROP_READY_TO_SHEAR 42u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u
@@ -7645,6 +7755,22 @@ struct SsRaids {
 #define SS_ITEM_USE_END_STOP 0u
 #define SS_ITEM_USE_END_RELEASE 1u
 #define SS_ITEM_USE_END_COMPLETE 2u
+
+/**
+ * Since 2.2. Actions of `Entities::act`: what entities do that no property or data
+ * merge gives. Each says what it takes from `ActionSpec` and what it writes.
+ */
+#define SS_ENTITY_ACTION_CREEPER_EXPLODE 1u
+#define SS_ENTITY_ACTION_SHEAR 2u
+#define SS_ENTITY_ACTION_GOAT_RAM 3u
+#define SS_ENTITY_ACTION_VILLAGER_RESTOCK 4u
+#define SS_ENTITY_ACTION_VILLAGER_UPDATE_DEMAND 5u
+#define SS_ENTITY_ACTION_VILLAGER_INCREASE_LEVEL 6u
+#define SS_ENTITY_ACTION_VILLAGER_ADD_TRADES 7u
+#define SS_ENTITY_ACTION_VILLAGER_SHAKE_HEAD 8u
+#define SS_ENTITY_ACTION_VILLAGER_WAKE_UP 9u
+#define SS_ENTITY_ACTION_VILLAGER_SLEEP 10u
+#define SS_ENTITY_ACTION_VILLAGER_ZOMBIFY 11u
 
 /**
  * Flags of `EffectSpec::flags`.
@@ -7986,6 +8112,19 @@ struct SsRaids {
 #define SS_RAID_STATUS_VICTORY 1u
 #define SS_RAID_STATUS_LOSS 2u
 #define SS_RAID_STATUS_STOPPED 3u
+
+/**
+ * Flags of `MapInfo`.
+ */
+#define SS_MAP_FLAG_TRACKING_POSITION 1u
+#define SS_MAP_FLAG_UNLIMITED_TRACKING 2u
+#define SS_MAP_FLAG_LOCKED 4u
+
+/**
+ * Limits of maps.
+ */
+#define SS_MAP_LIMITS_COLORS 16384u
+#define SS_MAP_LIMITS_MAX_SCALE 4u
 
 #ifdef __cplusplus
 }
