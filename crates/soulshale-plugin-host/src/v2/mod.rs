@@ -169,6 +169,11 @@ impl Caller<'_> {
     pub fn id(&self) -> &str {
         self.plugin.map_or(Self::SERVER, |p| p.id())
     }
+
+    /// The plugin's number, unique among the plugins of this run; 0 for the server.
+    pub fn number(&self) -> u32 {
+        self.plugin.map_or(0, |p| p.abi_id)
+    }
 }
 
 /// The subject of an owner-bound function: what the calling context must own.

@@ -30,6 +30,9 @@ pub struct Global {
     pub handle: OnceLock<ServerHandle>,
     /// The Bedrock frontend's forms and players; set once it runs.
     pub(crate) bedrock: OnceLock<soulshale_bedrock::Forms>,
+    /// The open connections by number (plugins talk to a connection in any state); set once
+    /// the network runs.
+    pub(crate) connections: OnceLock<soulshale_net::Connections>,
     /// The command tree; replaced (append-only) when plugins add commands after the start.
     pub(crate) commands: std::sync::RwLock<Arc<crate::commands::CommandDispatcher>>,
     /// `online-mode`.

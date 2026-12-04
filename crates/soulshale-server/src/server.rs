@@ -679,6 +679,7 @@ impl ServerBuilder {
                 config.properties.enforce_whitelist,
             ),
             handle: std::sync::OnceLock::new(),
+            connections: std::sync::OnceLock::new(),
             bedrock: std::sync::OnceLock::new(),
             commands: std::sync::RwLock::new(Arc::new(commands)),
             online_mode: config.properties.online_mode,
@@ -853,6 +854,7 @@ impl ServerBuilder {
                 soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
             }),
         )?;
+        let _ = global.connections.set(net.network.connections());
         if budget.thread_release().is_some() {
             budget.add_idle_waker(net.network.idle_waker());
         }

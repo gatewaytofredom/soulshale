@@ -33,7 +33,66 @@ fn valid_channel(channel: &str) -> bool {
             .is_some_and(|(ns, path)| part(ns, false) && part(path, true))
 }
 
+/// A connection call's error as the status of `soulshale.network`.
+fn connection_error(e: soulshale_net::ConnectionError) -> Error {
+    use soulshale_net::ConnectionError as E;
+    match e {
+        E::NotFound => Error::not_found("no open connection has this number"),
+        E::Invalid => Error::invalid("the body is empty or too long"),
+        E::Limit => Error::new(status::LIMIT, "too many fed packets wait"),
+        E::WrongPhase => Error::new(status::WRONG_PHASE, "the connection has left configuration"),
+    }
+}
+
+impl Services {
+    /// The open connections, once the network runs.
+    fn connections(&self) -> Result<soulshale_net::Connections> {
+        self.global
+            .upgrade()
+            .and_then(|g| g.connections.get().cloned())
+            .ok_or_else(Error::wrong_phase)
+    }
+}
+
 impl NetworkGlobal for Services {
+    fn send_connection(
+        &self,
+        _caller: &Caller<'_>,
+        connection: u64,
+        body: &[u8],
+        flags: u32,
+    ) -> Result<()> {
+        skip_listeners(flags)?;
+        self.connections()?
+            .send(connection, body.to_vec())
+            .map_err(connection_error)
+    }
+
+    fn receive_connection(
+        &self,
+        _caller: &Caller<'_>,
+        connection: u64,
+        body: &[u8],
+        flags: u32,
+    ) -> Result<()> {
+        skip_listeners(flags)?;
+        self.connections()?
+            .receive(connection, body.to_vec())
+            .map_err(connection_error)
+    }
+
+    fn hold_configuration(&self, caller: &Caller<'_>, connection: u64) -> Result<()> {
+        self.connections()?
+            .hold_configuration(caller.number(), connection)
+            .map_err(connection_error)
+    }
+
+    fn release_configuration(&self, caller: &Caller<'_>, connection: u64) -> Result<()> {
+        self.connections()?
+            .release_configuration(caller.number(), connection)
+            .map_err(connection_error)
+    }
+
     fn send(&self, _caller: &Caller<'_>, player: Uuid, body: &[u8], flags: u32) -> Result<()> {
         let skip = skip_listeners(flags)?;
         if !soulshale_plugin_host::v2::sendable(body) {
