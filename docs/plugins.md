@@ -207,6 +207,13 @@ native plugin (`plugins/bukkit/`) that hosts a Java virtual machine. Put the jar
    `.tar.gz` elsewhere), checked against the SHA-256 Adoptium publishes.
 3. The layer loads with the other plugins and loads the jars.
 
+An installed layer that is older than the release pinned for this Soulshale version is
+replaced by that release at startup, the same way (archive checked by SHA-256; the Java runtime
+in `plugins/bukkit/runtime/`, the layer's `config.toml`, downloaded libraries and the plugins'
+own data stay). The log says from which version to which. `plugins.bukkit.auto-update = false`
+keeps the installed layer as it is (a layer you built or chose yourself); a newer or
+self-built version (not `<number>.<number>.<number>`) is never replaced.
+
 `plugins.bukkit.auto-setup = false` turns the downloads off (offline or air-gapped servers): the
 log then names the archive with its SHA-256 and the folder for the runtime. Without Bukkit jars
 none of this runs.
