@@ -210,6 +210,8 @@ pub struct PluginEntry {
     pub website: String,
     /// Whether it is enabled.
     pub enabled: bool,
+    /// Why it is disabled when the server knows (a failed load, a crash); else empty.
+    pub reason: String,
 }
 
 /// Settings of the host (`plugins.*` in `soulshale.toml`).
@@ -217,8 +219,8 @@ pub struct PluginEntry {
 pub struct Settings {
     /// Load plugins at all.
     pub enabled: bool,
-    /// Start without a plugin that crashed the server at the last run (same build) instead of
-    /// refusing to start.
+    /// Start without a plugin that crashed the server at the last run (same build) until its
+    /// library changes, instead of loading it again.
     pub skip_crashed: bool,
     /// Development mode: `soulshale plugin reload <id>` loads a new build at runtime.
     pub development: bool,
@@ -442,6 +444,8 @@ pub(crate) struct Inner {
     pub(crate) services: RwLock<Vec<Service>>,
     /// Plugins that plugins host (`set_hosted_plugins`), by the hosting plugin.
     pub(crate) hosted: RwLock<Vec<(u32, Vec<PluginEntry>)>>,
+    /// Packages that did not load (shown disabled, with the reason).
+    failed: RwLock<Vec<PluginEntry>>,
     /// Plugin message channels: (plugin, channel).
     pub(crate) channels: RwLock<Vec<(u32, String)>>,
     pub(crate) generator: Mutex<Option<(u32, abi::ChunkGeneratorProvider)>>,
@@ -560,6 +564,7 @@ impl PluginHost {
             permission_defaults: RwLock::new(HashMap::new()),
             services: RwLock::new(Vec::new()),
             hosted: RwLock::new(Vec::new()),
+            failed: RwLock::new(Vec::new()),
             channels: RwLock::new(Vec::new()),
             generator: Mutex::new(None),
             named_generators: Mutex::new(Vec::new()),
@@ -582,51 +587,72 @@ impl PluginHost {
     }
 
     /// Discovers, validates and loads the plugins in `dir` (normally `plugins/`), in
-    /// dependency order, and calls their `load`. Failures are logged; the plugin is skipped.
-    ///
-    /// Fails without loading any plugin when a plugin crashed the server at the last run (same
-    /// build) and [`Settings::skip_crashed`] is off; the error names the plugins.
-    pub fn load(dir: &Path, settings: Settings) -> Result<PluginHost, String> {
+    /// dependency order, and calls their `load`. Failures are logged; the plugin is skipped and
+    /// listed as disabled. Never refuses the start: a plugin that crashed the server at the
+    /// last run loads again, except in a crash loop ([`crash::review`]).
+    pub fn load(dir: &Path, settings: Settings) -> PluginHost {
         let enabled = settings.enabled;
         let host = Self::new(dir.to_owned(), settings);
         if !enabled {
-            return Ok(host);
+            return host;
         }
         if let Err(e) = std::fs::create_dir_all(dir) {
             log::error!("Cannot create {}: {e}", dir.display());
-            return Ok(host);
+            return host;
         }
         let packages = loader::order(loader::discover(dir));
         if packages.is_empty() {
-            return Ok(host);
+            return host;
         }
         crash::install(dir);
-        let crashed: Vec<(String, String)> = crash::read_crashed(dir)
-            .into_iter()
-            .filter(|(id, sha)| {
-                packages
-                    .iter()
-                    .any(|p| p.manifest.id == *id && p.sha256 == *sha)
-            })
+        let installed: Vec<(&str, &str)> = packages
+            .iter()
+            .map(|p| (p.manifest.id.as_str(), p.sha256.as_str()))
             .collect();
-        if !crashed.is_empty() && !host.inner.settings.skip_crashed {
-            let ids: Vec<&str> = crashed.iter().map(|(id, _)| id.as_str()).collect();
-            return Err(crash::refusal(dir, &ids));
-        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let crashed = crash::review(dir, &installed, now, host.inner.settings.skip_crashed);
+        let file = dir.join(crash::CRASH_FILE);
         let pins = parse_pins(&host.inner.settings.pins);
         for package in packages {
             let id = package.manifest.id.clone();
             if host.inner.settings.skip.contains(&id) {
                 continue;
             }
-            if crashed.iter().any(|(i, _)| *i == id) {
-                log::warn!(
-                    "Skipping plugin {id}: it crashed the server at the last run \
-                     (plugins.skip-crashed = true). It is skipped until its library changes or \
-                     {} is removed",
-                    dir.join(crash::CRASH_FILE).display()
-                );
-                continue;
+            match crashed.iter().find(|c| match c {
+                crash::Crashed::Retry { id: i, .. } | crash::Crashed::Skip { id: i, .. } => {
+                    *i == id
+                }
+            }) {
+                Some(crash::Crashed::Skip {
+                    persistent: true, ..
+                }) => {
+                    log::warn!(
+                        "Skipping plugin {id}: it crashed the server at the last run \
+                         (plugins.skip-crashed = true). It is skipped until its library changes \
+                         or {} is deleted",
+                        file.display()
+                    );
+                    host.failed(&package, "crashed the server");
+                    continue;
+                }
+                Some(crash::Crashed::Skip { .. }) => {
+                    log::warn!(
+                        "Skipping plugin {id} for this start: it crashed the server at the last \
+                         two runs in a row. The server runs without it now; it loads again at \
+                         the next start or when its library changes. Update or remove it if it \
+                         keeps crashing"
+                    );
+                    host.failed(&package, "crashed the server");
+                    continue;
+                }
+                Some(crash::Crashed::Retry { .. }) => log::warn!(
+                    "Plugin {id} crashed the server at the last run; loading it again. If it \
+                     crashes again within {} minutes, the next start goes without it once",
+                    crash::LOOP_WINDOW_SECS / 60
+                ),
+                None => {}
             }
             if let Some(pin) = pins.get(id.as_str())
                 && !pin.eq_ignore_ascii_case(&package.sha256)
@@ -636,14 +662,44 @@ impl PluginHost {
                      (plugins.pins)",
                     package.sha256
                 );
+                host.failed(&package, "its SHA-256 does not match plugins.pins");
                 continue;
             }
             if let Err(e) = host.load_package(&package) {
                 log::error!("Skipping plugin {id}: {e}");
+                host.failed(&package, &e);
             }
         }
-        crash::write_crashed(dir, &crashed);
-        Ok(host)
+        host
+    }
+
+    /// Lists a package that did not load as disabled, unless it is listed already (its `load`
+    /// failed).
+    fn failed(&self, package: &loader::Package, reason: &str) {
+        let manifest = &package.manifest;
+        let loaded = self
+            .inner
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|p| p.id() == manifest.id);
+        if !loaded {
+            self.inner
+                .failed
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(PluginEntry {
+                    group: None,
+                    name: manifest.name.clone(),
+                    version: manifest.version.clone(),
+                    description: manifest.description.clone(),
+                    authors: manifest.authors.clone(),
+                    website: manifest.website.clone(),
+                    enabled: false,
+                    reason: reason.to_owned(),
+                });
+        }
     }
 
     /// Loads one package and calls its `load`; the plugin's registrations are kept.
@@ -762,8 +818,17 @@ impl PluginHost {
                 authors: p.manifest.authors.clone(),
                 website: p.manifest.website.clone(),
                 enabled: p.enabled.load(Ordering::Acquire),
+                reason: String::new(),
             })
             .collect();
+        list.extend(
+            self.inner
+                .failed
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .cloned(),
+        );
         let hosted = self
             .inner
             .hosted
@@ -1118,6 +1183,7 @@ mod tests {
                 authors: vec!["kenzie".into(), "snowleo".into()],
                 website: String::new(),
                 enabled: true,
+                reason: String::new(),
             }]
         );
         assert_eq!(copy(&[]), Some(Vec::new()));

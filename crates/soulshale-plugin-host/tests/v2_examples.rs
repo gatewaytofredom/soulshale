@@ -143,15 +143,14 @@ fn examples_and_conformance_load_through_abi_2() {
         &plugins,
         Settings {
             enabled: true,
-            skip_crashed: true,
+            skip_crashed: false,
             development: false,
             pins: String::new(),
             skip: Vec::new(),
             data_version: 1,
             server_jar: None,
         },
-    )
-    .expect("plugins load");
+    );
     let mut loaded = host.plugins();
     loaded.sort();
     ids.sort();

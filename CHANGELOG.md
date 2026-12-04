@@ -13,6 +13,12 @@ Minecraft Java Edition 26.3.
   entities, players, worlds and chunks), and more of the Paper API works, such as
   launching projectiles, warden anger, mob and armor stand properties, minecart speeds and more
   world and chunk calls. EssentialsX no longer falls back to its mode for server internals at start.
+- A plugin that crashed the server no longer stops the next start: the server starts and loads
+  it again. Only when it crashed the last two runs in a row within ten minutes does one start go
+  without it, shown red in `/plugins`. `plugins.skip-crashed = true` still skips a crashed
+  plugin until its library changes.
+- `/plugins` lists plugins that failed to load (missing dependency, wrong plugin API, pin
+  mismatch) in red, with the reason on hover.
 
 ### Proxy
 
