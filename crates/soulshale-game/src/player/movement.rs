@@ -1406,8 +1406,16 @@ mod tests {
                 .unwrap();
             (body, movement.awaiting_teleport())
         };
-        let rules = rules();
-        assert!(rules.unsent_chunk_check, "on in the vanilla profile");
+        let vanilla = rules();
+        assert!(!vanilla.unsent_chunk_check, "off in the vanilla profile");
+        let paper = <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
+            soulshale_config::Profile::Paper,
+        );
+        assert!(paper.movement.unsent_chunk_check, "on in the paper profile");
+        let rules = MovementRules {
+            unsent_chunk_check: true,
+            ..vanilla
+        };
         let start = Vec3::new(0.5, 64.0, 0.5);
         // Nothing sent yet: held, also within the player's own chunk.
         assert_eq!(

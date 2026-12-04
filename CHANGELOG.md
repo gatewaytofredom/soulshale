@@ -3,6 +3,15 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Gameplay
+
+- Players no longer fall into the void or end up inside the terrain when they fly (elytra,
+  riptide) faster than their chunks arrive: a player is held in place until the chunk ahead was
+  sent. The setting `movement.unsent-chunk-check` is on in every profile but `vanilla` and
+  `technical`.
+
 ## 0.1.0-beta.10
 
 Minecraft Java Edition 26.3.

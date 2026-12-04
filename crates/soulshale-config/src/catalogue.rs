@@ -685,9 +685,11 @@ rules! {
             /// loading or generating) are held where they are (teleported back) until it is
             /// there, so a fast flight (elytra, riptide) or a client that stopped waiting for
             /// its terrain never falls through the missing ground into the void or ends up
-            /// inside the terrain once it arrives. Deviation: Vanilla accepts such moves, and its
-            /// client glides on through chunks it does not have. Spectators are not held.
-            unsent_chunk_check: bool = "unsent-chunk-check", Fix, vanilla = true;
+            /// inside the terrain once it arrives. Spectators are not held. Off in the `vanilla`
+            /// and `technical` profiles: Vanilla accepts such moves, and its client glides on
+            /// through chunks it does not have.
+            unsent_chunk_check: bool = "unsent-chunk-check", Fix,
+                vanilla = false, paper = true, spigot = true;
             /// Players floating in the air (or steering a vehicle through it) longer than
             /// Vanilla allows are kicked unless `allow-flight` is on.
             flying_kick: bool = "flying-kick", Security, vanilla = true;
