@@ -50,9 +50,9 @@ The test server runs the newest development build, and its world is reset every 
 
 | | Soulshale | Paper 26.3 |
 |---|---:|---:|
-| RAM at idle | **49 MiB** | 1397 MiB |
+| RAM at idle | **47 MiB** | 1366 MiB |
 | RAM with 100 players | **304 MiB** | 3003 MiB |
-| Start (existing world) | **0.5 s** | 15.2 s |
+| Start (existing world) | **0.5 s** | 13.6 s |
 
 All numbers, charts and how they were measured:
 [docs.soulshale.org/benchmarks](https://docs.soulshale.org/benchmarks).
