@@ -115,6 +115,28 @@ impl AdvancementsGlobal for Services {
         });
         Ok(())
     }
+
+    fn load(&self, _caller: &Caller<'_>, key: &str, json: &str) -> Result<bool> {
+        let global = self.live()?;
+        let id = qualified(key);
+        let added = global
+            .systems
+            .add_plugin_advancement(&id, json)
+            .map_err(|e| Error::invalid(format!("the advancement is invalid: {e}")))?;
+        if added {
+            crate::progress::reload_advancements(&global);
+        }
+        Ok(added)
+    }
+
+    fn remove(&self, _caller: &Caller<'_>, key: &str) -> Result<bool> {
+        let global = self.live()?;
+        let removed = global.systems.remove_plugin_advancement(&qualified(key));
+        if removed {
+            crate::progress::reload_advancements(&global);
+        }
+        Ok(removed)
+    }
 }
 
 /// A player's progress of an advancement: every criterion with when it was obtained.

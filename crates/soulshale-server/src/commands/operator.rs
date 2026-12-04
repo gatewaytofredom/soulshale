@@ -174,6 +174,7 @@ pub(crate) fn handle(
                 .players
                 .set_debug_subscriptions(crate::player_list::Uuid(uuid), mask);
         }
+        AdminRequest::CustomClick { id, payload } => custom_click(global, uuid, &id, &payload),
         AdminRequest::PluginMessage { channel, data } => {
             global
                 .plugins
@@ -304,4 +305,18 @@ fn short_mode_name(mode: GameMode) -> &'static str {
         GameMode::Adventure => "Adventure",
         GameMode::Spectator => "Spectator",
     }
+}
+
+/// A dialog's custom action to the plugins, its payload as SNBT.
+fn custom_click(global: &Global, uuid: u128, id: &str, payload: &[u8]) {
+    if !global.plugins.wants_custom_click() {
+        return;
+    }
+    let payload =
+        soulshale_nbt::read::read_network(&mut &payload[..], &mut soulshale_nbt::Budget::network())
+            .ok()
+            .flatten()
+            .map(|tag| soulshale_nbt::snbt::to_string(&tag))
+            .unwrap_or_default();
+    global.plugins.player_custom_click(uuid, id, &payload);
 }

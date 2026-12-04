@@ -86,6 +86,9 @@ decl! {
             /// A player sent a message on a channel a plugin registered
             /// ([`PluginMessageEvent`](crate::v2::events::PluginMessageEvent)).
             PLAYER_PLUGIN_MESSAGE = 0x121,
+            /// Since 2.1. A player clicked a dialog button or link with a custom action
+            /// ([`CustomClickEvent`](crate::v2::events::CustomClickEvent)).
+            PLAYER_CUSTOM_CLICK = 0x122,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::v2::events::EntityDamageEvent)); cancellable.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::v2::events::EntityDeathEvent)).

@@ -41,6 +41,7 @@ mod chunk_state;
 mod chunks;
 mod commands;
 mod data;
+mod dialogs;
 mod entities;
 mod entity_ops;
 mod entity_props;

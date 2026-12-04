@@ -63,6 +63,7 @@ typedef struct SsPlayerWorldEvent SsPlayerWorldEvent;
 typedef struct SsGameModeEvent SsGameModeEvent;
 typedef struct SsAdvancementEvent SsAdvancementEvent;
 typedef struct SsPluginMessageEvent SsPluginMessageEvent;
+typedef struct SsCustomClickEvent SsCustomClickEvent;
 typedef struct SsEntityDamageEvent SsEntityDamageEvent;
 typedef struct SsEntityDeathEvent SsEntityDeathEvent;
 typedef struct SsEntitySpawnEvent SsEntitySpawnEvent;
@@ -1772,6 +1773,28 @@ struct SsPluginMessageEvent {
      * The payload.
      */
     SsBytes data;
+};
+
+/**
+ * `PLAYER_CUSTOM_CLICK`. Since 2.1.
+ */
+struct SsCustomClickEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The action's id, e.g. `myplugin:confirm`.
+     */
+    SsStr id;
+    /**
+     * The action's payload as SNBT (a dialog's inputs as a compound); empty without one.
+     */
+    SsStr payload;
 };
 
 /**
@@ -5503,7 +5526,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 0
+#define SS_EVENTS_MINOR 1
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -5573,7 +5596,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 1
+#define SS_PLAYERS_MINOR 2
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -5685,6 +5708,17 @@ struct SsPlayers {
      * is online; the entity leaves or enters the player's view with the next tick.
      */
     SsStatus (*set_entity_hidden)(SsContext *ctx, SsUuid player, SsUuid entity, SsBool hidden);
+    /**
+     * Since 2.2. Shows the player a dialog, as `/dialog show`: a registered dialog's id
+     * (e.g. `minecraft:server_links`) or an inline dialog definition as SNBT (a compound,
+     * as `/dialog show` takes it); `status::NOT_FOUND` for an unknown id,
+     * `status::INVALID` for SNBT that does not parse.
+     */
+    SsStatus (*show_dialog)(SsContext *ctx, SsUuid player, SsStr dialog);
+    /**
+     * Since 2.2. Closes the player's dialog, as `/dialog clear`.
+     */
+    SsStatus (*clear_dialog)(SsContext *ctx, SsUuid player);
 };
 
 /**
@@ -6623,7 +6657,7 @@ struct SsRecipes {
  */
 #define SS_ADVANCEMENTS_NAME "soulshale.advancements"
 #define SS_ADVANCEMENTS_MAJOR 2
-#define SS_ADVANCEMENTS_MINOR 0
+#define SS_ADVANCEMENTS_MINOR 1
 struct SsAdvancements {
     uint32_t size;
     uint16_t major;
@@ -6640,6 +6674,18 @@ struct SsAdvancements {
      * A player's progress of an advancement: every criterion.
      */
     SsStatus (*progress)(SsContext *ctx, SsUuid player, SsStr key, const SsListSink_CriterionProgress *out);
+    /**
+     * Since 2.1. Adds an advancement from its JSON (as a data pack's advancement file,
+     * read by the same parser); false when one of this id exists, `status::INVALID` for
+     * JSON the parser rejects. It stays over `/reload` until `remove`; every online
+     * player gets the new tree.
+     */
+    SsStatus (*load)(SsPluginId plugin, SsStr key, SsStr json, SsBool *out);
+    /**
+     * Since 2.1. Removes an advancement `load` added (false for others and unknown ids);
+     * its children leave the tree with it.
+     */
+    SsStatus (*remove)(SsPluginId plugin, SsStr key, SsBool *out);
 };
 
 /**
@@ -7118,6 +7164,7 @@ struct SsRaids {
 #define SS_EVENT_PLAYER_GAME_MODE_CHANGE 287u
 #define SS_EVENT_PLAYER_ADVANCEMENT_DONE 288u
 #define SS_EVENT_PLAYER_PLUGIN_MESSAGE 289u
+#define SS_EVENT_PLAYER_CUSTOM_CLICK 290u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
