@@ -152,7 +152,7 @@ decl! {
             /// The stack it dispenses; changeable.
             pub item: ItemStack,
         }
-        /// `BLOCK_RECEIVE_GAME_EVENT`. Since 2.2.
+        /// `BLOCK_RECEIVE_GAME_EVENT`. Since 2.3.
         pub struct BlockGameEvent {
             /// Header; cancellable: the block ignores the game event.
             pub header: EventHeader,
