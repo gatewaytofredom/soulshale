@@ -402,6 +402,12 @@ rules! {
             /// `plugins/bukkit/runtime/` (both checked by SHA-256). Off (offline servers): the
             /// log says what to download and where to put it.
             auto_setup: bool = "auto-setup", Setting, restart = true, vanilla = true;
+            /// When the installed layer (`plugins/bukkit/`) is older than the release made for
+            /// this Soulshale version, replace it at startup with that release (checked by
+            /// SHA-256; the Java runtime and the layer's `config.toml` stay). Off for a layer you
+            /// installed or built yourself: it is then never replaced. Downloads also need
+            /// `auto-setup`.
+            auto_update: bool = "auto-update", Setting, restart = true, vanilla = true;
         }
         /// Bedrock Edition players (`soulshale-bedrock`): a RakNet listener on UDP that
         /// translates Bedrock clients into virtual connections. The address is `server-ip`.
@@ -949,6 +955,17 @@ rules! {
             /// Mob cap of fish (`water_ambient`, Vanilla 20).
             water_ambient_cap: VanillaOr<u16> = "water-ambient-cap", Gameplay,
                 range = [0, 1000], vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(10);
+            /// Players moving faster than this many blocks per second (horizontally, averaged
+            /// over about a second; teleports do not count) do not make the chunks around
+            /// them spawn mobs naturally, so fast flight (elytra, creative flight, boats on
+            /// ice) does not pay for spawn attempts in chunks the player leaves again within
+            /// moments. The animals of newly generated chunks still appear. Deviation: no
+            /// natural spawns (and no thunder and inhabited time) in chunks near only fast
+            /// players; spawning resumes about 10 seconds after the player slowed down (short
+            /// waits and turns keep a flyer fast). "disabled" = Vanilla.
+            fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
+                range = [1, 1000], vanilla = DisabledOr::Disabled,
+                paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.
