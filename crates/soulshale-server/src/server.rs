@@ -16,7 +16,7 @@ use std::{fmt, io};
 use soulshale_chunk::slots::{
     ChunkGeneratorProvider, ChunkStoreProvider, DimensionId, LightEngineProvider,
 };
-use soulshale_config::{Config, ConfigError, Profile, RuleSet, SOULSHALE_FILE, VanillaOr};
+use soulshale_config::{Config, Profile, RuleSet, SOULSHALE_FILE, VanillaOr};
 use soulshale_light::BfsLightEngineProvider;
 use soulshale_storage::backup::BackupSettings;
 use soulshale_storage::player_data::{JsonFile, PlayerDataStore};
@@ -2905,70 +2905,6 @@ fn changed_rules<R: RuleSet>(old: &R, new: &R, world: Option<&str>, report: &mut
     }
 }
 
-/// The server could not start.
-#[derive(Debug)]
-pub enum StartError {
-    /// A configuration file is missing or invalid.
-    Config(ConfigError),
-    /// A file or thread operation failed.
-    Io(String),
-    /// Another server holds the world's `session.lock`.
-    WorldInUse(PathBuf),
-    /// A slot was filled twice.
-    Slot(SlotError),
-    /// The EULA is not accepted in `eula.txt` (its full path).
-    Eula(PathBuf),
-    /// A plugin crashed the server at the last run (the message names it).
-    Plugins(String),
-}
-
-impl StartError {
-    pub(crate) fn io(path: &Path, error: io::Error) -> StartError {
-        StartError::Io(format!("{}: {error}", path.display()))
-    }
-}
-
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            StartError::Config(e) => write!(f, "invalid configuration: {e}"),
-            StartError::Io(e) => f.write_str(e),
-            StartError::WorldInUse(path) => write!(
-                f,
-                "the world is in use by another server ({} is locked)",
-                path.display()
-            ),
-            StartError::Slot(e) => e.fmt(f),
-            StartError::Plugins(e) => f.write_str(e),
-            // The first sentences are Vanilla's: panels such as Pterodactyl detect them.
-            StartError::Eula(file) => write!(
-                f,
-                "You need to agree to the EULA in order to run the server. Go to eula.txt for \
-                 more info.\n\
-                 \x20 Read the Minecraft EULA: https://aka.ms/MinecraftEULA\n\
-                 \x20 To accept it, open {} and change eula=false to eula=true,\n\
-                 \x20 or set the environment variable SOULSHALE_EULA=true. Then start the server \
-                 again.",
-                file.display()
-            ),
-        }
-    }
-}
-
-impl std::error::Error for StartError {}
-
-impl From<ConfigError> for StartError {
-    fn from(e: ConfigError) -> Self {
-        StartError::Config(e)
-    }
-}
-
-impl From<SlotError> for StartError {
-    fn from(e: SlotError) -> Self {
-        StartError::Slot(e)
-    }
-}
-
 /// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
 fn open_tick_log() -> Option<io::BufWriter<File>> {
     let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
@@ -3335,7 +3271,11 @@ mod lent;
 
 #[path = "server/replay.rs"]
 mod replay;
+
+#[path = "server/start_error.rs"]
+mod start_error;
 pub(crate) use replay::is_control_item;
+pub use start_error::StartError;
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

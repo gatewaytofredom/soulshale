@@ -3,6 +3,7 @@
 //! advancements), grouped by a normalised path (list items by UUID, position, slot or id).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -101,7 +102,7 @@ impl Reader<'_> {
         Ok(a)
     }
     fn len(&mut self) -> Result<usize> {
-        Ok(i32::from_be_bytes(self.arr()?).max(0) as usize)
+        Ok(usize::try_from(i32::from_be_bytes(self.arr()?)).unwrap_or(0))
     }
     fn string(&mut self) -> Result<String> {
         let n = u16::from_be_bytes(self.arr()?) as usize;
@@ -117,7 +118,7 @@ impl Reader<'_> {
             6 => Tag::Double(f64::from_be_bytes(self.arr()?)),
             7 => {
                 let n = self.len()?;
-                Tag::ByteArray(self.take(n)?.iter().map(|&b| b as i8).collect())
+                Tag::ByteArray(self.take(n)?.iter().map(|&b| b.cast_signed()).collect())
             }
             8 => Tag::String(self.string()?),
             9 => {
@@ -196,8 +197,8 @@ fn load_dat(p: &Path) -> Result<Tag> {
 /// The chunks (or entity/POI records) of a region file by position.
 fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
     let mut out = BTreeMap::new();
-    let b = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    if b.len() < 8192 {
+    let bytes = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    if bytes.len() < 8192 {
         return Ok(out);
     }
     let name = p
@@ -211,14 +212,20 @@ fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
     ) else {
         return Ok(out);
     };
-    for i in 0..1024usize {
-        let off = u32::from_be_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
+    let cells = (0..32).flat_map(|dz| (0..32).map(move |dx| (dx, dz)));
+    for (i, (dx, dz)) in cells.enumerate() {
+        let off = u32::from_be_bytes([
+            bytes[i * 4],
+            bytes[i * 4 + 1],
+            bytes[i * 4 + 2],
+            bytes[i * 4 + 3],
+        ]);
         if off == 0 {
             continue;
         }
-        let (cx, cz) = (rx * 32 + (i % 32) as i32, rz * 32 + (i / 32) as i32);
-        let s = (off >> 8) as usize * 4096;
-        let Some(head) = b.get(s..s + 5) else {
+        let (cx, cz) = (rx * 32 + dx, rz * 32 + dz);
+        let start = (off >> 8) as usize * 4096;
+        let Some(head) = bytes.get(start..start + 5) else {
             out.insert((cx, cz), Tag::String("truncated".into()));
             continue;
         };
@@ -231,7 +238,8 @@ fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
             external = std::fs::read(&ext).map_err(|e| format!("{}: {e}", ext.display()))?;
             &external
         } else {
-            b.get(s + 5..s + 4 + n)
+            bytes
+                .get(start + 5..start + 4 + n)
                 .ok_or(format!("{}: truncated chunk", p.display()))?
         };
         let raw = match c {
@@ -323,7 +331,7 @@ impl Diff {
             }
             (Tag::List(x), Tag::List(y)) => self.list(x, y, path, norm),
             (Tag::Float(x), Tag::Float(y)) => {
-                self.float(f64::from(*x), f64::from(*y), a, b, path, norm)
+                self.float(f64::from(*x), f64::from(*y), a, b, path, norm);
             }
             (Tag::Double(x), Tag::Double(y)) => self.float(*x, *y, a, b, path, norm),
             _ if a != b => self.add(path, norm, "value", format!("{} -> {}", a.show(), b.show())),
@@ -447,13 +455,13 @@ fn unpack(m: &BTreeMap<String, Tag>, (cells, min_bits): (usize, u32)) -> Option<
         return Some(vec![first; cells]);
     };
     let len = u32::try_from(palette.len()).ok()?;
-    let bits = (u32::BITS - (len - 1).leading_zeros()).max(min_bits);
+    let bits = (len - 1).bit_width().max(min_bits);
     let per_long = (64 / bits) as usize;
     let mask = (1u64 << bits) - 1;
     (0..cells)
         .map(|i| {
-            let word = *data.get(i / per_long)? as u64;
-            let index = (word >> ((i % per_long) as u32 * bits)) & mask;
+            let word = data.get(i / per_long)?.cast_unsigned();
+            let index = (word >> (u32::try_from(i % per_long).ok()? * bits)) & mask;
             palette.get(usize::try_from(index).ok()?).copied()
         })
         .collect()
@@ -569,7 +577,7 @@ fn skipped(rel: &str) -> bool {
         || name == "paper-world.yml"
         || name.ends_with("_old")
         || name.ends_with(".json.tmp")
-        || name.ends_with(".mcc")
+        || has_extension(name, "mcc")
         || (name == "level.dat" && rel != "level.dat")
 }
 
@@ -619,7 +627,7 @@ pub(super) fn diff_worlds(a: &Path, b: &Path) -> Result<Groups> {
             d.add(rel, &norm, kind, String::new());
             continue;
         };
-        if rel.ends_with(".mca") {
+        if has_extension(rel, "mca") {
             let (ra, rb) = (load_region(pa)?, load_region(pb)?);
             let chunks: BTreeSet<&(i32, i32)> = ra.keys().chain(rb.keys()).collect();
             let rnorm = match norm.rsplit_once('/') {
@@ -640,13 +648,20 @@ pub(super) fn diff_worlds(a: &Path, b: &Path) -> Result<Groups> {
                     &rnorm,
                 );
             }
-        } else if rel.ends_with(".dat") {
+        } else if has_extension(rel, "dat") {
             d.tag(Some(&load_dat(pa)?), Some(&load_dat(pb)?), rel, &norm);
-        } else if rel.ends_with(".json") {
+        } else if has_extension(rel, "json") {
             d.tag(Some(&load_json(pa)?), Some(&load_json(pb)?), rel, &norm);
         }
     }
     Ok(d.groups)
+}
+
+/// Whether the file `name` ends in `.ext`, in any case.
+fn has_extension(name: &str, ext: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 pub(super) fn render(groups: &Groups) -> String {
@@ -654,12 +669,13 @@ pub(super) fn render(groups: &Groups) -> String {
     let mut total = 0;
     for ((norm, kind), g) in groups {
         total += g.count;
-        s.push_str(&format!(
-            "{:5}  {kind:<8} {norm}\n         e.g. {}: {}\n",
+        let _ = writeln!(
+            s,
+            "{:5}  {kind:<8} {norm}\n         e.g. {}: {}",
             g.count, g.path, g.example
-        ));
+        );
     }
-    s.push_str(&format!("{total} differences in {} groups\n", groups.len()));
+    let _ = writeln!(s, "{total} differences in {} groups", groups.len());
     s
 }
 
@@ -690,7 +706,7 @@ mod tests {
 
     #[test]
     fn block_states_compare_by_cell() {
-        let s = |v: &str| Tag::String(v.to_owned());
+        let string = |v: &str| Tag::String(v.to_owned());
         let container = |palette: Vec<Tag>, word: i64| {
             Tag::Compound(BTreeMap::from([
                 ("palette".to_owned(), Tag::List(palette)),
@@ -698,15 +714,15 @@ mod tests {
             ]))
         };
         // Cells alternate a, b (4 bits each): 0x10 repeated, and with the palette swapped 0x01.
-        let a = container(vec![s("a"), s("b")], 0x1010_1010_1010_1010);
-        let b = container(vec![s("b"), s("a")], 0x0101_0101_0101_0101);
-        let mut d = Diff {
+        let a = container(vec![string("a"), string("b")], 0x1010_1010_1010_1010);
+        let b = container(vec![string("b"), string("a")], 0x0101_0101_0101_0101);
+        let mut diff = Diff {
             groups: Groups::new(),
         };
-        d.tag(Some(&a), Some(&b), "x/block_states", "x/block_states");
-        assert!(d.groups.is_empty());
-        let c = container(vec![s("a"), s("c")], 0x1010_1010_1010_1010);
-        d.tag(Some(&a), Some(&c), "x/block_states", "x/block_states");
-        assert_eq!(d.groups.len(), 1);
+        diff.tag(Some(&a), Some(&b), "x/block_states", "x/block_states");
+        assert!(diff.groups.is_empty());
+        let c = container(vec![string("a"), string("c")], 0x1010_1010_1010_1010);
+        diff.tag(Some(&a), Some(&c), "x/block_states", "x/block_states");
+        assert_eq!(diff.groups.len(), 1);
     }
 }

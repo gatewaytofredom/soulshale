@@ -15,11 +15,12 @@
 //!
 //! The Vanilla jar is the pinned one (`target/vanilla/<version>/`), Paper's newest build of
 //! that version is downloaded from Paper's download API and Spigot is built once with
-//! BuildTools; both are cached in `<cache>/roundtrip/` (`~/.cache/soulshale/roundtrip/`),
+//! `BuildTools`; both are cached in `<cache>/roundtrip/` (`~/.cache/soulshale/roundtrip/`),
 //! nothing is committed (#213). Servers only listen on free local ports. Results go to
 //! `target/roundtrip/` (summary.md, one diff file per compared pair, the run folders).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::io::{BufRead, Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -42,7 +43,7 @@ const PLAYER: &str = "bot00000";
 const PDC: &str = r#",BukkitValues:{"test:k":"v","test:n":5}"#;
 const BPDC: &str = r#",PublicBukkitValues:{"test:k":"v"}"#;
 /// Time limit of one server run.
-const RUN_LIMIT: Duration = Duration::from_secs(15 * 60);
+const RUN_LIMIT: Duration = Duration::from_mins(15);
 
 /// The leg groups, in the order they run.
 const LEGS: &[(&str, &str)] = &[
@@ -274,7 +275,7 @@ fn finish(
     } else {
         summary.push_str("\n## Failures\n\n");
         for f in &failures {
-            summary.push_str(&format!("- {f}\n"));
+            let _ = writeln!(summary, "- {f}");
         }
     }
     crate::write(&out.join("summary.md"), &summary)?;
@@ -540,7 +541,7 @@ fn compare(out: &Path, legs: &[&str], allow: &Allow, failures: &mut Vec<String>)
     for pair in pairs(legs) {
         let name = format!("{}-{}", pair.a, pair.b);
         if !out.join(pair.a).is_dir() || !out.join(pair.b).is_dir() {
-            table.push_str(&format!("| {name} | {} | not run | | | |\n", pair.what));
+            let _ = writeln!(table, "| {name} | {} | not run | | | |", pair.what);
             continue;
         }
         let (mut total, mut noise, mut allowed) = (0usize, 0usize, 0usize);
@@ -589,8 +590,9 @@ fn compare(out: &Path, legs: &[&str], allow: &Allow, failures: &mut Vec<String>)
                 }
             }
         }
-        table.push_str(&format!(
-            "| {name} | {} | {total} | {} | {allowed} | {} |\n",
+        let _ = writeln!(
+            table,
+            "| {name} | {} | {total} | {} | {allowed} | {} |",
             pair.what,
             if pair.base.is_none() {
                 "-".to_owned()
@@ -598,9 +600,9 @@ fn compare(out: &Path, legs: &[&str], allow: &Allow, failures: &mut Vec<String>)
                 noise.to_string()
             },
             new.len()
-        ));
+        );
         if !new.is_empty() {
-            details.push_str(&format!("\n### {name}: {}\n\n```\n", pair.what));
+            let _ = write!(details, "\n### {name}: {}\n\n```\n", pair.what);
             for n in &new {
                 details.push_str(n);
                 details.push('\n');
@@ -624,7 +626,7 @@ fn compare(out: &Path, legs: &[&str], allow: &Allow, failures: &mut Vec<String>)
     if !unused.is_empty() && legs.len() == LEGS.len() {
         report.push_str("\nAllow-list entries that matched nothing (remove them once fixed):\n\n");
         for u in unused {
-            report.push_str(&format!("- `{u}`\n"));
+            let _ = writeln!(report, "- `{u}`");
         }
     }
     Ok(report)
@@ -726,7 +728,7 @@ impl Server {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("{:?}: {e}", cmd.get_program()))?;
+            .map_err(|e| format!("{}: {e}", cmd.get_program().display()))?;
         let (tx, rx) = mpsc::channel();
         let streams: [Option<Box<dyn std::io::Read + Send>>; 2] = [
             child.stdout.take().map(|s| Box::new(s) as _),
@@ -1011,9 +1013,9 @@ fn seed_commands(template: &str, bukkit: bool) -> (Vec<String>, Vec<String>) {
             .replace("${BPDC}", if bukkit { BPDC } else { "" })
             .replace("${PLAYER}", PLAYER);
         if in_player {
-            player.push(c)
+            player.push(c);
         } else {
-            world.push(c)
+            world.push(c);
         }
     }
     (world, player)
@@ -1043,7 +1045,8 @@ impl Rcon {
     fn send(&mut self, kind: i32, body: &str) -> Result<()> {
         self.id += 1;
         let mut p = Vec::with_capacity(body.len() + 14);
-        p.extend_from_slice(&((body.len() + 10) as i32).to_le_bytes());
+        let len = i32::try_from(body.len() + 10).map_err(|_| "RCON: command too long")?;
+        p.extend_from_slice(&len.to_le_bytes());
         p.extend_from_slice(&self.id.to_le_bytes());
         p.extend_from_slice(&kind.to_le_bytes());
         p.extend_from_slice(body.as_bytes());
@@ -1056,7 +1059,8 @@ impl Rcon {
         self.stream
             .read_exact(&mut len)
             .map_err(|e| format!("RCON: {e}"))?;
-        let len = i32::from_le_bytes(len).clamp(10, 1 << 20) as usize;
+        let len = usize::try_from(i32::from_le_bytes(len).clamp(10, 1 << 20))
+            .map_err(|e| format!("RCON: {e}"))?;
         let mut buf = vec![0u8; len];
         self.stream
             .read_exact(&mut buf)
@@ -1125,7 +1129,7 @@ fn paper_jar(cache: &Path, version: &str) -> Result<PathBuf> {
         .ok_or(format!("no Paper jar for {version}"))
 }
 
-/// Spigot `version`, built once with BuildTools (needs git) into the cache.
+/// Spigot `version`, built once with `BuildTools` (needs git) into the cache.
 fn spigot_jar(cache: &Path, version: &str) -> Result<PathBuf> {
     let jar = cache.join(format!("spigot-{version}.jar"));
     if jar.exists() {

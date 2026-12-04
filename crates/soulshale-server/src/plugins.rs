@@ -33,6 +33,7 @@ use crate::world::ServerWorld;
 
 mod anticheat_api;
 mod batch_api;
+mod bedrock_forms;
 mod bukkit_setup;
 mod entity_api;
 mod npc_api;
@@ -42,6 +43,7 @@ mod world16_api;
 
 mod world_api;
 
+pub(crate) use bedrock_forms::BedrockForms;
 pub(crate) use populators::with_populators;
 pub(crate) use world16_api::PluginTickets;
 
@@ -153,37 +155,6 @@ fn component(text: Text<'_>) -> Component {
 }
 
 /// The server-wide services plugins call from any thread.
-/// Hands the answers to plugin forms of Bedrock players to the plugins, in the next global
-/// pre-phase (on the global owner, not on the frontend's threads).
-pub(crate) struct BedrockForms(pub(crate) Weak<Global>);
-
-impl soulshale_bedrock::FormHandler for BedrockForms {
-    fn response(&self, _player: u128, _id: u32, _response: soulshale_bedrock::forms::FormResponse) {
-    }
-
-    fn raw_response(&self, player: u128, id: u32, data: Option<&str>) {
-        let Some(global) = self.0.upgrade() else {
-            return;
-        };
-        if !global
-            .plugins
-            .wants(soulshale_abi::event::BEDROCK_FORM_RESPONSE)
-        {
-            return;
-        }
-        let Some(handle) = global.handle.get() else {
-            return;
-        };
-        let data = data.map(str::to_owned);
-        handle.run_global(move |server| {
-            server
-                .global()
-                .plugins
-                .bedrock_form_response(player, id, data.as_deref());
-        });
-    }
-}
-
 pub(crate) struct Services {
     pub(crate) global: Weak<Global>,
     pub(crate) compute: Compute,

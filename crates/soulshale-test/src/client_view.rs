@@ -52,6 +52,24 @@ use soulshale_protocol::Packet;
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::packets::play::clientbound as cb;
 
+/// The optional packet groups a client view shows; a golden holds each group only when its
+/// scenario asked for it.
+#[derive(Clone, Copy, Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches, one per optional packet group of a scenario"
+)]
+struct Shown {
+    /// Whether `update_attributes` counts (`client_attributes`).
+    attributes: bool,
+    /// Whether the combat packets count (`client_combat`).
+    combat: bool,
+    /// Whether the sound and hand swing packets count (`client_effects`).
+    effects: bool,
+    /// Whether the locator bar packets count (`client_waypoints`).
+    waypoints: bool,
+}
+
 /// The client of one scenario player.
 #[derive(Clone, Debug, Default)]
 pub struct ClientView {
@@ -62,14 +80,8 @@ pub struct ClientView {
     abilities: Option<String>,
     held: Option<i32>,
     slots: BTreeMap<String, String>,
-    /// Whether `update_attributes` counts (`client_attributes`).
-    with_attributes: bool,
-    /// Whether the combat packets count (`client_combat`).
-    with_combat: bool,
-    /// Whether the sound and hand swing packets count (`client_effects`).
-    with_effects: bool,
-    /// Whether the locator bar packets count (`client_waypoints`).
-    with_waypoints: bool,
+    /// The optional packet groups that count.
+    shown: Shown,
     /// Entity type by UUID of the entities the client got.
     kinds_by_uuid: HashMap<u128, String>,
     /// The dimension of the client's level (`login`, `respawn`).
@@ -201,12 +213,12 @@ impl ClientView {
                     round(p.position.y),
                     round(p.position.z)
                 ));
-                if self.with_waypoints {
+                if self.shown.waypoints {
                     self.kinds_by_uuid.insert(p.uuid.0, kind.clone());
                 }
                 self.entities.insert(p.entity_id, kind);
             }
-            cb::Waypoint::ID if self.with_waypoints => {
+            cb::Waypoint::ID if self.shown.waypoints => {
                 let p: cb::Waypoint = decode(r)?;
                 let source =
                     p.id.as_ref()
@@ -307,7 +319,7 @@ impl ClientView {
                     p.flags, p.flying_speed, p.walking_speed
                 ));
             }
-            cb::SetEntityMotion::ID if self.with_combat => {
+            cb::SetEntityMotion::ID if self.shown.combat => {
                 let p: cb::SetEntityMotion = decode(r)?;
                 let v = p.movement.0;
                 let f = |v: f64| format!("{:.4}", (v * 10_000.0).round() / 10_000.0 + 0.0);
@@ -319,7 +331,7 @@ impl ClientView {
                     f(v.z)
                 ));
             }
-            cb::HurtAnimation::ID if self.with_combat => {
+            cb::HurtAnimation::ID if self.shown.combat => {
                 let p: cb::HurtAnimation = decode(r)?;
                 events.push(format!(
                     "hurt_animation {} {}",
@@ -327,7 +339,7 @@ impl ClientView {
                     round(f64::from(p.yaw))
                 ));
             }
-            cb::DamageEvent::ID if self.with_combat => {
+            cb::DamageEvent::ID if self.shown.combat => {
                 let p: cb::DamageEvent = decode(r)?;
                 let pos = p.source_position.map_or_else(
                     || "-".to_owned(),
@@ -341,7 +353,7 @@ impl ClientView {
                     self.who(p.source_direct_id)
                 ));
             }
-            cb::Sound::ID if self.with_effects => {
+            cb::Sound::ID if self.shown.effects => {
                 let direct = r.clone().varint().is_ok_and(|holder| holder == 0);
                 let (name, source, x, y, z, volume, pitch) = if direct {
                     let p: cb::SoundDirect = decode(r)?;
@@ -359,15 +371,15 @@ impl ClientView {
                     "sound {name} {x} {y} {z} {source:?} {volume} {pitch}"
                 ));
             }
-            cb::SwingAnimation::ID if self.with_effects => {
+            cb::SwingAnimation::ID if self.shown.effects => {
                 let p: cb::SwingAnimation = decode(r)?;
                 events.push(format!("swing {} {:?}", self.who(p.entity_id), p.hand));
             }
-            cb::Animate::ID if self.with_combat => {
+            cb::Animate::ID if self.shown.combat => {
                 let p: cb::Animate = decode(r)?;
                 events.push(format!("animate {} {}", self.who(p.entity_id), p.action));
             }
-            cb::PlayerPosition::ID if self.with_combat => {
+            cb::PlayerPosition::ID if self.shown.combat => {
                 let p: cb::PlayerPosition = decode(r)?;
                 let c = &p.change;
                 events.push(format!(
@@ -380,7 +392,7 @@ impl ClientView {
                     p.relatives
                 ));
             }
-            cb::PlayerRotation::ID if self.with_combat => {
+            cb::PlayerRotation::ID if self.shown.combat => {
                 let p: cb::PlayerRotation = decode(r)?;
                 events.push(format!(
                     "rotation {} {} {} {}",
@@ -390,7 +402,7 @@ impl ClientView {
                     p.relative_x
                 ));
             }
-            cb::UpdateAttributes::ID if self.with_attributes => {
+            cb::UpdateAttributes::ID if self.shown.attributes => {
                 let p: cb::UpdateAttributes = decode(r)?;
                 self.update_attributes(&p.body)
                     .map_err(|e| format!("update_attributes: {e}"))?;
@@ -573,20 +585,26 @@ fn state(id: i32) -> String {
 
 /// The client views of a scenario's players, by name.
 #[derive(Clone, Debug, Default)]
-pub struct ClientViews(BTreeMap<String, ClientView>, bool, bool, bool, bool);
+pub struct ClientViews(BTreeMap<String, ClientView>, Shown);
 
 impl ClientViews {
     /// Views that also show the players' own attributes (`client_attributes`); a golden holds
     /// `update_attributes` only when its scenario asked for them.
     pub fn with_attributes(attributes: bool) -> Self {
-        Self(BTreeMap::new(), attributes, false, false, false)
+        Self(
+            BTreeMap::new(),
+            Shown {
+                attributes,
+                ..Shown::default()
+            },
+        )
     }
 
     /// Views that also show the locator bar packets (`client_waypoints`); a golden holds them
     /// only when its scenario asked for them.
     #[must_use]
     pub fn with_waypoints(mut self, waypoints: bool) -> Self {
-        self.4 = waypoints;
+        self.1.waypoints = waypoints;
         self
     }
 
@@ -594,7 +612,7 @@ impl ClientViews {
     /// them only when its scenario asked for them.
     #[must_use]
     pub fn with_effects(mut self, effects: bool) -> Self {
-        self.3 = effects;
+        self.1.effects = effects;
         self
     }
 
@@ -602,7 +620,7 @@ impl ClientViews {
     /// golden holds them only when its scenario asked for them.
     #[must_use]
     pub fn with_combat(mut self, combat: bool) -> Self {
-        self.2 = combat;
+        self.1.combat = combat;
         self
     }
 
@@ -614,12 +632,9 @@ impl ClientViews {
     ) -> Vec<String> {
         let mut out = Vec::new();
         for (name, packets) in players {
-            let (attributes, combat, effects, waypoints) = (self.1, self.2, self.3, self.4);
+            let shown = self.1;
             let view = self.0.entry(name.to_owned()).or_insert_with(|| ClientView {
-                with_attributes: attributes,
-                with_combat: combat,
-                with_effects: effects,
-                with_waypoints: waypoints,
+                shown,
                 ..ClientView::default()
             });
             out.extend(
