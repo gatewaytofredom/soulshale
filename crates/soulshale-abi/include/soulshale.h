@@ -162,6 +162,8 @@ typedef struct SsGeneratorSpec SsGeneratorSpec;
 typedef struct SsPopulatorSpec SsPopulatorSpec;
 typedef struct SsHostedPlugin SsHostedPlugin;
 typedef struct SsBedrockPlayer SsBedrockPlayer;
+typedef struct SsLootParams SsLootParams;
+typedef struct SsRaidInfo SsRaidInfo;
 typedef struct SsLifecycle SsLifecycle;
 typedef struct SsData SsData;
 typedef struct SsEvents SsEvents;
@@ -182,6 +184,8 @@ typedef struct SsNetwork SsNetwork;
 typedef struct SsSlots SsSlots;
 typedef struct SsHosting SsHosting;
 typedef struct SsBedrock SsBedrock;
+typedef struct SsLoot SsLoot;
+typedef struct SsRaids SsRaids;
 
 typedef int32_t SsStatus;
 typedef uint32_t SsPluginId;
@@ -453,7 +457,13 @@ typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(v
 typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityInfo *item); } SsListSink_EntityInfo;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_ItemStack { uint32_t size; void *state; void (*push)(void *state, const SsItemStack *item); } SsListSink_ItemStack;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_RaidInfo { uint32_t size; void *state; void (*push)(void *state, const SsRaidInfo *item); } SsListSink_RaidInfo;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Str { uint32_t size; void *state; void (*push)(void *state, const SsStr *item); } SsListSink_Str;
@@ -4738,6 +4748,87 @@ struct SsBedrockPlayer {
 };
 
 /**
+ * The context of a roll (`LootParams`): a chest-like context at `origin`, an entity's
+ * with `loot_flag::ENTITY`.
+ */
+struct SsLootParams {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The set fields, from `loot_flag`.
+     */
+    uint32_t flags;
+    /**
+     * `origin`.
+     */
+    SsVec3 origin;
+    /**
+     * The looted entity (`loot_flag::ENTITY`).
+     */
+    SsUuid entity;
+    /**
+     * The killing player (`loot_flag::KILLER`).
+     */
+    SsUuid killer;
+    /**
+     * `LootParams.getLuck`.
+     */
+    float luck;
+    /**
+     * The seed (`loot_flag::SEED`); every value is a valid seed.
+     */
+    int64_t seed;
+};
+
+/**
+ * One raid (`list`).
+ */
+struct SsRaidInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id in the world.
+     */
+    uint32_t id;
+    /**
+     * The center (`getCenter`).
+     */
+    SsBlockPos center;
+    /**
+     * One of `raid_status`.
+     */
+    uint32_t status;
+    /**
+     * `raidOmenLevel`.
+     */
+    uint32_t bad_omen_level;
+    /**
+     * `groupsSpawned`.
+     */
+    uint32_t groups_spawned;
+    /**
+     * `numGroups` (without the bonus wave).
+     */
+    uint32_t total_groups;
+    /**
+     * Whether the first wave has been announced (`isStarted`).
+     */
+    SsBool started;
+    /**
+     * `ticksActive`.
+     */
+    int64_t active_ticks;
+    /**
+     * `getHealthOfLivingRaiders`.
+     */
+    float total_health;
+};
+
+/**
  * The plugin's folder, the other plugins and services.
  */
 #define SS_LIFECYCLE_NAME "soulshale.lifecycle"
@@ -4942,7 +5033,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 0
+#define SS_PLAYERS_MINOR 1
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -5047,6 +5138,13 @@ struct SsPlayers {
      * `/advancement only`.
      */
     SsStatus (*set_advancement)(SsContext *ctx, SsUuid player, SsStr advancement, SsStr criterion, SsBool granted);
+    /**
+     * Since 2.1. Hides an entity from the player (non-zero) or shows it again
+     * (`Player.hideEntity` / `showEntity`), in any world, also one whose
+     * `super::entities::prop::VISIBLE_BY_DEFAULT` is off. Kept with the player while it
+     * is online; the entity leaves or enters the player's view with the next tick.
+     */
+    SsStatus (*set_entity_hidden)(SsContext *ctx, SsUuid player, SsUuid entity, SsBool hidden);
 };
 
 /**
@@ -5207,7 +5305,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 0
+#define SS_ENTITIES_MINOR 1
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -5339,6 +5437,13 @@ struct SsEntities {
      * The players the entity is shown to.
      */
     SsStatus (*viewers)(SsContext *ctx, SsUuid entity, const SsListSink_Uuid *out);
+    /**
+     * Since 2.1. Gives a living entity an attribute its type does not have
+     * (`Attributable.registerAttribute`) at the attribute's default; writes true, also
+     * when it has the attribute already. `status::INVALID_ARGUMENT` for a key that is no
+     * attribute.
+     */
+    SsStatus (*register_attribute)(SsContext *ctx, SsUuid entity, SsKey attribute, SsBool *out);
 };
 
 /**
@@ -5994,6 +6099,54 @@ struct SsBedrock {
 };
 
 /**
+ * Loot tables of the loaded data packs (Vanilla's and those of other packs).
+ */
+#define SS_LOOT_NAME "soulshale.loot"
+#define SS_LOOT_MAJOR 2
+#define SS_LOOT_MINOR 0
+struct SsLoot {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * `LootTable.getRandomItems`: the stacks of a roll of the table `table` (e.g.
+     * `minecraft:chests/simple_dungeon`) in a world, split by max stack size; the handles
+     * are the plugin's. `status::NOT_FOUND` for an unknown table, an entity of
+     * `loot_flag::ENTITY` that is not in the world.
+     */
+    SsStatus (*roll)(SsContext *ctx, SsWorldHandle world, SsKey table, const SsLootParams *params, const SsListSink_ItemStack *out);
+};
+
+/**
+ * The raids of a world.
+ */
+#define SS_RAIDS_NAME "soulshale.raids"
+#define SS_RAIDS_MAJOR 2
+#define SS_RAIDS_MINOR 0
+struct SsRaids {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The raids of a world.
+     */
+    SsStatus (*list)(SsContext *ctx, SsWorldHandle world, const SsListSink_RaidInfo *out);
+    /**
+     * The raiders of a raid, every wave; `status::NOT_FOUND` for an unknown raid.
+     */
+    SsStatus (*raiders)(SsContext *ctx, SsWorldHandle world, uint32_t id, const SsListSink_Uuid *out);
+    /**
+     * The heroes of a raid (players who fought in it); `status::NOT_FOUND` for an
+     * unknown raid.
+     */
+    SsStatus (*heroes)(SsContext *ctx, SsWorldHandle world, uint32_t id, const SsListSink_Uuid *out);
+    /**
+     * Sets a raid's bad omen level (0 to 5); whether the raid exists.
+     */
+    SsStatus (*set_bad_omen)(SsContext *ctx, SsWorldHandle world, uint32_t id, uint32_t level, SsBool *out);
+};
+
+/**
  * Result codes (`Status`).
  */
 #define SS_STATUS_OK 0
@@ -6634,6 +6787,9 @@ struct SsBedrock {
 #define SS_PROP_ITEM_USE_START 36u
 #define SS_PROP_ITEM_USE_END 37u
 #define SS_PROP_NO_DAMAGE_TICKS 38u
+#define SS_PROP_LAST_DAMAGE 39u
+#define SS_PROP_MAX_NO_DAMAGE_TICKS 40u
+#define SS_PROP_VISIBLE_BY_DEFAULT 41u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u
@@ -6901,6 +7057,21 @@ struct SsBedrock {
  * Limits of forms.
  */
 #define SS_FORM_LIMITS_MAX_FORM_JSON 262144u
+
+/**
+ * Which optional fields of `LootParams` are set (`LootParams::flags`).
+ */
+#define SS_LOOT_FLAG_SEED 1u
+#define SS_LOOT_FLAG_ENTITY 2u
+#define SS_LOOT_FLAG_KILLER 4u
+
+/**
+ * Raid states (`Raid.RaidStatus`, `RaidInfo::status`).
+ */
+#define SS_RAID_STATUS_ONGOING 0u
+#define SS_RAID_STATUS_VICTORY 1u
+#define SS_RAID_STATUS_LOSS 2u
+#define SS_RAID_STATUS_STOPPED 3u
 
 #ifdef __cplusplus
 }

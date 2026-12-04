@@ -1,0 +1,63 @@
+# Worlds, blocks and entities
+
+[Plugin development](plugins.md) › Worlds, blocks and entities
+
+## Worlds
+
+`World` handles work from any thread: `World::all()`, `World::find("world_nether")`, `time`,
+`set_time`, `weather`, `set_weather`, `game_rule`, `set_game_rule`, `info`. `World::create`
+creates or loads an extra world with its own folder; `unload` unloads it.
+
+On the world's owner, `ctx.world(world)` reaches its blocks, entities and chunks.
+
+## Blocks
+
+```rust
+let stone = BlockState::parse("minecraft:stone")?;     // once, in load
+let w = ctx.world(world);
+if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
+    w.set_block(pos, stone)?;                           // with Vanilla's updates
+}
+```
+
+- `set_block_quietly` sets a block without updating its neighbours.
+- `blocks(area)` and `set_blocks(area, states)` read and write a whole box in one call (x
+  fastest, then z, then y); positions outside loaded chunks read as `BlockState::NONE` and are
+  skipped when written. Keep boxes moderate and split large edits into slices.
+- `block_entity` and `merge_block_entity` read and change a block entity's data as SNBT.
+- `biome`, `set_biome`, `light`.
+- Explosions (`explode`), ray traces (`raytrace`), the border (`border`, `set_border`) and the
+  spawn point (`spawn_point`, `set_spawn_point`).
+
+## Chunks
+
+`chunk_state`, `is_chunk_loaded`, `load_chunk` (loads or generates a chunk now),
+`set_force_loaded`. Whole chunk sections are read and written in bulk with
+`raw::chunks::read` and `write`, on the owner or queued from the plugin's own threads.
+
+## Entities
+
+`ctx.entity(uuid)` on the entity's owner: `location`, `kind`, `teleport`, `set_velocity`,
+`remove`, properties (`get(prop::HEALTH)`, `set(prop::GLOWING, &Value::Bool(true))`), names,
+passengers, attributes and modifiers, effects, persistent data, equipment slots, and SNBT for
+import and export. `ctx.world(world).spawn(kind, pos, yaw, pitch, nbt)` spawns one;
+`entities_near` and `entities_in` find them.
+
+Players are entities too: `ctx.player(uuid)` adds their movement state, statistics,
+advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
+titles, sounds, particles, kicks, transfers and moves to other worlds (`move_to`).
+
+## Loot and raids
+
+`raw::loot::roll` rolls a loot table of the loaded data packs in a world: a chest-like context
+at an origin with luck, or an entity's with the looted entity and its killer; a seed makes the
+roll reproducible. The stacks are item stack handles of the plugin. `raw::raids` lists a
+world's raids (center, state, waves, bad omen level, health of the raiders), their raiders
+and heroes, and sets a raid's bad omen level.
+
+## AI
+
+Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds
+one that reads the mob's state each tick and answers with actions (move, look, jump, target).
+`set_target`, `navigate`, `move_to`, `attack` and `clear_goals` steer a mob directly;
+`raw::ai::spawn_npc` spawns a player-like NPC. See the example `npc`.

@@ -362,7 +362,7 @@ pub(crate) fn tick_chunk_runtime(world: &mut ServerWorld, global: &Global) {
     world.plugin_tickets.requests = requests;
 }
 
-/// Queues a plugin's chunk request (`ServerAccess::request_chunk`, any thread) to its world,
+/// Queues a plugin's chunk request (`ServerHost::request_chunk`, any thread) to its world,
 /// which takes it between its ticks.
 pub(super) fn queue(
     global: &Global,

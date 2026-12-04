@@ -109,6 +109,11 @@ impl EntityFlags {
     pub const SPECTATOR: EntityFlags = EntityFlags(1 << 22);
     /// A spectator whose camera is another entity: no one tracks it.
     pub const CAMERA_ELSEWHERE: EntityFlags = EntityFlags(1 << 23);
+    /// A player told by a plugin to see some entities otherwise than by their default
+    /// (`Player.hideEntity`): the tracker asks [`crate::tracking::TrackerInput::shown`].
+    pub const VIEW_FILTERED: EntityFlags = EntityFlags(1 << 24);
+    /// Hidden from players unless one is told to see it (`Entity.setVisibleByDefault(false)`).
+    pub const HIDDEN_BY_DEFAULT: EntityFlags = EntityFlags(1 << 25);
 
     /// Shared flag `FLAG_ONFIRE`.
     pub const ON_FIRE: EntityFlags = EntityFlags(1 << 8);

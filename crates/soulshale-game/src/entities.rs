@@ -224,6 +224,12 @@ pub struct Entities {
     /// The portal state (`portalProcess`, `portalCooldown`) of the entities besides players
     /// that are in a portal or cool down after one; players keep theirs in their data.
     pub portals: FxHashMap<EntityId, crate::portal::PortalState>,
+    /// The mobs a plugin gave other ticks of invulnerability after a full hit than Vanilla's
+    /// 20 (`LivingEntity.setMaximumNoDamageTicks`; not saved).
+    pub max_damage_cooldown: FxHashMap<EntityId, i32>,
+    /// The attributes plugins gave mobs and players beyond their type's
+    /// (`Attributable.registerAttribute`; not saved).
+    pub registered_attributes: FxHashMap<EntityId, Vec<crate::effect::attribute::Attribute>>,
     /// The points of interest of the world's live chunks (`ServerLevel.getPoiManager`): here,
     /// so mob ticks can claim and release tickets while the entities are out of the level.
     pub poi: crate::poi::PoiManager,
@@ -964,6 +970,14 @@ impl Entities {
         self.despawn_kept(id)
     }
 
+    /// A mob's `invulnerableDuration`: Vanilla's 20 unless a plugin changed it.
+    pub fn max_damage_cooldown_of(&self, id: EntityId) -> i32 {
+        if self.max_damage_cooldown.is_empty() {
+            return 20;
+        }
+        self.max_damage_cooldown.get(&id).copied().unwrap_or(20)
+    }
+
     /// [`Entities::despawn`] of an entity that lives on elsewhere (unloaded into its chunk,
     /// moved to another world): it keeps its scores.
     pub fn despawn_kept(&mut self, id: EntityId) -> Option<Removed> {
@@ -978,6 +992,12 @@ impl Entities {
         let removed = self.store.despawn(id)?;
         if !self.portals.is_empty() {
             self.portals.remove(&id);
+        }
+        if !self.max_damage_cooldown.is_empty() {
+            self.max_damage_cooldown.remove(&id);
+        }
+        if !self.registered_attributes.is_empty() {
+            self.registered_attributes.remove(&id);
         }
         self.tags.remove(&id);
         self.persistent.remove(&id);

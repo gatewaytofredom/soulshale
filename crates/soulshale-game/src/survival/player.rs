@@ -43,6 +43,9 @@ pub const MAX_HEALTH: f32 = 20.0;
 pub const MAX_AIR: i32 = 300;
 /// `Player.getFireImmuneTicks`.
 const FIRE_IMMUNE_TICKS: i32 = 20;
+/// The player data key of [`Survival::keep_inventory_override`] (not Vanilla's: Vanilla has no
+/// such choice, and it ignores the key).
+const KEEP_INVENTORY_TAG: &str = "soulshale:keep_inventory";
 /// `Attributes.SAFE_FALL_DISTANCE`.
 const SAFE_FALL_DISTANCE: f64 = 3.0;
 /// `getEyeHeight()` of the player in `pose` with its `minecraft:scale`.
@@ -52,6 +55,7 @@ fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
 }
 
 /// Entity event ids (`EntityEvent`).
+mod defaults;
 mod freeze;
 use freeze::{player_can_freeze, tick_freezing};
 
@@ -295,6 +299,8 @@ pub struct Survival {
     pub damage_cooldown: i32,
     /// `lastHurt`.
     pub last_hurt: f32,
+    /// `invulnerableDuration` (20; plugins may change it, not saved).
+    pub max_damage_cooldown: i32,
     pub death_time: i32,
     /// `isRemoved()`: `tickDeath` removed the dead player (once, until it respawns).
     pub removed: bool,
@@ -473,96 +479,6 @@ impl Default for Recorded {
             armor: i32::MIN,
             experience: i32::MIN,
             level: i32::MIN,
-        }
-    }
-}
-
-impl Default for Survival {
-    fn default() -> Self {
-        Survival {
-            own_random: LegacyRandom::new(crate::mob::new_unique_seed()).state(),
-            health: MAX_HEALTH,
-            absorption: 0.0,
-            food: FoodData::default(),
-            air: MAX_AIR,
-            fire_ticks: 0,
-            fall_distance: 0.0,
-            hurt_time: 0,
-            arrows: crate::mob::projectile::StuckArrows::default(),
-            damage_cooldown: 0,
-            last_hurt: 0.0,
-            death_time: 0,
-            removed: false,
-            pose_scratch: Vec::new(),
-            experience_consumed: false,
-            xp: Experience::default(),
-            score: 0,
-            last_death: None,
-            respawn: None,
-            sleeping_pos: None,
-            sleep_timer: 0,
-            sleeping_ignored: false,
-            wake: false,
-            combat: CombatTracker::default(),
-            tick_count: 0,
-            shoulders: super::shoulder::Shoulders::default(),
-            last_climbable: None,
-            fluids: FluidContact::default(),
-            portal: crate::portal::PortalState::default(),
-            last_box: None,
-            attack_ticker: 0,
-            take_xp_delay: 0,
-            last_level_up_time: 0,
-            effects: crate::effect::ActiveEffects::default(),
-            warden_spawn_tracker: crate::block::sculk_shrieker::WardenSpawnTracker::default(),
-            tracking: crate::advancements::tracking::Tracking::default(),
-            move_dist: 0.0,
-            next_step: 1.0,
-            crystal_intensity: 0.0,
-            last_crystal_tick: 0,
-            game_events: Vec::new(),
-            world_actions: Vec::new(),
-            location: crate::enchant::location::LocationState::default(),
-            equipment_modifiers: crate::effect::attribute::Modifiers::default(),
-            attributes: crate::mob::entity_nbt::NbtAttributes::default(),
-            equipment_dirty: false,
-            pending_teleports: Vec::new(),
-            ticks_frozen: 0,
-            in_powder_snow: false,
-            synced_ticks_frozen: 0,
-            last_hurt_mob: None,
-            spawn_extra_particles_on_fall: false,
-            swing: None,
-            last_hurt_by_mob: None,
-            last_hurt_by_player: None,
-            last_hurt_by_names: (None, None),
-            using_item: None,
-            stabbed: Vec::new(),
-            blocked_by_item: None,
-            random: LegacyRandom::new(crate::mob::new_unique_seed()),
-            cooldowns: crate::player::cooldowns::ItemCooldowns::default(),
-            carried_maps: Vec::new(),
-            last_main_hand_item: 0,
-            flying: false,
-            abilities: Abilities::default(),
-            own_time: None,
-            own_weather: None,
-            raid_omen: crate::raid::PlayerOmen::default(),
-            simulate_movement: false,
-            y_body_rot: 0.0,
-            horizontal_collision: false,
-            fall_fly_ticks: 0,
-            fishing: None,
-            impulse_impact: None,
-            impulse_grace: 0,
-            spin_attack: None,
-            server_step: Vec3::ZERO,
-            keep_inventory_override: None,
-            last_known_pos: None,
-            known_speed: Vec3::ZERO,
-            first_tick: true,
-            sent: Sent::default(),
-            recorded: Recorded::default(),
         }
     }
 }
@@ -955,6 +871,9 @@ impl Survival {
             s.sleep_timer = 0;
         }
         s.shoulders = super::shoulder::Shoulders::load(data);
+        if let Some(Tag::Byte(keep)) = data.get(KEEP_INVENTORY_TAG) {
+            s.keep_inventory_override = Some(*keep != 0);
+        }
         s
     }
 
@@ -1026,6 +945,11 @@ impl Survival {
             out.insert("sleeping_pos", Tag::IntArray(vec![p.x, p.y, p.z]));
         }
         self.shoulders.save(out);
+        // A player who leaves on the death screen respawns with the plugin's choice.
+        out.remove(KEEP_INVENTORY_TAG);
+        if let Some(keep) = self.keep_inventory_override {
+            out.insert(KEEP_INVENTORY_TAG, Tag::Byte(i8::from(keep)));
+        }
     }
 
     /// `restoreFrom` for a respawn after death: health, food and air start over; experience,
@@ -1690,7 +1614,7 @@ fn hurt_apply(
     let source_ids = (names.cause_id, names.direct_id);
     let responsible_name = names.responsible.clone();
     let s = &mut player.survival;
-    let took_full = if s.damage_cooldown > 10 && !types.is(kind, tag::BYPASSES_COOLDOWN) {
+    let took_full = if s.cooling_down() && !types.is(kind, tag::BYPASSES_COOLDOWN) {
         if damage <= s.last_hurt {
             return None;
         }
@@ -1708,7 +1632,7 @@ fn hurt_apply(
         false
     } else {
         s.last_hurt = damage;
-        s.damage_cooldown = 20;
+        s.damage_cooldown = s.max_damage_cooldown;
         actually_hurt(
             entity,
             player,
@@ -4850,75 +4774,4 @@ fn decrease_air(player: &mut PlayerData, air: i32) -> i32 {
 }
 
 #[cfg(test)]
-mod tests {
-
-    /// `SwingState.startIfAble`: a new swing starts unless the current one is in its first
-    /// half; Haste shortens the duration (#272, I3-16).
-    #[test]
-    fn swing_starts_only_after_half_the_current_one() {
-        let mut s = Survival::default();
-        assert!(start_swing(&mut s, 6));
-        assert_eq!(s.swing, Some((0, 6)));
-        // In the same tick (ticks 0) it starts again.
-        assert!(start_swing(&mut s, 6));
-        s.swing = Some((3, 6));
-        assert!(!start_swing(&mut s, 6));
-        s.swing = Some((4, 6));
-        assert!(start_swing(&mut s, 6));
-    }
-
-    use super::*;
-
-    /// `calculateFallDamage` of Vanilla 26.3: `floor(distance + 1e-6 - 3)`.
-    #[test]
-    fn fall_damage_values() {
-        assert_eq!(fall_damage(3.0, 1.0), 0);
-        assert_eq!(fall_damage(3.5, 1.0), 0);
-        assert_eq!(fall_damage(4.0, 1.0), 1);
-        // The captured Vanilla fall: 12 blocks cost 9 health.
-        assert_eq!(fall_damage(12.0, 1.0), 9);
-        assert_eq!(fall_damage(23.0, 1.0), 20);
-        // Hay bale.
-        assert_eq!(fall_damage(23.0, 0.2), 4);
-        // Slime without sneaking.
-        assert_eq!(fall_damage(50.0, 0.0), 0);
-    }
-
-    #[test]
-    fn experience_levels() {
-        let mut xp = Experience::default();
-        xp.give_points(7);
-        assert_eq!((xp.level, xp.total), (1, 7));
-        assert_eq!(xp.progress, 0.0);
-        xp.give_points(9 + 11 + 13);
-        assert_eq!(xp.level, 4);
-        assert_eq!(xp.needed_for_next_level(), 15);
-        let mut high = Experience {
-            level: 30,
-            ..Experience::default()
-        };
-        assert_eq!(high.needed_for_next_level(), 112);
-        high.give_levels(-31);
-        assert_eq!((high.level, high.total), (0, 0));
-    }
-
-    #[test]
-    fn survival_nbt_round_trip() {
-        let mut s = Survival {
-            health: 7.5,
-            ..Survival::default()
-        };
-        s.food.food_level = 13;
-        s.air = 120;
-        s.xp.level = 3;
-        s.last_death = Some(("minecraft:overworld".to_owned(), BlockPos::new(1, -60, 2)));
-        let mut nbt = Compound::new();
-        s.save(&mut nbt);
-        let back = Survival::load(&nbt);
-        assert_eq!(back.health, 7.5);
-        assert_eq!(back.food.food_level, 13);
-        assert_eq!(back.air, 120);
-        assert_eq!(back.xp.level, 3);
-        assert_eq!(back.last_death, s.last_death);
-    }
-}
+mod tests;

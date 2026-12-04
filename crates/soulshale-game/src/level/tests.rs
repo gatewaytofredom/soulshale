@@ -12,7 +12,9 @@ use soulshale_chunk::slots::{
     WorldInfo,
 };
 use soulshale_data::block::{BlockState, ids};
-use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, InlineExecutor};
+use soulshale_world::chunks::{
+    ChunkSettings, ChunkSlots, Chunks, Executor, InlineExecutor, Visibility,
+};
 use soulshale_world::entity::NetworkIds;
 use soulshale_worldgen::behaviour::StateExt;
 
@@ -887,6 +889,52 @@ fn unloading_a_chunk_takes_the_passengers_of_its_vehicles() {
             assert_eq!(level.entities.vehicle_of(chicken), Some(pig));
         }
     }
+}
+
+/// An entity moved into a hidden chunk (a teleport, a plugin) is stored there at the next
+/// save and removed, like Vanilla's `saveAll` (#540); it was never saved before.
+#[test]
+fn entity_moved_into_a_hidden_chunk_is_saved_with_it() {
+    let mut level = flat_level();
+    let pig = "{id:\"minecraft:pig\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;1,2,3,4]}";
+    assert!(level.load_entity(soulshale_nbt::snbt::parse_compound(pig).expect("snbt")));
+    let id = level
+        .entities
+        .mobs
+        .iter()
+        .map(|(id, _)| id)
+        .next()
+        .expect("pig");
+    let far = ChunkPos::new(40, 0);
+    assert_eq!(level.chunks.visibility(far), Visibility::Hidden);
+    if let Some(mut e) = level.entities.store.get_mut(id) {
+        e.set_pos(soulshale_base::Vec3::new(640.5, -60.0, 4.5));
+    }
+    level.save(false);
+    assert_eq!(level.entities.mobs.iter().count(), 0);
+    assert_eq!(level.chunks.stored_entities(far).len(), 1);
+}
+
+/// A session checkpoint of a chunk whose entities are not loaded yet keeps its stored
+/// entities instead of writing only those that moved in (#540).
+#[test]
+fn checkpoint_keeps_the_stored_entities_of_a_chunk_still_loading() {
+    let mut level = flat_level();
+    let center = ChunkPos::new(0, 0);
+    let chicken = soulshale_nbt::snbt::parse_compound(
+        "{id:\"minecraft:chicken\",Pos:[2.5d,-60.0d,2.5d],UUID:[I;5,6,7,8]}",
+    )
+    .expect("snbt");
+    let mut bytes = Vec::new();
+    soulshale_nbt::write::write_network_compound(&chicken, &mut bytes).expect("encode");
+    level.chunks.set_stored_entities(center, vec![bytes.into()]);
+    level.chunks.set_entities_loaded(center, false);
+    let pig = "{id:\"minecraft:pig\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;1,2,3,4]}";
+    assert!(level.load_entity(soulshale_nbt::snbt::parse_compound(pig).expect("snbt")));
+    assert_eq!(level.checkpoint(&[center]).len(), 1);
+    let stored = level.chunks.stored_entities(center);
+    assert_eq!(stored.len(), 1);
+    assert!(stored[0].windows(7).any(|w| w == b"chicken"));
 }
 
 /// The keys Paper, Spigot and Bukkit add to a saved entity survive loading and saving, so a

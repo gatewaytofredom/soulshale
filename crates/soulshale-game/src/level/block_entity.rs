@@ -1451,7 +1451,7 @@ impl Level {
             .filter_map(|&chunk| {
                 self.chunks.chunk(chunk)?;
                 self.write_block_entities(chunk);
-                self.write_entities(chunk);
+                self.write_loaded_entities(chunk);
                 self.write_poi(chunk);
                 self.chunks.checkpoint(chunk)
             })

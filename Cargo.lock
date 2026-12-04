@@ -58,6 +58,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1824,6 +1833,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-example-commands"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-generator"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulshale-example-hello"
 version = "0.1.0-beta.7"
 dependencies = [
@@ -1831,7 +1854,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-example-npc"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulshale-example-packets"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-protect"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-service"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-shop-menu"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-world-edit"
 version = "0.1.0-beta.7"
 dependencies = [
  "soulshale-plugin",
@@ -1930,12 +1988,12 @@ dependencies = [
 name = "soulshale-packet-bench"
 version = "0.1.0-beta.7"
 dependencies = [
- "soulshale-plugin",
+ "soulshale-plugin-v1",
 ]
 
 [[package]]
 name = "soulshale-plugin"
-version = "0.1.0-beta.7"
+version = "2.0.0"
 dependencies = [
  "soulshale-abi",
  "soulshale-protocol",
@@ -1945,9 +2003,11 @@ dependencies = [
 name = "soulshale-plugin-host"
 version = "0.1.0-beta.7"
 dependencies = [
+ "arc-swap",
  "libc",
  "libloading",
  "log",
+ "serde_json",
  "sha2",
  "soulshale-abi",
  "soulshale-base",
@@ -1958,6 +2018,14 @@ dependencies = [
  "soulshale-protocol",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "soulshale-plugin-v1"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-abi",
+ "soulshale-protocol",
 ]
 
 [[package]]
@@ -2065,6 +2133,34 @@ dependencies = [
  "soulshale-worldgen",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "soulshale-v1-anticheat"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin-v1",
+]
+
+[[package]]
+name = "soulshale-v1-hello"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin-v1",
+]
+
+[[package]]
+name = "soulshale-v1-packets"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-plugin-v1",
+]
+
+[[package]]
+name = "soulshale-v2-conformance"
+version = "0.1.0-beta.7"
+dependencies = [
+ "soulshale-abi",
 ]
 
 [[package]]

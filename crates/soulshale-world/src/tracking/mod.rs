@@ -211,6 +211,13 @@ pub struct TrackerInput<'a> {
     /// every entity is checked against them again (`updatePlayer`), so entities in chunks
     /// sent since become visible. Only then: Vanilla pairs nothing when a chunk is sent.
     pub moved_viewers: &'a [EntityId],
+    /// For a viewer with [`EntityFlags::VIEW_FILTERED`]: whether it is told to see (true) or
+    /// not to see (false) the entity with this UUID, `None` to go by the entity's default
+    /// ([`EntityFlags::HIDDEN_BY_DEFAULT`]).
+    ///
+    /// [`EntityFlags::VIEW_FILTERED`]: crate::entity::EntityFlags::VIEW_FILTERED
+    /// [`EntityFlags::HIDDEN_BY_DEFAULT`]: crate::entity::EntityFlags::HIDDEN_BY_DEFAULT
+    pub shown: &'a (dyn Fn(EntityId, u128) -> Option<bool> + Sync),
     /// Factor on every entity type's movement update interval (1 = Vanilla). Larger under
     /// overload (`performance.entity-tracking.overload-tick-millis`).
     pub update_scale: i32,

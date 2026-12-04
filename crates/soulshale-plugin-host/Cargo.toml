@@ -11,6 +11,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+arc-swap.workspace = true
 soulshale-abi.workspace = true
 soulshale-base.workspace = true
 soulshale-chunk.workspace = true
@@ -19,6 +20,7 @@ soulshale-data.workspace = true
 soulshale-nbt.workspace = true
 soulshale-protocol.workspace = true
 libloading.workspace = true
+serde_json.workspace = true
 log.workspace = true
 sha2.workspace = true
 toml.workspace = true

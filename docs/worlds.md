@@ -131,7 +131,7 @@ generator = "plugin:terra:overworld"   # a native plugin's generator "terra", id
 generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenerator(world, id)
 ```
 
-- `plugin:<name>[:<id>]` is a generator a native plugin registered (`Registrar::generator`);
+- `plugin:<name>[:<id>]` is a generator a native plugin registered (`slots::generator` of the plugin SDK);
   the id goes to the plugin. `bukkit:<Plugin>[:<id>]` asks a Bukkit plugin through the Bukkit
   layer, as `Plugin:id` in `bukkit.yml`. Without a `generation.generator`, a world takes
   `worlds.<name>.generator` of a `bukkit.yml` in the server folder (a server moved from Bukkit

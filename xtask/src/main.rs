@@ -332,7 +332,7 @@ pub const USAGE: &str = "usage:
       --binary deploys that server binary instead of building one (before/after comparisons).
       --plugin installs a plugin folder on soulshale@30901 for the run and removes it
       afterwards: plugin.toml, the library it names (from the folder, or built from the
-      folder's crate, e.g. examples/packet-bench) and config.toml with each --plugin-set line set (e.g. --plugin-set 'mode = \"receiver\"').
+      folder's crate, e.g. tools/packet-bench) and config.toml with each --plugin-set line set (e.g. --plugin-set 'mode = \"receiver\"').
       Runs with --plugin or --binary are not kept in the results history. --fresh-players
       deletes the players soulshale@30901 saved, so the bots start at the spawn and not where
       an earlier run (e.g. a bench spread scenario) left them.

@@ -1,0 +1,115 @@
+//! The kinds of the built-in events in both ABIs: an event has the same name in both.
+
+use soulshale_abi::event as v1;
+use soulshale_abi::v2::events::event as v2;
+
+macro_rules! kinds {
+    ($($name:ident),* $(,)?) => {
+        /// Every built-in event as (ABI 1 kind, ABI 2 kind).
+        const KINDS: &[(u32, u32)] = &[$((v1::$name, v2::$name)),*];
+    };
+}
+
+kinds! {
+        ANVIL_PREPARE,
+        BEDROCK_FORM_RESPONSE,
+        BLOCK_BREAK,
+        BLOCK_BURN,
+        BLOCK_DISPENSE,
+        BLOCK_DROP,
+        BLOCK_FADE,
+        BLOCK_FERTILIZE,
+        BLOCK_FLUID_FLOW,
+        BLOCK_FORM,
+        BLOCK_GROW,
+        BLOCK_IGNITE,
+        BLOCK_PISTON,
+        BLOCK_PLACE,
+        BLOCK_SPREAD,
+        BREW,
+        CHUNK_LOAD,
+        CHUNK_UNLOAD,
+        CRAFT_ITEM,
+        CRAFT_PREPARE,
+        ENCHANT_ITEM,
+        ENTITY_ATTRIBUTE_CHANGE,
+        ENTITY_BREED,
+        ENTITY_DAMAGE,
+        ENTITY_DEATH,
+        ENTITY_DROPS,
+        ENTITY_DROP_ITEM,
+        ENTITY_EXPLODE,
+        ENTITY_PICKUP_ITEM,
+        ENTITY_PORTAL,
+        ENTITY_RESURRECT,
+        ENTITY_SPAWN,
+        ENTITY_TAME,
+        ENTITY_TARGET,
+        ENTITY_TRANSFORM,
+        FURNACE_BURN,
+        FURNACE_EXTRACT,
+        FURNACE_SMELT,
+        INVENTORY_CLICK,
+        INVENTORY_CLOSE,
+        INVENTORY_DRAG,
+        INVENTORY_MOVE_ITEM,
+        INVENTORY_OPEN,
+        LEAVES_DECAY,
+        PLAYERS_MOVED,
+        PLAYER_ADVANCEMENT_DONE,
+        PLAYER_ATTACK_ENTITY,
+        PLAYER_BED_ENTER,
+        PLAYER_BED_LEAVE,
+        PLAYER_CHANGE_WORLD,
+        PLAYER_CHAT,
+        PLAYER_COMMAND,
+        PLAYER_DEATH,
+        PLAYER_DROP_ITEM,
+        PLAYER_EXP_CHANGE,
+        PLAYER_FISH,
+        PLAYER_GAME_MODE_CHANGE,
+        PLAYER_INTERACT,
+        PLAYER_INTERACT_ENTITY,
+        PLAYER_ITEM_CONSUME,
+        PLAYER_ITEM_HELD,
+        PLAYER_JOIN,
+        PLAYER_KICK,
+        PLAYER_LAUNCH_PROJECTILE,
+        PLAYER_LEAVE,
+        PLAYER_LOGIN,
+        PLAYER_MOVE,
+        PLAYER_PLUGIN_MESSAGE,
+        PLAYER_RESOURCE_PACK,
+        PLAYER_RESPAWN,
+        PLAYER_SPAWN_CHANGE,
+        PLAYER_STATISTIC,
+        PLAYER_SWAP_HANDS,
+        PLAYER_TELEPORT,
+        PLAYER_TOGGLE_FLIGHT,
+        PLAYER_TOGGLE_SNEAK,
+        PLAYER_TOGGLE_SPRINT,
+        PORTAL_CREATE,
+        PROJECTILE_HIT,
+        PROJECTILE_LAUNCH,
+        SHEEP_DYE_WOOL,
+        SIGN_CHANGE,
+        STRUCTURE_GROW,
+        TIME_SKIP,
+        VEHICLE_ENTER,
+        VEHICLE_EXIT,
+        WEATHER_CHANGE,
+        WORLD_LOAD,
+        WORLD_OVERLOAD,
+        WORLD_SAVE,
+        WORLD_UNLOAD,
+}
+
+/// The ABI 2 kind of an ABI 1 kind of a built-in event.
+pub(crate) fn to_v2(kind: u32) -> Option<u32> {
+    KINDS.iter().find(|&&(k1, _)| k1 == kind).map(|&(_, k2)| k2)
+}
+
+/// The ABI 1 kind of an ABI 2 kind of a built-in event.
+pub(crate) fn to_v1(kind: u32) -> Option<u32> {
+    KINDS.iter().find(|&&(_, k2)| k2 == kind).map(|&(k1, _)| k1)
+}

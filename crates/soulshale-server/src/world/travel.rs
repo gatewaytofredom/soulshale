@@ -38,6 +38,7 @@ use crate::dimensions::Environment;
 use crate::global::Global;
 
 mod placement;
+mod stop;
 use placement::{containing, free_position, size, valid_destination};
 
 /// The overworld: where players respawn and where the End's exit portal leads.
@@ -1743,8 +1744,7 @@ impl ServerWorld {
         })
     }
 
-    /// `placePortalTicket`: the chunks within 3 of `pos` stay loaded and ticking for 300
-    /// ticks.
+    /// `placePortalTicket`: the chunks within 3 of `pos` stay loaded and ticking for 300 ticks.
     fn place_portal_ticket(&mut self, pos: BlockPos) {
         let level = FULL_LEVEL - u8::try_from(portal::PORTAL_TICKET_RADIUS).unwrap_or(0);
         self.add_portal_ticket(pos.chunk(), level, PORTAL_TICKET_TICKS);

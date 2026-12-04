@@ -679,6 +679,7 @@ impl ServerBuilder {
                 config.properties.enforce_whitelist,
             ),
             handle: std::sync::OnceLock::new(),
+            connections: std::sync::OnceLock::new(),
             bedrock: std::sync::OnceLock::new(),
             commands: std::sync::RwLock::new(Arc::new(commands)),
             online_mode: config.properties.online_mode,
@@ -708,6 +709,7 @@ impl ServerBuilder {
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
             plugins,
+            item_stacks: Arc::default(),
             plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
             replay_guard: (!config.server.debug.replay_library.is_empty())
                 .then(|| Arc::new(crate::replay_guard::Guard::default())),
@@ -721,15 +723,10 @@ impl ServerBuilder {
             this: this.clone(),
         });
         phases.lap("global");
-        global
-            .plugins
-            .set_server(Arc::new(crate::plugins::Services::new(
-                &global,
-                &compute,
-                &config,
-                &dir,
-                &player_store,
-            )));
+        global.plugins.set_server(Arc::new(
+            crate::plugins::Services::new(&global, &compute, &config, &dir, &player_store)
+                .with_server_jar(&dir, &self.vanilla_pack),
+        ));
         if let Some(packs) = packs.as_deref() {
             global.systems.set_tags(crate::packs::registry_tags(packs));
         }
@@ -858,6 +855,7 @@ impl ServerBuilder {
                 soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
             }),
         )?;
+        let _ = global.connections.set(net.network.connections());
         if budget.thread_release().is_some() {
             budget.add_idle_waker(net.network.idle_waker());
         }
@@ -1105,7 +1103,7 @@ fn world_loop(
             WorldMsg::Task(task) => task(world),
             WorldMsg::Lend(reply) => lent::lend(world, reply, || heartbeat.leave()),
             WorldMsg::Stop { save } => {
-                world.save(true, !save);
+                world.stop(global, save);
                 heartbeat.leave();
                 return;
             }
@@ -2750,7 +2748,7 @@ impl Server {
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 if let Some(mut world) = worlds.get_mut(id.index()).and_then(Option::take) {
-                    world.save(true, !save);
+                    world.stop(&self.global, save);
                 }
             }
             Worlds::Parallel(threads) => {
@@ -2797,7 +2795,7 @@ impl Server {
             Worlds::Sequential(mut worlds) => {
                 for world in worlds.iter_mut().flatten() {
                     log::info!("Saving chunks for level '{level}'/{}", world.dimension());
-                    world.save(true, false);
+                    world.stop(&self.global, true);
                 }
             }
             Worlds::Parallel(threads) => {

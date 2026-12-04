@@ -1,0 +1,389 @@
+//! The event views of the SDK (`src/event/records.rs`) are generated from the ABI's definition
+//! of the events: one marker type per event kind, one view per record. This test fails when the
+//! file is out of date; `SOULSHALE_BLESS=1 cargo test -p soulshale-plugin --test generated`
+//! writes it.
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use soulshale_abi::layout::{FieldLayout, StructLayout};
+use soulshale_abi::v2::events::LAYOUT;
+
+const COPY: [&str; 15] = [
+    "Uuid",
+    "WorldHandle",
+    "BlockPos",
+    "Vec3",
+    "Location",
+    "Aabb",
+    "Key",
+    "BlockState",
+    "u32",
+    "i32",
+    "u64",
+    "i64",
+    "f32",
+    "f64",
+    "u8",
+];
+
+const PRIMITIVES: [&str; 7] = ["u32", "i32", "u64", "i64", "f32", "f64", "u8"];
+
+const KEYWORDS: [&str; 8] = ["type", "move", "ref", "in", "loop", "match", "use", "fn"];
+
+/// Documentation of the definition as SDK documentation: links into the ABI become code.
+fn doc(out: &mut String, indent: &str, lines: &[&str]) {
+    for line in lines {
+        let mut text = String::new();
+        let mut rest = *line;
+        while let Some(start) = rest.find("[`") {
+            text.push_str(&rest[..start]);
+            let after = &rest[start + 1..];
+            let Some(end) = after.find("`]") else {
+                text.push_str(&rest[start..]);
+                rest = "";
+                break;
+            };
+            text.push_str(&after[..=end]);
+            rest = &after[end + 2..];
+            if rest.starts_with('(')
+                && let Some(close) = rest.find(')')
+            {
+                rest = &rest[close + 1..];
+            }
+        }
+        text.push_str(rest);
+        let text = text.trim_end();
+        if text.is_empty() {
+            let _ = writeln!(out, "{indent}///");
+        } else {
+            let _ = writeln!(out, "{indent}/// {text}");
+        }
+    }
+}
+
+fn camel(name: &str) -> String {
+    name.split('_')
+        .map(|part| {
+            let mut chars = part.chars();
+            chars.next().map_or_else(String::new, |c| {
+                c.to_ascii_uppercase().to_string() + &chars.as_str().to_ascii_lowercase()
+            })
+        })
+        .collect()
+}
+
+fn ident(name: &str) -> String {
+    if KEYWORDS.contains(&name) {
+        format!("r#{name}")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Whether a handler may change a field (its documentation says so).
+fn changeable(f: &FieldLayout) -> bool {
+    f.docs
+        .iter()
+        .any(|d| d.to_ascii_lowercase().contains("changeable"))
+}
+
+/// The type of a list element: a record of the events or a type of the ABI's root.
+fn element_ty(ty: &str) -> String {
+    if LAYOUT.structs.iter().any(|s| s.name == ty) {
+        format!("abi::events::{ty}")
+    } else {
+        abi_ty(ty)
+    }
+}
+
+fn abi_ty(ty: &str) -> String {
+    if PRIMITIVES.contains(&ty) {
+        ty.to_owned()
+    } else {
+        format!("abi::{ty}")
+    }
+}
+
+/// The kinds: constant name, record, documentation.
+fn kinds() -> Vec<(&'static str, String, &'static [&'static str])> {
+    LAYOUT
+        .consts
+        .iter()
+        .filter_map(|c| {
+            let name = c.name.strip_prefix("event::")?;
+            let docs = c.docs.join(" ");
+            let start = docs.find("events::")? + "events::".len();
+            let record: String = docs[start..]
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect();
+            (name != "FIRST_CUSTOM").then_some((name, record, c.docs))
+        })
+        .collect()
+}
+
+#[allow(
+    clippy::panic,
+    reason = "a test: a field type without a view must fail it"
+)]
+fn field(out: &mut String, f: &FieldLayout) {
+    let name = ident(f.name);
+    let ty = f.ty.replace(' ', "");
+    if f.name == "header" {
+        return;
+    }
+    if let Some(base) = f.name.strip_suffix("_out") {
+        let (what, body) = match ty.as_str() {
+            "*constTextOut" => (
+                "text: &crate::Text",
+                format!("crate::event::set_text(self.raw.{name}, text);"),
+            ),
+            "*constItemsOut" => (
+                "items: &[abi::ItemStack]",
+                format!("crate::event::set_items(self.raw.{name}, items);"),
+            ),
+            _ => return,
+        };
+        doc(out, "    ", f.docs);
+        let _ = writeln!(
+            out,
+            "    pub fn set_{base}(&mut self, {what}) {{\n        {body}\n    }}\n"
+        );
+        return;
+    }
+    doc(out, "    ", f.docs);
+    match ty.as_str() {
+        t if COPY.contains(&t) => {
+            let t = abi_ty(t);
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> {t} {{\n        self.raw.{name}\n    }}\n"
+            );
+            if changeable(f) {
+                let _ = writeln!(out, "    /// Changes `{}`.", f.name);
+                let _ = writeln!(
+                    out,
+                    "    pub fn set_{}(&mut self, value: {t}) {{\n        self.raw.{name} = value;\n    }}\n",
+                    f.name
+                );
+            }
+        }
+        "Bool" => {
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> bool {{\n        self.raw.{name} != 0\n    }}\n"
+            );
+            if changeable(f) {
+                let _ = writeln!(out, "    /// Changes `{}`.", f.name);
+                let _ = writeln!(
+                    out,
+                    "    pub fn set_{}(&mut self, value: bool) {{\n        self.raw.{name} = abi::Bool::from(value);\n    }}\n",
+                    f.name
+                );
+            }
+        }
+        "Str" => {
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> &'a str {{\n        // SAFETY: the host's strings are valid during the handler.\n        unsafe {{ crate::text::str(self.raw.{name}) }}\n    }}\n"
+            );
+        }
+        "Bytes" => {
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> &'a [u8] {{\n        let b = self.raw.{name};\n        if b.len == 0 || b.ptr.is_null() {{\n            return &[];\n        }}\n        // SAFETY: the host's bytes are valid during the handler.\n        unsafe {{ std::slice::from_raw_parts(b.ptr, b.len) }}\n    }}\n"
+            );
+        }
+        "ItemStack" => {
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> crate::event::ItemRef<'a> {{\n        crate::event::ItemRef::new(self.raw.{name})\n    }}\n"
+            );
+        }
+        "Items<ItemStack>" => {
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> Vec<crate::event::ItemRef<'a>> {{\n        // SAFETY: the host's list is valid during the handler.\n        unsafe {{ crate::event::slice(self.raw.{name}) }}.iter().map(|&h| crate::event::ItemRef::new(h)).collect()\n    }}\n"
+            );
+        }
+        "Items<Str>" => {
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> Vec<&'a str> {{\n        // SAFETY: the host's list is valid during the handler.\n        unsafe {{ crate::event::strs(self.raw.{name}) }}\n    }}\n"
+            );
+        }
+        t if t.starts_with("Items<") => {
+            let inner = element_ty(&t["Items<".len()..t.len() - 1]);
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&self) -> &'a [{inner}] {{\n        // SAFETY: the host's list is valid during the handler.\n        unsafe {{ crate::event::slice(self.raw.{name}) }}\n    }}\n"
+            );
+        }
+        t if t.starts_with("ItemsMut<") => {
+            let inner = abi_ty(&t["ItemsMut<".len()..t.len() - 1]);
+            let _ = writeln!(
+                out,
+                "    pub fn {name}(&mut self) -> &mut [{inner}] {{\n        // SAFETY: the host's list is valid during the handler and only this view uses it.\n        unsafe {{ crate::event::slice_mut(self.raw.{name}) }}\n    }}\n"
+            );
+        }
+        other => panic!("no view for field {} of type {other}", f.name),
+    }
+}
+
+fn record(out: &mut String, s: &StructLayout, kinds: &[String]) {
+    doc(out, "", s.docs);
+    let _ = writeln!(out, "///\n/// The record of {}.", kinds.join(", "));
+    let _ = writeln!(
+        out,
+        "#[derive(Debug)]\npub struct {0}<'a> {{\n    raw: &'a mut abi::events::{0},\n}}\n",
+        s.name
+    );
+    let _ = writeln!(
+        out,
+        "impl<'a> Event<'a> for {0}<'a> {{\n    type Raw = abi::events::{0};\n",
+        s.name
+    );
+    let _ = writeln!(
+        out,
+        "    fn wrap(raw: &'a mut abi::events::{}) -> Self {{\n        Self {{ raw }}\n    }}\n",
+        s.name
+    );
+    let _ = writeln!(
+        out,
+        "    fn header(&self) -> &abi::EventHeader {{\n        &self.raw.header\n    }}\n"
+    );
+    let _ = writeln!(
+        out,
+        "    fn header_mut(&mut self) -> &mut abi::EventHeader {{\n        &mut self.raw.header\n    }}\n}}\n"
+    );
+    let _ = writeln!(out, "impl<'a> {}<'a> {{", s.name);
+    let _ = writeln!(
+        out,
+        "    /// The record as the ABI passes it.\n    pub fn raw(&self) -> &abi::events::{} {{\n        self.raw\n    }}\n",
+        s.name
+    );
+    for f in s.fields {
+        field(out, f);
+    }
+    while out.ends_with("\n\n") {
+        out.pop();
+    }
+    let _ = writeln!(out, "}}\n");
+}
+
+/// The file of the records of an event area (the kind's high byte).
+fn area_file(kind: i64) -> &'static str {
+    match kind >> 8 {
+        1 => "player",
+        2..=4 => "entity",
+        5 => "block",
+        6 => "inventory",
+        _ => "world",
+    }
+}
+
+const HEADER: &str = "//! Generated from the ABI's definition of the events by `tests/generated.rs`: do not edit.\n\n";
+
+/// The generated files: their path below `src/event/` and their text.
+#[allow(
+    clippy::panic,
+    reason = "a test: a kind without its record must fail it"
+)]
+fn render() -> Vec<(String, String)> {
+    let kinds = kinds();
+    let mut files = Vec::new();
+    let mut out = String::from(HEADER);
+    out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
+    for (name, record, docs) in &kinds {
+        doc(&mut out, "", docs);
+        let marker = camel(name);
+        let _ = writeln!(out, "#[derive(Debug)]\npub enum {marker} {{}}\n");
+        let _ = writeln!(
+            out,
+            "impl EventKind for {marker} {{\n    const KIND: u32 = abi::events::event::{name};\n    type Event<'a> = {record}<'a>;\n}}\n"
+        );
+    }
+    files.push(("kinds.rs".to_owned(), finish(out)));
+    let value = |name: &str| {
+        LAYOUT
+            .consts
+            .iter()
+            .find(|c| c.name == format!("event::{name}"))
+            .map_or(0, |c| c.value)
+    };
+    let mut by_file: Vec<(&str, Vec<String>)> = ["player", "entity", "block", "inventory", "world"]
+        .iter()
+        .map(|f| (*f, Vec::new()))
+        .collect();
+    let mut seen = BTreeSet::new();
+    for (name, record, _) in &kinds {
+        if seen.insert(record.clone()) {
+            let file = area_file(value(name));
+            if let Some((_, records)) = by_file.iter_mut().find(|(f, _)| *f == file) {
+                records.push(record.clone());
+            }
+        }
+    }
+    if let Some((_, records)) = by_file.iter_mut().find(|(f, _)| *f == "world") {
+        records.push("CustomEvent".to_owned());
+    }
+    let mut module = String::from(HEADER);
+    module.push_str("//! The views of the event records, by area.\n\n");
+    for (file, records) in &by_file {
+        let _ = writeln!(module, "mod {file};");
+        let mut out = String::from(HEADER);
+        out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::elidable_lifetime_names, reason = \"generated uniformly for records with and without borrowed fields\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse crate::event::Event;\n\n");
+        for name in records {
+            let s = LAYOUT
+                .structs
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap_or_else(|| panic!("no record {name}"));
+            let mut of: Vec<String> = kinds
+                .iter()
+                .filter(|(_, r, _)| r == name)
+                .map(|(k, _, _)| format!("[`{}`](super::super::{})", camel(k), camel(k)))
+                .collect();
+            if of.is_empty() {
+                of.push("plugin events ([`Custom`](super::super::Custom))".to_owned());
+            }
+            record(&mut out, s, &of);
+        }
+        files.push((format!("records/{file}.rs"), finish(out)));
+    }
+    module.push('\n');
+    for (file, _) in &by_file {
+        let _ = writeln!(module, "pub use {file}::*;");
+    }
+    files.push(("records/mod.rs".to_owned(), finish(module)));
+    files
+}
+
+fn finish(mut out: String) -> String {
+    while out.ends_with("\n\n") {
+        out.pop();
+    }
+    out
+}
+
+#[test]
+fn event_views_are_current() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/event");
+    let bless = std::env::var_os("SOULSHALE_BLESS").is_some();
+    for (path, text) in render() {
+        let path = dir.join(path);
+        if bless {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            continue;
+        }
+        let current = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            current == text,
+            "{} is out of date: SOULSHALE_BLESS=1 cargo test -p soulshale-plugin --test generated",
+            path.display()
+        );
+    }
+}
