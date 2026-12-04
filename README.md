@@ -35,6 +35,8 @@ soulshale.org
 
 The test server runs the newest development build, and its world is reset every day.
 
+Or get your own free Soulshale test server at [megapanel.cloud](https://megapanel.cloud).
+
 ## What works
 
 - **Minecraft 26.3**, with Vanilla world generation, mobs, redstone, commands and survival.
