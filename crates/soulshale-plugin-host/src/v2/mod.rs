@@ -17,6 +17,7 @@ use crate::{Inner, Plugin};
 pub mod generate;
 pub(crate) mod root;
 
+pub mod advancements;
 pub mod ai;
 pub mod bedrock;
 pub mod blocks;
@@ -42,6 +43,7 @@ pub mod slots;
 pub mod worlds;
 
 pub use crate::packets::{receivable, sendable};
+pub use advancements::{AdvancementsGlobal, AdvancementsRead};
 pub use ai::{AiRead, AiWrite};
 pub use bedrock::BedrockGlobal;
 pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
@@ -225,7 +227,7 @@ macro_rules! super_traits {
 
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
-    Server: Send, Sync, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
+    Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
         CommandsGlobal, DataGlobal, HostingGlobal, ItemsGlobal, NetworkGlobal, PlayersGlobal,
         RecipesGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
 }
@@ -233,7 +235,7 @@ super_traits! {
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
-    WorldRead: Owned, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead,
+    WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead,
         PlayersRead, RecipesRead, WorldsRead
 }
 

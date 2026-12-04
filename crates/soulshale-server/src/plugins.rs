@@ -26,6 +26,7 @@ use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::world::ServerWorld;
 
+mod advancements;
 mod ai;
 mod bedrock;
 mod biomes_light;

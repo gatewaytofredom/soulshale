@@ -59,6 +59,7 @@ pub use crate::v1::{
     PluginId, Status, Str, StrBuf, Uuid, Vec3,
 };
 
+pub mod advancements;
 pub mod ai;
 pub mod bedrock;
 pub mod blocks;
@@ -638,6 +639,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("items", &items::LAYOUT),
     ("inventories", &inventories::LAYOUT),
     ("recipes", &recipes::LAYOUT),
+    ("advancements", &advancements::LAYOUT),
     ("scheduler", &scheduler::LAYOUT),
     ("network", &network::LAYOUT),
     ("slots", &slots::LAYOUT),

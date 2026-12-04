@@ -468,6 +468,35 @@ pub mod recipes {
     soulshale_abi::soulshale_recipes!(crate::raw::generate::sdk_interface { recipes; });
 }
 
+pub mod advancements {
+    //! `soulshale.advancements` ([`soulshale_abi::v2::advancements`]).
+
+    #[allow(
+        unused_imports,
+        clippy::wildcard_imports,
+        reason = "the definition names some of them"
+    )]
+    use soulshale_abi::v2::advancements::*;
+    #[allow(
+        unused_imports,
+        clippy::wildcard_imports,
+        reason = "the documentation of the definition links to them"
+    )]
+    use soulshale_abi::v2::*;
+    #[allow(
+        unused_imports,
+        clippy::wildcard_imports,
+        reason = "the definition names some of them"
+    )]
+    use soulshale_abi::v2::{
+        Aabb, BlockBox, BlockPos, BlockState, Bool, Bytes, Ctx, DataValue, Each, In, InOut,
+        ItemStack, Items, ItemsMut, Key, Location, Opt, Owner, PluginId, Ptr, Str, Text, Uuid,
+        Value, Vec3, WorldHandle,
+    };
+
+    soulshale_abi::soulshale_advancements!(crate::raw::generate::sdk_interface { advancements; });
+}
+
 pub mod scheduler {
     //! `soulshale.scheduler` ([`soulshale_abi::v2::scheduler`]).
 

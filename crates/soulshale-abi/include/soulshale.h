@@ -152,6 +152,10 @@ typedef struct SsRecipeChoice SsRecipeChoice;
 typedef struct SsRecipeIngredient SsRecipeIngredient;
 typedef struct SsPatternKey SsPatternKey;
 typedef struct SsRecipe SsRecipe;
+typedef struct SsAdvancementDisplay SsAdvancementDisplay;
+typedef struct SsAdvancementRequirement SsAdvancementRequirement;
+typedef struct SsAdvancementInfo SsAdvancementInfo;
+typedef struct SsCriterionProgress SsCriterionProgress;
 typedef struct SsTaskSpec SsTaskSpec;
 typedef struct SsPacketSpec SsPacketSpec;
 typedef struct SsPacketOut SsPacketOut;
@@ -181,6 +185,7 @@ typedef struct SsChunks SsChunks;
 typedef struct SsItems SsItems;
 typedef struct SsInventories SsInventories;
 typedef struct SsRecipes SsRecipes;
+typedef struct SsAdvancements SsAdvancements;
 typedef struct SsScheduler SsScheduler;
 typedef struct SsNetwork SsNetwork;
 typedef struct SsSlots SsSlots;
@@ -385,6 +390,9 @@ typedef uint32_t SsBlockState;
 typedef uint64_t SsItemStack;
 
 /** An array the caller passes. */
+typedef struct SsItems_AdvancementRequirement { const SsAdvancementRequirement *ptr; size_t len; } SsItems_AdvancementRequirement;
+
+/** An array the caller passes. */
 typedef struct SsItems_BlockPos { const SsBlockPos *ptr; size_t len; } SsItems_BlockPos;
 
 /** An array the caller passes. */
@@ -448,6 +456,9 @@ typedef struct SsItemsMut_u8 { uint8_t *ptr; size_t len; } SsItemsMut_u8;
 typedef struct SsListSink_Aabb { uint32_t size; void *state; void (*push)(void *state, const SsAabb *item); } SsListSink_Aabb;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_AdvancementInfo { uint32_t size; void *state; void (*push)(void *state, const SsAdvancementInfo *item); } SsListSink_AdvancementInfo;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_AttributeModifier { uint32_t size; void *state; void (*push)(void *state, const SsAttributeModifier *item); } SsListSink_AttributeModifier;
 
 /** Receives a list one element after another. */
@@ -458,6 +469,9 @@ typedef struct SsListSink_BossBarInfo { uint32_t size; void *state; void (*push)
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_ClientInfo { uint32_t size; void *state; void (*push)(void *state, const SsClientInfo *item); } SsListSink_ClientInfo;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_CriterionProgress { uint32_t size; void *state; void (*push)(void *state, const SsCriterionProgress *item); } SsListSink_CriterionProgress;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(void *state, const SsDataValue *item); } SsListSink_DataValue;
@@ -4348,6 +4362,130 @@ struct SsRecipe {
 };
 
 /**
+ * How an advancement shows in the advancement screen.
+ */
+struct SsAdvancementDisplay {
+    /**
+     * The title as JSON text.
+     */
+    SsStr title;
+    /**
+     * The description as JSON text.
+     */
+    SsStr description;
+    /**
+     * The icon (a new handle the caller releases).
+     */
+    SsItemStack icon;
+    /**
+     * The background texture of a root; empty for none.
+     */
+    SsStr background;
+    /**
+     * One of `advancement_frame`.
+     */
+    uint32_t frame;
+    /**
+     * A toast when it is completed.
+     */
+    SsBool show_toast;
+    /**
+     * A chat message when it is completed.
+     */
+    SsBool announce_to_chat;
+    /**
+     * Hidden until it is completed.
+     */
+    SsBool hidden;
+    /**
+     * Its column in the screen.
+     */
+    float x;
+    /**
+     * Its row in the screen.
+     */
+    float y;
+};
+
+/**
+ * One list of `requirements`: any of its criteria completes the list.
+ */
+struct SsAdvancementRequirement {
+    /**
+     * The criteria names.
+     */
+    SsItems_Str criteria;
+};
+
+/**
+ * An advancement (`info`).
+ */
+struct SsAdvancementInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id.
+     */
+    SsStr key;
+    /**
+     * Its parent's id; empty for a root.
+     */
+    SsStr parent;
+    /**
+     * The id of the root of its tree.
+     */
+    SsStr root;
+    /**
+     * Its children's ids.
+     */
+    SsItems_Str children;
+    /**
+     * Its criteria names.
+     */
+    SsItems_Str criteria;
+    /**
+     * All lists must be completed.
+     */
+    SsItems_AdvancementRequirement requirements;
+    /**
+     * Its name as JSON text (the decorated title, or the id).
+     */
+    SsStr name;
+    /**
+     * It shows in the advancement screen; `display` is filled.
+     */
+    SsBool has_display;
+    /**
+     * How it shows.
+     */
+    SsAdvancementDisplay display;
+    /**
+     * Experience its rewards give.
+     */
+    int32_t reward_experience;
+};
+
+/**
+ * A criterion of a player's progress.
+ */
+struct SsCriterionProgress {
+    /**
+     * Its name.
+     */
+    SsStr criterion;
+    /**
+     * It is obtained.
+     */
+    SsBool done;
+    /**
+     * When it was obtained (epoch milliseconds; 0 while it is not).
+     */
+    int64_t obtained;
+};
+
+/**
  * A task to schedule.
  */
 struct SsTaskSpec {
@@ -5908,6 +6046,30 @@ struct SsRecipes {
 };
 
 /**
+ * The advancements of the data packs and the progress of players.
+ */
+#define SS_ADVANCEMENTS_NAME "soulshale.advancements"
+#define SS_ADVANCEMENTS_MAJOR 2
+#define SS_ADVANCEMENTS_MINOR 0
+struct SsAdvancements {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The ids of all advancements.
+     */
+    SsStatus (*list)(SsPluginId plugin, const SsListSink_Str *out);
+    /**
+     * An advancement (one element); `status::NOT_FOUND` for an unknown id.
+     */
+    SsStatus (*info)(SsPluginId plugin, SsStr key, const SsListSink_AdvancementInfo *out);
+    /**
+     * A player's progress of an advancement: every criterion.
+     */
+    SsStatus (*progress)(SsContext *ctx, SsUuid player, SsStr key, const SsListSink_CriterionProgress *out);
+};
+
+/**
  * Tasks on owners.
  */
 #define SS_SCHEDULER_NAME "soulshale.scheduler"
@@ -6959,6 +7121,13 @@ struct SsBedrock {
 #define SS_CHOICE_KIND_UNKNOWN 0u
 #define SS_CHOICE_KIND_ITEM 1u
 #define SS_CHOICE_KIND_TAG 2u
+
+/**
+ * Advancement frames (`AdvancementType`).
+ */
+#define SS_ADVANCEMENT_FRAME_TASK 0u
+#define SS_ADVANCEMENT_FRAME_CHALLENGE 1u
+#define SS_ADVANCEMENT_FRAME_GOAL 2u
 
 /**
  * Protocol states of packets.

@@ -956,6 +956,20 @@ mod v2_fakes {
     );
     impl v2::RecipesWrite for FakeWorld {}
     soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_advancements,
+        soulshale_abi::v2::advancements,
+        read,
+        v2::AdvancementsRead,
+        FakeWorld
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_advancements,
+        soulshale_abi::v2::advancements,
+        global,
+        v2::AdvancementsGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_recipes,
         soulshale_abi::v2::recipes,
         global,
