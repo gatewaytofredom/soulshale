@@ -6,12 +6,12 @@
 [lines]
 "crates/soulshale-bedrock/src/items.rs" = 1615
 "crates/soulshale-bedrock/src/packets.rs" = 2639
-"crates/soulshale-bedrock/src/session.rs" = 2183
+"crates/soulshale-bedrock/src/session.rs" = 2173
 "crates/soulshale-bedrock/src/session/play.rs" = 2395
 "crates/soulshale-config/src/migrate.rs" = 1753
 "crates/soulshale-game/src/advancements/predicate.rs" = 2848
 "crates/soulshale-game/src/block/container.rs" = 1700
-"crates/soulshale-game/src/block/dispenser.rs" = 1830
+"crates/soulshale-game/src/block/dispenser.rs" = 1685
 "crates/soulshale-game/src/block/place/building.rs" = 1589
 "crates/soulshale-game/src/block/trial_spawner.rs" = 1608
 "crates/soulshale-game/src/enchant/effects.rs" = 1905
@@ -31,7 +31,7 @@
 "crates/soulshale-game/src/mob/fam/undead/cubes.rs" = 2025
 "crates/soulshale-game/src/mob/fam/undead/zombies.rs" = 2417
 "crates/soulshale-game/src/mob/fam/village/ai.rs" = 3210
-"crates/soulshale-game/src/mob/fam/village/villager.rs" = 1549
+"crates/soulshale-game/src/mob/fam/village/villager.rs" = 1543
 "crates/soulshale-game/src/mob/goals.rs" = 2220
 "crates/soulshale-game/src/mob/kinds.rs" = 2139
 "crates/soulshale-game/src/mob/living.rs" = 3364
