@@ -293,13 +293,54 @@ pub fn can_mate(a: &MobData, b: &MobData) -> bool {
     true
 }
 
-/// The items of a gift or interaction loot table with the mob as `THIS_ENTITY`.
+/// The items of a gift loot table with the mob as `THIS_ENTITY` (`dropFromGiftLootTable`).
 pub fn gift_loot(t: &mut Tick<'_, '_>, table: &str) -> Vec<ItemStack> {
+    interaction_loot(
+        t.level,
+        t.ents,
+        t.env.types,
+        t.env.random,
+        t.id,
+        table,
+        &InteractionParams::Gift,
+    )
+}
+
+/// The parameter set of an entity's own loot table besides its death loot.
+#[derive(Debug, Clone, Copy)]
+pub enum InteractionParams<'a> {
+    /// `LootContextParamSets.GIFT`: `ORIGIN`, `THIS_ENTITY`.
+    Gift,
+    /// `LootContextParamSets.SHEARING`: `ORIGIN`, `THIS_ENTITY`, `TOOL`.
+    Shearing(&'a ItemStack),
+    /// `LootContextParamSets.ENTITY_INTERACT`: `TARGET_ENTITY`, `INTERACTING_ENTITY` (if
+    /// any) and `TOOL`, without `THIS_ENTITY` or `ORIGIN`.
+    Interact {
+        tool: &'a ItemStack,
+        interacting: Option<EntityId>,
+    },
+}
+
+/// `LivingEntity.dropFromLootTable` of the entity `id`'s gift, shearing or interaction table:
+/// the table's random sequence, else `random` (the level random).
+pub fn interaction_loot(
+    level: &Level,
+    ents: &crate::entities::Entities,
+    types: &crate::survival::damage::DamageTypes,
+    random: &mut LegacyRandom,
+    id: EntityId,
+    table: &str,
+    params: &InteractionParams<'_>,
+) -> Vec<ItemStack> {
+    let mut out = Vec::new();
     let Some(data) = crate::player::play::game_data() else {
-        return Vec::new();
+        return out;
     };
-    let Some(this) = crate::mob::attack::facts(t.ents, t.id) else {
-        return Vec::new();
+    if !data.loot.has_table(table) {
+        return out;
+    }
+    let Some(this) = crate::mob::attack::facts(ents, id) else {
+        return out;
     };
     let none_level = |_: &str| 0;
     let entity = crate::loot::EntityLootContext {
@@ -308,34 +349,48 @@ pub fn gift_loot(t: &mut Tick<'_, '_>, table: &str) -> Vec<ItemStack> {
         direct_attacker: None,
         last_damage_player: None,
         source: None,
-        types: t.env.types,
+        types,
         tags: &*data,
         attacker_enchantment_level: &none_level,
         ids: crate::loot::LootEntities::default(),
     };
-    let origin = t.ents.store.get(t.id).map(|e| e.pos());
-    let world = crate::loot::LevelLootWorld::of(t.level, &*t.ents, Some(t.id));
-    let none = |_: &str| 0;
-    let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
-    let empty = ItemStack::default();
-    let ctx = crate::loot::BlockLootContext {
-        state: soulshale_data::block::BlockState::AIR,
-        tool: &empty,
-        enchantment_level: &none,
-        item_in_tag: &in_tag,
-        explosion_radius: None,
-        this_present: true,
-        entity: Some(&entity),
-        block_entity: None,
-        this_entity: Some(t.id),
-        origin,
-        block_entity_nbt: None,
-        world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+    let (tool, interact) = match *params {
+        InteractionParams::Gift => (None, None),
+        InteractionParams::Shearing(tool) => (Some(tool), None),
+        InteractionParams::Interact { tool, interacting } => (Some(tool), Some(interacting)),
     };
-    let mut out = Vec::new();
-    // The table's random sequence, else the level random.
-    data.loot
-        .roll_table(t.level, table, &ctx, t.env.random, &mut out);
+    let enchantment_level = |name: &str| tool.map_or(0, |t| data.enchantment_level(t, name));
+    let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
+    let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
+    let world = crate::loot::LevelLootWorld::of(level, ents, Some(id));
+    let base = crate::loot::LootContext {
+        tool,
+        enchantment_level: &enchantment_level,
+        item_in_tag: &in_tag,
+        enchanting: Some(&data.enchanting),
+        holder_set: &holder_set,
+        world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
+        ..crate::loot::LootContext::empty()
+    };
+    let ctx = match interact {
+        // `TARGET_ENTITY` is the mob; the entity conditions read the level.
+        Some(interacting) => crate::loot::LootContext {
+            target_entity: Some(id),
+            interacting_entity: interacting,
+            ..base
+        },
+        None => crate::loot::LootContext {
+            origin: ents.store.get(id).map(|e| e.pos()),
+            this_entity: Some(id),
+            this_present: true,
+            entity: Some(&entity),
+            ..base
+        },
+    };
+    match data.loot.random_sequence(table) {
+        Some(key) => level.with_random_sequence(key, |r| data.loot.roll(table, &ctx, r, &mut out)),
+        None => data.loot.roll(table, &ctx, random, &mut out),
+    }
     out
 }
 

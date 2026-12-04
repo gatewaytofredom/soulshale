@@ -633,7 +633,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             let p = e.pos();
             let eye = Vec3::new(
                 p.x,
-                p.y + crate::survival::player::eye_height(e.dims().height),
+                p.y + crate::player::player_eye_height(&level.entities, id),
                 p.z,
             );
             let dx = (x - eye.x).max(eye.x - (x + 1.0)).max(0.0);

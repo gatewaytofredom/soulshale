@@ -445,6 +445,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         ix.env,
         ix.target,
         soulshale_protocol::packets::play::clientbound::SoundSource::Players,
+        ix.stack,
     );
     crate::mob::animal::entity_game_event(
         ix.ents,
@@ -469,6 +470,7 @@ pub(crate) fn shear(
     env: &mut crate::survival::player::Env<'_>,
     target: soulshale_world::entity::EntityId,
     source: soulshale_protocol::packets::play::clientbound::SoundSource,
+    tool: &crate::item::ItemStack,
 ) {
     let Some(e) = ents.store.get(target) else {
         return;
@@ -485,7 +487,11 @@ pub(crate) fn shear(
         1.0,
         1.0,
     );
-    let drops = super::simple_table_loot(level, "minecraft:shearing/bogged", env.random);
+    let params = crate::mob::fam::brainy::InteractionParams::Shearing(tool);
+    let table = "minecraft:shearing/bogged";
+    let drops = crate::mob::fam::brainy::interaction_loot(
+        level, ents, env.types, env.random, target, table, &params,
+    );
     let Some(m) = ents.mob_mut(target) else {
         return;
     };

@@ -2170,14 +2170,10 @@ pub(crate) fn info_entry(arrival: &Arrival) -> InfoEntry {
 /// `Player.remove` for a player that leaves or a dead player that respawns: open menus close,
 /// the carried stack and the crafting grid drop (`player.drop(stack, false)`).
 pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
-    let Some((pos, rot, height)) = level
-        .entities
-        .store
-        .get(id)
-        .map(|e| (e.pos(), e.rot(), e.dims().height))
-    else {
+    let Some((pos, rot)) = level.entities.store.get(id).map(|e| (e.pos(), e.rot())) else {
         return;
     };
+    let eye = soulshale_game::player::player_eye_height(&level.entities, id);
     let Some(player) = level.entities.player_mut(id) else {
         return;
     };
@@ -2189,7 +2185,6 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
         return;
     };
     player.inventory = inv;
-    let eye = soulshale_game::survival::player::eye_height(height);
     // The entity's random, which the death drops (`Inventory.dropAll`) drew from before.
     let mut state = player.survival.random.state();
     let throws: Vec<_> = drops

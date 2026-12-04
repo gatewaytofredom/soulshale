@@ -40,7 +40,7 @@ pub fn use_item(
     // `getPlayerPOVHitResult(level, player, Fluid.NONE)`.
     let eye = Vec3::new(
         pos.x,
-        pos.y + crate::survival::player::eye_height(height),
+        pos.y + crate::player::player_eye_height(ents, player),
         pos.z,
     );
     // `blockInteractionRange()` with the creative mode modifier.
