@@ -52,6 +52,7 @@ pub(crate) mod overload;
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
 mod initial_spawn;
+mod portal_command;
 mod raids;
 mod tickets;
 mod tracker_overload;
@@ -59,8 +60,7 @@ mod travel;
 mod viewers;
 use tracker_overload::Overload;
 
-/// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
-/// end, then others).
+/// A world (dimension): its index in Vanilla's tick order (overworld, nether, end, others).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WorldId(pub u16);
 
@@ -1232,7 +1232,7 @@ impl ServerWorld {
             soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
         }
         for (id, kind, entry) in portals.travels.drain(..) {
-            self.enter_portal(ctx, id, kind, entry);
+            self.go_through_portal(ctx, id, kind, entry);
         }
         self.portal_requests = portals;
         self.post_player_game_events();

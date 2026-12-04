@@ -72,6 +72,10 @@ forwarding-secret-file = "forwarding.secret"
 # Answer backend plugins on the BungeeCord plugin message channel (Connect, PlayerCount,
 # PlayerList, GetServers, Message, Forward, ...). Players cannot send on that channel.
 bungee-plugin-channel = true
+# Proxy commands that backends may run for their players, e.g. ["world"] for a Soulshale lobby
+# whose portals send players to their own world (portals.proxy-command in its soulshale.toml).
+# The player's permission for the command still applies. Empty: such requests are ignored.
+server-commands = []
 # Accept players that a server sent here with a transfer packet.
 accepts-transfers = false
 # Servers tried in this order on join and as fallback when a server is lost.
@@ -227,6 +231,8 @@ pub struct ProxyConfig {
     pub forwarding: Forwarding,
     /// Answer the `BungeeCord` plugin message channel. Default true.
     pub bungee_channel: bool,
+    /// Proxy commands backends may run for their players (`server-commands`). Default none.
+    pub server_commands: Vec<String>,
     /// Accept transferred players. Default false.
     pub accepts_transfers: bool,
     /// Folder the configuration was loaded from (for reloads).
@@ -473,6 +479,7 @@ impl Default for ProxyConfig {
             favicon: None,
             forwarding: Forwarding::Modern,
             bungee_channel: true,
+            server_commands: Vec::new(),
             accepts_transfers: false,
             dir: None,
             compression_threshold: 256,
@@ -634,6 +641,10 @@ impl ProxyConfig {
             None => d.try_order,
             Some(v) => strings(v, "try")?,
         };
+        let server_commands = match t.remove("server-commands") {
+            None => Vec::new(),
+            Some(v) => strings(v, "server-commands")?,
+        };
         let (servers, on_demand) = servers(&mut t)?;
         let mut forced_hosts = BTreeMap::new();
         for (host, list) in table(&mut t, "forced-hosts")? {
@@ -735,6 +746,7 @@ impl ProxyConfig {
             handover: Handover::parse(&mut table(&mut t, "handover")?)?,
             bungeeguard_token: None,
             bungee_channel: boolean(&mut t, "bungee-plugin-channel", true)?,
+            server_commands,
             accepts_transfers: boolean(&mut t, "accepts-transfers", false)?,
             dir: None,
             compression_threshold: i32::try_from(int(

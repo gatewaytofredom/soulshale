@@ -638,6 +638,10 @@ impl Session {
                         let data = pr.take_rest().to_vec();
                         self.bungee(&data)?;
                     }
+                    Ok(c) if c.as_str() == soulshale_net::PROXY_COMMAND_CHANNEL => {
+                        let line = String::from_utf8_lossy(pr.take_rest()).into_owned();
+                        self.server_command(&line)?;
+                    }
                     _ => self.client_tx.body(&self.scratch)?,
                 }
             }
@@ -853,6 +857,22 @@ impl Session {
             }
             None => Ok(false),
         }
+    }
+
+    /// A proxy command the backend runs for the player (`server-commands`); ignored while the
+    /// player is already on the way to another server.
+    fn server_command(&mut self, line: &str) -> Result<(), End> {
+        let allowed = line.split_whitespace().next().is_some_and(|name| {
+            self.shared
+                .config()
+                .server_commands
+                .iter()
+                .any(|c| c == name)
+        });
+        if allowed && self.pending.is_none() && line.len() <= 256 {
+            self.command(line)?;
+        }
+        Ok(())
     }
 
     /// An order from another session, a command or a plugin message.
