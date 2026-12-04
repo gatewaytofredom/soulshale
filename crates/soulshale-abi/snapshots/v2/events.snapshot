@@ -1,4 +1,4 @@
-abi 2.7
+abi 2.8
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -71,6 +71,7 @@ const event::ENTITY_ATTRIBUTE_CHANGE: u32 = 527
 const event::ENTITY_PORTAL_ENTER: u32 = 576
 const event::ENTITY_PORTAL_READY: u32 = 577
 const event::ENTITY_PORTAL_EXIT: u32 = 578
+const event::EQUIPMENT_CHANGE: u32 = 579
 const event::ENTITY_REGAIN_HEALTH: u32 = 528
 const event::ENTITY_COMBUST: u32 = 529
 const event::ENTITY_SHOOT_BOW: u32 = 530
@@ -845,6 +846,15 @@ struct PotionSplashEvent size=80 align=8
   shooter: Uuid @32
   entities: Items<Uuid> @48
   intensities: ItemsMut<f64> @64
+struct EquipmentChange size=24 align=8
+  slot: u32 @0
+  old_item: ItemStack @8
+  new_item: ItemStack @16
+struct EquipmentChangeEvent size=56 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  changes: Items<EquipmentChange> @40
 struct ExhaustionEvent size=40 align=8
   header: EventHeader @0
   player: Uuid @16

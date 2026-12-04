@@ -96,6 +96,8 @@ typedef struct SsCombustEvent SsCombustEvent;
 typedef struct SsShootBowEvent SsShootBowEvent;
 typedef struct SsChangeBlockEvent SsChangeBlockEvent;
 typedef struct SsPotionSplashEvent SsPotionSplashEvent;
+typedef struct SsEquipmentChange SsEquipmentChange;
+typedef struct SsEquipmentChangeEvent SsEquipmentChangeEvent;
 typedef struct SsExhaustionEvent SsExhaustionEvent;
 typedef struct SsItemDamageEvent SsItemDamageEvent;
 typedef struct SsEntityItemEvent SsEntityItemEvent;
@@ -252,6 +254,8 @@ typedef struct SsStructureHit SsStructureHit;
 typedef struct SsDragonFightInfo SsDragonFightInfo;
 typedef struct SsMoveQuery SsMoveQuery;
 typedef struct SsMoveResult SsMoveResult;
+typedef struct SsBiomeSearch SsBiomeSearch;
+typedef struct SsBiomeHit SsBiomeHit;
 typedef struct SsLight SsLight;
 typedef struct SsBellState SsBellState;
 typedef struct SsChunkSection SsChunkSection;
@@ -526,6 +530,9 @@ typedef struct SsItems_CommandArg { const SsCommandArg *ptr; size_t len; } SsIte
 
 /** An array the caller passes. */
 typedef struct SsItems_CommandNode { const SsCommandNode *ptr; size_t len; } SsItems_CommandNode;
+
+/** An array the caller passes. */
+typedef struct SsItems_EquipmentChange { const SsEquipmentChange *ptr; size_t len; } SsItems_EquipmentChange;
 
 /** An array the caller passes. */
 typedef struct SsItems_EquipmentItem { const SsEquipmentItem *ptr; size_t len; } SsItems_EquipmentItem;
@@ -2875,6 +2882,46 @@ struct SsPotionSplashEvent {
      * entity out).
      */
     SsItemsMut_f64 intensities;
+};
+
+/**
+ * Since 2.8. A slot of an `EquipmentChangeEvent`.
+ */
+struct SsEquipmentChange {
+    /**
+     * The slot (`equipment_slot`).
+     */
+    uint32_t slot;
+    /**
+     * The stack before.
+     */
+    SsItemStack old_item;
+    /**
+     * The stack now.
+     */
+    SsItemStack new_item;
+};
+
+/**
+ * Since 2.8. `EQUIPMENT_CHANGE`.
+ */
+struct SsEquipmentChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The living entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The slots that changed, in `EquipmentSlot` order.
+     */
+    SsItems_EquipmentChange changes;
 };
 
 /**
@@ -7580,6 +7627,55 @@ struct SsMoveResult {
 };
 
 /**
+ * Since 2.6. A biome search (`locate_biome`).
+ */
+struct SsBiomeSearch {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Where the search starts.
+     */
+    SsBlockPos from;
+    /**
+     * The biomes to find: ids or `#tag`s (`minecraft:worldgen/biome`), separated by
+     * spaces.
+     */
+    SsStr biomes;
+    /**
+     * How far to search, in blocks (at most 6400, `/locate biome`'s radius).
+     */
+    int32_t radius;
+    /**
+     * Blocks between two sampled columns (`/locate biome`: 32); at least 1.
+     */
+    int32_t horizontal_step;
+    /**
+     * Blocks between two sampled heights (`/locate biome`: 64); at least 1.
+     */
+    int32_t vertical_step;
+};
+
+/**
+ * Since 2.6. A biome `locate_biome` found.
+ */
+struct SsBiomeHit {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Where it is (the sampled position).
+     */
+    SsBlockPos pos;
+    /**
+     * The biome (`minecraft:worldgen/biome`).
+     */
+    SsKey biome;
+};
+
+/**
  * The light at a position.
  */
 struct SsLight {
@@ -8804,7 +8900,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 7
+#define SS_EVENTS_MINOR 8
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -8875,7 +8971,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 6
+#define SS_PLAYERS_MINOR 7
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -9080,6 +9176,16 @@ struct SsPlayers {
      * or joins again. Not saved; the UUID stays.
      */
     SsStatus (*set_profile)(SsContext *ctx, SsUuid player, SsStr name, SsStr properties);
+    /**
+     * Since 2.7. Opens the trading screen of the villager or wandering trader `merchant`
+     * of the player's world for the player with its offers (Paper's
+     * `HumanEntity.openMerchant(villager, force)`): it trades as at the villager, without
+     * the interaction's checks, statistic and special prices. With `force` a player
+     * trading with it now leaves its screen first. `status::NOT_FOUND` for an unknown
+     * player or entity, `status::INVALID_ARGUMENT` for an entity that is no villager or
+     * wandering trader, `status::DENIED` when it trades already and `force` is not set.
+     */
+    SsStatus (*open_merchant)(SsContext *ctx, SsUuid player, SsUuid merchant, SsBool force);
 };
 
 /**
@@ -9595,7 +9701,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 5
+#define SS_WORLDS_MINOR 6
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -9809,6 +9915,13 @@ struct SsWorlds {
      * `status::NOT_FOUND` in a world without one.
      */
     SsStatus (*dragon_fight_act)(SsContext *ctx, SsWorldHandle world, uint32_t action, int64_t arg, SsBool *out);
+    /**
+     * Since 2.6. The nearest of the biomes of `search` around its start, as `/locate biome`
+     * finds it (`BiomeSource.findClosestBiome3d`; Paper's `locateNearestBiome`).
+     * `status::NOT_FOUND` when there is none in reach or the world has no generator;
+     * `status::INVALID_ARGUMENT` for a start beyond the world's 30 million blocks.
+     */
+    SsStatus (*locate_biome)(SsContext *ctx, SsWorldHandle world, const SsBiomeSearch *search, SsBiomeHit *out);
 };
 
 /**
@@ -10983,6 +11096,7 @@ struct SsMaps {
 #define SS_EVENT_ENTITY_PORTAL_ENTER 576u
 #define SS_EVENT_ENTITY_PORTAL_READY 577u
 #define SS_EVENT_ENTITY_PORTAL_EXIT 578u
+#define SS_EVENT_EQUIPMENT_CHANGE 579u
 #define SS_EVENT_ENTITY_REGAIN_HEALTH 528u
 #define SS_EVENT_ENTITY_COMBUST 529u
 #define SS_EVENT_ENTITY_SHOOT_BOW 530u

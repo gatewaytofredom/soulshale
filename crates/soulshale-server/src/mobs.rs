@@ -57,8 +57,8 @@ impl BlockAccess for NoBlocks {
 
 mod bosses;
 mod gravity;
-mod plugin_spawns;
 mod player_events;
+mod plugin_spawns;
 mod saved;
 use player_events::{player_entity_event, unknown_entity_event};
 use saved::{FightData, RaidsData, TraderSavedData};

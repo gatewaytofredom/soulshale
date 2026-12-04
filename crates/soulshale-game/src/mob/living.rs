@@ -83,7 +83,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
     }
     // `detectEquipmentUpdates`.
     super::fam::undead::cubes::detect_equipment(t);
-    crate::enchant::location::mob_equipment_changes(t);
+    super::equipment::detect_updates(t);
     if !t.exists() {
         return;
     }

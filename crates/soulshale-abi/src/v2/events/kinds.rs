@@ -192,6 +192,12 @@ decl! {
             /// destination ([`PortalEvent`](crate::v2::events::PortalEvent): `to` changeable in the destination world;
             /// not cancellable).
             ENTITY_PORTAL_EXIT = 0x242,
+            /// Since 2.8. The equipment of a living entity changed since its last tick
+            /// (`LivingEntity.detectEquipmentUpdates`; Paper's `EntityEquipmentChangedEvent`:
+            /// [`EquipmentChangeEvent`](crate::v2::events::EquipmentChangeEvent)); not
+            /// cancellable. Mobs compare with what they had when a plugin last saw them: one
+            /// that held equipment before the first handler was added reports it once as new.
+            EQUIPMENT_CHANGE = 0x243,
             /// Since 2.3. A living entity is about to regain health
             /// ([`RegainHealthEvent`](crate::v2::events::RegainHealthEvent)); cancellable.
             ENTITY_REGAIN_HEALTH = 0x210,

@@ -874,6 +874,70 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     Interaction::Success
 }
 
+/// Why [`open_for_plugin`] opened no trading screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenTradeError {
+    /// The entity is no villager or wandering trader of the level.
+    NotMerchant,
+    /// The merchant trades with a player already (and no `force`).
+    Trading,
+}
+
+/// Paper's `HumanEntity.openMerchant(villager, force)`: the trading screen of the villager or
+/// wandering trader `target` opens for `player` with its offers (`setTradingPlayer` and
+/// `openTradingScreen` with the villager's level), without the checks, statistics and special
+/// prices of the interaction. With `force` the player trading with it now leaves its screen
+/// first.
+///
+/// # Errors
+/// [`OpenTradeError`] when the target trades no offers or trades already.
+pub fn open_for_plugin(
+    level: &mut Level,
+    target: EntityId,
+    player: EntityId,
+    force: bool,
+) -> Result<(), OpenTradeError> {
+    let m = level
+        .entities
+        .mob(target)
+        .filter(|m| matches!(m.kind, Kind::Villager | Kind::WanderingTrader))
+        .ok_or(OpenTradeError::NotMerchant)?;
+    if let Some(trader) = state(m).merchant.trading_player {
+        if !force {
+            return Err(OpenTradeError::Trading);
+        }
+        crate::menu::container::close_for(level, trader);
+        stop_trading_in_level(level, target);
+    }
+    let _ = offers_in_level(level, target);
+    let facts = player_facts(&level.entities, player);
+    let Some(m) = level.entities.mob_mut(target) else {
+        return Err(OpenTradeError::NotMerchant);
+    };
+    let s = state_mut(m);
+    if let Some((uuid, hero)) = facts {
+        s.merchant.trading_uuid = uuid;
+        s.merchant.trading_hero = hero;
+    }
+    s.merchant.trading_player = Some(player);
+    let title = title(m);
+    let pos = level
+        .entities
+        .store
+        .get(target)
+        .map_or(Vec3::default(), |e| e.pos());
+    let request = crate::menu::container::MenuRequest {
+        player: Some(player),
+        menu: crate::menu::container::MenuKind::Merchant,
+        storage: crate::menu::container::Storage::Merchant(target),
+        title,
+        pos: soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z),
+        block: soulshale_data::block::BlockId(0),
+    };
+    crate::menu::container::open_requests(level, vec![request]);
+    Ok(())
+}
+
 /// `customServerAiStep` of a merchant: it stops trading without offers
 /// (`(offers == null || offers.isEmpty()) && isTrading()`).
 pub fn check_trading(t: &mut Tick<'_, '_>) {

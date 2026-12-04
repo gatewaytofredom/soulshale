@@ -1,4 +1,4 @@
-abi 2.5
+abi 2.6
 const weather::CLEAR: u32 = 0
 const weather::RAIN: u32 = 1
 const weather::THUNDER: u32 = 2
@@ -137,7 +137,18 @@ struct MoveResult size=32 align=8
   size: u32 @0
   flags: u32 @4
   movement: Vec3 @8
-struct Worlds size=328 align=8
+struct BiomeSearch size=48 align=8
+  size: u32 @0
+  from: BlockPos @4
+  biomes: Str @16
+  radius: i32 @32
+  horizontal_step: i32 @36
+  vertical_step: i32 @40
+struct BiomeHit size=20 align=4
+  size: u32 @0
+  pos: BlockPos @4
+  biome: Key @16
+struct Worlds size=336 align=8
   list(plugin:PluginId)->Each<WorldHandle> [global] @8
   info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
   find(plugin:PluginId,name:Str)->WorldHandle [global] @24
@@ -178,3 +189,4 @@ struct Worlds size=328 align=8
   locate_structure(ctx:Ctx,world:WorldHandle,from:BlockPos,structure:Str,radius:i32,skip_known:Bool)->StructureHit [write(world)] @304
   dragon_fight(ctx:Ctx,world:WorldHandle)->DragonFightInfo [read(world)] @312
   dragon_fight_act(ctx:Ctx,world:WorldHandle,action:u32,arg:i64)->Bool [write(world)] @320
+  locate_biome(ctx:Ctx,world:WorldHandle,search:In<BiomeSearch>)->BiomeHit [read(world)] @328

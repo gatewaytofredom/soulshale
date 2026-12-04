@@ -19,6 +19,9 @@
 //!   replace (in and out).
 //! - `GAMEPLAY_ACTION`, `ENTITY_AIR_CHANGE`, `ENTITY_WORLD_CHANGE` (2.4): `flags` bits 24 on the action, the low 24 bits its flags (in
 //!   and out); `to`, `amount` and `value` in and out; the other fields as the action says.
+//! - `EQUIPMENT_CHANGE` (2.8): `entity`, `text` the slots (`EquipmentSlot` ordinals separated
+//!   by spaces), `other_item` and `item` SNBT lists of the old and new stacks in that order
+//!   (`{}` for none).
 
 use soulshale_abi::v2::events::{self as e2, event};
 use soulshale_abi::v2::{BlockPos, Uuid};
@@ -236,6 +239,43 @@ fn gameplay_2_4(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handler
             e.value = i64::from(r.value);
             e.flags = (e.flags & 0xFF00_0000) | (r.flags & 0x00FF_FFFF);
         }
+        event::EQUIPMENT_CHANGE => {
+            let (old, new) = (stacks(conv, e.other_item), stacks(conv, e.item));
+            let changes: Vec<e2::EquipmentChange> = e
+                .text
+                .split_ascii_whitespace()
+                .zip(old.into_iter().zip(new))
+                .map(|(slot, (old_item, new_item))| e2::EquipmentChange {
+                    slot: slot.parse().unwrap_or(u32::MAX),
+                    old_item,
+                    new_item,
+                })
+                .collect();
+            record!(
+                h,
+                c,
+                event::EQUIPMENT_CHANGE,
+                e2::EquipmentChangeEvent {
+                    entity,
+                    kind,
+                    changes: soulshale_abi::v2::Items::new(&changes)
+                }
+            );
+        }
         _ => {}
     }
+}
+
+/// The stacks of an SNBT list in order, empty ones (`{}`) included.
+fn stacks(conv: &mut Conv, snbt: &str) -> Vec<soulshale_abi::v2::ItemStack> {
+    let Ok(soulshale_nbt::Tag::List(list)) = soulshale_nbt::snbt::parse(snbt) else {
+        return Vec::new();
+    };
+    list.0
+        .iter()
+        .map(|tag| match tag {
+            soulshale_nbt::Tag::Compound(c) if c.is_empty() => soulshale_abi::v2::item_stack::EMPTY,
+            tag => conv.item(&soulshale_nbt::snbt::to_string(tag)),
+        })
+        .collect()
 }

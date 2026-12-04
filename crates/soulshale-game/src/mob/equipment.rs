@@ -411,6 +411,61 @@ pub fn tracking_update(ents: &crate::entities::Entities, id: EntityId) -> Option
     })
 }
 
+/// `detectEquipmentUpdates` of a mob: the location-based enchantments' changes, then
+/// Paper's `EntityEquipmentChangedEvent`.
+pub fn detect_updates(t: &mut Tick<'_, '_>) {
+    crate::enchant::location::mob_equipment_changes(t);
+    if t.exists() {
+        changed_event(t);
+    }
+}
+
+/// Paper's `EntityEquipmentChangedEvent` of a mob (`detectEquipmentUpdates`): the slots
+/// whose stack changed since the last tick a plugin listened, with the stacks before and now.
+/// Nothing is compared or kept while no plugin listens.
+pub fn changed_event(t: &mut Tick<'_, '_>) {
+    let kind = soulshale_abi::v2::events::event::EQUIPMENT_CHANGE;
+    let Some(hooks) = t.ents.hooks_for(kind) else {
+        return;
+    };
+    let id = t.id;
+    let Some(m) = t.ents.mob(id) else {
+        return;
+    };
+    let seen = t.ents.equipment_seen.get(&id);
+    let mut changes = Vec::new();
+    for ordinal in 0..8u8 {
+        let Some(slot) = EquipmentSlot::from_ordinal(ordinal) else {
+            continue;
+        };
+        let now = m.equipment.get(slot);
+        let old = seen.and_then(|s| s.get(usize::from(ordinal)));
+        let old = old.unwrap_or(&ItemStack::EMPTY);
+        if !item::matches(old, now) {
+            changes.push((ordinal, old.clone(), now.clone()));
+        }
+    }
+    if changes.is_empty() {
+        return;
+    }
+    if m.equipment.is_empty() {
+        t.ents.equipment_seen.remove(&id);
+    } else {
+        let now = std::array::from_fn(|o| {
+            u8::try_from(o)
+                .ok()
+                .and_then(EquipmentSlot::from_ordinal)
+                .map_or(ItemStack::EMPTY, |slot| m.equipment.get(slot).clone())
+        });
+        t.ents.equipment_seen.insert(id, Box::new(now));
+    }
+    let Some(e) = t.ents.store.get(id) else {
+        return;
+    };
+    let (uuid, name) = (e.uuid(), e.kind().name());
+    crate::inventory_events::equipment_changed(hooks.as_ref(), uuid, name, &changes);
+}
+
 /// `spawnAtLocation(stack, yOffset)`: an item entity at the mob with the default motion.
 pub fn spawn_at_location(t: &mut Tick<'_, '_>, stack: ItemStack, y_offset: f64) {
     if stack.is_empty() {

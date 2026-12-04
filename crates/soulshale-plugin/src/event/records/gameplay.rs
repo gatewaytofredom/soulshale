@@ -7,6 +7,53 @@ use soulshale_abi::v2 as abi;
 
 use crate::event::Event;
 
+///  Since 2.8. `EQUIPMENT_CHANGE`.
+///
+/// The record of [`EquipmentChange`](super::super::EquipmentChange).
+#[derive(Debug)]
+pub struct EquipmentChangeEvent<'a> {
+    raw: &'a mut abi::events::EquipmentChangeEvent,
+}
+
+impl<'a> Event<'a> for EquipmentChangeEvent<'a> {
+    type Raw = abi::events::EquipmentChangeEvent;
+
+    fn wrap(raw: &'a mut abi::events::EquipmentChangeEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EquipmentChangeEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EquipmentChangeEvent {
+        self.raw
+    }
+
+    ///  The living entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The slots that changed, in `EquipmentSlot` order.
+    pub fn changes(&self) -> &'a [abi::events::EquipmentChange] {
+        // SAFETY: the host's list is valid during the handler.
+        unsafe { crate::event::slice(self.raw.changes) }
+    }
+}
+
 ///  `ENTITY_EXHAUSTION`. Since 2.4.
 ///
 /// The record of [`EntityExhaustion`](super::super::EntityExhaustion).

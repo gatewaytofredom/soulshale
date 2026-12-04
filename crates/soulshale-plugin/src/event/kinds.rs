@@ -686,6 +686,19 @@ impl EventKind for EntityPortalExit {
     type Event<'a> = PortalEvent<'a>;
 }
 
+///  Since 2.8. The equipment of a living entity changed since its last tick
+///  (`LivingEntity.detectEquipmentUpdates`; Paper's `EntityEquipmentChangedEvent`:
+///  `EquipmentChangeEvent`); not
+///  cancellable. Mobs compare with what they had when a plugin last saw them: one
+///  that held equipment before the first handler was added reports it once as new.
+#[derive(Debug)]
+pub enum EquipmentChange {}
+
+impl EventKind for EquipmentChange {
+    const KIND: u32 = abi::events::event::EQUIPMENT_CHANGE;
+    type Event<'a> = EquipmentChangeEvent<'a>;
+}
+
 ///  Since 2.3. A living entity is about to regain health
 ///  (`RegainHealthEvent`); cancellable.
 #[derive(Debug)]

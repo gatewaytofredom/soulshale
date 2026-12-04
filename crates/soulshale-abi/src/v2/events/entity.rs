@@ -483,5 +483,25 @@ decl! {
             /// entity out).
             pub intensities: ItemsMut<f64>,
         }
+        /// Since 2.8. A slot of an [`EquipmentChangeEvent`].
+        pub struct EquipmentChange {
+            /// The slot ([`equipment_slot`](crate::v2::players::equipment_slot)).
+            pub slot: u32,
+            /// The stack before.
+            pub old_item: ItemStack,
+            /// The stack now.
+            pub new_item: ItemStack,
+        }
+        /// Since 2.8. `EQUIPMENT_CHANGE`.
+        pub struct EquipmentChangeEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The living entity.
+            pub entity: Uuid,
+            /// Its type.
+            pub kind: Key,
+            /// The slots that changed, in `EquipmentSlot` order.
+            pub changes: Items<EquipmentChange>,
+        }
     }
 }
