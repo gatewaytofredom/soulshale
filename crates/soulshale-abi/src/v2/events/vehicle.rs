@@ -14,7 +14,7 @@ decl! {
         }
     }
     structs {
-        /// Since 2.3. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
+        /// Since 2.5. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
         pub struct VehicleDamageEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -27,7 +27,7 @@ decl! {
             /// The damage; changeable for `VEHICLE_DAMAGE`.
             pub damage: f64,
         }
-        /// Since 2.3. `VEHICLE_MOVE`.
+        /// Since 2.5. `VEHICLE_MOVE`.
         pub struct VehicleMoveEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -38,7 +38,7 @@ decl! {
             /// Where it is now.
             pub to: Location,
         }
-        /// Since 2.3. `VEHICLE_BLOCK_COLLISION`.
+        /// Since 2.5. `VEHICLE_BLOCK_COLLISION`.
         pub struct VehicleBlockEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -49,7 +49,7 @@ decl! {
             /// Its velocity before the collision, in blocks per tick.
             pub velocity: Vec3,
         }
-        /// Since 2.3. `VEHICLE_ENTITY_COLLISION`.
+        /// Since 2.5. `VEHICLE_ENTITY_COLLISION`.
         pub struct VehicleCollisionEvent {
             /// Header; cancellable: neither push nor pick-up.
             pub header: EventHeader,

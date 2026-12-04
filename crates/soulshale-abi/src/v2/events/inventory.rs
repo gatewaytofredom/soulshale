@@ -36,7 +36,7 @@ decl! {
             /// The menu was opened by a plugin (`inventories.open_menu`).
             PLUGIN = 1,
         }
-        /// Recipe books ([`RecipeBookSettingsEvent::book`]), Vanilla's `RecipeBookType` ids.
+        /// Recipe books, Vanilla's `RecipeBookType` ids.
         pub mod recipe_book: u32 {
             /// The crafting table and the inventory.
             CRAFTING = 0,
@@ -244,7 +244,7 @@ decl! {
             /// Replaces the results.
             pub results_out: *const ItemsOut,
         }
-        /// Since 2.3. `PREPARE_RESULT`.
+        /// Since 2.5. `PREPARE_RESULT`.
         pub struct ResultPrepareEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -265,7 +265,7 @@ decl! {
             /// The level cost (0 for no offer).
             pub cost: i32,
         }
-        /// Since 2.3. `ENCHANT_PREPARE`.
+        /// Since 2.5. `ENCHANT_PREPARE`.
         pub struct EnchantPrepareEvent {
             /// Header; cancellable: no offers.
             pub header: EventHeader,
@@ -280,7 +280,7 @@ decl! {
             /// The three offers; changeable in place.
             pub offers: ItemsMut<EnchantOffer>,
         }
-        /// Since 2.3. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
+        /// Since 2.5. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
         pub struct CookStartEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -297,7 +297,7 @@ decl! {
             /// The ticks it takes; changeable.
             pub ticks: i32,
         }
-        /// Since 2.3. `BREWING_FUEL`.
+        /// Since 2.5. `BREWING_FUEL`.
         pub struct BrewFuelEvent {
             /// Header; cancellable: the fuel stays.
             pub header: EventHeader,
@@ -312,7 +312,7 @@ decl! {
             /// Whether the fuel is used up; changeable.
             pub consume: Bool,
         }
-        /// Since 2.3. `INVENTORY_PICKUP_ITEM`.
+        /// Since 2.5. `INVENTORY_PICKUP_ITEM`.
         pub struct ContainerPickupEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -327,7 +327,7 @@ decl! {
             /// Its stack.
             pub item: ItemStack,
         }
-        /// Since 2.3. `HOPPER_SEARCH`.
+        /// Since 2.5. `HOPPER_SEARCH`.
         pub struct HopperSearchEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -340,7 +340,7 @@ decl! {
             /// Bits of [`hopper_search`]; [`hopper_search::FOUND`] is changeable.
             pub flags: u32,
         }
-        /// Since 2.3. `CRAFTER_CRAFT`.
+        /// Since 2.5. `CRAFTER_CRAFT`.
         pub struct CrafterCraftEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -353,7 +353,7 @@ decl! {
             /// The result; changeable.
             pub result: ItemStack,
         }
-        /// Since 2.3. `INVENTORY_CREATIVE`.
+        /// Since 2.5. `INVENTORY_CREATIVE`.
         pub struct CreativeSlotEvent {
             /// Header; cancellable: the client is corrected.
             pub header: EventHeader,
@@ -364,7 +364,7 @@ decl! {
             /// The stack; changeable.
             pub item: ItemStack,
         }
-        /// Since 2.3. `TRADE_SELECT`.
+        /// Since 2.5. `TRADE_SELECT`.
         pub struct TradeSelectEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -375,7 +375,7 @@ decl! {
             /// The trade's index.
             pub index: i32,
         }
-        /// Since 2.3. `PLAYER_TRADE`.
+        /// Since 2.5. `PLAYER_TRADE`.
         pub struct PlayerTradeEvent {
             /// Header; cancellable: nothing is traded.
             pub header: EventHeader,
@@ -393,7 +393,7 @@ decl! {
             /// Whether the trade counts as a use; changeable.
             pub increase_uses: Bool,
         }
-        /// Since 2.3. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
+        /// Since 2.5. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
         pub struct TradeEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -408,7 +408,7 @@ decl! {
             /// Replaces the trade (offer SNBT).
             pub trade_out: *const TextOut,
         }
-        /// Since 2.3. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
+        /// Since 2.5. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
         pub struct SlotChangeEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -423,20 +423,7 @@ decl! {
             /// Whether the change triggers advancements (`INVENTORY_SLOT_CHANGE`); changeable.
             pub advancements: Bool,
         }
-        /// Since 2.3. `RECIPE_BOOK_SETTINGS`.
-        pub struct RecipeBookSettingsEvent {
-            /// Header (not cancellable).
-            pub header: EventHeader,
-            /// The player.
-            pub player: Uuid,
-            /// One of [`recipe_book`].
-            pub book: u32,
-            /// Whether the book is open.
-            pub open: Bool,
-            /// Whether it shows only craftable recipes.
-            pub filtering: Bool,
-        }
-        /// Since 2.3. `RECIPE_DISCOVER`.
+        /// Since 2.5. `RECIPE_DISCOVER`.
         pub struct RecipeDiscoverEvent {
             /// Header; cancellable: the recipe stays locked.
             pub header: EventHeader,
@@ -447,7 +434,7 @@ decl! {
             /// Whether the client shows a toast; changeable.
             pub notify: Bool,
         }
-        /// Since 2.3. `MENU_SELECT`.
+        /// Since 2.5. `MENU_SELECT`.
         pub struct MenuSelectEvent {
             /// Header; cancellable: the selection stays.
             pub header: EventHeader,
@@ -462,7 +449,7 @@ decl! {
             /// Replaces the selection with another recipe or pattern of the menu's list.
             pub key_out: *const TextOut,
         }
-        /// Since 2.3. `BEACON_EFFECT`.
+        /// Since 2.5. `BEACON_EFFECT`.
         pub struct BeaconEffectEvent {
             /// Header; cancellable: nothing changes and the payment stays.
             pub header: EventHeader,
@@ -477,7 +464,7 @@ decl! {
             /// Whether the payment item is used up; changeable.
             pub consume: Bool,
         }
-        /// Since 2.3. `BUNDLE_SELECT`.
+        /// Since 2.5. `BUNDLE_SELECT`.
         pub struct BundleSelectEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -492,7 +479,7 @@ decl! {
             /// The index selected (-1 for none); changeable.
             pub selected: i32,
         }
-        /// Since 2.3. `ANVIL_DAMAGE`.
+        /// Since 2.5. `ANVIL_DAMAGE`.
         pub struct AnvilDamageEvent {
             /// Header; cancellable: the anvil stays as it is.
             pub header: EventHeader,
@@ -505,7 +492,7 @@ decl! {
             /// The state it gets: 0 undamaged, 1 chipped, 2 damaged, 3 breaks; changeable.
             pub damage: i32,
         }
-        /// Since 2.3. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
+        /// Since 2.5. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
         pub struct LecternEvent {
             /// Header; cancellable.
             pub header: EventHeader,

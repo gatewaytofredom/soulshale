@@ -48,7 +48,7 @@ impl<'a> VehicleEvent<'a> {
     }
 }
 
-///  Since 2.3. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
+///  Since 2.5. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
 ///
 /// The record of [`VehicleDamage`](super::super::VehicleDamage), [`VehicleDestroy`](super::super::VehicleDestroy).
 #[derive(Debug)]
@@ -104,7 +104,7 @@ impl<'a> VehicleDamageEvent<'a> {
     }
 }
 
-///  Since 2.3. `VEHICLE_MOVE`.
+///  Since 2.5. `VEHICLE_MOVE`.
 ///
 /// The record of [`VehicleMove`](super::super::VehicleMove).
 #[derive(Debug)]
@@ -150,7 +150,7 @@ impl<'a> VehicleMoveEvent<'a> {
     }
 }
 
-///  Since 2.3. `VEHICLE_BLOCK_COLLISION`.
+///  Since 2.5. `VEHICLE_BLOCK_COLLISION`.
 ///
 /// The record of [`VehicleBlockCollision`](super::super::VehicleBlockCollision).
 #[derive(Debug)]
@@ -196,7 +196,7 @@ impl<'a> VehicleBlockEvent<'a> {
     }
 }
 
-///  Since 2.3. `VEHICLE_ENTITY_COLLISION`.
+///  Since 2.5. `VEHICLE_ENTITY_COLLISION`.
 ///
 /// The record of [`VehicleEntityCollision`](super::super::VehicleEntityCollision).
 #[derive(Debug)]

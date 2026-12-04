@@ -7,7 +7,7 @@ use soulshale_abi::v2 as abi;
 
 use crate::event::Event;
 
-///  Since 2.3. `PREPARE_RESULT`.
+///  Since 2.5. `PREPARE_RESULT`.
 ///
 /// The record of [`PrepareResult`](super::super::PrepareResult).
 #[derive(Debug)]
@@ -55,7 +55,7 @@ impl<'a> ResultPrepareEvent<'a> {
     }
 }
 
-///  Since 2.3. `ENCHANT_PREPARE`.
+///  Since 2.5. `ENCHANT_PREPARE`.
 ///
 /// The record of [`EnchantPrepare`](super::super::EnchantPrepare).
 #[derive(Debug)]
@@ -112,7 +112,7 @@ impl<'a> EnchantPrepareEvent<'a> {
     }
 }
 
-///  Since 2.3. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
+///  Since 2.5. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
 ///
 /// The record of [`FurnaceStartSmelt`](super::super::FurnaceStartSmelt), [`CampfireStart`](super::super::CampfireStart), [`BrewingStart`](super::super::BrewingStart).
 #[derive(Debug)]
@@ -179,7 +179,7 @@ impl<'a> CookStartEvent<'a> {
     }
 }
 
-///  Since 2.3. `BREWING_FUEL`.
+///  Since 2.5. `BREWING_FUEL`.
 ///
 /// The record of [`BrewingFuel`](super::super::BrewingFuel).
 #[derive(Debug)]
@@ -245,7 +245,7 @@ impl<'a> BrewFuelEvent<'a> {
     }
 }
 
-///  Since 2.3. `INVENTORY_PICKUP_ITEM`.
+///  Since 2.5. `INVENTORY_PICKUP_ITEM`.
 ///
 /// The record of [`InventoryPickupItem`](super::super::InventoryPickupItem).
 #[derive(Debug)]
@@ -301,7 +301,7 @@ impl<'a> ContainerPickupEvent<'a> {
     }
 }
 
-///  Since 2.3. `HOPPER_SEARCH`.
+///  Since 2.5. `HOPPER_SEARCH`.
 ///
 /// The record of [`HopperSearch`](super::super::HopperSearch).
 #[derive(Debug)]
@@ -362,7 +362,7 @@ impl<'a> HopperSearchEvent<'a> {
     }
 }
 
-///  Since 2.3. `CRAFTER_CRAFT`.
+///  Since 2.5. `CRAFTER_CRAFT`.
 ///
 /// The record of [`CrafterCraft`](super::super::CrafterCraft).
 #[derive(Debug)]
@@ -414,7 +414,7 @@ impl<'a> CrafterCraftEvent<'a> {
     }
 }
 
-///  Since 2.3. `INVENTORY_CREATIVE`.
+///  Since 2.5. `INVENTORY_CREATIVE`.
 ///
 /// The record of [`InventoryCreative`](super::super::InventoryCreative).
 #[derive(Debug)]
@@ -460,7 +460,7 @@ impl<'a> CreativeSlotEvent<'a> {
     }
 }
 
-///  Since 2.3. `TRADE_SELECT`.
+///  Since 2.5. `TRADE_SELECT`.
 ///
 /// The record of [`TradeSelect`](super::super::TradeSelect).
 #[derive(Debug)]
@@ -506,7 +506,7 @@ impl<'a> TradeSelectEvent<'a> {
     }
 }
 
-///  Since 2.3. `PLAYER_TRADE`.
+///  Since 2.5. `PLAYER_TRADE`.
 ///
 /// The record of [`PlayerTrade`](super::super::PlayerTrade).
 #[derive(Debug)]
@@ -579,7 +579,7 @@ impl<'a> PlayerTradeEvent<'a> {
     }
 }
 
-///  Since 2.3. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
+///  Since 2.5. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
 ///
 /// The record of [`VillagerAcquireTrade`](super::super::VillagerAcquireTrade), [`VillagerReplenishTrade`](super::super::VillagerReplenishTrade).
 #[derive(Debug)]
@@ -636,7 +636,7 @@ impl<'a> TradeEvent<'a> {
     }
 }
 
-///  Since 2.3. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
+///  Since 2.5. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
 ///
 /// The record of [`InventorySlotChange`](super::super::InventorySlotChange), [`ArmorChange`](super::super::ArmorChange).
 #[derive(Debug)]
@@ -697,58 +697,7 @@ impl<'a> SlotChangeEvent<'a> {
     }
 }
 
-///  Since 2.3. `RECIPE_BOOK_SETTINGS`.
-///
-/// The record of [`RecipeBookSettings`](super::super::RecipeBookSettings).
-#[derive(Debug)]
-pub struct RecipeBookSettingsEvent<'a> {
-    raw: &'a mut abi::events::RecipeBookSettingsEvent,
-}
-
-impl<'a> Event<'a> for RecipeBookSettingsEvent<'a> {
-    type Raw = abi::events::RecipeBookSettingsEvent;
-
-    fn wrap(raw: &'a mut abi::events::RecipeBookSettingsEvent) -> Self {
-        Self { raw }
-    }
-
-    fn header(&self) -> &abi::EventHeader {
-        &self.raw.header
-    }
-
-    fn header_mut(&mut self) -> &mut abi::EventHeader {
-        &mut self.raw.header
-    }
-}
-
-impl<'a> RecipeBookSettingsEvent<'a> {
-    /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::RecipeBookSettingsEvent {
-        self.raw
-    }
-
-    ///  The player.
-    pub fn player(&self) -> abi::Uuid {
-        self.raw.player
-    }
-
-    ///  One of `recipe_book`.
-    pub fn book(&self) -> u32 {
-        self.raw.book
-    }
-
-    ///  Whether the book is open.
-    pub fn open(&self) -> bool {
-        self.raw.open != 0
-    }
-
-    ///  Whether it shows only craftable recipes.
-    pub fn filtering(&self) -> bool {
-        self.raw.filtering != 0
-    }
-}
-
-///  Since 2.3. `RECIPE_DISCOVER`.
+///  Since 2.5. `RECIPE_DISCOVER`.
 ///
 /// The record of [`RecipeDiscover`](super::super::RecipeDiscover).
 #[derive(Debug)]
@@ -800,7 +749,7 @@ impl<'a> RecipeDiscoverEvent<'a> {
     }
 }
 
-///  Since 2.3. `MENU_SELECT`.
+///  Since 2.5. `MENU_SELECT`.
 ///
 /// The record of [`MenuSelect`](super::super::MenuSelect).
 #[derive(Debug)]
@@ -858,7 +807,7 @@ impl<'a> MenuSelectEvent<'a> {
     }
 }
 
-///  Since 2.3. `BEACON_EFFECT`.
+///  Since 2.5. `BEACON_EFFECT`.
 ///
 /// The record of [`BeaconEffect`](super::super::BeaconEffect).
 #[derive(Debug)]
@@ -929,7 +878,7 @@ impl<'a> BeaconEffectEvent<'a> {
     }
 }
 
-///  Since 2.3. `BUNDLE_SELECT`.
+///  Since 2.5. `BUNDLE_SELECT`.
 ///
 /// The record of [`BundleSelect`](super::super::BundleSelect).
 #[derive(Debug)]
@@ -990,7 +939,7 @@ impl<'a> BundleSelectEvent<'a> {
     }
 }
 
-///  Since 2.3. `ANVIL_DAMAGE`.
+///  Since 2.5. `ANVIL_DAMAGE`.
 ///
 /// The record of [`AnvilDamage`](super::super::AnvilDamage).
 #[derive(Debug)]
@@ -1046,7 +995,7 @@ impl<'a> AnvilDamageEvent<'a> {
     }
 }
 
-///  Since 2.3. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
+///  Since 2.5. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
 ///
 /// The record of [`LecternTake`](super::super::LecternTake), [`LecternInsert`](super::super::LecternInsert), [`LecternPage`](super::super::LecternPage).
 #[derive(Debug)]

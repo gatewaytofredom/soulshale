@@ -1,10 +1,8 @@
 //! Inventory packets with their Bukkit events: `handleSetCreativeModeSlot`
-//! (`InventoryCreativeEvent`), `handleRecipeBookChangeSettingsPacket`
-//! (`PlayerRecipeBookSettingsChangeEvent`) and `handleBundleItemSelectedPacket` (Paper's
+//! (`InventoryCreativeEvent`) and `handleBundleItemSelectedPacket` (Paper's
 //! `PlayerBundleItemSelectEvent`).
 
 use soulshale_protocol::packets::play::clientbound::{ContainerSetSlot, SetCursorItem};
-use soulshale_protocol::packets::play::serverbound::RecipeBookChangeSettings;
 
 use super::Connection;
 use crate::item::ItemStack;
@@ -39,25 +37,6 @@ impl Connection {
             return;
         }
         play.inventory.broadcast_changes(sink);
-    }
-}
-
-/// `handleRecipeBookChangeSettingsPacket`, with Bukkit's
-/// `PlayerRecipeBookSettingsChangeEvent` first (it changes nothing).
-pub(super) fn recipe_book_settings(p: &RecipeBookChangeSettings, play: &mut PlayContext<'_>) {
-    if let Ok(book) = u32::try_from(p.book_type)
-        && book <= soulshale_abi::v2::events::recipe_book::SMOKER
-    {
-        crate::inventory_events::recipe_book_settings(
-            play.hooks,
-            play.actor.uuid,
-            book,
-            p.open,
-            p.filtering,
-        );
-    }
-    if let Some(book) = play.recipe_book.as_deref_mut() {
-        book.set_settings(p.book_type, p.open, p.filtering);
     }
 }
 

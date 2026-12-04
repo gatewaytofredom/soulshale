@@ -1,4 +1,4 @@
-//! The plugins' vehicle events of boats and minecarts (`soulshale.events` 2.3): what the
+//! The plugins' vehicle events of boats and minecarts (`soulshale.events` 2.5): what the
 //! vehicles' code hands to [`crate::inventory_events`]. Each asks the subscription mask first,
 //! so vehicles without listeners pay one branch.
 

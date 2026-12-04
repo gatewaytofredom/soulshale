@@ -130,7 +130,6 @@ typedef struct SsTradeSelectEvent SsTradeSelectEvent;
 typedef struct SsPlayerTradeEvent SsPlayerTradeEvent;
 typedef struct SsTradeEvent SsTradeEvent;
 typedef struct SsSlotChangeEvent SsSlotChangeEvent;
-typedef struct SsRecipeBookSettingsEvent SsRecipeBookSettingsEvent;
 typedef struct SsRecipeDiscoverEvent SsRecipeDiscoverEvent;
 typedef struct SsMenuSelectEvent SsMenuSelectEvent;
 typedef struct SsBeaconEffectEvent SsBeaconEffectEvent;
@@ -149,6 +148,16 @@ typedef struct SsPortalCreateEvent SsPortalCreateEvent;
 typedef struct SsWorldLoadEvent SsWorldLoadEvent;
 typedef struct SsOverloadEvent SsOverloadEvent;
 typedef struct SsFormResponseEvent SsFormResponseEvent;
+typedef struct SsClientOptionsEvent SsClientOptionsEvent;
+typedef struct SsClientLoadedEvent SsClientLoadedEvent;
+typedef struct SsInputEvent SsInputEvent;
+typedef struct SsArmSwingEvent SsArmSwingEvent;
+typedef struct SsUnknownEntityEvent SsUnknownEntityEvent;
+typedef struct SsRecipeBookSettingsEvent SsRecipeBookSettingsEvent;
+typedef struct SsConnectionCloseEvent SsConnectionCloseEvent;
+typedef struct SsSpawnLocationEvent SsSpawnLocationEvent;
+typedef struct SsServerCommandEvent SsServerCommandEvent;
+typedef struct SsUnknownCommandEvent SsUnknownCommandEvent;
 typedef struct SsCommandNode SsCommandNode;
 typedef struct SsCommandSpec SsCommandSpec;
 typedef struct SsSender SsSender;
@@ -165,6 +174,7 @@ typedef struct SsBlockChange SsBlockChange;
 typedef struct SsSignSpec SsSignSpec;
 typedef struct SsEquipmentItem SsEquipmentItem;
 typedef struct SsResourcePackSpec SsResourcePackSpec;
+typedef struct SsPlayTimes SsPlayTimes;
 typedef struct SsTeamInfo SsTeamInfo;
 typedef struct SsObjectiveInfo SsObjectiveInfo;
 typedef struct SsScoreInfo SsScoreInfo;
@@ -3424,7 +3434,7 @@ struct SsBrewEvent {
 };
 
 /**
- * Since 2.3. `PREPARE_RESULT`.
+ * Since 2.5. `PREPARE_RESULT`.
  */
 struct SsResultPrepareEvent {
     /**
@@ -3465,7 +3475,7 @@ struct SsEnchantOffer {
 };
 
 /**
- * Since 2.3. `ENCHANT_PREPARE`.
+ * Since 2.5. `ENCHANT_PREPARE`.
  */
 struct SsEnchantPrepareEvent {
     /**
@@ -3495,7 +3505,7 @@ struct SsEnchantPrepareEvent {
 };
 
 /**
- * Since 2.3. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
+ * Since 2.5. `FURNACE_START_SMELT`, `CAMPFIRE_START` and `BREWING_START`.
  */
 struct SsCookStartEvent {
     /**
@@ -3529,7 +3539,7 @@ struct SsCookStartEvent {
 };
 
 /**
- * Since 2.3. `BREWING_FUEL`.
+ * Since 2.5. `BREWING_FUEL`.
  */
 struct SsBrewFuelEvent {
     /**
@@ -3559,7 +3569,7 @@ struct SsBrewFuelEvent {
 };
 
 /**
- * Since 2.3. `INVENTORY_PICKUP_ITEM`.
+ * Since 2.5. `INVENTORY_PICKUP_ITEM`.
  */
 struct SsContainerPickupEvent {
     /**
@@ -3589,7 +3599,7 @@ struct SsContainerPickupEvent {
 };
 
 /**
- * Since 2.3. `HOPPER_SEARCH`.
+ * Since 2.5. `HOPPER_SEARCH`.
  */
 struct SsHopperSearchEvent {
     /**
@@ -3615,7 +3625,7 @@ struct SsHopperSearchEvent {
 };
 
 /**
- * Since 2.3. `CRAFTER_CRAFT`.
+ * Since 2.5. `CRAFTER_CRAFT`.
  */
 struct SsCrafterCraftEvent {
     /**
@@ -3641,7 +3651,7 @@ struct SsCrafterCraftEvent {
 };
 
 /**
- * Since 2.3. `INVENTORY_CREATIVE`.
+ * Since 2.5. `INVENTORY_CREATIVE`.
  */
 struct SsCreativeSlotEvent {
     /**
@@ -3663,7 +3673,7 @@ struct SsCreativeSlotEvent {
 };
 
 /**
- * Since 2.3. `TRADE_SELECT`.
+ * Since 2.5. `TRADE_SELECT`.
  */
 struct SsTradeSelectEvent {
     /**
@@ -3685,7 +3695,7 @@ struct SsTradeSelectEvent {
 };
 
 /**
- * Since 2.3. `PLAYER_TRADE`.
+ * Since 2.5. `PLAYER_TRADE`.
  */
 struct SsPlayerTradeEvent {
     /**
@@ -3720,7 +3730,7 @@ struct SsPlayerTradeEvent {
 };
 
 /**
- * Since 2.3. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
+ * Since 2.5. `VILLAGER_ACQUIRE_TRADE` and `VILLAGER_REPLENISH_TRADE`.
  */
 struct SsTradeEvent {
     /**
@@ -3750,7 +3760,7 @@ struct SsTradeEvent {
 };
 
 /**
- * Since 2.3. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
+ * Since 2.5. `INVENTORY_SLOT_CHANGE` and `ARMOR_CHANGE`.
  */
 struct SsSlotChangeEvent {
     /**
@@ -3780,33 +3790,7 @@ struct SsSlotChangeEvent {
 };
 
 /**
- * Since 2.3. `RECIPE_BOOK_SETTINGS`.
- */
-struct SsRecipeBookSettingsEvent {
-    /**
-     * Header (not cancellable).
-     */
-    SsEventHeader header;
-    /**
-     * The player.
-     */
-    SsUuid player;
-    /**
-     * One of `recipe_book`.
-     */
-    uint32_t book;
-    /**
-     * Whether the book is open.
-     */
-    SsBool open;
-    /**
-     * Whether it shows only craftable recipes.
-     */
-    SsBool filtering;
-};
-
-/**
- * Since 2.3. `RECIPE_DISCOVER`.
+ * Since 2.5. `RECIPE_DISCOVER`.
  */
 struct SsRecipeDiscoverEvent {
     /**
@@ -3828,7 +3812,7 @@ struct SsRecipeDiscoverEvent {
 };
 
 /**
- * Since 2.3. `MENU_SELECT`.
+ * Since 2.5. `MENU_SELECT`.
  */
 struct SsMenuSelectEvent {
     /**
@@ -3858,7 +3842,7 @@ struct SsMenuSelectEvent {
 };
 
 /**
- * Since 2.3. `BEACON_EFFECT`.
+ * Since 2.5. `BEACON_EFFECT`.
  */
 struct SsBeaconEffectEvent {
     /**
@@ -3888,7 +3872,7 @@ struct SsBeaconEffectEvent {
 };
 
 /**
- * Since 2.3. `BUNDLE_SELECT`.
+ * Since 2.5. `BUNDLE_SELECT`.
  */
 struct SsBundleSelectEvent {
     /**
@@ -3918,7 +3902,7 @@ struct SsBundleSelectEvent {
 };
 
 /**
- * Since 2.3. `ANVIL_DAMAGE`.
+ * Since 2.5. `ANVIL_DAMAGE`.
  */
 struct SsAnvilDamageEvent {
     /**
@@ -3944,7 +3928,7 @@ struct SsAnvilDamageEvent {
 };
 
 /**
- * Since 2.3. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
+ * Since 2.5. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.
  */
 struct SsLecternEvent {
     /**
@@ -3974,7 +3958,7 @@ struct SsLecternEvent {
 };
 
 /**
- * Since 2.3. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
+ * Since 2.5. `VEHICLE_DAMAGE` and `VEHICLE_DESTROY`.
  */
 struct SsVehicleDamageEvent {
     /**
@@ -4000,7 +3984,7 @@ struct SsVehicleDamageEvent {
 };
 
 /**
- * Since 2.3. `VEHICLE_MOVE`.
+ * Since 2.5. `VEHICLE_MOVE`.
  */
 struct SsVehicleMoveEvent {
     /**
@@ -4022,7 +4006,7 @@ struct SsVehicleMoveEvent {
 };
 
 /**
- * Since 2.3. `VEHICLE_BLOCK_COLLISION`.
+ * Since 2.5. `VEHICLE_BLOCK_COLLISION`.
  */
 struct SsVehicleBlockEvent {
     /**
@@ -4044,7 +4028,7 @@ struct SsVehicleBlockEvent {
 };
 
 /**
- * Since 2.3. `VEHICLE_ENTITY_COLLISION`.
+ * Since 2.5. `VEHICLE_ENTITY_COLLISION`.
  */
 struct SsVehicleCollisionEvent {
     /**
@@ -4247,6 +4231,265 @@ struct SsFormResponseEvent {
      * The client's answer as JSON text, as the Bedrock form protocol defines it.
      */
     SsStr data;
+};
+
+/**
+ * `PLAYER_CLIENT_OPTIONS`. Since 2.3.
+ */
+struct SsClientOptionsEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The language, e.g. `en_us`.
+     */
+    SsStr locale;
+    /**
+     * The view distance in chunks.
+     */
+    int32_t view_distance;
+    /**
+     * The chat visibility, Vanilla's id: 0 full, 1 system messages only, 2 hidden.
+     */
+    uint32_t chat_visibility;
+    /**
+     * Whether chat colors are shown.
+     */
+    SsBool chat_colors;
+    /**
+     * The shown skin parts, Vanilla's bit mask (cape 1, jacket 2, left sleeve 4,
+     * right sleeve 8, left pants 16, right pants 32, hat 64).
+     */
+    uint32_t skin_parts;
+    /**
+     * The main hand, Vanilla's id: 0 left, 1 right.
+     */
+    uint32_t main_hand;
+    /**
+     * Whether text filtering is on.
+     */
+    SsBool text_filtering;
+    /**
+     * Whether the player may be listed in the server list's player sample.
+     */
+    SsBool server_listings;
+    /**
+     * The particle status, Vanilla's id: 0 all, 1 decreased, 2 minimal.
+     */
+    uint32_t particle_status;
+};
+
+/**
+ * `PLAYER_CLIENT_LOADED`. Since 2.3.
+ */
+struct SsClientLoadedEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Whether the server stopped waiting for the client (no `player_loaded` in time).
+     */
+    SsBool timed_out;
+};
+
+/**
+ * `PLAYER_INPUT`. Since 2.3.
+ */
+struct SsInputEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The keys held now (`input_key` bits).
+     */
+    uint32_t keys;
+};
+
+/**
+ * `PLAYER_ARM_SWING`. Since 2.3.
+ */
+struct SsArmSwingEvent {
+    /**
+     * Header; cancellable: nobody sees the swing.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The hand, one of `hand`.
+     */
+    uint32_t hand;
+};
+
+/**
+ * `PLAYER_USE_UNKNOWN_ENTITY`. Since 2.3.
+ */
+struct SsUnknownEntityEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The entity id the client sent (no entity of the server has it, e.g. one a
+     * plugin only sent to the client).
+     */
+    int32_t entity_id;
+    /**
+     * Whether the player attacked it (else it interacted).
+     */
+    SsBool attack;
+    /**
+     * The hand, one of `hand` (the main hand for an attack).
+     */
+    uint32_t hand;
+    /**
+     * Where the player clicked, relative to the entity's position; zero for an attack.
+     */
+    SsVec3 point;
+};
+
+/**
+ * `PLAYER_RECIPE_BOOK_SETTINGS`. Since 2.3.
+ */
+struct SsRecipeBookSettingsEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The book, Vanilla's id: 0 crafting, 1 furnace, 2 blast furnace, 3 smoker.
+     */
+    uint32_t book;
+    /**
+     * Whether the book is open.
+     */
+    SsBool open;
+    /**
+     * Whether it shows only craftable recipes.
+     */
+    SsBool filtering;
+};
+
+/**
+ * `PLAYER_CONNECTION_CLOSE`. Since 2.3.
+ */
+struct SsConnectionCloseEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Its IP address.
+     */
+    SsStr address;
+};
+
+/**
+ * `PLAYER_SPAWN_LOCATION`. Since 2.3.
+ */
+struct SsSpawnLocationEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Whether the server has no saved data of the player (its first join).
+     */
+    SsBool new_player;
+    /**
+     * Where the player appears: its saved place, else the world spawn (a new player
+     * then lands around it); changeable (a new player lands exactly there).
+     */
+    SsLocation location;
+};
+
+/**
+ * `SERVER_COMMAND`. Since 2.3.
+ */
+struct SsServerCommandEvent {
+    /**
+     * Header; cancellable: the command does not run.
+     */
+    SsEventHeader header;
+    /**
+     * Who runs it, one of `command_sender`.
+     */
+    uint32_t sender;
+    /**
+     * The command line without `/`.
+     */
+    SsStr command;
+    /**
+     * Replaces the command line that runs (plain).
+     */
+    const SsTextOut *command_out;
+};
+
+/**
+ * `UNKNOWN_COMMAND`. Since 2.3.
+ */
+struct SsUnknownCommandEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player who ran it; nil for the console.
+     */
+    SsUuid player;
+    /**
+     * The command line without `/`.
+     */
+    SsStr command;
+    /**
+     * The error message as a JSON text component.
+     */
+    SsStr message;
+    /**
+     * Replaces the error message; an empty text sends none.
+     */
+    const SsTextOut *message_out;
 };
 
 /**
@@ -4747,6 +4990,40 @@ struct SsResourcePackSpec {
      * Non-zero when the player must accept it (declining disconnects).
      */
     SsBool required;
+};
+
+/**
+ * Since 2.5. When a player played (`play_times`), in milliseconds since the Unix
+ * epoch, 0 for unknown; kept in its saved data as Bukkit servers keep them.
+ */
+struct SsPlayTimes {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Non-zero when the server had saved data of the player before its current (for an
+     * offline player: last) join (`hasPlayedBefore`).
+     */
+    SsBool played_before;
+    /**
+     * Its first join; for a new player its current join.
+     */
+    int64_t first_played;
+    /**
+     * The last save of its data before its current join (for an offline player: the
+     * last one).
+     */
+    int64_t last_played;
+    /**
+     * Its current (for an offline player: last) join.
+     */
+    int64_t last_login;
+    /**
+     * The last time it was online: now for an online player, when it left for an
+     * offline one.
+     */
+    int64_t last_seen;
 };
 
 /**
@@ -6870,7 +7147,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 3
+#define SS_EVENTS_MINOR 5
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -6941,7 +7218,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 4
+#define SS_PLAYERS_MINOR 5
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -7131,6 +7408,12 @@ struct SsPlayers {
      * `send_block_changes` and `send_sign`) and the edit comes only to packet listeners.
      */
     SsStatus (*open_sign)(SsContext *ctx, SsUuid player, SsBlockPos pos, SsBool front);
+    /**
+     * Since 2.5. When a player played, online or offline (from its saved data, read on
+     * the calling thread); `status::NOT_FOUND` for an offline player without saved data
+     * (one that never played).
+     */
+    SsStatus (*play_times)(SsPluginId plugin, SsUuid player, SsPlayTimes *out);
 };
 
 /**
@@ -7739,7 +8022,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 1
+#define SS_BLOCKS_MINOR 2
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -7825,6 +8108,17 @@ struct SsBlocks {
      * Since 2.1. Runs one tick of the block now (`tick_kind`).
      */
     SsStatus (*tick_block)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t kind);
+    /**
+     * Since 2.2. Whether `state` could stay at `pos` (`BlockState.canSurvive`: its
+     * support), as Bukkit's `Block.canPlace` asks; nothing changes.
+     */
+    SsStatus (*can_survive)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBlockState state, SsBool *out);
+    /**
+     * Since 2.2. Rings the bell at `pos` (`BellBlock.attemptToRing`): `entity` rings it
+     * (nil: none), `face` from `face` is the side it is hit on (any other value: the
+     * bell's facing). Writes whether it rang; a block that is no bell does not.
+     */
+    SsStatus (*ring_bell)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsUuid entity, uint32_t face, SsBool *out);
 };
 
 /**
@@ -8720,6 +9014,16 @@ struct SsMaps {
 #define SS_EVENT_PLAYER_EGG_THROW 295u
 #define SS_EVENT_PLAYER_RECIPE_BOOK_CLICK 296u
 #define SS_EVENT_PLAYER_ADVANCEMENT_CRITERION 297u
+#define SS_EVENT_PLAYER_CLIENT_OPTIONS 298u
+#define SS_EVENT_PLAYER_CLIENT_LOADED 299u
+#define SS_EVENT_PLAYER_INPUT 300u
+#define SS_EVENT_PLAYER_ARM_SWING 301u
+#define SS_EVENT_PLAYER_USE_UNKNOWN_ENTITY 302u
+#define SS_EVENT_PLAYER_RECIPE_BOOK_SETTINGS 303u
+#define SS_EVENT_PLAYER_CONNECTION_CLOSE 304u
+#define SS_EVENT_PLAYER_SPAWN_LOCATION 305u
+#define SS_EVENT_SERVER_COMMAND 306u
+#define SS_EVENT_UNKNOWN_COMMAND 307u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -8798,7 +9102,6 @@ struct SsMaps {
 #define SS_EVENT_VILLAGER_REPLENISH_TRADE 1564u
 #define SS_EVENT_INVENTORY_SLOT_CHANGE 1565u
 #define SS_EVENT_ARMOR_CHANGE 1566u
-#define SS_EVENT_RECIPE_BOOK_SETTINGS 1567u
 #define SS_EVENT_RECIPE_DISCOVER 1568u
 #define SS_EVENT_MENU_SELECT 1569u
 #define SS_EVENT_BEACON_EFFECT 1570u
@@ -9004,7 +9307,7 @@ struct SsMaps {
 #define SS_MENU_FLAG_PLUGIN 1u
 
 /**
- * Recipe books (`RecipeBookSettingsEvent::book`), Vanilla's `RecipeBookType` ids.
+ * Recipe books, Vanilla's `RecipeBookType` ids.
  */
 #define SS_RECIPE_BOOK_CRAFTING 0u
 #define SS_RECIPE_BOOK_FURNACE 1u
@@ -9027,6 +9330,24 @@ struct SsMaps {
  */
 #define SS_VEHICLE_COLLISION_NO_PICKUP 1u
 #define SS_VEHICLE_COLLISION_NO_COLLISION 2u
+
+/**
+ * The keys a player holds (`InputEvent::keys`), as the client's `player_input`
+ * reports them. Since 2.3.
+ */
+#define SS_INPUT_KEY_FORWARD 1u
+#define SS_INPUT_KEY_BACKWARD 2u
+#define SS_INPUT_KEY_LEFT 4u
+#define SS_INPUT_KEY_RIGHT 8u
+#define SS_INPUT_KEY_JUMP 16u
+#define SS_INPUT_KEY_SNEAK 32u
+#define SS_INPUT_KEY_SPRINT 64u
+
+/**
+ * Who runs a server command (`ServerCommandEvent::sender`). Since 2.3.
+ */
+#define SS_COMMAND_SENDER_CONSOLE 0u
+#define SS_COMMAND_SENDER_RCON 1u
 
 /**
  * Command node kinds (`CommandNode::kind`).

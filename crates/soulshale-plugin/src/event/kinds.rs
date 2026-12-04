@@ -394,6 +394,106 @@ impl EventKind for PlayerAdvancementCriterion {
     type Event<'a> = AdvancementCriterionEvent<'a>;
 }
 
+///  Since 2.3. A player's client sent its options: language, view distance, chat,
+///  skin parts, main hand (`ClientOptionsEvent`).
+#[derive(Debug)]
+pub enum PlayerClientOptions {}
+
+impl EventKind for PlayerClientOptions {
+    const KIND: u32 = abi::events::event::PLAYER_CLIENT_OPTIONS;
+    type Event<'a> = ClientOptionsEvent<'a>;
+}
+
+///  Since 2.3. A player's client loaded the world after joining or respawning, or the
+///  server stopped waiting for it (`ClientLoadedEvent`).
+#[derive(Debug)]
+pub enum PlayerClientLoaded {}
+
+impl EventKind for PlayerClientLoaded {
+    const KIND: u32 = abi::events::event::PLAYER_CLIENT_LOADED;
+    type Event<'a> = ClientLoadedEvent<'a>;
+}
+
+///  Since 2.3. A player pressed or released movement keys
+///  (`InputEvent`).
+#[derive(Debug)]
+pub enum PlayerInput {}
+
+impl EventKind for PlayerInput {
+    const KIND: u32 = abi::events::event::PLAYER_INPUT;
+    type Event<'a> = InputEvent<'a>;
+}
+
+///  Since 2.3. A player swings its arm (a left click)
+///  (`ArmSwingEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerArmSwing {}
+
+impl EventKind for PlayerArmSwing {
+    const KIND: u32 = abi::events::event::PLAYER_ARM_SWING;
+    type Event<'a> = ArmSwingEvent<'a>;
+}
+
+///  Since 2.3. A player attacked or used an entity id the server does not know
+///  (`UnknownEntityEvent`).
+#[derive(Debug)]
+pub enum PlayerUseUnknownEntity {}
+
+impl EventKind for PlayerUseUnknownEntity {
+    const KIND: u32 = abi::events::event::PLAYER_USE_UNKNOWN_ENTITY;
+    type Event<'a> = UnknownEntityEvent<'a>;
+}
+
+///  Since 2.3. A player opened, closed or filtered a recipe book
+///  (`RecipeBookSettingsEvent`).
+#[derive(Debug)]
+pub enum PlayerRecipeBookSettings {}
+
+impl EventKind for PlayerRecipeBookSettings {
+    const KIND: u32 = abi::events::event::PLAYER_RECIPE_BOOK_SETTINGS;
+    type Event<'a> = RecipeBookSettingsEvent<'a>;
+}
+
+///  Since 2.3. A player's connection closed after it joined
+///  (`ConnectionCloseEvent`), after `PLAYER_LEAVE`.
+#[derive(Debug)]
+pub enum PlayerConnectionClose {}
+
+impl EventKind for PlayerConnectionClose {
+    const KIND: u32 = abi::events::event::PLAYER_CONNECTION_CLOSE;
+    type Event<'a> = ConnectionCloseEvent<'a>;
+}
+
+///  Since 2.3. Where a joining player appears is decided
+///  (`SpawnLocationEvent`); runs on the global owner.
+#[derive(Debug)]
+pub enum PlayerSpawnLocation {}
+
+impl EventKind for PlayerSpawnLocation {
+    const KIND: u32 = abi::events::event::PLAYER_SPAWN_LOCATION;
+    type Event<'a> = SpawnLocationEvent<'a>;
+}
+
+///  Since 2.3. The console or RCON is about to run a command
+///  (`ServerCommandEvent`); cancellable.
+#[derive(Debug)]
+pub enum ServerCommand {}
+
+impl EventKind for ServerCommand {
+    const KIND: u32 = abi::events::event::SERVER_COMMAND;
+    type Event<'a> = ServerCommandEvent<'a>;
+}
+
+///  Since 2.3. A player or the console ran a command the server does not know
+///  (`UnknownCommandEvent`).
+#[derive(Debug)]
+pub enum UnknownCommand {}
+
+impl EventKind for UnknownCommand {
+    const KIND: u32 = abi::events::event::UNKNOWN_COMMAND;
+    type Event<'a> = UnknownCommandEvent<'a>;
+}
+
 ///  An entity is about to take damage (`EntityDamageEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityDamage {}
@@ -622,7 +722,7 @@ impl EventKind for VehicleExit {
     type Event<'a> = VehicleEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart is about to be placed from its item
+///  Since 2.5. A boat or minecart is about to be placed from its item
 ///  (`VehicleEvent`: `passenger` is the player who
 ///  places it); cancellable: nothing is placed and the item stays.
 #[derive(Debug)]
@@ -633,7 +733,7 @@ impl EventKind for VehicleCreate {
     type Event<'a> = VehicleEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart is about to take damage
+///  Since 2.5. A boat or minecart is about to take damage
 ///  (`VehicleDamageEvent`); cancellable.
 #[derive(Debug)]
 pub enum VehicleDamage {}
@@ -643,7 +743,7 @@ impl EventKind for VehicleDamage {
     type Event<'a> = VehicleDamageEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart is about to break from damage
+///  Since 2.5. A boat or minecart is about to break from damage
 ///  (`VehicleDamageEvent`); cancellable: it
 ///  stays with its damage.
 #[derive(Debug)]
@@ -654,7 +754,7 @@ impl EventKind for VehicleDestroy {
     type Event<'a> = VehicleDamageEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart moved this tick
+///  Since 2.5. A boat or minecart moved this tick
 ///  (`VehicleMoveEvent`). Read-only context.
 #[derive(Debug)]
 pub enum VehicleMove {}
@@ -664,7 +764,7 @@ impl EventKind for VehicleMove {
     type Event<'a> = VehicleMoveEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart ticks (`VehicleEvent`,
+///  Since 2.5. A boat or minecart ticks (`VehicleEvent`,
 ///  no passenger). Read-only context.
 #[derive(Debug)]
 pub enum VehicleUpdate {}
@@ -674,7 +774,7 @@ impl EventKind for VehicleUpdate {
     type Event<'a> = VehicleEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart ran into a block
+///  Since 2.5. A boat or minecart ran into a block
 ///  (`VehicleBlockEvent`). Read-only context.
 #[derive(Debug)]
 pub enum VehicleBlockCollision {}
@@ -684,7 +784,7 @@ impl EventKind for VehicleBlockCollision {
     type Event<'a> = VehicleBlockEvent<'a>;
 }
 
-///  Since 2.3. A boat or minecart is about to push or pick up an entity
+///  Since 2.5. A boat or minecart is about to push or pick up an entity
 ///  (`VehicleCollisionEvent`); cancellable:
 ///  neither happens.
 #[derive(Debug)]
@@ -973,7 +1073,7 @@ impl EventKind for Brew {
     type Event<'a> = BrewEvent<'a>;
 }
 
-///  Since 2.3. A smithing table, grindstone, stonecutter, loom or cartography table
+///  Since 2.5. A smithing table, grindstone, stonecutter, loom or cartography table
 ///  computed its result (`ResultPrepareEvent`).
 #[derive(Debug)]
 pub enum PrepareResult {}
@@ -983,7 +1083,7 @@ impl EventKind for PrepareResult {
     type Event<'a> = ResultPrepareEvent<'a>;
 }
 
-///  Since 2.3. An enchanting table computed its offers for an item
+///  Since 2.5. An enchanting table computed its offers for an item
 ///  (`EnchantPrepareEvent`); cancellable: no
 ///  offers.
 #[derive(Debug)]
@@ -994,7 +1094,7 @@ impl EventKind for EnchantPrepare {
     type Event<'a> = EnchantPrepareEvent<'a>;
 }
 
-///  Since 2.3. A furnace, smoker or blast furnace starts cooking an item
+///  Since 2.5. A furnace, smoker or blast furnace starts cooking an item
 ///  (`CookStartEvent`).
 #[derive(Debug)]
 pub enum FurnaceStartSmelt {}
@@ -1004,7 +1104,7 @@ impl EventKind for FurnaceStartSmelt {
     type Event<'a> = CookStartEvent<'a>;
 }
 
-///  Since 2.3. A campfire starts cooking an item
+///  Since 2.5. A campfire starts cooking an item
 ///  (`CookStartEvent`).
 #[derive(Debug)]
 pub enum CampfireStart {}
@@ -1014,7 +1114,7 @@ impl EventKind for CampfireStart {
     type Event<'a> = CookStartEvent<'a>;
 }
 
-///  Since 2.3. A brewing stand starts brewing
+///  Since 2.5. A brewing stand starts brewing
 ///  (`CookStartEvent`).
 #[derive(Debug)]
 pub enum BrewingStart {}
@@ -1024,7 +1124,7 @@ impl EventKind for BrewingStart {
     type Event<'a> = CookStartEvent<'a>;
 }
 
-///  Since 2.3. A campfire finishes cooking an item
+///  Since 2.5. A campfire finishes cooking an item
 ///  (`SmeltEvent`); cancellable: the item stays.
 #[derive(Debug)]
 pub enum CampfireCook {}
@@ -1034,7 +1134,7 @@ impl EventKind for CampfireCook {
     type Event<'a> = SmeltEvent<'a>;
 }
 
-///  Since 2.3. A brewing stand is about to take fuel
+///  Since 2.5. A brewing stand is about to take fuel
 ///  (`BrewFuelEvent`); cancellable.
 #[derive(Debug)]
 pub enum BrewingFuel {}
@@ -1044,7 +1144,7 @@ impl EventKind for BrewingFuel {
     type Event<'a> = BrewFuelEvent<'a>;
 }
 
-///  Since 2.3. A hopper or hopper minecart is about to pick up an item entity
+///  Since 2.5. A hopper or hopper minecart is about to pick up an item entity
 ///  (`ContainerPickupEvent`); cancellable.
 #[derive(Debug)]
 pub enum InventoryPickupItem {}
@@ -1054,7 +1154,7 @@ impl EventKind for InventoryPickupItem {
     type Event<'a> = ContainerPickupEvent<'a>;
 }
 
-///  Since 2.3. A hopper looks for the container it pulls from or pushes into
+///  Since 2.5. A hopper looks for the container it pulls from or pushes into
 ///  (`HopperSearchEvent`).
 #[derive(Debug)]
 pub enum HopperSearch {}
@@ -1064,7 +1164,7 @@ impl EventKind for HopperSearch {
     type Event<'a> = HopperSearchEvent<'a>;
 }
 
-///  Since 2.3. A crafter is about to craft
+///  Since 2.5. A crafter is about to craft
 ///  (`CrafterCraftEvent`); cancellable.
 #[derive(Debug)]
 pub enum CrafterCraft {}
@@ -1074,7 +1174,7 @@ impl EventKind for CrafterCraft {
     type Event<'a> = CrafterCraftEvent<'a>;
 }
 
-///  Since 2.3. A creative player sets a slot of its inventory
+///  Since 2.5. A creative player sets a slot of its inventory
 ///  (`CreativeSlotEvent`); cancellable.
 #[derive(Debug)]
 pub enum InventoryCreative {}
@@ -1084,7 +1184,7 @@ impl EventKind for InventoryCreative {
     type Event<'a> = CreativeSlotEvent<'a>;
 }
 
-///  Since 2.3. A player selects a trade in a merchant menu
+///  Since 2.5. A player selects a trade in a merchant menu
 ///  (`TradeSelectEvent`); cancellable.
 #[derive(Debug)]
 pub enum TradeSelect {}
@@ -1094,7 +1194,7 @@ impl EventKind for TradeSelect {
     type Event<'a> = TradeSelectEvent<'a>;
 }
 
-///  Since 2.3. A player is about to trade with a villager or wandering trader
+///  Since 2.5. A player is about to trade with a villager or wandering trader
 ///  (`PlayerTradeEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerTrade {}
@@ -1104,7 +1204,7 @@ impl EventKind for PlayerTrade {
     type Event<'a> = PlayerTradeEvent<'a>;
 }
 
-///  Since 2.3. A merchant is about to get a new trade
+///  Since 2.5. A merchant is about to get a new trade
 ///  (`TradeEvent`); cancellable.
 #[derive(Debug)]
 pub enum VillagerAcquireTrade {}
@@ -1114,7 +1214,7 @@ impl EventKind for VillagerAcquireTrade {
     type Event<'a> = TradeEvent<'a>;
 }
 
-///  Since 2.3. A villager is about to restock a trade
+///  Since 2.5. A villager is about to restock a trade
 ///  (`TradeEvent`); cancellable.
 #[derive(Debug)]
 pub enum VillagerReplenishTrade {}
@@ -1124,7 +1224,7 @@ impl EventKind for VillagerReplenishTrade {
     type Event<'a> = TradeEvent<'a>;
 }
 
-///  Since 2.3. A slot of a player's inventory changed
+///  Since 2.5. A slot of a player's inventory changed
 ///  (`SlotChangeEvent`).
 #[derive(Debug)]
 pub enum InventorySlotChange {}
@@ -1134,7 +1234,7 @@ impl EventKind for InventorySlotChange {
     type Event<'a> = SlotChangeEvent<'a>;
 }
 
-///  Since 2.3. A player's armour changed (`SlotChangeEvent`).
+///  Since 2.5. A player's armour changed (`SlotChangeEvent`).
 #[derive(Debug)]
 pub enum ArmorChange {}
 
@@ -1143,17 +1243,7 @@ impl EventKind for ArmorChange {
     type Event<'a> = SlotChangeEvent<'a>;
 }
 
-///  Since 2.3. A player changed its recipe book settings
-///  (`RecipeBookSettingsEvent`).
-#[derive(Debug)]
-pub enum RecipeBookSettings {}
-
-impl EventKind for RecipeBookSettings {
-    const KIND: u32 = abi::events::event::RECIPE_BOOK_SETTINGS;
-    type Event<'a> = RecipeBookSettingsEvent<'a>;
-}
-
-///  Since 2.3. A player is about to unlock a recipe
+///  Since 2.5. A player is about to unlock a recipe
 ///  (`RecipeDiscoverEvent`); cancellable.
 #[derive(Debug)]
 pub enum RecipeDiscover {}
@@ -1163,7 +1253,7 @@ impl EventKind for RecipeDiscover {
     type Event<'a> = RecipeDiscoverEvent<'a>;
 }
 
-///  Since 2.3. A player selects a stonecutter recipe or a loom pattern
+///  Since 2.5. A player selects a stonecutter recipe or a loom pattern
 ///  (`MenuSelectEvent`); cancellable.
 #[derive(Debug)]
 pub enum MenuSelect {}
@@ -1173,7 +1263,7 @@ impl EventKind for MenuSelect {
     type Event<'a> = MenuSelectEvent<'a>;
 }
 
-///  Since 2.3. A player confirms the effects of a beacon
+///  Since 2.5. A player confirms the effects of a beacon
 ///  (`BeaconEffectEvent`); cancellable.
 #[derive(Debug)]
 pub enum BeaconEffect {}
@@ -1183,7 +1273,7 @@ impl EventKind for BeaconEffect {
     type Event<'a> = BeaconEffectEvent<'a>;
 }
 
-///  Since 2.3. A player selects an item in a bundle
+///  Since 2.5. A player selects an item in a bundle
 ///  (`BundleSelectEvent`).
 #[derive(Debug)]
 pub enum BundleSelect {}
@@ -1193,7 +1283,7 @@ impl EventKind for BundleSelect {
     type Event<'a> = BundleSelectEvent<'a>;
 }
 
-///  Since 2.3. Using an anvil is about to damage it
+///  Since 2.5. Using an anvil is about to damage it
 ///  (`AnvilDamageEvent`); cancellable.
 #[derive(Debug)]
 pub enum AnvilDamage {}
@@ -1203,7 +1293,7 @@ impl EventKind for AnvilDamage {
     type Event<'a> = AnvilDamageEvent<'a>;
 }
 
-///  Since 2.3. A player is about to take the book from a lectern
+///  Since 2.5. A player is about to take the book from a lectern
 ///  (`LecternEvent`); cancellable.
 #[derive(Debug)]
 pub enum LecternTake {}
@@ -1213,7 +1303,7 @@ impl EventKind for LecternTake {
     type Event<'a> = LecternEvent<'a>;
 }
 
-///  Since 2.3. A player is about to put a book on a lectern
+///  Since 2.5. A player is about to put a book on a lectern
 ///  (`LecternEvent`); cancellable.
 #[derive(Debug)]
 pub enum LecternInsert {}
@@ -1223,7 +1313,7 @@ impl EventKind for LecternInsert {
     type Event<'a> = LecternEvent<'a>;
 }
 
-///  Since 2.3. A player turns a lectern's page
+///  Since 2.5. A player turns a lectern's page
 ///  (`LecternEvent`); cancellable.
 #[derive(Debug)]
 pub enum LecternPage {}

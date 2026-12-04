@@ -1,5 +1,5 @@
 //! The typed records of the events of ABI 2 only of vehicles, menus, crafting and containers
-//! (`soulshale.events` 2.3) that the server fires as a [`GameEvent`] named by its ABI 2 kind:
+//! (`soulshale.events` 2.5) that the server fires as a [`GameEvent`] named by its ABI 2 kind:
 //! which field of the generic record goes where, and which changes of the handlers go back.
 //!
 //! The fields per kind (out: what the hook point reads back):
@@ -34,8 +34,6 @@
 //!   as the text).
 //! - `INVENTORY_SLOT_CHANGE`, `ARMOR_CHANGE`: `entity` the player, `value` the slot,
 //!   `other_item` the old stack, `item` the new one, `flags` 1 advancements (out).
-//! - `RECIPE_BOOK_SETTINGS`: `entity` the player, `value` the book, `flags` 1 open, 2
-//!   filtering.
 //! - `RECIPE_DISCOVER`: `entity` the player, `key` the recipe, `flags` 1 notify (out).
 //! - `MENU_SELECT`: `entity` the player, `key` the menu type, `value` the index, `text` the
 //!   recipe or pattern (a replaced one goes back as the text).
@@ -407,19 +405,6 @@ fn trades(
                 }
             );
             e.flags = with_bit(e.flags, 1, r.advancements);
-        }
-        event::RECIPE_BOOK_SETTINGS => {
-            record!(
-                h,
-                c,
-                event::RECIPE_BOOK_SETTINGS,
-                e2::RecipeBookSettingsEvent {
-                    player: u(e.entity),
-                    book: u32::try_from(e.value).unwrap_or(0),
-                    open: bool_of(e.flags, 1),
-                    filtering: bool_of(e.flags, 2)
-                }
-            );
         }
         event::RECIPE_DISCOVER => {
             let r = record!(

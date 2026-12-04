@@ -1,5 +1,5 @@
 //! Hook points of the vehicle, menu, crafting and container events of ABI 2 only
-//! (`soulshale.events` 2.3). The hooks name them by their ABI 2 kind and fill the generic
+//! (`soulshale.events` 2.5). The hooks name them by their ABI 2 kind and fill the generic
 //! [`Event`] as the plugin host's `inventory_v2` documents per kind. Each helper asks
 //! [`GameHooks::wants`] first, so nothing is built while no plugin listens: on hot paths
 //! (vehicle ticks, hoppers) check `wants_*` (or `Level::hooks_for`) before gathering anything.
@@ -584,27 +584,6 @@ pub fn slot_change(
     };
     hooks.event(HookWorld::NONE, &mut ev);
     ev.flags & 1 != 0
-}
-
-/// `PlayerRecipeBookSettingsChangeEvent`: `player` set `book` (`recipe_book`) open and
-/// filtering.
-pub fn recipe_book_settings(
-    hooks: &dyn GameHooks,
-    player: u128,
-    book: u32,
-    open: bool,
-    filtering: bool,
-) {
-    if !hooks.wants(v2::RECIPE_BOOK_SETTINGS) {
-        return;
-    }
-    let mut ev = Event {
-        entity: player,
-        value: i64::from(book),
-        flags: u32::from(open) | u32::from(filtering) << 1,
-        ..Event::new(v2::RECIPE_BOOK_SETTINGS)
-    };
-    hooks.event(HookWorld::NONE, &mut ev);
 }
 
 /// `PlayerRecipeDiscoverEvent`: `player` is about to unlock `recipe`. Whether the client shows
