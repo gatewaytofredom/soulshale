@@ -6,7 +6,8 @@ mod common;
 use serde_json::json;
 use soulshale_base::ChunkPos;
 use soulshale_worldgen::{
-    DimensionSpec, FlatSettings, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator, TerrainJob,
+    DimensionSpec, FlatSettings, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator,
+    TerrainJob,
 };
 
 fn generator(
@@ -99,7 +100,9 @@ fn flat_with_air_layers_builds() {
         384,
         true,
         12345,
-        std::sync::Arc::new(soulshale_worldgen::template::StructureTemplateManager::new(packs)),
+        std::sync::Arc::new(soulshale_worldgen::template::StructureTemplateManager::new(
+            packs,
+        )),
     )
     .expect("flat generator with air layers");
 }
