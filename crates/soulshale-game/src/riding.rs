@@ -526,7 +526,7 @@ fn dismount(ents: &mut Entities, env: &mut Env<'_>, passenger: EntityId) -> Opti
     crate::decoration::cushion::passenger_left(ents, env, vehicle);
     let alive = ents.store.contains(passenger);
     if alive && let Some(target) = dismount_location(ents, env, vehicle, passenger) {
-        dismount_to(ents, env.hooks, passenger, target);
+        dismount_to(ents, env.hooks, env.hook_world.level, passenger, target);
     }
     Some(vehicle)
 }
@@ -546,6 +546,7 @@ pub fn eject_passengers(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityI
 fn dismount_to(
     ents: &mut Entities,
     hooks: &dyn crate::hooks::GameHooks,
+    level: Option<&crate::level::Level>,
     passenger: EntityId,
     target: Vec3,
 ) {
@@ -556,9 +557,13 @@ fn dismount_to(
     let mut target = target;
     if ents.player(passenger).is_some() && hooks.wants(soulshale_abi::event::PLAYER_TELEPORT) {
         let to = crate::hooks::Place::looking(target, rot.y_rot, rot.x_rot);
+        let world = crate::hooks::HookWorld {
+            level,
+            entities: Some(ents),
+        };
         let Some(place) = crate::player::movement::teleport_event(
             Some(hooks),
-            ents,
+            world,
             passenger,
             soulshale_abi::teleport_cause::DISMOUNT,
             to,

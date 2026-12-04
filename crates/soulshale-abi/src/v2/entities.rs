@@ -165,6 +165,10 @@ decl! {
             /// Since 2.7. Whether an empty minecart slows down more than a ridden one (Bukkit's
             /// `slowWhenEmpty`, true in Vanilla). Not saved.
             MINECART_SLOW_WHEN_EMPTY = 60,
+            /// Since 2.9. Whether the entity is saved with its chunk (Bukkit's
+            /// `Entity.isPersistent`, 1 unless a plugin set it): 0, it is gone once its chunk
+            /// unloads or the server stops. Players are saved either way. Not saved, as on Paper.
+            SAVED = 61,
             /// Players: food level, 0 to 20.
             PLAYER_FOOD = 64,
             /// Players: saturation, 0 to the food level.
@@ -629,7 +633,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 8), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 9), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

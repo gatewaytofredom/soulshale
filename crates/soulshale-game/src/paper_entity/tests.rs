@@ -297,3 +297,27 @@ fn spawn_reason_and_origin_round_trip() {
         Some("INFECTION")
     );
 }
+
+/// An entity a plugin made not persistent (`Entity.setPersistent(false)`) is left out when its
+/// chunk's entities are written; the others stay.
+#[test]
+fn unsaved_entity_is_not_written() {
+    let mut level = flat_level();
+    let kept = load(
+        &mut level,
+        "{id:\"minecraft:block_display\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;14,1,1,1]}",
+    );
+    let gone = load(
+        &mut level,
+        "{id:\"minecraft:block_display\",Pos:[5.5d,-60.0d,4.5d],UUID:[I;15,1,1,1]}",
+    );
+    assert!(level.entities.saved(gone));
+    assert!(level.entities.change_paper(gone, |p| p.saved = false));
+    assert!(!level.entities.saved(gone));
+    assert!(level.entities.saved(kept));
+    level.save(false);
+    let stored = level
+        .chunks
+        .stored_entities(soulshale_base::ChunkPos::new(0, 0));
+    assert_eq!(stored.len(), 1);
+}
