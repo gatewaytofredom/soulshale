@@ -5,7 +5,6 @@
 use soulshale_abi::{self as abi, Status, status};
 
 use super::{on_world, with, write, write_str};
-use crate::packets::Transactions;
 
 /// A box as `[min x, min y, min z, max x, max y, max z]` if it is finite, ordered and at most
 /// [`abi::query_limits::MAX_EXTENT`] long on every side.
@@ -227,18 +226,9 @@ pub(crate) unsafe extern "C" fn transaction_send(
         if out.is_null() {
             return status::INVALID_ARGUMENT;
         }
-        let Some(server) = inner.server() else {
-            return status::WRONG_PHASE;
-        };
-        let player = player.to_u128();
-        let transactions = &inner.packets.transactions;
-        let Some(tx) = transactions.open(plugin.local, player) else {
-            return status::WRONG_PHASE;
-        };
-        if !server.send_packet(player, Transactions::body(tx), false) {
-            transactions.cancel(player, tx);
-            return status::NOT_FOUND;
+        match inner.send_transaction(plugin, player.to_u128()) {
+            Ok(tx) => write(out, tx),
+            Err(e) => e.code,
         }
-        write(out, tx)
     })
 }

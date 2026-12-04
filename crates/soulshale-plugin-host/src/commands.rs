@@ -12,7 +12,10 @@ use std::sync::{Mutex, PoisonError, RwLock};
 use soulshale_abi::{self as abi, Status, status};
 use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
+use soulshale_abi::v2::commands as v2;
+
 use crate::api::{CallCtx, str_checked};
+use crate::v2::Error;
 use crate::{Inner, Plugin, PluginHost, SendPtr, WorldAccess};
 
 /// Prefix of the suggestion provider names of plugin arguments.
@@ -86,12 +89,26 @@ struct Node {
     suggests: u32,
 }
 
+/// The callbacks of a tree, of the ABI the plugin was built for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Callbacks {
+    /// ABI 1.
+    V1 {
+        execute: abi::CommandFn,
+        suggest: Option<abi::SuggestFn>,
+    },
+    /// ABI 2.
+    V2 {
+        execute: v2::CommandFn,
+        suggest: Option<v2::SuggestFn>,
+    },
+}
+
 #[derive(Debug)]
 struct Tree {
     plugin: u32,
     nodes: Vec<Node>,
-    execute: abi::CommandFn,
-    suggest: Option<abi::SuggestFn>,
+    callbacks: Callbacks,
     user: SendPtr,
 }
 
@@ -107,59 +124,90 @@ pub(crate) struct Commands {
     reload: Mutex<Option<(u32, usize)>>,
 }
 
+/// The nodes of an ABI 1 spec.
 fn copy_nodes(spec: &abi::CommandSpec) -> Result<Vec<Node>, String> {
-    if spec.nodes.is_null() || spec.count == 0 || spec.count > 4096 {
+    if spec.nodes.is_null() || spec.count == 0 || spec.count > MAX_NODES {
         return Err("a command needs 1 to 4096 nodes".into());
     }
     if spec.stride < size_of::<abi::CommandNode>() {
         return Err("command node records are too small".into());
     }
-    let mut nodes = Vec::with_capacity(spec.count);
-    for i in 0..spec.count {
+    let raw = (0..spec.count).map(|i| {
         // SAFETY: the plugin passes `count` records `stride` bytes apart, valid for the call.
-        let raw = unsafe {
-            &*spec
-                .nodes
-                .cast::<u8>()
-                .add(i * spec.stride)
-                .cast::<abi::CommandNode>()
-        };
-        // SAFETY: the plugin's strings are valid for the call.
-        let name = unsafe { str_checked(raw.name) }.ok_or("a node name is not UTF-8")?;
-        // SAFETY: as above.
-        let permission =
-            unsafe { str_checked(raw.permission) }.ok_or("a permission is not UTF-8")?;
-        if name.is_empty() || name.len() > 64 || name.contains(' ') {
-            return Err(format!("invalid node name {name:?}"));
-        }
-        let parent = (raw.parent != abi::limits::ROOT)
-            .then(|| usize::try_from(raw.parent).unwrap_or(usize::MAX));
-        if parent.is_some_and(|p| p >= i) || (i > 0 && parent.is_none()) {
-            return Err("node parents must come first, with one root".into());
-        }
-        if raw.kind == abi::node::ARGUMENT && raw.arg_type > abi::arg::UUID {
-            return Err(format!("unknown argument type {}", raw.arg_type));
-        }
-        if raw.executes > 0xffff || raw.suggests > 0xffff {
-            return Err("command and provider numbers must be below 65536".into());
-        }
-        nodes.push(Node {
-            parent,
-            literal: raw.kind != abi::node::ARGUMENT,
-            name: name.to_owned(),
-            arg_type: raw.arg_type,
-            min: (raw.has_min != 0).then_some(raw.min),
-            max: (raw.has_max != 0).then_some(raw.max),
-            level: u8::try_from(raw.level.min(4)).unwrap_or(4),
-            permission: (!permission.is_empty()).then(|| permission.to_owned()),
-            executes: raw.executes,
-            suggests: raw.suggests,
-        });
+        unsafe { *spec.nodes.byte_add(i * spec.stride) }
+    });
+    raw.enumerate().map(|(i, raw)| copy_node(i, &raw)).collect()
+}
+
+/// The nodes of an ABI 2 spec (the node records of both ABIs have the same fields).
+fn copy_nodes_v2(nodes: &[v2::CommandNode]) -> Result<Vec<Node>, String> {
+    if nodes.is_empty() || nodes.len() > MAX_NODES {
+        return Err("a command needs 1 to 4096 nodes".into());
     }
-    Ok(nodes)
+    nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            copy_node(
+                i,
+                &abi::CommandNode {
+                    parent: n.parent,
+                    kind: n.kind,
+                    name: n.name,
+                    arg_type: n.arg_type,
+                    has_min: n.has_min,
+                    min: n.min,
+                    has_max: n.has_max,
+                    max: n.max,
+                    level: n.level,
+                    permission: n.permission,
+                    executes: n.executes,
+                    suggests: n.suggests,
+                },
+            )
+        })
+        .collect()
+}
+
+/// The most nodes of a tree.
+const MAX_NODES: usize = 4096;
+
+/// Checks and copies node `i` of a tree.
+fn copy_node(i: usize, raw: &abi::CommandNode) -> Result<Node, String> {
+    // SAFETY: the plugin's strings are valid for the call.
+    let name = unsafe { str_checked(raw.name) }.ok_or("a node name is not UTF-8")?;
+    // SAFETY: as above.
+    let permission = unsafe { str_checked(raw.permission) }.ok_or("a permission is not UTF-8")?;
+    if name.is_empty() || name.len() > 64 || name.contains(' ') {
+        return Err(format!("invalid node name {name:?}"));
+    }
+    let parent = (raw.parent != abi::limits::ROOT)
+        .then(|| usize::try_from(raw.parent).unwrap_or(usize::MAX));
+    if parent.is_some_and(|p| p >= i) || (i > 0 && parent.is_none()) {
+        return Err("node parents must come first, with one root".into());
+    }
+    if raw.kind == abi::node::ARGUMENT && raw.arg_type > abi::arg::UUID {
+        return Err(format!("unknown argument type {}", raw.arg_type));
+    }
+    if raw.executes > 0xffff || raw.suggests > 0xffff {
+        return Err("command and provider numbers must be below 65536".into());
+    }
+    Ok(Node {
+        parent,
+        literal: raw.kind != abi::node::ARGUMENT,
+        name: name.to_owned(),
+        arg_type: raw.arg_type,
+        min: (raw.has_min != 0).then_some(raw.min),
+        max: (raw.has_max != 0).then_some(raw.max),
+        level: u8::try_from(raw.level.min(4)).unwrap_or(4),
+        permission: (!permission.is_empty()).then(|| permission.to_owned()),
+        executes: raw.executes,
+        suggests: raw.suggests,
+    })
 }
 
 impl Commands {
+    /// Adds the tree of an ABI 1 spec.
     pub(crate) fn register(
         &self,
         inner: &Inner,
@@ -169,64 +217,100 @@ impl Commands {
         if (spec.size as usize) < size_of::<abi::CommandSpec>() {
             return status::INVALID_ARGUMENT;
         }
-        let nodes = match copy_nodes(spec) {
-            Ok(nodes) => nodes,
-            Err(e) => {
-                log::error!("[{}] Invalid command: {e}", plugin.id());
-                return status::INVALID_ARGUMENT;
-            }
+        let callbacks = Callbacks::V1 {
+            execute: spec.execute,
+            suggest: spec.suggest,
         };
+        let added = copy_nodes(spec)
+            .map_err(|e| {
+                log::error!("[{}] Invalid command: {e}", plugin.id());
+                Error::invalid(e)
+            })
+            .and_then(|nodes| self.add(inner, plugin, nodes, callbacks, spec.user));
+        added.err().map_or(status::OK, |e| e.code)
+    }
+
+    /// Adds the tree of an ABI 2 spec.
+    pub(crate) fn register_v2(
+        &self,
+        inner: &Inner,
+        plugin: &Plugin,
+        spec: &v2::CommandSpec,
+    ) -> crate::v2::Result<()> {
+        if (spec.size as usize) < size_of::<v2::CommandSpec>() {
+            return Err(Error::invalid("the command spec is too small"));
+        }
+        // SAFETY: the plugin passes nodes valid for the call.
+        let nodes = unsafe { crate::v2::generate::items_arg(spec.nodes) };
+        let nodes = copy_nodes_v2(nodes).map_err(|e| {
+            log::error!("[{}] Invalid command: {e}", plugin.id());
+            Error::invalid(e)
+        })?;
+        let callbacks = Callbacks::V2 {
+            execute: spec.execute,
+            suggest: spec.suggest,
+        };
+        self.add(inner, plugin, nodes, callbacks, spec.user)
+    }
+
+    /// Adds a checked tree; during a development reload it replaces the callbacks of the
+    /// plugin's tree of the same place.
+    fn add(
+        &self,
+        inner: &Inner,
+        plugin: &Plugin,
+        nodes: Vec<Node>,
+        callbacks: Callbacks,
+        user: *mut std::ffi::c_void,
+    ) -> crate::v2::Result<()> {
         let late = !inner.may_register(plugin);
         // A disabled (or unloaded) plugin registers nothing after the start.
         if late && !plugin.enabled.load(Ordering::Acquire) {
-            return status::WRONG_PHASE;
+            return Err(Error::wrong_phase());
         }
         let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
         if inner.is_reloading(plugin) {
             let mut reload = self.reload.lock().unwrap_or_else(PoisonError::into_inner);
             let Some((_, done)) = reload.as_mut() else {
-                return status::WRONG_PHASE;
+                return Err(Error::wrong_phase());
             };
             let existing = trees
                 .iter_mut()
                 .filter(|t| t.plugin == plugin.local)
                 .nth(*done);
             *done += 1;
+            let name = nodes.first().map_or("", |n| n.name.as_str());
             match existing {
                 Some(tree) => {
                     if tree.nodes != nodes {
                         log::warn!(
-                            "[{}] The command /{} changed; its new syntax takes effect after a restart",
+                            "[{}] The command /{name} changed; its new syntax takes effect after a restart",
                             plugin.id(),
-                            nodes.first().map_or("", |n| n.name.as_str())
                         );
                     }
-                    tree.execute = spec.execute;
-                    tree.suggest = spec.suggest;
-                    tree.user = SendPtr(spec.user);
+                    tree.callbacks = callbacks;
+                    tree.user = SendPtr(user);
                 }
                 None => log::warn!(
-                    "[{}] The new command /{} takes effect after a restart",
+                    "[{}] The new command /{name} takes effect after a restart",
                     plugin.id(),
-                    nodes.first().map_or("", |n| n.name.as_str())
                 ),
             }
-            return status::OK;
+            return Ok(());
         }
         if trees.len() >= 0xffff {
-            return status::ERROR;
+            return Err(Error::new(status::ERROR, "too many command trees"));
         }
         trees.push(Tree {
             plugin: plugin.local,
             nodes,
-            execute: spec.execute,
-            suggest: spec.suggest,
-            user: SendPtr(spec.user),
+            callbacks,
+            user: SendPtr(user),
         });
         if late {
             self.late.store(true, Ordering::Release);
         }
-        status::OK
+        Ok(())
     }
 
     /// Starts counting the re-registered trees of a reloaded plugin.
@@ -397,7 +481,7 @@ impl PluginHost {
         let (tree_index, number) = (command >> 16, command & 0xffff);
         // Copied out: no lock is held while the plugin runs (it may register commands, and
         // another thread may wait for it).
-        let (plugin, execute, user) = {
+        let (plugin, callbacks, user) = {
             let trees = self
                 .inner
                 .commands
@@ -405,25 +489,43 @@ impl PluginHost {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner);
             let tree = trees.get(usize::try_from(tree_index).ok()?)?;
-            (self.inner.plugin(tree.plugin)?, tree.execute, tree.user)
-        };
-        let (raw_args, _players) = encode_args(args);
-        let invocation = abi::CommandInvocation {
-            size: abi::size_of::<abi::CommandInvocation>(),
-            command: number,
-            sender: encode_sender(sender),
-            line: abi::Str::new(line),
-            args: raw_args.as_ptr(),
-            arg_count: raw_args.len(),
-            arg_stride: size_of::<abi::CommandArg>(),
+            (self.inner.plugin(tree.plugin)?, tree.callbacks, tree.user)
         };
         let mut result = 0;
         let mut ctx = CallCtx::new(world, &plugin);
-        let s = plugin.call("a command", || {
-            // SAFETY: the plugin's callback and user data live as long as its library; the
-            // records, strings and context are valid for the call.
-            unsafe { execute(user.0, ctx.as_raw(), &invocation, &mut result) }
-        });
+        let s = match callbacks {
+            Callbacks::V1 { execute, .. } => {
+                let (raw_args, _players) = encode_args(args);
+                let invocation = abi::CommandInvocation {
+                    size: abi::size_of::<abi::CommandInvocation>(),
+                    command: number,
+                    sender: encode_sender(sender),
+                    line: abi::Str::new(line),
+                    args: raw_args.as_ptr(),
+                    arg_count: raw_args.len(),
+                    arg_stride: size_of::<abi::CommandArg>(),
+                };
+                plugin.call("a command", || {
+                    // SAFETY: the plugin's callback and user data live as long as its library;
+                    // the records, strings and context are valid for the call.
+                    unsafe { execute(user.0, ctx.as_raw(), &raw const invocation, &raw mut result) }
+                })
+            }
+            Callbacks::V2 { execute, .. } => {
+                let (raw_args, _entities) = encode_args_v2(args);
+                let invocation = v2::CommandInvocation {
+                    size: crate::v2::table_size::<v2::CommandInvocation>(),
+                    command: number,
+                    sender: encode_sender_v2(sender),
+                    line: abi::Str::new(line),
+                    args: abi::v2::Items::new(&raw_args),
+                };
+                plugin.call("a command", || {
+                    // SAFETY: as above.
+                    unsafe { execute(user.0, ctx.as_raw(), &raw const invocation, &raw mut result) }
+                })
+            }
+        };
         (s == status::OK).then_some(result)
     }
 
@@ -452,32 +554,62 @@ impl PluginHost {
                 .unwrap_or_else(PoisonError::into_inner);
             trees
                 .get(tree_index)
-                .and_then(|tree| Some((tree.suggest?, self.inner.plugin(tree.plugin)?, tree.user)))
+                .and_then(|tree| Some((tree.callbacks, self.inner.plugin(tree.plugin)?, tree.user)))
         };
-        let Some((suggest, plugin, user)) = found else {
+        let Some((callbacks, plugin, user)) = found else {
             return Vec::new();
         };
-        let (raw_args, _players) = encode_args(args);
-        let request = abi::SuggestRequest {
-            size: abi::size_of::<abi::SuggestRequest>(),
-            provider: number,
-            sender: encode_sender(sender),
-            remaining: abi::Str::new(remaining),
-            args: raw_args.as_ptr(),
-            arg_count: raw_args.len(),
-            arg_stride: size_of::<abi::CommandArg>(),
-        };
         let mut out: Vec<String> = Vec::new();
-        let sink = abi::SuggestSink {
-            size: abi::size_of::<abi::SuggestSink>(),
-            state: std::ptr::from_mut(&mut out).cast(),
-            add: add_suggestion,
-        };
         let mut ctx = CallCtx::new(None, &plugin);
-        plugin.call("a suggestion provider", || {
-            // SAFETY: as in `execute_command`.
-            unsafe { suggest(user.0, ctx.as_raw(), &request, &sink) }
-        });
+        match callbacks {
+            Callbacks::V1 {
+                suggest: Some(suggest),
+                ..
+            } => {
+                let (raw_args, _players) = encode_args(args);
+                let request = abi::SuggestRequest {
+                    size: abi::size_of::<abi::SuggestRequest>(),
+                    provider: number,
+                    sender: encode_sender(sender),
+                    remaining: abi::Str::new(remaining),
+                    args: raw_args.as_ptr(),
+                    arg_count: raw_args.len(),
+                    arg_stride: size_of::<abi::CommandArg>(),
+                };
+                let sink = abi::SuggestSink {
+                    size: abi::size_of::<abi::SuggestSink>(),
+                    state: std::ptr::from_mut(&mut out).cast(),
+                    add: add_suggestion,
+                };
+                plugin.call("a suggestion provider", || {
+                    // SAFETY: as in `execute_command`.
+                    unsafe { suggest(user.0, ctx.as_raw(), &raw const request, &raw const sink) }
+                });
+            }
+            Callbacks::V2 {
+                suggest: Some(suggest),
+                ..
+            } => {
+                let (raw_args, _entities) = encode_args_v2(args);
+                let request = v2::SuggestRequest {
+                    size: crate::v2::table_size::<v2::SuggestRequest>(),
+                    provider: number,
+                    sender: encode_sender_v2(sender),
+                    remaining: abi::Str::new(remaining),
+                    args: abi::v2::Items::new(&raw_args),
+                };
+                let sink = abi::v2::ListSink::<abi::Str> {
+                    size: crate::v2::table_size::<abi::v2::ListSink<abi::Str>>(),
+                    state: std::ptr::from_mut(&mut out).cast(),
+                    push: push_suggestion,
+                };
+                plugin.call("a suggestion provider", || {
+                    // SAFETY: as in `execute_command`.
+                    unsafe { suggest(user.0, ctx.as_raw(), &raw const request, &raw const sink) }
+                });
+            }
+            _ => {}
+        }
         out
     }
 }
@@ -499,6 +631,14 @@ unsafe extern "C" fn add_suggestion(state: *mut std::ffi::c_void, text: abi::Str
             out.push(s.to_owned());
         }
     });
+}
+
+unsafe extern "C" fn push_suggestion(state: *mut std::ffi::c_void, text: *const abi::Str) {
+    // SAFETY: the plugin passes a string record valid for the call, or null.
+    if let Some(text) = unsafe { text.as_ref() } {
+        // SAFETY: as in `add_suggestion`.
+        unsafe { add_suggestion(state, *text) };
+    }
 }
 
 fn build<C: Copy>(
@@ -556,6 +696,38 @@ fn encode_sender(sender: &Sender) -> abi::Sender {
             z: sender.pos[2],
         },
     }
+}
+
+fn encode_sender_v2(sender: &Sender) -> v2::Sender {
+    let v1 = encode_sender(sender);
+    v2::Sender {
+        kind: v1.kind,
+        entity: v1.player,
+        world: sender
+            .world
+            .map_or(abi::v2::WorldHandle::NONE, crate::v2::world_handle),
+        pos: v1.pos,
+    }
+}
+
+/// The ABI 2 records of `args` and the entity arrays they point to (keep both alive).
+fn encode_args_v2(args: &[Arg]) -> (Vec<v2::CommandArg>, Vec<Vec<abi::Uuid>>) {
+    let (v1, entities) = encode_args(args);
+    let records = v1
+        .iter()
+        .zip(&entities)
+        .map(|(a, entities)| v2::CommandArg {
+            name: a.name,
+            kind: a.kind,
+            integer: a.int,
+            number: a.float,
+            text: a.text,
+            pos: a.pos,
+            vec: a.vec,
+            entities: abi::v2::Items::new(entities),
+        })
+        .collect();
+    (records, entities)
 }
 
 /// The ABI records of `args` and the player arrays they point to (keep both alive).
@@ -685,8 +857,10 @@ mod tests {
             .push(Tree {
                 plugin: 0,
                 nodes: vec![node(None, true, name), node(Some(0), false, "word")],
-                execute,
-                suggest: None,
+                callbacks: Callbacks::V1 {
+                    execute,
+                    suggest: None,
+                },
                 user: SendPtr(std::ptr::null_mut()),
             });
         if late {

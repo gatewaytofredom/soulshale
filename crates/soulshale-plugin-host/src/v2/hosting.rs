@@ -1,6 +1,10 @@
 //! `soulshale.hosting`: the host side of [`soulshale_abi::v2::hosting`].
 
-#[allow(unused_imports, reason = "the definition names some of them")]
+#[allow(
+    unused_imports,
+    clippy::wildcard_imports,
+    reason = "the generated code names the types of the definition"
+)]
 use soulshale_abi::v2::hosting::*;
 #[allow(unused_imports, reason = "the definition names some of them")]
 use soulshale_abi::v2::{
@@ -13,4 +17,30 @@ soulshale_abi::soulshale_hosting!(crate::v2::generate::host_interface {
     global HostingGlobal, read HostingRead, write HostingWrite, host HostingHost;
 });
 
-impl HostingHost for crate::v2::HostCall<'_> {}
+use crate::v2::{Error, HostCall, Result};
+
+impl HostingHost for HostCall<'_> {
+    fn set_hosted(&self, plugins: &[HostedPlugin]) -> Result<()> {
+        if plugins.len() > hosting_limits::MAX_HOSTED_PLUGINS as usize {
+            return Err(Error::invalid("too many hosted plugins"));
+        }
+        // SAFETY: the records are valid for the call; an ABI 2 record has the fields of its
+        // ABI 1 version in the same places (`enabled` is a `Bool`, a `u32`).
+        let entries = unsafe {
+            crate::api::copy_hosted(
+                plugins.as_ptr().cast::<soulshale_abi::HostedPlugin>(),
+                plugins.len(),
+                size_of::<HostedPlugin>(),
+            )
+        }
+        .ok_or_else(|| Error::invalid("a hosted plugin record is invalid"))?;
+        self.inner.set_hosted(self.plugin.local, entries);
+        Ok(())
+    }
+}
+
+const _: () = assert!(
+    size_of::<HostedPlugin>() == size_of::<soulshale_abi::HostedPlugin>()
+        && std::mem::offset_of!(HostedPlugin, website)
+            == std::mem::offset_of!(soulshale_abi::HostedPlugin, website)
+);

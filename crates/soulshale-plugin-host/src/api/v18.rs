@@ -16,7 +16,7 @@ macro_rules! server {
 }
 
 /// The world a [`abi::WorldCreate`] describes; `None` when it is invalid.
-fn creator<'a>(spec: *const abi::WorldCreate) -> Option<WorldCreator<'a>> {
+pub(crate) fn creator<'a>(spec: *const abi::WorldCreate) -> Option<WorldCreator<'a>> {
     // SAFETY: the plugin passes a valid record or null, valid for the call.
     let spec = unsafe { spec.as_ref() }?;
     if (spec.size as usize) < size_of::<abi::WorldCreate>()

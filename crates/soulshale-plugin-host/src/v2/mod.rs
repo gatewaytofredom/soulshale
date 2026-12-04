@@ -143,6 +143,13 @@ pub struct Caller<'a> {
     plugin: &'a Plugin,
 }
 
+impl<'a> Caller<'a> {
+    /// The caller `plugin`.
+    pub(crate) fn new(plugin: &'a Plugin) -> Self {
+        Caller { plugin }
+    }
+}
+
 impl Caller<'_> {
     /// The plugin's id (its name in `plugin.toml`).
     pub fn id(&self) -> &str {
@@ -225,6 +232,14 @@ super_traits! {
 pub(crate) struct HostCall<'a> {
     pub(crate) inner: &'a Arc<Inner>,
     pub(crate) plugin: &'a Arc<Plugin>,
+}
+
+/// The handle of the world with index `index` as the host hands it to plugins.
+pub(crate) const fn world_handle(index: u32) -> WorldHandle {
+    WorldHandle {
+        index,
+        generation: 0,
+    }
 }
 
 /// The size of a table as its `size` field.

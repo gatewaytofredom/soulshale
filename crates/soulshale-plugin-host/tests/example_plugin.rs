@@ -925,8 +925,13 @@ mod v2_fakes {
             }
         }
 
-        fn owns(&self, _subject: &Subject) -> bool {
-            true
+        fn owns(&self, subject: &Subject) -> bool {
+            match *subject {
+                Subject::Entity(entity) => {
+                    soulshale_plugin_host::WorldAccess::has_entity(self, entity.to_u128())
+                }
+                Subject::World(_) | Subject::Block(..) => true,
+            }
         }
     }
 }

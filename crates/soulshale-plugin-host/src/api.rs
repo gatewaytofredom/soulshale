@@ -7,16 +7,15 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::panic::{self, AssertUnwindSafe};
-use std::path::Path;
 use std::sync::{Arc, PoisonError};
 
 use soulshale_abi::{self as abi, Status, status};
 
 use soulshale_nbt::Tag;
 
-mod batch;
+pub(crate) mod batch;
 mod v16;
-mod v18;
+pub(crate) mod v18;
 mod v27;
 mod v28;
 use v16::*;
@@ -475,71 +474,30 @@ unsafe extern "C" fn data_dir(id: abi::PluginId, out: *mut abi::StrBuf) -> Statu
     })
 }
 
-/// Largest plugin config read.
-const MAX_CONFIG: u64 = 1024 * 1024;
-
 unsafe extern "C" fn config_load(id: abi::PluginId, defaults: abi::Str) -> Status {
     with(id, |_, plugin| {
         // SAFETY: the plugin's string is valid for the call.
         let Some(defaults) = (unsafe { str_checked(defaults) }) else {
             return status::INVALID_ARGUMENT;
         };
-        let path = plugin.data_dir.join("config.toml");
-        if !path.exists()
-            && !defaults.is_empty()
-            && let Err(e) = std::fs::write(&path, defaults)
-        {
-            log::error!("[{}] Cannot write {}: {e}", plugin.id(), path.display());
-            return status::ERROR;
-        }
-        match read_config(&path) {
-            Ok(table) => {
-                *plugin.config.lock().unwrap_or_else(PoisonError::into_inner) = Some(table);
-                status::OK
-            }
-            Err(e) => {
-                log::error!("[{}] {}: {e}", plugin.id(), path.display());
-                status::INVALID_ARGUMENT
-            }
-        }
+        status_of(plugin.config_load(defaults))
     })
-}
-
-fn read_config(path: &Path) -> Result<toml::Table, String> {
-    use std::io::Read as _;
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(toml::Table::new()),
-        Err(e) => return Err(e.to_string()),
-    };
-    let mut text = String::new();
-    file.take(MAX_CONFIG)
-        .read_to_string(&mut text)
-        .map_err(|e| e.to_string())?;
-    text.parse().map_err(|e: toml::de::Error| e.to_string())
 }
 
 /// Looks up a dotted key in the plugin's config and converts it with `f`.
 fn config_value(
     id: abi::PluginId,
     key: abi::Str,
-    f: impl FnOnce(&toml::Value) -> Status,
+    f: impl FnOnce(&str, &toml::Value) -> crate::v2::Result<Status>,
 ) -> Status {
     with(id, |_, plugin| {
         // SAFETY: the plugin's string is valid for the call.
         let Some(key) = (unsafe { str_checked(key) }) else {
             return status::INVALID_ARGUMENT;
         };
-        let config = plugin.config.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(table) = config.as_ref() else {
-            return status::WRONG_PHASE;
-        };
-        let mut parts = key.split('.');
-        let first = parts.next().and_then(|k| table.get(k));
-        match parts.try_fold(first, |v, k| Some(v.and_then(|v| v.get(k)))) {
-            Some(Some(value)) => f(value),
-            _ => status::NOT_FOUND,
-        }
+        plugin
+            .config_value(key, |v| f(key, v))
+            .unwrap_or_else(|e| e.code)
     })
 }
 
@@ -548,31 +506,29 @@ unsafe extern "C" fn config_string(
     key: abi::Str,
     out: *mut abi::StrBuf,
 ) -> Status {
-    config_value(id, key, |v| match v {
-        toml::Value::String(s) => write_str(out, s),
-        _ => status::INVALID_ARGUMENT,
+    config_value(id, key, |_, v| match v {
+        toml::Value::String(s) => Ok(write_str(out, s)),
+        _ => Ok(status::INVALID_ARGUMENT),
     })
 }
 
 unsafe extern "C" fn config_int(id: abi::PluginId, key: abi::Str, out: *mut i64) -> Status {
-    config_value(id, key, |v| match v {
-        toml::Value::Integer(i) => write(out, *i),
-        _ => status::INVALID_ARGUMENT,
+    config_value(id, key, |_, v| match v {
+        toml::Value::Integer(i) => Ok(write(out, *i)),
+        _ => Ok(status::INVALID_ARGUMENT),
     })
 }
 
 unsafe extern "C" fn config_float(id: abi::PluginId, key: abi::Str, out: *mut f64) -> Status {
-    config_value(id, key, |v| match v {
-        toml::Value::Float(f) => write(out, *f),
-        toml::Value::Integer(i) => write(out, *i as f64),
-        _ => status::INVALID_ARGUMENT,
+    config_value(id, key, |key, v| {
+        crate::v2::data::float_value(key, v).map(|f| write(out, f))
     })
 }
 
 unsafe extern "C" fn config_bool(id: abi::PluginId, key: abi::Str, out: *mut u32) -> Status {
-    config_value(id, key, |v| match v {
-        toml::Value::Boolean(b) => write(out, u32::from(*b)),
-        _ => status::INVALID_ARGUMENT,
+    config_value(id, key, |_, v| match v {
+        toml::Value::Boolean(b) => Ok(write(out, u32::from(*b))),
+        _ => Ok(status::INVALID_ARGUMENT),
     })
 }
 
@@ -934,7 +890,8 @@ unsafe extern "C" fn schedule(
         }
     };
     let result = with(id, |inner, plugin| {
-        match inner.tasks.schedule(inner, plugin, spec) {
+        let request = crate::scheduler::Request::v1(inner, plugin, spec);
+        match request.and_then(|r| inner.tasks.schedule(inner, plugin, &r)) {
             Ok(task) => write(out, task),
             Err(s) => s,
         }
@@ -988,30 +945,7 @@ unsafe extern "C" fn set_permission_provider(
     user: *mut c_void,
 ) -> Status {
     with(id, |inner, plugin| {
-        if !inner.may_register(plugin) {
-            return status::WRONG_PHASE;
-        }
-        let mut provider = inner
-            .permission
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(existing) = provider.as_ref()
-            && existing.plugin != plugin.local
-        {
-            let other = inner.plugin(existing.plugin).map(|p| p.id().to_owned());
-            log::error!(
-                "Plugin {} cannot become the permission provider: {} already is",
-                plugin.id(),
-                other.unwrap_or_default()
-            );
-            return status::ERROR;
-        }
-        *provider = Some(crate::PermissionProvider {
-            plugin: plugin.local,
-            check,
-            user: crate::SendPtr(user),
-        });
-        status::OK
+        status_of(inner.set_permission_provider(plugin, check, user))
     })
 }
 
@@ -1020,61 +954,13 @@ unsafe extern "C" fn provide_chunk_generator(
     table: *const abi::ChunkGeneratorProvider,
 ) -> Status {
     with(id, |inner, plugin| {
-        if inner.is_reloading(plugin) {
-            // The slot was filled at startup; the old build's provider stays.
-            log::warn!(
-                "[{}] a new chunk generator takes effect after a restart",
-                plugin.id()
-            );
-            return status::OK;
-        }
-        if !inner.may_register(plugin) {
-            return status::WRONG_PHASE;
-        }
         // SAFETY: the plugin passes a valid table or null.
-        let Some(table) = (unsafe { crate::generator::read_table(table) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let table = &table;
-        if !plugin
-            .manifest
-            .provides
-            .iter()
-            .any(|p| p == "chunk-generator")
-        {
-            log::error!(
-                "Plugin {} provides a chunk generator but does not declare it: add \
-                 provides = [\"chunk-generator\"] to its plugin.toml",
-                plugin.id()
-            );
-            return status::UNSUPPORTED;
+        match unsafe { crate::generator::read_table(table) } {
+            Some(table) => status_of(inner.provide_generator(plugin, &table)),
+            None if inner.is_reloading(plugin) => status::OK,
+            None if !inner.may_register(plugin) => status::WRONG_PHASE,
+            None => status::INVALID_ARGUMENT,
         }
-        if table.data_version != 0 && table.data_version != inner.settings.data_version {
-            log::error!(
-                "Plugin {}: its chunk generator is built for data version {}, this server has {}",
-                plugin.id(),
-                table.data_version,
-                inner.settings.data_version
-            );
-            return status::UNSUPPORTED;
-        }
-        let mut slot = inner
-            .generator
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some((other, _)) = slot.as_ref() {
-            let other = inner
-                .plugin(*other)
-                .map(|p| p.id().to_owned())
-                .unwrap_or_default();
-            log::error!(
-                "Slot chunk-generator is already filled by plugin {other}; plugin {} cannot replace it",
-                plugin.id()
-            );
-            return status::ERROR;
-        }
-        *slot = Some((plugin.local, *table));
-        status::OK
     })
 }
 
@@ -1097,52 +983,13 @@ unsafe extern "C" fn register_generator(
         let Some(name) = (unsafe { str_checked(name) }) else {
             return status::INVALID_ARGUMENT;
         };
-        if inner.is_reloading(plugin) {
-            // Worlds created their generators at startup; the old build's provider stays.
-            log::warn!(
-                "[{}] a new generator {name} takes effect after a restart",
-                plugin.id()
-            );
-            return status::OK;
-        }
-        if !inner.may_register(plugin) {
-            return status::WRONG_PHASE;
-        }
         // SAFETY: the plugin passes a valid table or null.
-        let Some(table) = (unsafe { crate::generator::read_table(table) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let table = &table;
-        if !valid_generator_name(name) {
-            return status::INVALID_ARGUMENT;
+        match unsafe { crate::generator::read_table(table) } {
+            Some(table) => status_of(inner.add_generator(plugin, name, &table)),
+            None if inner.is_reloading(plugin) => status::OK,
+            None if !inner.may_register(plugin) => status::WRONG_PHASE,
+            None => status::INVALID_ARGUMENT,
         }
-        if table.data_version != 0 && table.data_version != inner.settings.data_version {
-            log::error!(
-                "Plugin {}: its generator {name} is built for data version {}, this server has {}",
-                plugin.id(),
-                table.data_version,
-                inner.settings.data_version
-            );
-            return status::UNSUPPORTED;
-        }
-        let mut named = inner
-            .named_generators
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, other, _)) = named.iter().find(|(n, _, _)| n == name) {
-            let other = inner
-                .plugin(*other)
-                .map(|p| p.id().to_owned())
-                .unwrap_or_default();
-            log::error!(
-                "Generator {name} is already registered by plugin {other}; plugin {} cannot \
-                 register it too",
-                plugin.id()
-            );
-            return status::ERROR;
-        }
-        named.push((name.to_owned(), plugin.local, *table));
-        status::OK
     })
 }
 
@@ -1587,6 +1434,11 @@ fn text_arg<'a>(s: abi::Str, format: u32) -> Result<Text<'a>, Status> {
 }
 
 /// Turns a `Result` into a status.
+/// The status of a host result (ABI 1 has no messages).
+pub(crate) fn status_of(result: crate::v2::Result<()>) -> Status {
+    result.err().map_or(status::OK, |e| e.code)
+}
+
 fn done(r: Result<(), Status>) -> Status {
     r.err().unwrap_or(status::OK)
 }
@@ -1683,26 +1535,9 @@ unsafe extern "C" fn service_register(
     version: u32,
     table: *const c_void,
 ) -> Status {
-    with(id, |inner, plugin| {
-        let name = match arg(name) {
-            Ok(n) if !n.is_empty() && n.len() <= 256 => n,
-            _ => return status::INVALID_ARGUMENT,
-        };
-        if table.is_null() {
-            return status::INVALID_ARGUMENT;
-        }
-        let mut services = inner
-            .services
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        services.retain(|s| !(s.plugin == plugin.local && s.name == name));
-        services.push(crate::Service {
-            plugin: plugin.local,
-            name: name.to_owned(),
-            version,
-            table: crate::SendPtr(table.cast_mut()),
-        });
-        status::OK
+    with(id, |inner, plugin| match arg(name) {
+        Ok(name) => status_of(inner.provide_service(plugin, name, version, table)),
+        Err(s) => s,
     })
 }
 
@@ -1711,11 +1546,7 @@ unsafe extern "C" fn service_unregister(id: abi::PluginId, name: abi::Str) -> St
         let Ok(name) = arg(name) else {
             return status::INVALID_ARGUMENT;
         };
-        inner
-            .services
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|s| !(s.plugin == plugin.local && s.name == name));
+        inner.withdraw_service(plugin, name);
         status::OK
     })
 }
@@ -1730,22 +1561,15 @@ unsafe extern "C" fn service_get(
         let Ok(name) = arg(name) else {
             return status::INVALID_ARGUMENT;
         };
-        let services = inner
-            .services
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let Some(service) = services.iter().rev().find(|s| {
-            s.name == name
-                && inner
-                    .plugin(s.plugin)
-                    .is_some_and(|p| p.enabled.load(std::sync::atomic::Ordering::Acquire))
-        }) else {
-            return status::NOT_FOUND;
-        };
-        if !version.is_null() {
-            write(version, service.version);
+        match inner.find_service(name) {
+            Ok((v, t)) => {
+                if !version.is_null() {
+                    write(version, v);
+                }
+                write(table, t)
+            }
+            Err(e) => e.code,
         }
-        write(table, service.table.0.cast_const())
     })
 }
 
@@ -1769,60 +1593,12 @@ unsafe extern "C" fn config_set(id: abi::PluginId, key: abi::Str, value: abi::St
         let (Ok(key), Ok(value)) = (arg(key), arg(value)) else {
             return status::INVALID_ARGUMENT;
         };
-        // A TOML value parses as the value of a one-key document.
-        let Ok(mut doc) = format!("v = {value}").parse::<toml::Table>() else {
-            return status::INVALID_ARGUMENT;
-        };
-        let Some(value) = doc.remove("v") else {
-            return status::INVALID_ARGUMENT;
-        };
-        let mut config = plugin.config.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(table) = config.as_mut() else {
-            return status::WRONG_PHASE;
-        };
-        let parts: Vec<&str> = key.split('.').collect();
-        let Some((last, path)) = parts.split_last() else {
-            return status::INVALID_ARGUMENT;
-        };
-        if parts.iter().any(|p| p.is_empty()) {
-            return status::INVALID_ARGUMENT;
-        }
-        let mut at = table;
-        for part in path {
-            let entry = at
-                .entry((*part).to_owned())
-                .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-            let toml::Value::Table(next) = entry else {
-                return status::INVALID_ARGUMENT;
-            };
-            at = next;
-        }
-        at.insert((*last).to_owned(), value);
-        status::OK
+        status_of(plugin.config_set(key, value))
     })
 }
 
 unsafe extern "C" fn config_save(id: abi::PluginId) -> Status {
-    with(id, |_, plugin| {
-        let text = {
-            let config = plugin.config.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some(table) = config.as_ref() else {
-                return status::WRONG_PHASE;
-            };
-            match toml::to_string_pretty(table) {
-                Ok(text) => text,
-                Err(_) => return status::ERROR,
-            }
-        };
-        let path = plugin.data_dir.join("config.toml");
-        match std::fs::write(&path, text) {
-            Ok(()) => status::OK,
-            Err(e) => {
-                log::error!("[{}] Cannot write {}: {e}", plugin.id(), path.display());
-                status::ERROR
-            }
-        }
-    })
+    with(id, |_, plugin| status_of(plugin.config_save()))
 }
 
 unsafe extern "C" fn config_toml(
@@ -1830,12 +1606,8 @@ unsafe extern "C" fn config_toml(
     key: abi::Str,
     out: *mut abi::StrBuf,
 ) -> Status {
-    config_value(id, key, |v| match v {
-        toml::Value::Table(t) => match toml::to_string(t) {
-            Ok(text) => write_str(out, &text),
-            Err(_) => status::ERROR,
-        },
-        v => write_str(out, &v.to_string()),
+    config_value(id, key, |_, v| {
+        crate::v2::data::toml_text(v).map(|text| write_str(out, &text))
     })
 }
 
@@ -1844,20 +1616,9 @@ unsafe extern "C" fn permission_register(
     node: abi::Str,
     default: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let node = match arg(node) {
-            Ok(n) if !n.is_empty() && n.len() <= 256 => n,
-            _ => return status::INVALID_ARGUMENT,
-        };
-        if default > abi::permission_default::NOT_OP {
-            return status::INVALID_ARGUMENT;
-        }
-        inner
-            .permission_defaults
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(node.to_owned(), default);
-        status::OK
+    with(id, |inner, _| match arg(node) {
+        Ok(node) => status_of(inner.register_permission(node, default)),
+        Err(s) => s,
     })
 }
 
@@ -2077,44 +1838,11 @@ unsafe extern "C" fn player_transfer(
 }
 
 /// Whether a channel name is a resource location.
-fn valid_channel(channel: &str) -> bool {
-    channel.len() <= 256
-        && channel.split_once(':').is_some_and(|(ns, path)| {
-            !ns.is_empty()
-                && !path.is_empty()
-                && ns.bytes().all(|b| {
-                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.')
-                })
-                && path.bytes().all(|b| {
-                    b.is_ascii_lowercase()
-                        || b.is_ascii_digit()
-                        || matches!(b, b'_' | b'-' | b'.' | b'/')
-                })
-        })
-}
-
 unsafe extern "C" fn register_channel(id: abi::PluginId, channel: abi::Str) -> Status {
     // Any phase: plugin layers (Bukkit) learn their channels only while enabling.
-    with(id, |inner, plugin| {
-        let channel = match arg(channel) {
-            Ok(c) if valid_channel(c) => c,
-            _ => return status::INVALID_ARGUMENT,
-        };
-        let mut channels = inner
-            .channels
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mine = channels.iter().filter(|(p, _)| *p == plugin.local).count();
-        if mine >= abi::limits::MAX_CHANNELS as usize {
-            return status::INVALID_ARGUMENT;
-        }
-        if !channels
-            .iter()
-            .any(|(p, c)| *p == plugin.local && c == channel)
-        {
-            channels.push((plugin.local, channel.to_owned()));
-        }
-        status::OK
+    with(id, |inner, plugin| match arg(channel) {
+        Ok(channel) => status_of(inner.register_channel(plugin, channel)),
+        Err(_) => status::INVALID_ARGUMENT,
     })
 }
 
@@ -2126,7 +1854,7 @@ unsafe extern "C" fn player_send_plugin_message(
 ) -> Status {
     with(id, |inner, _| {
         let channel = match arg(channel) {
-            Ok(c) if valid_channel(c) => c,
+            Ok(c) if crate::v2::network::valid_channel(c) => c,
             _ => return status::INVALID_ARGUMENT,
         };
         // SAFETY: the plugin passes bytes valid for the call.

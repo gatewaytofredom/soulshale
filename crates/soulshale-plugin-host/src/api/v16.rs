@@ -2,8 +2,6 @@
 //! targets, navigation and goals; biomes, light, chunk tickets, the world border, explosions
 //! and ray traces; chunk populators; plugin menus; item components and item persistent data.
 
-use std::sync::PoisonError;
-
 use soulshale_abi::{self as abi, Status, status};
 use soulshale_nbt::{Compound, Tag};
 
@@ -558,43 +556,13 @@ pub(crate) unsafe extern "C" fn provide_chunk_populator(
     table: *const abi::ChunkPopulatorProvider,
 ) -> Status {
     with(id, |inner, plugin| {
-        if inner.is_reloading(plugin) {
-            log::warn!(
-                "[{}] a new chunk populator takes effect after a restart",
-                plugin.id()
-            );
-            return status::OK;
-        }
-        if !inner.may_register(plugin) {
-            return status::WRONG_PHASE;
-        }
         // SAFETY: the plugin passes a valid table or null.
-        let Some(table) = (unsafe { table.as_ref() }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if (table.size as usize) < size_of::<abi::ChunkPopulatorProvider>()
-            || !matches!(
-                table.stage,
-                abi::gen_stage::AFTER_SURFACE | abi::gen_stage::AFTER_FEATURES
-            )
-        {
-            return status::INVALID_ARGUMENT;
+        match unsafe { table.as_ref() } {
+            Some(table) => super::status_of(inner.add_populator(plugin, table)),
+            None if inner.is_reloading(plugin) => status::OK,
+            None if !inner.may_register(plugin) => status::WRONG_PHASE,
+            None => status::INVALID_ARGUMENT,
         }
-        if table.data_version != 0 && table.data_version != inner.settings.data_version {
-            log::error!(
-                "Plugin {}: its chunk populator is built for data version {}, this server has {}",
-                plugin.id(),
-                table.data_version,
-                inner.settings.data_version
-            );
-            return status::UNSUPPORTED;
-        }
-        inner
-            .populators
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((plugin.local, *table));
-        status::OK
     })
 }
 
