@@ -15,6 +15,7 @@ pub mod companion;
 pub mod decor;
 pub mod illager;
 pub mod mount;
+pub mod plugin_state;
 pub mod shear;
 pub mod undead;
 pub mod village;
@@ -313,6 +314,19 @@ impl std::fmt::Debug for Hurt<'_, '_> {
             .finish_non_exhaustive()
     }
 }
+
+macro_rules! lent_spawn_events {
+    ($($ty:ident),+) => {$(
+        impl $ty<'_, '_> {
+            /// [`Entities::spawned`] of an entity this code added, with the level lent.
+            pub fn spawned(&mut self, id: EntityId, reason: u32, parent: u128) -> bool {
+                self.ents.spawned(Some(self.level), id, reason, parent)
+            }
+        }
+    )+};
+}
+
+lent_spawn_events!(Tick, Interact, Hurt);
 
 /// What a family overrides. Every method has the base class behaviour as its default.
 pub trait FamilyHooks {

@@ -1300,6 +1300,22 @@ mod v2_world_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+
+        fn view_distance(&self, _: &Caller<'_>, h: WorldHandle) -> Result<i32> {
+            world(h).map(|_| 10)
+        }
+
+        fn set_view_distance(&self, _: &Caller<'_>, _: WorldHandle, _: i32) -> Result<()> {
+            Err(Error::unsupported())
+        }
+
+        fn simulation_distance(&self, _: &Caller<'_>, h: WorldHandle) -> Result<i32> {
+            world(h).map(|_| 10)
+        }
+
+        fn set_simulation_distance(&self, _: &Caller<'_>, _: WorldHandle, _: i32) -> Result<()> {
+            Err(Error::unsupported())
+        }
     }
 
     fn text(state: soulshale_data::block::BlockState) -> String {
@@ -1410,6 +1426,14 @@ mod v2_world_fakes {
     }
 
     impl v2::WorldsRead for FakeWorld {
+        fn game_time(&self, _: WorldHandle) -> Result<i64> {
+            Ok(0)
+        }
+
+        fn sky_darken(&self, _: WorldHandle) -> Result<i32> {
+            Ok(0)
+        }
+
         fn raytrace(&self, _: WorldHandle, ray: &RaySpec) -> Result<RayHit> {
             assert_eq!(ray.ignore.to_u128(), PLAYER);
             assert!(ray.flags & raytrace_flag::BLOCKS != 0);

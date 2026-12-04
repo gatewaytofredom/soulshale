@@ -1,4 +1,4 @@
-abi 2.3
+abi 2.4
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -43,6 +43,12 @@ const prop::VISIBLE_BY_DEFAULT: u32 = 41
 const prop::READY_TO_SHEAR: u32 = 42
 const prop::GLIDING: u32 = 43
 const prop::SWIMMING: u32 = 44
+const prop::TAMED: u32 = 45
+const prop::PLAYING_DEAD: u32 = 46
+const prop::SPELL: u32 = 47
+const prop::SHIVERING: u32 = 48
+const prop::CHARGING: u32 = 49
+const prop::ANGER_END: u32 = 50
 const prop::PLAYER_FOOD: u32 = 64
 const prop::PLAYER_SATURATION: u32 = 65
 const prop::PLAYER_EXHAUSTION: u32 = 66

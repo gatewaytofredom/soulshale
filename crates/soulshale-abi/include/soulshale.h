@@ -33,6 +33,8 @@ typedef struct SsPluginInfo SsPluginInfo;
 typedef struct SsHostRoot SsHostRoot;
 typedef struct SsPluginEntry SsPluginEntry;
 typedef struct SsServiceInfo SsServiceInfo;
+typedef struct SsEntityTypeInfo SsEntityTypeInfo;
+typedef struct SsAttributeInfo SsAttributeInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
 typedef struct SsItemTypeInfo SsItemTypeInfo;
 typedef struct SsBlockStateInfo SsBlockStateInfo;
@@ -163,6 +165,7 @@ typedef struct SsChunkData SsChunkData;
 typedef struct SsChunkRequestSpec SsChunkRequestSpec;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsAnvilState SsAnvilState;
 typedef struct SsRecipeChoice SsRecipeChoice;
 typedef struct SsRecipeIngredient SsRecipeIngredient;
 typedef struct SsPatternKey SsPatternKey;
@@ -985,6 +988,62 @@ struct SsServiceInfo {
      * The table (any `repr(C)` record the plugins agree on).
      */
     const void *table;
+};
+
+/**
+ * Static facts of an entity type (`entity_type`). Since 2.3.
+ */
+struct SsEntityTypeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * From `mob_category`.
+     */
+    uint32_t category;
+    /**
+     * From `entity_type_flag`.
+     */
+    uint32_t flags;
+    /**
+     * The width of its default dimensions.
+     */
+    float width;
+    /**
+     * The height of its default dimensions.
+     */
+    float height;
+    /**
+     * The eye height of its default dimensions.
+     */
+    float eye_height;
+};
+
+/**
+ * Static facts of an attribute (`attribute`). Since 2.3.
+ */
+struct SsAttributeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Whether clients get its value (`isClientSyncable`).
+     */
+    uint32_t syncable;
+    /**
+     * The attribute's own default (`Attribute.getDefaultValue`).
+     */
+    double default_value;
+    /**
+     * The lowest value (`RangedAttribute.minValue`).
+     */
+    double min;
+    /**
+     * The highest value (`RangedAttribute.maxValue`).
+     */
+    double max;
 };
 
 /**
@@ -4781,7 +4840,9 @@ struct SsMenuSpec {
     uint32_t size;
     /**
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
-     * `crafter_3x3`, `hopper`, `shulker_box`.
+     * `crafter_3x3`, `hopper`, `shulker_box`; since 2.2 also the workstations
+     * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
+     * `cartography_table`, which work as at their block (without a `container`).
      */
     SsStr menu_type;
     /**
@@ -4797,6 +4858,29 @@ struct SsMenuSpec {
      * changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
+};
+
+/**
+ * Since 2.2. The anvil fields of a player's open anvil menu beyond its data slot.
+ */
+struct SsAnvilState {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The items of the repair material the result uses (`repairItemCountCost`).
+     */
+    int32_t repair_item_count_cost;
+    /**
+     * The level cost from which the anvil gives no result outside creative mode
+     * (40 in Vanilla).
+     */
+    int32_t maximum_repair_cost;
+    /**
+     * Whether combined enchantments may exceed their maximum level.
+     */
+    SsBool bypass_enchantment_level_restriction;
 };
 
 /**
@@ -5647,7 +5731,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 2
+#define SS_DATA_MINOR 3
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -5741,6 +5825,16 @@ struct SsData {
      * sounds, flags), as `BlockData` reports them.
      */
     SsStatus (*block_state_info)(SsPluginId plugin, SsBlockState state, SsBlockStateInfo *out);
+    /**
+     * Since 2.3. Static facts of an entity type (`minecraft:entity_type`);
+     * `status::NOT_FOUND` for an unknown type.
+     */
+    SsStatus (*entity_type)(SsPluginId plugin, SsKey kind, SsEntityTypeInfo *out);
+    /**
+     * Since 2.3. Static facts of an attribute (`minecraft:attribute`);
+     * `status::NOT_FOUND` for an unknown attribute.
+     */
+    SsStatus (*attribute)(SsPluginId plugin, SsKey attribute, SsAttributeInfo *out);
 };
 
 /**
@@ -5788,7 +5882,8 @@ struct SsCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name that already exists is skipped; trees cannot be removed (hide them with a node
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
+     * of an earlier plugin is skipped; trees cannot be removed (hide them with a node
      * permission the permission provider denies).
      */
     SsStatus (*add)(SsPluginId plugin, const SsCommandSpec *spec);
@@ -6207,7 +6302,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 3
+#define SS_ENTITIES_MINOR 4
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -6470,7 +6565,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 1
+#define SS_WORLDS_MINOR 3
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -6575,6 +6670,44 @@ struct SsWorlds {
      * the bolt's UUID.
      */
     SsStatus (*strike_lightning)(SsContext *ctx, SsWorldHandle world, SsVec3 pos, uint32_t flags, SsUuid *out);
+    /**
+     * Since 2.2. The game time (`Level.getGameTime`): ticks the world has run, which
+     * `set_time` does not change.
+     */
+    SsStatus (*game_time)(SsContext *ctx, SsWorldHandle world, int64_t *out);
+    /**
+     * Since 2.2. How much this tick darkens the sky light (`skyDarken`, 0 to 11: the time
+     * of day and the weather).
+     */
+    SsStatus (*sky_darken)(SsContext *ctx, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. The world's view distance in chunks (`World.getViewDistance`): its
+     * configured one or the last a plugin set; memory pressure
+     * (`performance.overload.memory-percent`) may send less for a while.
+     * `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's view distance in chunks, `distance_limits::MIN` to
+     * `distance_limits::MAX` (`World.setViewDistance`): the players' chunks follow in
+     * the world's next tick and their clients learn it. `status::INVALID_ARGUMENT`
+     * outside the limits, `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*set_view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
+    /**
+     * Since 2.3. The world's simulation distance in chunks (`World.getSimulationDistance`):
+     * its configured one or the last a plugin set; the overload regulator
+     * (`performance.overload`) may tick less for a while. `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's simulation distance in chunks, `distance_limits::MIN`
+     * to `distance_limits::MAX` (`World.setSimulationDistance`), in the world's next
+     * tick. `status::INVALID_ARGUMENT` outside the limits, `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*set_simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
 };
 
 /**
@@ -6717,7 +6850,9 @@ struct SsChunks {
      * Reads whole sections of a chunk (`ChunkData`: blocks as palette and indices,
      * biomes, block entities). `status::NOT_LOADED` for a chunk that is not loaded (see
      * `batch_flag::LOAD`), `status::INVALID_ARGUMENT` for a section outside the
-     * world's height.
+     * world's height. A read-only context (an event fired while the world ticks, such as a
+     * chunk's load event) reads a chunk that is loaded too; one that `LOAD` would
+     * have to load first is `status::WRONG_OWNER` there.
      */
     SsStatus (*read)(SsContext *ctx, SsWorldHandle world, SsChunkData *data);
     /**
@@ -6840,7 +6975,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 1
+#define SS_INVENTORIES_MINOR 2
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -6913,6 +7048,31 @@ struct SsInventories {
      * Since 2.1. Puts a copy of a stack on the player's cursor and sends it.
      */
     SsStatus (*set_menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack stack);
+    /**
+     * Since 2.2. A data slot of the player's open menu as its screen shows it
+     * (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an
+     * enchanting table's costs and seed, a beacon's levels and powers, ...).
+     */
+    SsStatus (*menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t *out);
+    /**
+     * Since 2.2. Changes a data slot of the player's open menu as `ContainerData.set`
+     * does (a furnace's or brewing stand's times, a lectern's page, ... go to the block)
+     * and sends it with the next tick.
+     */
+    SsStatus (*set_menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t value);
+    /**
+     * Since 2.2. The name typed into the player's open anvil menu.
+     */
+    SsStatus (*anvil_text)(SsContext *ctx, SsUuid player, SsStrBuf *out);
+    /**
+     * Since 2.2. The anvil fields of the player's open anvil menu.
+     */
+    SsStatus (*anvil)(SsContext *ctx, SsUuid player, SsAnvilState *out);
+    /**
+     * Since 2.2. Changes the anvil fields of the player's open anvil menu; they count from
+     * its next result.
+     */
+    SsStatus (*set_anvil)(SsContext *ctx, SsUuid player, const SsAnvilState *state);
 };
 
 /**
@@ -7475,6 +7635,26 @@ struct SsMaps {
 #define SS_PUSH_REACTION_PUSH_ONLY 3u
 
 /**
+ * Vanilla's `MobCategory`, in its order. Since 2.3.
+ */
+#define SS_MOB_CATEGORY_MONSTER 0u
+#define SS_MOB_CATEGORY_CREATURE 1u
+#define SS_MOB_CATEGORY_AMBIENT 2u
+#define SS_MOB_CATEGORY_AXOLOTLS 3u
+#define SS_MOB_CATEGORY_UNDERGROUND_WATER_CREATURE 4u
+#define SS_MOB_CATEGORY_WATER_CREATURE 5u
+#define SS_MOB_CATEGORY_WATER_AMBIENT 6u
+#define SS_MOB_CATEGORY_MISC 7u
+
+/**
+ * Flags of `EntityTypeInfo`. Since 2.3.
+ */
+#define SS_ENTITY_TYPE_FLAG_FIRE_IMMUNE 1u
+#define SS_ENTITY_TYPE_FLAG_SUMMONABLE 2u
+#define SS_ENTITY_TYPE_FLAG_FIXED_SIZE 4u
+#define SS_ENTITY_TYPE_FLAG_SPAWNS_FAR 8u
+
+/**
  * Event kinds (`EventHeader::kind`) with their records.
  */
 #define SS_EVENT_PLAYER_JOIN 257u
@@ -7990,6 +8170,12 @@ struct SsMaps {
 #define SS_PROP_READY_TO_SHEAR 42u
 #define SS_PROP_GLIDING 43u
 #define SS_PROP_SWIMMING 44u
+#define SS_PROP_TAMED 45u
+#define SS_PROP_PLAYING_DEAD 46u
+#define SS_PROP_SPELL 47u
+#define SS_PROP_SHIVERING 48u
+#define SS_PROP_CHARGING 49u
+#define SS_PROP_ANGER_END 50u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u
@@ -8167,6 +8353,12 @@ struct SsMaps {
  * How `strike_lightning` strikes. Since 2.1.
  */
 #define SS_LIGHTNING_FLAG_VISUAL_ONLY 1u
+
+/**
+ * Limits of `set_view_distance` and `set_simulation_distance` in chunks. Since 2.3.
+ */
+#define SS_DISTANCE_LIMITS_MIN 2
+#define SS_DISTANCE_LIMITS_MAX 32
 
 /**
  * Limits of the physics queries.

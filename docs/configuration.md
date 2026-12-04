@@ -169,6 +169,12 @@ These apply to the whole server.
 | `early-warning-after` | setting |  | `10` | `10` | `10` | `10` | `10` | `10` | Seconds without a finished tick after which a first warning is logged. Integer from 1 to 3600. Also accepts `"disabled"`. Environment: `SOULSHALE_WATCHDOG__EARLY_WARNING_AFTER`. |
 | `warning-interval` | setting |  | `5` | `5` | `5` | `5` | `5` | `5` | Seconds between further warnings while the server hangs. Integer from 1 to 3600. Environment: `SOULSHALE_WATCHDOG__WARNING_INTERVAL`. |
 
+#### `[logging]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `file` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. Environment: `SOULSHALE_LOGGING__FILE`. |
+
 #### `[security]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
@@ -209,6 +215,7 @@ These apply to the whole server.
 | `bukkit-commands` | setting | yes | `false` | `false` | `true` | `true` | `true` | `true` | Paper's `/version` (also `/ver` and `/about`): the server's version or that of a plugin, for everyone with `bukkit.command.version` (all players by default); Vanilla's version dump moves to `/minecraft:version`. Off, `/version` is Vanilla's command for operators. `/plugins` is always there. Environment: `SOULSHALE_COMMANDS__BUKKIT_COMMANDS`. |
 | `count-refused-commands` | security | yes | `false` | `false` | `true` | `true` | `true` | `true` | Commands refused for a broken signature count toward `command-spam-threshold-seconds` like any other command (Vanilla counts only the commands that pass the signature check). Environment: `SOULSHALE_COMMANDS__COUNT_REFUSED_COMMANDS`. |
 | `book-resolution-for-everyone` | security | yes | `true` | `true` | `false` | `true` | `false` | `false` | Written books fill in the `nbt`, `score` and `selector` parts of their pages for every player who opens them, like Vanilla. Off, only players with permission level 2 or more get them filled in; for others the pages stay as written. Environment: `SOULSHALE_COMMANDS__BOOK_RESOLUTION_FOR_EVERYONE`. |
+| `joined-parse-error` | setting | yes | `false` | `false` | `true` | `false` | `true` | `true` | A command that does not parse gets a single error message: the error and, on a second line, where it is in the command (Paper). Vanilla sends them as two messages. Environment: `SOULSHALE_COMMANDS__JOINED_PARSE_ERROR`. |
 
 #### `[performance.survival]`
 
@@ -243,6 +250,8 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `velocity-secret` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns forwarding off. With a secret, players' identities and addresses come from the proxy, signed with it; `online-mode` then only applies to direct connections. Environment: `SOULSHALE_PROXY__VELOCITY_SECRET`. |
+| `bungeecord` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | `BungeeCord` forwarding (Spigot's `settings.bungeecord`), for `BungeeCord`, Waterfall and Velocity with `player-info-forwarding-mode = "legacy"` or `"bungeeguard"`: players' addresses, UUIDs and skins come from the proxy in the handshake, and `online-mode` only applies to direct connections. The data is not signed: without `bungeeguard-tokens`, anyone who reaches the server's port can join as any player, so let only the proxy reach it (firewall). Prefer `velocity-secret` where the proxy supports it. Environment: `SOULSHALE_PROXY__BUNGEECORD`. |
+| `bungeeguard-tokens` | setting | yes | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | With `bungeecord`, the tokens of the `BungeeGuard` proxy plugin (or Velocity's `bungeeguard` mode, whose token is its forwarding secret) the proxy must present; a login without one of them is refused. Empty: no check. Like the `BungeeGuard` backend plugin, which is not needed on Soulshale. Environment: `SOULSHALE_PROXY__BUNGEEGUARD_TOKENS`. |
 | `allow-direct-connections` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | With forwarding on, also accept players who connect directly instead of through the proxy. They are authenticated with the session server only in `online-mode`; with `online-mode=false` a direct player can join under any name (a warning is logged at startup). Off: they are refused. Environment: `SOULSHALE_PROXY__ALLOW_DIRECT_CONNECTIONS`. |
 
 #### `[multiversion]`
