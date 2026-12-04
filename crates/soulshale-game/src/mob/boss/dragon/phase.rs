@@ -1,6 +1,11 @@
 //! The dragon's phases (`EnderDragonPhase`, `DragonPhaseInstance` and its eleven kinds). Each
 //! phase keeps its own state between visits, like Vanilla's phase instances.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -204,6 +209,10 @@ pub fn set_phase(t: &mut Tick<'_, '_>, phase: Phase) {
 }
 
 /// The dragon's random and state together.
+#[allow(
+    clippy::expect_used,
+    reason = "an ender dragon always has dragon state"
+)]
 fn parts<'a>(t: &'a mut Tick<'_, '_>) -> (&'a mut LegacyRandom, &'a mut State) {
     let m = t.mob();
     let s = m.boss.dragon_mut().expect("dragon state");
@@ -397,7 +406,6 @@ pub fn fly_target(t: &Tick<'_, '_>) -> Option<Vec3> {
 /// `getTurnSpeed`.
 pub fn turn_speed(t: &Tick<'_, '_>) -> f32 {
     let v = t.velocity();
-    #[allow(clippy::cast_possible_truncation)]
     let rot_speed = (v.x * v.x + v.z * v.z).sqrt() as f32 + 1.0;
     let dist = rot_speed.min(40.0);
     if st_ref(t).phase == Phase::Landing {
@@ -531,7 +539,6 @@ fn holding_tick(t: &mut Tick<'_, '_>) {
             .and_then(|p| t.ents.store.get(p))
             .map_or(64.0, |e| dist_to_center_sqr(egg, e.pos()) / 512.0);
         if let Some(player) = player {
-            #[allow(clippy::cast_possible_truncation)]
             let bound = (dist + 2.0) as i32;
             let r = &mut t.mob().random;
             if r.next_int_bounded(bound) == 0 || r.next_int_bounded(crystals + 2) == 0 {
@@ -613,9 +620,7 @@ fn strafe_tick(t: &mut Tick<'_, '_>) {
                 f64::from(-super::cos_deg(yr)),
             )
             .normalize();
-            #[allow(clippy::cast_possible_truncation)]
             let dot = dir.dot(aim) as f32;
-            #[allow(clippy::cast_possible_truncation)]
             let angle = (f64::from(dot).acos() * f64::from(57.295_776_f32)) as f32 + 0.5;
             if st_ref(t).phases.strafe.fireball_charge >= 5 && (0.0..10.0).contains(&angle) {
                 let view = super::view_vector(0.0, yr);
@@ -800,7 +805,6 @@ pub fn head_look_vector(t: &Tick<'_, '_>) -> Vec3 {
     match s.phase {
         Phase::Landing | Phase::Takeoff => {
             let egg = egg(t);
-            #[allow(clippy::cast_possible_truncation)]
             let dist = ((dist_to_center_sqr(egg, t.pos()).sqrt() as f32) / 4.0).max(1.0);
             let y_offset = 6.0 / dist;
             super::view_vector(-y_offset * 1.5 * 5.0, yr)
@@ -877,9 +881,7 @@ fn scanning_tick(t: &mut Tick<'_, '_>) {
             f64::from(-super::cos_deg(yr)),
         )
         .normalize();
-        #[allow(clippy::cast_possible_truncation)]
         let dot = dir.dot(aim) as f32;
-        #[allow(clippy::cast_possible_truncation)]
         let angle = (f64::from(dot).acos() * f64::from(57.295_776_f32)) as f32 + 0.5;
         if !(0.0..=10.0).contains(&angle) {
             let head = st_ref(t).parts[HEAD];
@@ -889,7 +891,6 @@ fn scanning_tick(t: &mut Tick<'_, '_>) {
                 180.0 - atan * f64::from(57.295_776_f32) - f64::from(yr),
             )
             .clamp(-100.0, 100.0);
-            #[allow(clippy::cast_possible_truncation)]
             let mut dist = (xa * xa + za * za).sqrt() as f32 + 1.0;
             let rot_speed = dist;
             if dist > 40.0 {
@@ -897,7 +898,6 @@ fn scanning_tick(t: &mut Tick<'_, '_>) {
             }
             let s = st(t);
             s.y_rot_a *= 0.8;
-            #[allow(clippy::cast_possible_truncation)]
             {
                 s.y_rot_a += delta as f32 * (0.7 / dist / rot_speed);
             }

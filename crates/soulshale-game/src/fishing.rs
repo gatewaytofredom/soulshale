@@ -4,6 +4,13 @@
 //! loot table (Luck of the Sea and luck raise the treasure chance, open water allows it). A
 //! hooked entity is pulled toward the player.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -55,7 +62,7 @@ pub struct Bobber {
 }
 
 /// `FishingRodItem.use`: reels in the player's bobber or casts a new one.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn use_rod(
     level: &Level,
     ents: &mut Entities,
@@ -125,7 +132,6 @@ pub fn use_rod(
             enchants.fishing_luck_bonus(stack, r),
         )
     });
-    #[allow(clippy::cast_possible_truncation)]
     let lure_speed = (lure * 20.0) as i32;
     cast(ents, network_ids, player, luck, lure_speed);
     if let Some(p) = ents.player_mut(player) {
@@ -170,7 +176,6 @@ fn cast(ents: &mut Entities, network_ids: &NetworkIds, player: EntityId, luck: i
     let fz = 0.6 / dist + own.triangle(0.5, 0.010_336_5);
     m = m.multiply(fx, fy, fz);
     let h = (m.x * m.x + m.z * m.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let r = Rotation {
         y_rot: crate::mob::atan2_deg(m.x, m.z) as f32,
         x_rot: crate::mob::atan2_deg(m.y, h) as f32,
@@ -296,7 +301,6 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     );
     let mut v = e.velocity();
     // `syncronizedRandom.setSeed(uuid.leastSignificantBits ^ gameTime)`.
-    #[allow(clippy::cast_possible_truncation)]
     let mut synced = LegacyRandom::new((uuid as u64 as i64) ^ t.env.game_time);
     let mut own = LegacyRandom::from_state(d.random_state);
     // `Projectile.tick`: `checkLeftOwner`.
@@ -448,7 +452,6 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     );
     // `updateRotation`.
     let h = (after.x * after.x + after.z * after.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let new_rot = Rotation {
         y_rot: crate::mob::projectile::lerp_rotation(
             rot.y_rot,
@@ -585,7 +588,6 @@ fn catching_fish(
     } else if b.time_until_hooked > 0 {
         b.time_until_hooked -= speed;
         if b.time_until_hooked > 0 {
-            #[allow(clippy::cast_possible_truncation)]
             {
                 b.fish_angle += own.triangle(0.0, 9.188) as f32;
             }
@@ -594,7 +596,6 @@ fn catching_fish(
                 soulshale_base::math::sin(f64::from(angle)),
                 soulshale_base::math::cos(f64::from(angle)),
             );
-            #[allow(clippy::cast_precision_loss)]
             let dist = b.time_until_hooked as f32 * 0.1;
             let fish = Vec3::new(
                 pos.x + f64::from(s * dist),
@@ -641,7 +642,6 @@ fn catching_fish(
                 crate::survival::sound_seed(),
             );
             let y = pos.y + 0.5;
-            #[allow(clippy::cast_possible_truncation)]
             let count = (1.0 + width * 20.0) as i32;
             for particle in ["minecraft:bubble", "minecraft:fishing"] {
                 t.cx.send_particles(
@@ -665,7 +665,6 @@ fn catching_fish(
     } else if b.time_until_lured > 0 {
         b.time_until_lured -= speed;
         let mut tease = 0.15_f32;
-        #[allow(clippy::cast_precision_loss)]
         if b.time_until_lured < 20 {
             tease += (20 - b.time_until_lured) as f32 * 0.05;
         } else if b.time_until_lured < 40 {
@@ -755,7 +754,7 @@ fn open_water(level: &Level, pos: BlockPos) -> bool {
 
 /// `FishingHook.retrieve(rod)`: pulls a hooked entity, or catches the loot of a biting fish;
 /// returns the rod damage.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn retrieve(
     level: &Level,
     ents: &mut Entities,
@@ -894,7 +893,7 @@ fn retrieve(
 }
 
 /// The `gameplay/fishing` loot of a catch (`LootContextParamSets.FISHING`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn fishing_loot(
     level: &Level,
     ents: &Entities,
@@ -911,7 +910,6 @@ fn fishing_loot(
     let table = "minecraft:gameplay/fishing";
     let luck_attr =
         crate::mob::attack::player_attribute(ents, owner, "minecraft:luck", 0.0, -1024.0, 1024.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let luck = b.luck as f32 + luck_attr as f32;
     let at = BlockPos::containing(origin.x, origin.y, origin.z);
     let biome: Option<String> = level

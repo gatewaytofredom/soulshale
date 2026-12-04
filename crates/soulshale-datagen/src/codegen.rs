@@ -1,6 +1,11 @@
 //! The tables of `soulshale-data` from the normalised data of the current version (written to
 //! the crate's `OUT_DIR` by its build script, see [`crate::build`]).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::{Display, Write as _};
 use std::path::Path;
@@ -1314,7 +1319,6 @@ fn collision_grids(o: &mut String, grids: &[Value]) -> Result<()> {
 }
 
 fn f32_of(v: &Value) -> String {
-    #[expect(clippy::cast_possible_truncation, reason = "the value is a Java float")]
     let f = v.as_f64().unwrap_or(0.0) as f32;
     format!("{f:?}")
 }

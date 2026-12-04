@@ -1,6 +1,11 @@
 //! Suspicious sand and gravel (`BrushableBlock`, `BrushableBlockEntity`): brushing ten times
 //! uncovers the item of their archaeology loot table.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
@@ -150,7 +155,6 @@ pub fn brush(
     slot: crate::item::EquipmentSlot,
 ) -> bool {
     // `withLuck(user.getLuck())` and the brush as the archaeology context's tool.
-    #[allow(clippy::cast_possible_truncation)]
     let luck = crate::mob::attack::player_attribute(
         &level.entities,
         player,

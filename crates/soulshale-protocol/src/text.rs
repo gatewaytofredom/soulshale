@@ -1766,8 +1766,10 @@ fn push_list(out: &mut Vec<Component>, parts: Vec<Component>) -> Result<()> {
     Ok(())
 }
 
-// The boxes keep the content and style out of `decode_into`'s frame.
-#[allow(clippy::boxed_local)]
+#[allow(
+    clippy::boxed_local,
+    reason = "the boxes keep the content and style out of `decode_into`'s frame"
+)]
 #[inline(never)]
 fn push_component(
     out: &mut Vec<Component>,

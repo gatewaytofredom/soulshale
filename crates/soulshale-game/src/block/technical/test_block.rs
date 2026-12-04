@@ -399,7 +399,6 @@ pub fn handle(level: &mut Level, packet: SetTestBlock, editor: &Editor<'_>) {
 }
 
 #[cfg(test)]
-#[allow(clippy::panic)]
 mod tests {
     use super::*;
 

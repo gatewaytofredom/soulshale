@@ -1470,12 +1470,7 @@ pub fn read_instance(r: &mut Reader<'_>) -> Result<Instance> {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
-)]
+#[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod tests {
     use super::*;
 

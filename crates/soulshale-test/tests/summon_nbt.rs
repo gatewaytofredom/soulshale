@@ -3,7 +3,10 @@
 //! Each key is checked by what it does (flags and synched data, damage, health, drops), not
 //! only by what is saved.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
+)]
 
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_game::effect::living::mob_pairing_attributes;

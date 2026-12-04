@@ -2,6 +2,11 @@
 //! scheduled functions (saved as `minecraft:scheduled_events`), random sequences, stopwatches,
 //! the profilers and waypoint icons.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::BTreeMap;
 
 use soulshale_nbt::{Compound, List, Tag};
@@ -179,7 +184,6 @@ impl Stopwatch {
     }
 
     /// `elapsedSeconds`.
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     pub(crate) fn elapsed_seconds(self, now: i64) -> f64 {
         self.elapsed_ms(now) as f64 / 1000.0
     }

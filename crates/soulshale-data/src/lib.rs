@@ -7,7 +7,7 @@
 //! I/O, no initialisation at start.
 
 #[rustfmt::skip]
-#[allow(clippy::all)]
+#[allow(clippy::all, reason = "generated code")]
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/mod.rs"));
 }

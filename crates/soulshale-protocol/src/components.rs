@@ -68,11 +68,15 @@ impl Registries for StaticRegistries {
 pub mod ids {
     use soulshale_data::registry::DATA_COMPONENT_TYPE;
 
-    // Runs at compile time only.
     #[allow(
         clippy::indexing_slicing,
         clippy::as_conversions,
-        clippy::arithmetic_side_effects
+        clippy::arithmetic_side_effects,
+        reason = "runs at compile time only"
+    )]
+    #[allow(
+        clippy::panic,
+        reason = "only evaluated in const items: an unknown name fails the build"
     )]
     const fn find(name: &str) -> u16 {
         let entries = DATA_COMPONENT_TYPE.entries;
@@ -1289,7 +1293,7 @@ fn check_container_loot(tag: &Tag) -> Result<()> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod tests {
     use super::*;
     use crate::codec::{Encode, write_varint};

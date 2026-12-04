@@ -486,7 +486,10 @@ impl RakConn {
         Ok(self.reliable_seen.insert(index))
     }
 
-    #[allow(clippy::type_complexity)]
+    #[allow(
+        clippy::type_complexity,
+        reason = "the split buffer and its assembled packet; a type alias would only hide them"
+    )]
     fn add_split(
         &mut self,
         count: u32,
@@ -547,7 +550,7 @@ impl RakConn {
         )))
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn deliver(
         &mut self,
         body: Vec<u8>,
@@ -1024,11 +1027,7 @@ impl PerIp {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
-)]
+#[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod tests {
     use super::*;
 

@@ -7,6 +7,11 @@
 //! Vanilla updates the connections whenever a player moves; here they are updated once per
 //! tick for the players that moved or changed, with the same connections and packets.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::{Arc, OnceLock};
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
@@ -258,7 +263,6 @@ fn ignores(source_id: EntityId, source: &Snapshot, receiver: &Snapshot) -> bool 
 }
 
 /// The azimuth of `source` seen from `receiver` (`EntityAzimuthConnection`).
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn azimuth(source: &Snapshot, receiver: &Snapshot) -> f32 {
     // `receiver.position().subtract(source.position()).rotateClockwise90()`.
     let (x, z) = (
@@ -372,7 +376,6 @@ fn transmit_range(player: &soulshale_game::player::PlayerData, crouching: bool) 
     let base = own
         .base(attribute)
         .unwrap_or_else(|| attribute.base_of(PLAYER));
-    #[allow(clippy::as_conversions)]
     modifiers.extend(own.of(attribute).map(|m| (m.operation as u8, m.amount)));
     let (min, max) = (0.0, attribute.sanitize(f64::MAX));
     soulshale_game::item::attribute_value(base, &modifiers, min, max)

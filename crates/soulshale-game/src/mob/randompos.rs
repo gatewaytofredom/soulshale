@@ -67,7 +67,7 @@ pub fn random_direction(t: &mut Tick<'_, '_>, h: i32, v: i32) -> BlockPos {
 }
 
 /// `RandomPos.generateRandomDirectionWithinRadians`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn direction_within_radians(
     t: &mut Tick<'_, '_>,
     min_h: f64,
@@ -344,7 +344,7 @@ pub fn land_pos_away(
 
 /// `AirAndWaterRandomPos.generateRandomPos`: a direction within the angle, moved up out of
 /// solid blocks, without malus.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn air_and_water_candidate(
     t: &mut Tick<'_, '_>,
     h: i32,
@@ -374,7 +374,6 @@ pub fn air_and_water_candidate(
 }
 
 /// `AirAndWaterRandomPos.getPos(mob, h, v, flyingHeight, xDir, zDir, maxRadians)`.
-#[allow(clippy::too_many_arguments)]
 pub fn air_and_water_pos(
     t: &mut Tick<'_, '_>,
     h: i32,
@@ -429,7 +428,7 @@ pub fn water_avoiding_flying_pos(t: &mut Tick<'_, '_>) -> Option<Vec3> {
 
 /// `HoverRandomPos.getPos(mob, h, v, xDir, zDir, maxRadians, hoverMaxHeight,
 /// hoverMinHeight)`: a land position lifted 1 to `max_height` blocks above the ground.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn hover_pos(
     t: &mut Tick<'_, '_>,
     h: i32,

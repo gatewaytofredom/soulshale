@@ -22,7 +22,7 @@ pub struct ScatteredPiece {
 
 impl ScatteredPiece {
     /// `new ScatteredFeaturePiece(type, west, floor, north, width, height, depth, direction)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn new(
         kind: &'static str,
         west: i32,

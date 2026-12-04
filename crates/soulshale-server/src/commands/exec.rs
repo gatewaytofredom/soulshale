@@ -1,5 +1,10 @@
 //! What the commands do, with Vanilla's feedback (`net.minecraft.server.commands`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_command::coords::Coordinates;
 use soulshale_command::error::CommandError;
@@ -213,7 +218,7 @@ fn wrap_degrees(v: f32) -> f32 {
 /// `TeleportCommand.performTeleport` for an entity in this world. Players fire the plugins'
 /// teleport event with `cause` (`soulshale_abi::teleport_cause`): cancelled, they stay; a
 /// destination in another world sends them there.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn teleport_local(
     level: &mut soulshale_game::level::Level,
     global: &Global,
@@ -433,7 +438,6 @@ pub(crate) fn resolve_position(source: &CommandSource, coordinates: &Coordinates
 }
 
 /// `Coordinates.getRotation` as (`y_rot`, `x_rot`); local rotations are zero.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 pub(crate) fn resolve_rotation(source: &CommandSource, rotation: &Coordinates) -> (f32, f32) {
     match rotation {
         Coordinates::World([x, y, _]) => (

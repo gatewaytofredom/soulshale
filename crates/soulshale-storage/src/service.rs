@@ -685,7 +685,7 @@ impl StoreInner {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn queue_write(
         &self,
         state: &mut ShardState,
@@ -863,6 +863,10 @@ impl StoreInner {
         let mut answers: Vec<(Arc<Batch>, usize, StoreResult)> = Vec::new();
         let mut guard = lock(&shard.state);
         let state = &mut *guard;
+        #[allow(
+            clippy::expect_used,
+            reason = "a busy file stays in the table until its worker clears `busy`"
+        )]
         let file = state
             .files
             .get_mut(&fk)
@@ -879,6 +883,7 @@ impl StoreInner {
             }
             if let Err(e) = &result {
                 // Kept (#167): the record is the only copy of the chunk once it unloads.
+                #[allow(clippy::expect_used, reason = "the slot was looked up just above")]
                 let write = file.writes.get_mut(&slot).expect("checked above");
                 if !write.failed {
                     write.failed = true;
@@ -1023,6 +1028,10 @@ impl StoreInner {
                 log::error!("Couldn't sync {}: {e}", region.name());
             }
             let mut state = lock(&shard.state);
+            #[allow(
+                clippy::expect_used,
+                reason = "a busy file stays in the table until its worker clears `busy`"
+            )]
             let file = state
                 .files
                 .get_mut(&fk)
@@ -1112,8 +1121,16 @@ impl StoreInner {
                     continue;
                 }
                 // `dirty` stays set until the commit is done, so a concurrent round waits.
+                #[allow(
+                    clippy::expect_used,
+                    reason = "found above under the same lock; `dirty` files are open"
+                )]
                 let file = state.files.get_mut(&fk).expect("found above");
                 file.busy = true;
+                #[allow(
+                    clippy::expect_used,
+                    reason = "found above under the same lock; `dirty` files are open"
+                )]
                 let mut region = file.region.take().expect("dirty files are open");
                 drop(state);
                 let result = region.commit(self.settings.sync);
@@ -1124,6 +1141,10 @@ impl StoreInner {
                     failed.push(fk);
                 }
                 let mut state = lock(&shard.state);
+                #[allow(
+                    clippy::expect_used,
+                    reason = "a busy file stays in the table until its worker clears `busy`"
+                )]
                 let file = state
                     .files
                     .get_mut(&fk)

@@ -4,6 +4,11 @@
 //! (`DistanceManager.hasPlayersNearby`), the activation range its own radius
 //! ([`super::activation`]).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_world::entity::EntityId;
@@ -385,7 +390,6 @@ impl Grid {
             outside(a, lo, lo + 16.0)
         };
         let reach = limit.sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         let span = |a: f64, min: i32, len: i32| {
             let lo = (((a - reach) / 16.0).floor() as i32).max(min);
             let hi = (((a + reach) / 16.0).floor() as i32).min(min + len - 1);

@@ -2,6 +2,11 @@
 //! `SummonCommand`, `RideCommand`, `RotateCommand`, `DamageCommand`, `SwingCommand`), and
 //! `effect` and `bossbar`, whose syntax is complete but whose models do not exist yet.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::Vec3;
@@ -659,7 +664,6 @@ fn anchor_id(anchor: Anchor) -> i32 {
 }
 
 /// `Entity.forceSetRotation` / `Entity.lookAt`, with `ServerPlayer`'s packets.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn turn(entities: &mut Entities, id: EntityId, turn: Turn) {
     let Some(entity) = entities.store.get(id) else {
         return;

@@ -781,7 +781,7 @@ impl Recipes {
                     CookingKind::Blasting | CookingKind::Smoking => 100,
                     CookingKind::Campfire => 100,
                 };
-                #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+                #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
                 let experience = json
                     .get("experience")
                     .and_then(Value::as_f64)
@@ -1912,7 +1912,10 @@ fn write_explosion(
 }
 
 /// Reads a `FireworkExplosion` value.
-#[allow(clippy::type_complexity)]
+#[allow(
+    clippy::type_complexity,
+    reason = "the fields of a firework explosion, used right away by the caller"
+)]
 fn read_explosion(value: &[u8]) -> Option<(i32, Vec<i32>, Vec<i32>, bool, bool)> {
     let mut r = soulshale_protocol::codec::Reader::new(value);
     let shape = r.varint().ok()?;
@@ -2267,7 +2270,7 @@ impl ProviderContext<'_> {
         if depth > 16 {
             return 1.0;
         }
-        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         match v {
             Value::Number(n) => n.as_f64().unwrap_or(1.0) as f32,
             Value::String(id) => self
@@ -2294,7 +2297,6 @@ impl ProviderContext<'_> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod fuel_component_tests {
     use super::*;
 

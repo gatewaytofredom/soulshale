@@ -4,7 +4,10 @@
 //! mismatch (`SynchedEntityData.assignValue`), so a wrong index kicks every player that
 //! comes near such an entity.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
+)]
 
 use std::collections::{BTreeMap, BTreeSet};
 

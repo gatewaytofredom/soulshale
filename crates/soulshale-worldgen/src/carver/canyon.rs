@@ -104,7 +104,7 @@ impl CanyonCarver {
     }
 
     /// `doCarve(…)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn do_carve(
         &self,
         context: &WorldGenerationContext,

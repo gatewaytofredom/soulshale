@@ -309,9 +309,10 @@ pub(crate) fn install_map_explorer(global: &Global) {
 /// command block output stamps.
 #[cfg(unix)]
 #[allow(
-    clippy::useless_conversion, // `c_long` is `i32` on 32-bit targets
+    clippy::useless_conversion,
     clippy::as_conversions,
-    clippy::cast_possible_truncation
+    clippy::cast_possible_truncation,
+    reason = "`c_long` is `i32` on 32-bit targets; the offset fits in i32"
 )]
 fn local_offset(secs: i64) -> i64 {
     let time = secs as libc::time_t;

@@ -6,6 +6,12 @@
 //! 0.04 and drag 0.98 and becomes a block again where it lands, or drops as an item where it
 //! cannot.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
@@ -243,7 +249,6 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
     if !data.hurt_entities {
         return;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let n = (distance - 1.0).ceil() as i32;
     if n < 0 {
         return;
@@ -256,7 +261,6 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
     } else {
         FallingDamage::Block
     };
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     let damage = ((n as f32 * data.fall_hurt_amount).floor() as i32).min(data.fall_hurt_max) as f32;
     let Some(aabb) = level.entities.store.get(id).map(|e| e.aabb()) else {
         return;
@@ -292,7 +296,6 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
     if is_anvil(block) && damage > 0.0 {
         // The entity's own random: its first draw.
         let mut random = soulshale_base::random::LegacyRandom::new(data.seed);
-        #[allow(clippy::cast_precision_loss)]
         let chance = 0.05 + n as f32 * 0.05;
         if soulshale_base::random::RandomSource::next_float(&mut random) < chance
             && let Some(d) = level.entities.falling_block_mut(id)
@@ -398,7 +401,6 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     // `Entity.checkFallDamage`: falling blocks never update their water state.
     let on_pos = BlockPos::containing(new_pos.x, new_pos.y - f64::from(0.2_f32), new_pos.z);
     if moved.y < 0.0 {
-        #[allow(clippy::cast_possible_truncation)]
         let dy = f64::from(moved.y as f32);
         if let Some(d) = level.entities.falling_block_mut(id) {
             d.fall_distance -= dy;

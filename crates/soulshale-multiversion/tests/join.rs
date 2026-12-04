@@ -11,7 +11,8 @@
     clippy::expect_used,
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    clippy::as_conversions
+    clippy::as_conversions,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
 )]
 
 use std::io::{self, Read, Write};
@@ -450,7 +451,7 @@ fn client_1_20_5_joins_walks_and_sees_players() {
 
 /// A client of release `name` (data in `data/multiversion/<dir>/`) joins, walks and sees a
 /// current-version player.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, reason = "one scenario, step by step")]
 fn join_walk_see(dir: &str, release: &'static str) {
     let v = OldVersion::load(dir, release);
     let proto = v.protocol;

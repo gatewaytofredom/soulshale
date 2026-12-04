@@ -15,6 +15,12 @@
 //! and act as in a world without that mob. Golems and the wither are not spawned by placed
 //! pumpkins and skulls: a dispenser does not place them, it only equips players.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
@@ -389,7 +395,6 @@ fn execute(
                 f64::from(target.y),
                 f64::from(target.z) + 0.5,
             );
-            #[allow(clippy::cast_precision_loss)]
             let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
             crate::decoration::stand::spawn_stand(
                 level,
@@ -552,7 +557,6 @@ fn execute(
                     Direction::North => 180.0,
                     _ => 270.0,
                 };
-                #[allow(clippy::cast_possible_truncation)]
                 let segment = ((y_rot / 22.5 + 0.5).floor() as i32) & 15;
                 let skull = soulshale_data::block::ids::WITHER_SKELETON_SKULL
                     .default_state()
@@ -731,7 +735,6 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
-    #[allow(clippy::cast_precision_loss)]
     let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
     let uuid = crate::mob::new_uuid();
     let (ents, network_ids, _) = level.entity_parts();

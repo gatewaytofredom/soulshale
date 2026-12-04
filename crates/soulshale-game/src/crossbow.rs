@@ -7,6 +7,13 @@
 //!
 //! Spectral and tipped arrows fly as plain arrows (as from bows).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::LegacyRandom;
 use soulshale_protocol::codec::{Reader, write_varint};
@@ -154,7 +161,6 @@ pub struct UseTick {
 
 /// The stages of `onUseTick` after `used` ticks of a charge of `duration` ticks.
 pub fn use_tick(flags: &mut UseFlags, used: i32, duration: i32) -> UseTick {
-    #[allow(clippy::cast_precision_loss)]
     let percent = used as f32 / duration as f32;
     if percent < 0.2 {
         flags.start = false;
@@ -264,9 +270,7 @@ pub fn shot_pitch(random: &mut LegacyRandom, index: usize) -> f32 {
 type V3 = [f32; 3];
 
 fn jsin(a: f32) -> f32 {
-    #[allow(clippy::cast_possible_truncation)]
-    let s = f64::from(a).sin() as f32;
-    s
+    f64::from(a).sin() as f32
 }
 
 /// `Math.cosFromSin(sin, angle)`.
@@ -274,10 +278,8 @@ fn cos_from_sin(sin: f32, angle: f32) -> f32 {
     const PI: f32 = std::f32::consts::PI;
     const PI2: f32 = PI * 2.0;
     const PI_HALF: f32 = PI * 0.5;
-    #[allow(clippy::cast_possible_truncation)]
     let cos = f64::from(1.0 - sin * sin).sqrt() as f32;
     let a = angle + PI_HALF;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let mut b = a - ((a / PI2) as i32) as f32 * PI2;
     if b < 0.0 {
         b += PI2;
@@ -287,7 +289,6 @@ fn cos_from_sin(sin: f32, angle: f32) -> f32 {
 
 fn normalize(v: V3) -> V3 {
     let len_sqr = v[0] * v[0] + (v[1] * v[1] + v[2] * v[2]);
-    #[allow(clippy::cast_possible_truncation)]
     let scalar = 1.0 / f64::from(len_sqr).sqrt() as f32;
     [v[0] * scalar, v[1] * scalar, v[2] * scalar]
 }
@@ -332,7 +333,6 @@ fn rotate_axis(v: V3, angle: f32, a: V3) -> V3 {
     ]
 }
 
-#[allow(clippy::cast_possible_truncation)]
 fn to_v3(v: Vec3) -> V3 {
     [v.x as f32, v.y as f32, v.z as f32]
 }
@@ -353,7 +353,6 @@ fn shot_vector_at(x_rot: f32, y_rot: f32, original: Vec3, angle: f32) -> V3 {
     if f64::from(right[0] * right[0] + right[1] * right[1] + right[2] * right[2]) <= 1.0e-7 {
         right = cross(view, to_v3(up_vector(x_rot, y_rot)));
     }
-    #[allow(clippy::cast_possible_truncation)]
     let half_pi = (std::f64::consts::PI / 2.0) as f32;
     let up = rotate_axis(view, half_pi, right);
     rotate_axis(view, angle * crate::mob::DEG_TO_RAD, up)
@@ -365,9 +364,7 @@ fn shot_vector_view(x_rot: f32, y_rot: f32, angle: f32) -> V3 {
     let up = up_vector(x_rot, y_rot);
     let half = f64::from(angle * crate::mob::DEG_TO_RAD) * 0.5;
     let s = half.sin();
-    #[allow(clippy::cast_possible_truncation)]
     let (qx, qy, qz) = ((up.x * s) as f32, (up.y * s) as f32, (up.z * s) as f32);
-    #[allow(clippy::cast_possible_truncation)]
     let qw = half.cos() as f32;
     let [x, y, z] = to_v3(crate::mob::view_vector(x_rot, y_rot));
     let (xx, yy, zz, ww) = (qx * qx, qy * qy, qz * qz, qw * qw);
@@ -406,7 +403,7 @@ pub struct Target {
 /// every loaded projectile flies off (Multishot spreads them by its angle), each with its
 /// shot sound, and costs the weapon durability through `hurt_weapon` (1, 3 for a rocket),
 /// which reports whether the weapon broke. `random` is the shooter's.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot(
     ents: &mut Entities,
     network_ids: &NetworkIds,
@@ -422,7 +419,6 @@ pub fn shoot(
 ) {
     let max_angle = crate::player::play::game_data()
         .map_or(0.0, |d| d.enchants.projectile_spread(weapon, random, 0.0));
-    #[allow(clippy::cast_precision_loss)]
     let (step, offset) = {
         let n = projectiles.len();
         let step = if n == 1 {
@@ -437,7 +433,6 @@ pub fn shoot(
         if projectile.is_empty() {
             continue;
         }
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_wrap)]
         let angle = offset + direction * ((i as i32 + 1) / 2) as f32 * step;
         direction = -direction;
         let rocket = is_firework(projectile);
@@ -645,7 +640,6 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
         player: false,
         source: t.mob_ref().sound_source(),
     };
-    #[allow(clippy::cast_precision_loss)]
     let uncertainty = (14 - t.env.difficulty as i32 * 4) as f32;
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     let mut random = t.mob_ref().random.clone();

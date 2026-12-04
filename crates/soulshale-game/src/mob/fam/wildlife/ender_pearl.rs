@@ -8,6 +8,11 @@
 //! Kind specific data: `ints[0]` is `ticketTimer`, `ints[1]` is 1 while the owner is a player
 //! of the server (in any world).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{ChunkPos, Vec3};
 use soulshale_config::GameMode;
@@ -95,7 +100,6 @@ pub fn throw(
     data.item = stack.with_count(1);
     data.ints[1] = 1;
     data.random_state = own.state();
-    #[allow(clippy::cast_possible_truncation)]
     let start = Vec3::new(pos.x, pos.y + eye - f64::from(0.1_f32), pos.z);
     let id = missile::spawn(
         ents,
@@ -223,7 +227,6 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
         t.cx.travel.push(TravelRequest::PearlTicket(at.chunk()));
     }
     if let Some(d) = t.data() {
-        #[allow(clippy::cast_possible_truncation)]
         let next = if renew {
             TICKET_TICKS as i32 - 1
         } else {

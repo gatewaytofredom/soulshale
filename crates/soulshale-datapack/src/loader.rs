@@ -260,6 +260,10 @@ fn compact_json(text: &str) -> String {
 }
 
 /// `f` of every item, in their order, run on up to one thread per core (inline on one core).
+#[allow(
+    clippy::expect_used,
+    reason = "a worker panic leaves the scope first; otherwise every slot is filled"
+)]
 fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};

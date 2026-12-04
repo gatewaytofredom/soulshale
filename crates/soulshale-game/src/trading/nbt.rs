@@ -1,6 +1,11 @@
 //! Offers as NBT (`MerchantOffers.CODEC`: `{Recipes: [...]}`) and on the wire
 //! (`MerchantOffer.STREAM_CODEC`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::packets::play::clientbound::{TradeCost, TradeOffer};
 
@@ -118,7 +123,6 @@ pub fn offer_from_nbt(c: &Compound) -> Option<MerchantOffer> {
         demand: int("demand", 0),
         price_multiplier: match c.get("priceMultiplier") {
             Some(Tag::Float(f)) => *f,
-            #[allow(clippy::cast_possible_truncation)]
             Some(Tag::Double(d)) => *d as f32,
             _ => 0.0,
         },

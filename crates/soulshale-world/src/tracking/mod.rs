@@ -394,6 +394,10 @@ impl TrackerOutput {
     }
 
     /// Stores a viewer list; several messages can share it.
+    #[allow(
+        clippy::expect_used,
+        reason = "u32 rows: four billion live entries exceed any memory first"
+    )]
     pub fn push_viewers(&mut self, viewers: impl IntoIterator<Item = EntityId>) -> ViewerSpan {
         let start = self.viewers.len();
         self.viewers.extend(viewers);
@@ -405,6 +409,10 @@ impl TrackerOutput {
 
     /// [`Self::push_viewers`] for a list and, if given, one more viewer: one copy of the
     /// list's memory instead of one write per viewer.
+    #[allow(
+        clippy::expect_used,
+        reason = "u32 rows: four billion live entries exceed any memory first"
+    )]
     pub fn push_viewer_list(&mut self, viewers: &[EntityId], and: Option<EntityId>) -> ViewerSpan {
         let start = self.viewers.len();
         self.viewers.extend_from_slice(viewers);

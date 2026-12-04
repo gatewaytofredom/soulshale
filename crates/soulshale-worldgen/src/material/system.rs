@@ -227,7 +227,7 @@ impl MaterialSystem {
             eroded_badlands: biomes.id_of("minecraft:eroded_badlands"),
             frozen_ocean: biomes.id_of("minecraft:frozen_ocean"),
             deep_frozen_ocean: biomes.id_of("minecraft:deep_frozen_ocean"),
-            water: BlockId::by_name("minecraft:water").expect("water block"),
+            water: soulshale_data::block::ids::WATER,
             snow_block: default_state("minecraft:snow_block"),
             packed_ice: default_state("minecraft:packed_ice"),
             fold_cache: Mutex::default(),
@@ -274,7 +274,7 @@ impl MaterialSystem {
     /// `noise_volume` is the noise chunk's volume (`noiseChunk.volume()`), `samplers` its caching
     /// context, `biome_at` the zoomed biome lookup (`biomeManager::getBiome`, block coordinates)
     /// and `possible_biomes` the biomes the chunk may contain.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     pub fn build_surface(
         &self,
         program: &Program,
@@ -602,7 +602,7 @@ impl MaterialSystem {
     /// as carvers use it to restore grass below carved-out blocks. Like Vanilla, the rule is
     /// compiled for this one position (ore vein densities and the preliminary surface are
     /// sampled through `samplers` for it).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     pub fn top_material(
         &self,
         program: &Program,

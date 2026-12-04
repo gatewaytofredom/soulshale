@@ -340,7 +340,7 @@ pub fn food_nutrition(stack: &ItemStack) -> Option<f32> {
     if stack.is_empty() {
         return None;
     }
-    #[allow(clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     item::item_id(stack).info().food.map(|f| f.nutrition as f32)
 }
 
@@ -405,7 +405,7 @@ pub fn save_attributes(m: &MobData, out: &mut Compound) {
 
 /// A UUID as an int array.
 pub fn uuid_ints(u: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let v = vec![
         (u >> 96) as i32,
         (u >> 64) as i32,

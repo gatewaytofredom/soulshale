@@ -334,7 +334,7 @@ pub(crate) struct NetState {
 impl NetState {
     /// Starts the network pipeline with the settings of `server.properties`.
     /// Without `listen` it binds to a free port of the loopback interface only.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "wires up separate parts")]
     pub(crate) fn start(
         config: &Config,
         dir: &Path,

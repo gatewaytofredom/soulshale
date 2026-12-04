@@ -2,6 +2,12 @@
 //! They swim with `FishMoveControl`, flop on land, school behind a leader, can be caught in
 //! a bucket; pufferfish puff up and poison what touches them.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -262,7 +268,6 @@ pub(super) fn move_control(t: &mut Tick<'_, '_>) {
     }
     let ctl = t.mob_ref().move_ctl;
     if ctl.operation == Operation::MoveTo && !t.nav_ref().is_done() {
-        #[allow(clippy::cast_possible_truncation)]
         let target = (ctl.speed_modifier * t.mob_ref().attrs.movement_speed) as f32;
         let speed = t.mob_ref().speed;
         let speed = speed + 0.125 * (target - speed);
@@ -281,7 +286,6 @@ pub(super) fn move_control(t: &mut Tick<'_, '_>) {
             ));
         }
         if xd != 0.0 || zd != 0.0 {
-            #[allow(clippy::cast_possible_truncation)]
             let y_rot_d = crate::mob::atan2_deg(zd, xd) as f32 - 90.0;
             let rot = t.core().rot();
             let y = rotlerp(rot.y_rot, y_rot_d, 90.0);
@@ -603,7 +607,6 @@ pub(super) fn puffer_ai_step(t: &mut Tick<'_, '_>) {
     t.ents
         .store
         .for_each_in(&player_area, false, |id| list.push(id));
-    #[allow(clippy::cast_precision_loss)]
     let damage = (1 + puff) as f32;
     for &id in &list {
         if !t.exists() {

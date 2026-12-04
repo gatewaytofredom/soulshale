@@ -4,6 +4,12 @@
 //! explosion hits it; priming replaces it with a `tnt` entity that falls with gravity 0.04 and
 //! drag 0.98 and explodes with power 4 when its fuse (80 ticks) runs out.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::cell::RefCell;
 
 use soulshale_base::math::{floor, lerp};
@@ -272,7 +278,6 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     // `checkFallDamage` in `move`.
     let mut fall_distance = if in_water { 0.0 } else { data.fall_distance };
     if !in_water && moved.movement_y < 0.0 {
-        #[allow(clippy::cast_possible_truncation)]
         let ya = f64::from(moved.movement_y as f32);
         fall_distance -= ya;
     }

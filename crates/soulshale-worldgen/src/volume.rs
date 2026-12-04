@@ -32,7 +32,7 @@ impl DensityVolume {
     }
 
     /// A volume with the given block steps. Sizes and steps must be positive.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     pub const fn with_step(
         size_x: i32,
         size_y: i32,

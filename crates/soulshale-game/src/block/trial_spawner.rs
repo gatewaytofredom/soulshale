@@ -7,6 +7,13 @@
 //! Ominous spawners drop items on players and mobs through `OminousItemSpawner` entities
 //! ([`OminousItemSpawner`], ticked by [`tick_item_spawner`]).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::HashMap;
 
 use serde_json::Value;
@@ -117,7 +124,6 @@ fn num(tag: Option<&Tag>) -> Option<f64> {
         Tag::Byte(v) => Some(f64::from(*v)),
         Tag::Short(v) => Some(f64::from(*v)),
         Tag::Int(v) => Some(f64::from(*v)),
-        #[allow(clippy::cast_precision_loss)]
         Tag::Long(v) => Some(*v as f64),
         Tag::Float(v) => Some(f64::from(*v)),
         Tag::Double(v) => Some(*v),
@@ -125,12 +131,10 @@ fn num(tag: Option<&Tag>) -> Option<f64> {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)]
 fn num_i32(tag: Option<&Tag>, default: i32) -> i32 {
     num(tag).map_or(default, |v| v as i32)
 }
 
-#[allow(clippy::cast_possible_truncation)]
 fn num_f32(tag: Option<&Tag>, default: f32) -> f32 {
     num(tag).map_or(default, |v| v as f32)
 }
@@ -251,14 +255,12 @@ impl TrialConfig {
     }
 
     /// `calculateTargetTotalMobs`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     pub fn target_total_mobs(&self, additional_players: i32) -> i32 {
         (self.total_mobs + self.total_mobs_added_per_player * additional_players as f32).floor()
             as i32
     }
 
     /// `calculateTargetSimultaneousMobs`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     pub fn target_simultaneous_mobs(&self, additional_players: i32) -> i32 {
         (self.simultaneous_mobs
             + self.simultaneous_mobs_added_per_player * additional_players as f32)
@@ -392,7 +394,6 @@ impl Default for TrialSpawner {
 }
 
 pub(crate) fn uuid_tag(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation)]
     let parts = [
         (uuid >> 96) as u32 as i32,
         (uuid >> 64) as u32 as i32,
@@ -580,14 +581,12 @@ impl TrialSpawner {
     }
 
     /// `isReadyToOpenShutter`.
-    #[allow(clippy::cast_precision_loss)]
     pub fn ready_to_open_shutter(&self, game_time: i64) -> bool {
         let started = self.cooldown_ends_at - i64::from(self.target_cooldown_length);
         game_time as f32 >= started as f32 + 40.0
     }
 
     /// `isReadyToEjectItems`.
-    #[allow(clippy::cast_precision_loss)]
     pub fn ready_to_eject(&self, game_time: i64) -> bool {
         let started = self.cooldown_ends_at - i64::from(self.target_cooldown_length);
         (game_time - started) as f32 % TIME_BETWEEN_EACH_EJECTION as f32 == 0.0
@@ -1345,7 +1344,6 @@ fn dispensing_items(level: &mut Level, pos: BlockPos) -> Vec<(ItemStack, i32)> {
         return Vec::new();
     };
     // `lowResolutionPosition`: the world seed plus the packed position divided by 30, 20, 30.
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     let low = BlockPos::new(
         (pos.x as f32 / 30.0).floor() as i32,
         (pos.y as f32 / 20.0).floor() as i32,
@@ -1476,14 +1474,12 @@ fn position_to_spawn_item_spawner(level: &mut Level, pos: BlockPos) -> Option<Ve
     let target = match eligible.len() {
         0 => return None,
         1 => eligible[0],
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         n => eligible[usize::try_from(r.next_int_bounded(n as i32)).unwrap_or(0)],
     };
     // `calculatePositionAbove`: up to the height plus 2 to 5 blocks, stopped by blocks (the
     // visual shapes); the centre of the block below.
     let e = level.entities.store.get(target)?;
     let (from, height) = (e.pos(), e.dims().height);
-    #[allow(clippy::cast_precision_loss)]
     let up = height + 2.0 + level.random().next_int_bounded(4) as f32;
     let to = Vec3::new(from.x, from.y + f64::from(up), from.z);
     let hit = physics::clip_visual(level, from, to)

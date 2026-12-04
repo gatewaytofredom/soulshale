@@ -110,6 +110,10 @@ impl RTree {
     }
 
     /// `buildParameterSpace(children)`: the union of the children's spaces.
+    #[allow(
+        clippy::expect_used,
+        reason = "a sub-tree is built from at least one child"
+    )]
     fn union_space(&self, nodes: impl Iterator<Item = usize>) -> [Parameter; DIMENSIONS] {
         let mut space: Option<[Parameter; DIMENSIONS]> = None;
         for n in nodes {

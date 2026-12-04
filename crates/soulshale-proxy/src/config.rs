@@ -611,7 +611,6 @@ fn favicon(path: &Path) -> Result<String, String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     #[test]
     fn default_file_parses() {

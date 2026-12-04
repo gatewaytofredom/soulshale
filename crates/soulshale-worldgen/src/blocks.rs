@@ -45,6 +45,10 @@ pub fn parse_block_state(json: &Value) -> Result<BlockState, Error> {
 }
 
 /// The default state of a block by name; panics for unknown names (programming error).
+#[allow(
+    clippy::panic,
+    reason = "called with Vanilla block names written in the code, never with names from data"
+)]
 pub fn default_state(name: &str) -> BlockState {
     BlockId::by_name(name)
         .unwrap_or_else(|| panic!("unknown block {name}"))

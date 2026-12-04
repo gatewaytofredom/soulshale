@@ -164,6 +164,10 @@ impl<K: SlotKey, V> SlotMap<K, V> {
                 generation: slot.generation,
             });
         }
+        #[allow(
+            clippy::expect_used,
+            reason = "u32 rows: four billion live entries exceed any memory first"
+        )]
         let index = u32::try_from(self.slots.len())
             .ok()
             .filter(|&i| i != NO_FREE)

@@ -38,6 +38,12 @@
 //! Unsupported conditions evaluate to false, unsupported modifiers do nothing; each kind is
 //! logged once at load.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -284,7 +290,10 @@ pub trait LootAccess: Send + Sync {
 
 /// A [`LootWorld`] of a level that builds the server's world only when a condition asks it
 /// (Vanilla's own tables never do, so their rolls cost nothing extra).
-#[allow(missing_debug_implementations)]
+#[allow(
+    missing_debug_implementations,
+    reason = "a short-lived bundle of borrows; nothing to debug-print"
+)]
 pub struct LevelLootWorld<'a> {
     access: &'a dyn LootAccess,
     level: &'a crate::level::Level,
@@ -2264,7 +2273,6 @@ fn string(v: &Value) -> Res<&str> {
 }
 
 /// `Codec.INT`: any JSON number, truncated.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn int(v: &Value) -> Res<i32> {
     if let Some(i) = v.as_i64() {
         return i32::try_from(i).map_err(|_| format!("{i} is out of the int range"));
@@ -2275,7 +2283,6 @@ fn int(v: &Value) -> Res<i32> {
 }
 
 /// `Codec.FLOAT`.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn float(v: &Value) -> Res<f32> {
     v.as_f64()
         .map(|f| f as f32)
@@ -3578,10 +3585,6 @@ impl Parser<'_> {
                                 Value::Array(c) => {
                                     let ch = |i: usize| -> Res<i32> {
                                         let f = c.get(i).map(float).transpose()?.unwrap_or(0.0);
-                                        #[allow(
-                                            clippy::cast_possible_truncation,
-                                            clippy::as_conversions
-                                        )]
                                         Ok((f * 255.0).floor() as i32)
                                     };
                                     let argb = (255 << 24)
@@ -4269,7 +4272,6 @@ impl<'t> Eval<'t, '_> {
         self.depth -= 1;
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     fn pool(&mut self, pool: &'t Pool) {
         if let Some(c) = &pool.condition
             && !self.test(c)
@@ -4640,7 +4642,6 @@ impl<'t> Eval<'t, '_> {
                 if let Some(period) = period {
                     time = time.checked_rem(*period).unwrap_or(time);
                 }
-                #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
                 let time = time as i32;
                 self.int_range_holds(value, time)
             }
@@ -4895,7 +4896,6 @@ impl<'t> Eval<'t, '_> {
                     .entity
                     .map_or(0, |e| (e.attacker_enchantment_level)(enchantment));
                 if level > 0 {
-                    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
                     let extra = (level as f32 * self.float(count)).round() as i32;
                     stack.count = stack.count.saturating_add(extra);
                     if *limit > 0 {
@@ -5045,11 +5045,6 @@ impl<'t> Eval<'t, '_> {
             FuncKind::SetDamage { damage, add } => {
                 if crate::item::is_damageable(stack) {
                     let max = crate::item::max_damage(stack);
-                    #[allow(
-                        clippy::as_conversions,
-                        clippy::cast_precision_loss,
-                        clippy::cast_possible_truncation
-                    )]
                     {
                         let base = if *add {
                             1.0 - crate::item::damage(stack) as f32 / max as f32
@@ -5638,7 +5633,6 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `ContextIntProvider.getIntUnsafe`.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     fn int_unsafe(&mut self, p: &'t IntProvider) -> Result<i32, Arith> {
         let long_to_int = |v: i64| i32::try_from(v).map_err(|_| Arith::not_int(v));
         Ok(match p {
@@ -5831,11 +5825,6 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `ContextFloatProvider.getFloatUnsafe`.
-    #[allow(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::as_conversions
-    )]
     fn float_unsafe(&mut self, p: &'t FloatProvider) -> Result<f32, Arith> {
         Ok(match p {
             FloatProvider::Const(v) => *v,
@@ -6079,11 +6068,6 @@ fn java_min(a: f32, b: f32) -> f32 {
 }
 
 /// `UniformContainerBase.EntryBase.getWeight`.
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::as_conversions
-)]
 fn entry_weight(entry: &Entry, luck: f32) -> i32 {
     ((entry.weight as f32 + entry.quality as f32 * luck).floor() as i32).max(0)
 }

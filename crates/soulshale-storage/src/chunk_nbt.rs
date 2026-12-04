@@ -507,7 +507,10 @@ impl Codec {
     }
 
     /// A `block_states` or `biomes` compound: its palette as ids and its packed data.
-    #[allow(clippy::type_complexity)]
+    #[allow(
+        clippy::type_complexity,
+        reason = "a palette and its packed data, used right away by the caller"
+    )]
     fn palette<'b>(
         &self,
         c: &mut Cursor<'_, 'b>,

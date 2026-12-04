@@ -3,6 +3,12 @@
 //! one entity store; each kind's flight and impact is implemented by the mob family that uses
 //! it (`FamilyHooks::missile_tick`), so mobs and later players throw the same entities.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, Tag};
@@ -255,7 +261,6 @@ pub fn spawn_from(
 /// `ProjectileUtil.computeMargin`: how much the boxes of the entities a projectile may hit
 /// grow, from 0 in its first two ticks to 0.3 after eight.
 pub fn margin(life: i32) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
     let m = ((life - 2) as f32 / 20.0).clamp(0.0, 0.3);
     f64::from(m)
 }
@@ -321,7 +326,7 @@ fn spawn_owned(
 /// draws the spread from its random and adds the source's known movement (its vertical part
 /// only off the ground), then it joins the world at `start`. Its random's state ends in
 /// `data.random_state`; the owner is the source.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_from_rotation(
     ents: &mut Entities,
     network_ids: &NetworkIds,
@@ -688,7 +693,6 @@ pub fn shoot_event(out: &mut Vec<crate::survival::Effect>, pos: Vec3, owner: Opt
 
 /// The owner as a UUID array.
 fn uuid_ints(uuid: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     let v = vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,

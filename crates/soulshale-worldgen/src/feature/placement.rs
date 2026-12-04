@@ -505,13 +505,12 @@ fn repeat(out: &mut Vec<BlockPos>, origin: BlockPos, count: i32) {
 
 /// `BiomeFilter.shouldPlace`.
 ///
-/// Panics like Vanilla (`IllegalStateException`) when the placed feature is not placed as a top
-/// level feature of a biome.
+/// A placed feature that is not placed as a top level feature of a biome is not placed (Vanilla
+/// throws `IllegalStateException` and stops the server).
 fn biome_filter(ctx: &PlacementContext<'_, '_>, origin: BlockPos) -> bool {
-    let feature = ctx.top_feature.expect(
-        "Tried to biome check an unregistered feature, or a feature that should not restrict \
-         the biome",
-    );
+    let Some(feature) = ctx.top_feature else {
+        return false;
+    };
     let biome = ctx.level.biome(origin);
     ctx.env
         .biome_feature_sets

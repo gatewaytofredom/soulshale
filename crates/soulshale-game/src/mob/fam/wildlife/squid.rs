@@ -1,6 +1,11 @@
 //! Squids and glow squids (`Squid`, `GlowSquid`): they jet through water by their tentacle
 //! cycle, flee what hurt them with a cloud of ink, sink on land; glow squids go dark when hurt.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::sin;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
@@ -76,12 +81,10 @@ pub(super) fn ai_step(t: &mut Tick<'_, '_>) {
         let v = t.velocity();
         let horizontal = (v.x * v.x + v.z * v.z).sqrt();
         // `-((float) Mth.atan2(x, z)) * RAD_TO_DEG`: a float product.
-        #[allow(clippy::cast_possible_truncation)]
         let target_y = -(soulshale_base::math::atan2(v.x, v.z) as f32) * RAD_TO_DEG;
         let m = t.mob();
         m.y_body_rot += (target_y - m.y_body_rot) * 0.1;
         let body = m.y_body_rot;
-        #[allow(clippy::cast_possible_truncation)]
         let target_x = -(soulshale_base::math::atan2(horizontal, v.y) as f32) * RAD_TO_DEG;
         let s = st_mut(m);
         s.x_body_rot += (target_x - s.x_body_rot) * 0.1;
@@ -94,7 +97,6 @@ pub(super) fn ai_step(t: &mut Tick<'_, '_>) {
         } else {
             yd -= living::gravity(t);
         }
-        #[allow(clippy::cast_possible_truncation)]
         let modifier = t.mob_ref().attrs.air_drag_modifier as f32;
         let drag = living::modified_friction(0.98, modifier);
         t.set_velocity(Vec3::new(0.0, yd * f64::from(drag), 0.0));
@@ -175,7 +177,6 @@ pub(super) fn after_hurt(h: &mut Hurt<'_, '_>) {
 
 /// `Squid.rotateVector`: by the old body pitch, then the old body yaw (`Vec3.xRot`, `yRot`).
 fn rotate_vector(v: Vec3, x_body_rot: f32, y_body_rot: f32) -> Vec3 {
-    #[allow(clippy::cast_possible_truncation)]
     let rad = (std::f64::consts::PI / 180.0) as f32;
     let a = f64::from(x_body_rot * rad);
     let (c, s) = (f64::from(soulshale_base::math::cos(a)), f64::from(sin(a)));

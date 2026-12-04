@@ -190,7 +190,10 @@ pub fn lerp2(dx: f64, dy: f64, x0y0: f64, x1y0: f64, x0y1: f64, x1y1: f64) -> f6
 }
 
 /// `Mth.lerp3`.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "mirrors the parameters of Vanilla's `Mth.lerp3`"
+)]
 #[inline]
 pub fn lerp3(
     dx: f64,

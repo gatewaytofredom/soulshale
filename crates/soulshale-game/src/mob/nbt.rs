@@ -1,6 +1,13 @@
 //! Saving and loading mobs and experience orbs in Vanilla's entity NBT (`saveWithoutId` /
 //! `load` with the keys of 26.3), as stored in the `entities/` region files.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::LegacyRandom;
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -15,7 +22,6 @@ fn doubles(v: Vec3) -> List {
 }
 
 fn uuid_ints(uuid: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     let part = |shift: u32| (uuid >> shift) as u32 as i32;
     vec![part(96), part(64), part(32), part(0)]
 }
@@ -34,7 +40,6 @@ pub fn uuid_of(tag: &Compound) -> Option<u128> {
 pub fn uuid_from_tag(tag: Option<&Tag>) -> Option<u128> {
     match tag {
         Some(Tag::IntArray(v)) if v.len() == 4 => {
-            #[allow(clippy::cast_sign_loss)]
             let part = |i: usize| u128::from(v[i] as u32);
             Some((part(0) << 96) | (part(1) << 64) | (part(2) << 32) | part(3))
         }
@@ -46,7 +51,6 @@ pub fn uuid_from_tag(tag: Option<&Tag>) -> Option<u128> {
 fn uuid_key(tag: &Compound, key: &str) -> Option<u128> {
     match tag.get(key) {
         Some(Tag::IntArray(v)) if v.len() == 4 => {
-            #[allow(clippy::cast_sign_loss)]
             let part = |i: usize| u128::from(v[i] as u32);
             Some((part(0) << 96) | (part(1) << 64) | (part(2) << 32) | part(3))
         }
@@ -203,7 +207,6 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", m.fall_distance);
-    #[allow(clippy::cast_possible_truncation)]
     {
         out.insert("Fire", m.fire_ticks.clamp(-32768, 32767) as i16);
         out.insert("Air", m.air.clamp(-32768, 32767) as i16);
@@ -280,7 +283,6 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
         }
         Kind::Creeper => {
             let c = super::fam::classic::creeper(m);
-            #[allow(clippy::cast_possible_truncation)]
             {
                 out.insert("Fuse", c.max_swell as i16);
                 out.insert("ExplosionRadius", c.explosion_radius as i8);
@@ -300,7 +302,6 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
             }
             match m.kind {
                 Kind::Sheep => {
-                    #[allow(clippy::cast_possible_wrap)]
                     out.insert("Color", super::fam::classic::sheep(m).color as i8);
                     out.insert("Sheared", m.sheared);
                 }
@@ -623,11 +624,8 @@ pub fn save_orb(core: &EntityRef<'_>, o: &ExperienceOrbData) -> Compound {
     out.insert("fall_distance", o.fall_distance);
     out.insert("Fire", -1_i16);
     out.insert("Air", 300_i16);
-    #[allow(clippy::cast_possible_truncation)]
     out.insert("Health", o.health.clamp(0, 32767) as i16);
-    #[allow(clippy::cast_possible_truncation)]
     out.insert("Age", o.age.min(32767) as i16);
-    #[allow(clippy::cast_possible_truncation)]
     out.insert("Value", o.value.clamp(0, 32767) as i16);
     out.insert("Count", o.count);
     out
@@ -699,7 +697,6 @@ pub fn save_item(core: &EntityRef<'_>, d: &crate::item_entity::ItemData) -> Comp
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", 0.0_f64);
-    #[allow(clippy::cast_possible_truncation)]
     out.insert("Fire", d.fire_ticks.clamp(-32768, 32767) as i16);
     out.insert("Air", 300_i16);
     out.insert("Health", d.health);
@@ -755,7 +752,6 @@ pub fn save_arrow(
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", 0.0_f64);
-    #[allow(clippy::cast_possible_truncation)]
     out.insert(
         "Fire",
         if a.fire > 0 {
@@ -765,17 +761,14 @@ pub fn save_arrow(
         },
     );
     out.insert("Air", 300_i16);
-    #[allow(clippy::cast_possible_truncation)]
     {
         out.insert("life", a.life.clamp(-32768, 32767) as i16);
         out.insert("shake", a.shake.clamp(0, 127) as i8);
     }
     out.insert("inGround", a.in_ground);
-    #[allow(clippy::cast_possible_wrap)]
     out.insert("pickup", a.pickup as i8);
     out.insert("damage", a.base_damage);
     out.insert("crit", a.crit);
-    #[allow(clippy::cast_possible_wrap)]
     out.insert("PierceLevel", a.pierce_level as i8);
     out.insert("SoundEvent", hit_sound(a));
     if let Some(o) = owner.or(a.owner_uuid) {
@@ -999,7 +992,6 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::minecart::MinecartData) ->
         MinecartKind::Furnace => {
             out.insert("PushX", m.push.x);
             out.insert("PushZ", m.push.z);
-            #[allow(clippy::cast_possible_truncation)]
             out.insert("Fuel", m.fuel as i16);
         }
         MinecartKind::Tnt => {

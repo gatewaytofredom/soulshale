@@ -459,8 +459,10 @@ impl std::ops::Div for Interval {
 
     fn div(self, right: Self) -> Self {
         let left = self;
-        // Vanilla: `mul(left, reciprocal(right))`.
-        #[allow(clippy::suspicious_arithmetic_impl)]
+        #[allow(
+            clippy::suspicious_arithmetic_impl,
+            reason = "Vanilla: `mul(left, reciprocal(right))`"
+        )]
         let result = left * Self::reciprocal(right);
         result
     }

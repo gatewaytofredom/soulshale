@@ -153,7 +153,10 @@ pub(crate) const STEPS: &[&table::Tables] = &[
 // here until the step from the previous version (kept by `version update --final`) is written.
 const _: () = assert!(g::v26_2::NEXT_PROTOCOL == soulshale_protocol::PROTOCOL_VERSION);
 // The steps must chain without gaps.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // Compile time.
+#[allow(
+    clippy::indexing_slicing,
+    reason = "a const check, evaluated at compile time"
+)]
 const _: () = {
     let mut i = 0;
     while i < LEGACY_STEPS.len() {

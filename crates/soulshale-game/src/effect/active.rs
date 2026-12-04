@@ -6,6 +6,12 @@
 //! players and mobs share the logic. What the entity's own client must hear is queued as
 //! [`EffectEvent`]s; attribute changes go to [`Modifiers`] and are marked dirty.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::Tag;
 use soulshale_world::entity::EntityId;
 
@@ -604,14 +610,12 @@ fn heal_or_harm(
     if harm == host.inverted_heal_and_harm() {
         let amount = match scale {
             None => heal_base.max(0) as f32,
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             Some(s) => (s * f64::from(heal_base) + 0.5) as i32 as f32,
         };
         host.heal(amount);
     } else {
         let amount = match scale {
             None => harm_base as f32,
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             Some(s) => (s * f64::from(harm_base) + 0.5) as i32 as f32,
         };
         host.hurt(source, amount);

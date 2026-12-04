@@ -492,7 +492,6 @@ pub fn convert_team(global: &Global, from: u128, to: u128, leave: bool) {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use soulshale_game::scoreboard::RenderType;

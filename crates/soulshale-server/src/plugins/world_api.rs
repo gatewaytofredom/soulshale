@@ -3,6 +3,12 @@
 //! Vanilla command that does the same (`/gamemode`, `/tp`, `/summon`, `/effect`, `/give`,
 //! `/item`, `/data`, `/advancement`) without its feedback.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use super::ReadWorld;
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
@@ -59,7 +65,6 @@ pub(super) fn position([x, y, z]: [f64; 3]) -> Result<Vec3> {
 }
 
 /// A whole number within `range`.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 pub(super) fn whole(value: f64, range: RangeInclusive<i32>) -> Result<i32> {
     let inside = value >= f64::from(*range.start()) && value <= f64::from(*range.end());
     if value.fract() == 0.0 && inside {
@@ -70,7 +75,6 @@ pub(super) fn whole(value: f64, range: RangeInclusive<i32>) -> Result<i32> {
 }
 
 /// A float within `range`.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 pub(super) fn float(value: f64, range: RangeInclusive<f32>) -> Result<f32> {
     let value = value as f32;
     if range.contains(&value) {
@@ -132,7 +136,6 @@ pub(super) fn player_get(w: &impl ReadWorld, player: u128, prop: u32) -> Result<
         player_prop::AIR => f64::from(s.air),
         player_prop::FIRE_TICKS => f64::from(s.fire_ticks),
         player_prop::SLEEPING_IGNORED => flag(s.sleeping_ignored),
-        #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
         player_prop::PLAYER_TIME => s.own_time.map_or(0.0, |t| t.offset as f64),
         player_prop::PLAYER_TIME_FIXED => flag(s.own_time.is_some_and(|t| !t.relative)),
         player_prop::NO_DAMAGE_TICKS => f64::from(s.damage_cooldown),
@@ -155,7 +158,6 @@ fn set_player_time(
     if value.fract() != 0.0 || !value.is_finite() || value.abs() > 9.0e15 {
         return Err(status::INVALID_ARGUMENT);
     }
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let offset = value as i64;
     let time = (!relative || offset != 0)
         .then_some(soulshale_game::survival::player::PlayerTime { offset, relative });
@@ -292,7 +294,6 @@ pub(super) fn player_set(
         }
         player_prop::SATURATION => {
             // `FoodData.setSaturation`'s cap is the food level.
-            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
             let max = s.food.food_level as f32;
             s.food.saturation = float(value, 0.0..=max)?;
         }

@@ -12,6 +12,12 @@
 //! The players come from a [`NearbyPlayers`] index of the world (or region) by chunk, so a
 //! mob's check costs one chunk lookup and the players around it.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::OnceLock;
 
 use soulshale_base::Vec3;
@@ -124,7 +130,6 @@ impl Dynamic {
         }
         let max = u64::from(self.max_interval.max(1));
         // Saturating float to integer: infinity (no player near) gives the maximum.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let d = distance_sqr as u64;
         (d >> self.distance_shift.min(63)).clamp(1, max)
     }
@@ -206,7 +211,6 @@ impl Activation {
         if let Some(d) = settings.dynamic {
             max = max.max(d.full_distance());
         }
-        #[allow(clippy::cast_possible_truncation)]
         let max = max.min(f64::from(MAX_RANGE)).ceil() as i32;
         self.nearby.set_radius(max / 16 + 1);
         self.nearby.update(players);
@@ -289,7 +293,7 @@ impl Activation {
 
     /// Dynamic activation of an active mob that is not otherwise busy: whether it thinks this
     /// tick.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn dynamic(
         &self,
         m: &MobData,

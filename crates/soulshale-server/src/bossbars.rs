@@ -1,6 +1,12 @@
 //! Command boss bars (`CustomBossEvents` with its `CustomBossEvent`s): created by `/bossbar`,
 //! shown to players by UUID across all worlds, saved as the `custom_boss_events` saved data.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -248,7 +254,6 @@ impl CustomBossEvent {
     }
 
     fn update_progress(&mut self, out: &mut Outbox) {
-        #[allow(clippy::cast_precision_loss)]
         let progress = (self.value as f32 / self.max as f32).clamp(0.0, 1.0);
         // `Mth.clamp` of NaN (0 / 0) is NaN in Java too; keep the bar's value then.
         let progress = if progress.is_nan() { 0.0 } else { progress };
@@ -360,7 +365,6 @@ impl CustomBossEvent {
 }
 
 fn uuid_tag(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation)]
     Tag::IntArray(vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,

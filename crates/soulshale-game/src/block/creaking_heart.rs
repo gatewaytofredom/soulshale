@@ -7,6 +7,14 @@
 //! The creaking side (home position, damage transfer, tearing down) is in
 //! [`crate::mob::fam::mount::creaking`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::VecDeque;
 
 use soulshale_base::hash::FxHashSet;
@@ -275,7 +283,6 @@ fn compute_output(level: &mut Level, pos: BlockPos) -> i32 {
     }
     let distance = distance_to_creaking(level, pos);
     let scaled = distance.clamp(0.0, 32.0) / 32.0;
-    #[allow(clippy::cast_possible_truncation)]
     let floor = (scaled * 15.0).floor() as i32;
     15 - floor
 }
@@ -382,7 +389,6 @@ fn tick_emitter(level: &mut Level, pos: BlockPos) {
             return;
         };
         let center = super::spawner::center(pos);
-        #[allow(clippy::cast_precision_loss)]
         let progress = 0.2_f32 + 0.8_f32 * (100 - emitter) as f32 / 100.0;
         let p = f64::from(progress);
         let at = Vec3::new(
@@ -391,7 +397,6 @@ fn tick_emitter(level: &mut Level, pos: BlockPos) {
             (center.z - target.z) * p + target.z,
         );
         let sound_pos = BlockPos::containing(at.x, at.y, at.z);
-        #[allow(clippy::cast_precision_loss)]
         let volume = emitter as f32 / 2.0 / 100.0 + 0.5;
         level.play_block_sound(
             None,
@@ -603,7 +608,6 @@ pub fn creaking_hurt(level: &mut Level, pos: BlockPos) {
 fn shuffled_directions(level: &mut Level) -> [Direction; 6] {
     let mut dirs = Direction::ALL;
     for i in (2..=dirs.len()).rev() {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let swap = level.random().next_int_bounded(i as i32) as usize;
         dirs.swap(i - 1, swap);
     }

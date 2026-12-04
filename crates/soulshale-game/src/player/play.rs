@@ -698,7 +698,11 @@ fn destroy_progress(ctx: &PlayContext<'_>, state: BlockState) -> f32 {
             }
             None => equipment_attribute(ctx.inventory, name, base),
         };
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::as_conversions,
+            reason = "Java's primitive cast"
+        )]
         let value = value as f32;
         value
     };
@@ -736,12 +740,20 @@ pub fn equipment_attribute(inventory: &PlayerInventory, name: &str, base: f64) -
 pub fn dig_effects(speed: f32, dig_speed: Option<i32>, fatigue: Option<i32>) -> f32 {
     let mut speed = speed;
     if let Some(amplification) = dig_speed {
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::as_conversions,
+            reason = "Java's primitive cast"
+        )]
         let factor = 1.0 + (amplification as f32 + 1.0) * 0.2;
         speed *= factor;
     }
     if let Some(amplifier) = fatigue {
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::as_conversions,
+            reason = "Java's primitive cast"
+        )]
         let scale = 0.3_f64.powi(amplifier.saturating_add(1)) as f32;
         speed *= scale;
     }
@@ -758,8 +770,10 @@ fn crack_state(progress: f32) -> i32 {
     if v.is_nan() {
         0
     } else {
-        // Saturating float-to-int like Java's `(int)`.
-        #[allow(clippy::as_conversions)]
+        #[allow(
+            clippy::as_conversions,
+            reason = "saturating float-to-int like Java's `(int)`"
+        )]
         let i = v as i32;
         i
     }
@@ -842,7 +856,7 @@ impl Digging {
         pos: BlockPos,
         ticks: i32,
     ) -> f32 {
-        #[allow(clippy::as_conversions)]
+        #[allow(clippy::as_conversions, reason = "Java's primitive cast")]
         let factor = ticks.saturating_add(1) as f32;
         let progress = destroy_progress(ctx, state) * factor;
         let crack = crack_state(progress);
@@ -961,7 +975,7 @@ impl Digging {
                     let ticks = self.game_ticks.wrapping_sub(self.destroy_progress_start);
                     let state = ctx.level.block(pos);
                     if !state.is_air() {
-                        #[allow(clippy::as_conversions)]
+                        #[allow(clippy::as_conversions, reason = "Java's primitive cast")]
                         let factor = ticks.saturating_add(1) as f32;
                         let progress = destroy_progress(ctx, state) * factor;
                         // Vanilla accepts 70 % to allow for latency (fast-break check).
@@ -1381,7 +1395,7 @@ impl Digging {
     }
 
     /// `ServerPlayerGameMode.useItemOn`; returns whether the hand swings for others.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn use_item_on_block(
         &mut self,
         ctx: &mut PlayContext<'_>,

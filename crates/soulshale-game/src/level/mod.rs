@@ -1389,7 +1389,7 @@ impl Level {
     }
 
     /// `playSound(except, x, y, z, sound, source, volume, pitch)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn play_sound(
         &mut self,
         except: Option<EntityId>,
@@ -1406,7 +1406,7 @@ impl Level {
     }
 
     /// `playSeededSound(except, x, y, z, sound, source, volume, pitch, seed)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn play_seeded_sound(
         &mut self,
         except: Option<EntityId>,
@@ -1985,7 +1985,7 @@ impl BlockLevel for Level {
 #[allow(
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
-    clippy::as_conversions
+    reason = "Java's primitive cast"
 )]
 fn stored_noise_biome(chunk: &ProtoChunk, qx: i32, qy: i32, qz: i32) -> u16 {
     let sections = chunk.chunk.sections();

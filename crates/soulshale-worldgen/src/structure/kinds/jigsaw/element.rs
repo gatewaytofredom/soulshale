@@ -290,7 +290,6 @@ impl PoolElement {
 
     /// `place(manager, level, structureManager, generator, position, referencePos, rotation,
     /// chunkBB, random, liquidSettings, keepJigsaws = false)`.
-    #[allow(clippy::too_many_arguments)]
     pub fn place(
         &self,
         ctx: &mut PieceContext<'_, '_>,

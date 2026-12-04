@@ -5,7 +5,7 @@ use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
 
-use super::{make_sound, spec, state, state_mut};
+use super::{spec, state, state_mut};
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -526,9 +526,4 @@ pub fn stop(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) {
 
 pub fn trigger(_b: &mut Behavior, _t: &mut Tick<'_, '_>, _now: i64) -> bool {
     false
-}
-
-#[allow(dead_code)]
-fn _sound(t: &mut Tick<'_, '_>) {
-    make_sound(t, "minecraft:entity.sniffer.idle");
 }

@@ -2,6 +2,11 @@
 //! `AxolotlAttackablesSensor`): amphibious hunters of fish and guardians that play dead,
 //! dry out on land and go into buckets.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
 use soulshale_nbt::Compound;
@@ -395,7 +400,6 @@ pub fn hurt_filter(h: &mut crate::mob::fam::Hurt<'_, '_>, amount: f32) -> Option
     if m.no_ai || m.random.next_int_bounded(3) != 0 {
         return Some(amount);
     }
-    #[allow(clippy::cast_precision_loss)]
     let roll = m.random.next_int_bounded(3) as f32;
     if (roll < amount || health / max < 0.5)
         && amount < health

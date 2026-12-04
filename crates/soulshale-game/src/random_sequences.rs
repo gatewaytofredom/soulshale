@@ -3,6 +3,11 @@
 //! depend on what else used the level random. Saved as `data/minecraft/random_sequences.dat`
 //! ([`SAVED_DATA`]), so the sequences go on where they were after a restart.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::BTreeMap;
 
 use soulshale_base::random::{Seed128, XoroshiroRandom};
@@ -70,6 +75,7 @@ impl RandomSequences {
     }
 
     /// `get(key, worldSeed)`: the sequence `key`, created on first use.
+    #[allow(clippy::expect_used, reason = "inserted just above when missing")]
     pub fn get(&mut self, key: &str) -> &mut XoroshiroRandom {
         self.dirty = true;
         let id = full_id(key);
@@ -125,7 +131,6 @@ impl RandomSequences {
             Some(Tag::Long(v)) => Some(*v),
             _ => None,
         };
-        #[allow(clippy::cast_possible_truncation)]
         if let Some(salt) = number("salt") {
             out.salt = salt as i32;
         }

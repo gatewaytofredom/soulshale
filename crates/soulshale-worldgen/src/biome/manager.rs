@@ -144,8 +144,8 @@ pub fn lcg_next(rval: i64, c: i64) -> i64 {
 /// `BiomeManager.obfuscateSeed(seed)`: the first 8 bytes (little endian) of the SHA-256 of the
 /// seed's 8 little-endian bytes (Guava's `Hashing.sha256().hashLong(seed).asLong()`).
 pub fn obfuscate_seed(seed: i64) -> i64 {
-    let digest = sha256(&seed.to_le_bytes());
-    i64::from_le_bytes(digest[..8].try_into().expect("8 bytes"))
+    let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = sha256(&seed.to_le_bytes());
+    i64::from_le_bytes([b0, b1, b2, b3, b4, b5, b6, b7])
 }
 
 /// SHA-256 (FIPS 180-4) of a short message.

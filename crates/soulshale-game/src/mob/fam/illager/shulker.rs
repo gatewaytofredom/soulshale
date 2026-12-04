@@ -1,5 +1,11 @@
 //! Shulkers: attached to a block face, peeking, shooting bullets, teleporting.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_world::entity::{EntityId, Rotation};
@@ -201,7 +207,7 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
     let s = st_mut(t.mob());
     s.old_peek = s.current_peek;
     let target = f32::from(s.peek) * 0.01;
-    #[allow(clippy::float_cmp)]
+    #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
     if s.current_peek != target {
         s.current_peek = if s.current_peek > target {
             (s.current_peek - 0.05).clamp(target, 1.0)
@@ -438,7 +444,6 @@ pub fn look_control(t: &mut Tick<'_, '_>) {
         let (dr, df) = (dot(right), dot(forward));
         if dr.abs() > 1.0e-5 || df.abs() > 1.0e-5 {
             // `(float)(Mth.atan2(-dr, df) * 180.0F / (float)Math.PI)`.
-            #[allow(clippy::cast_possible_truncation)]
             let y_rot_d = (soulshale_base::math::atan2(f64::from(-dr), f64::from(df)) * 180.0
                 / f64::from(std::f32::consts::PI)) as f32;
             rot.y_head_rot = rotate_towards(rot.y_head_rot, y_rot_d, look.y_max_rot_speed);
@@ -621,7 +626,6 @@ fn hit_by_bullet(h: &mut Hurt<'_, '_>) {
             }
         });
     }
-    #[allow(clippy::cast_precision_loss)]
     let failure = (count - 1) as f32 / 5.0;
     if h.env.random.next_float() < failure {
         return;

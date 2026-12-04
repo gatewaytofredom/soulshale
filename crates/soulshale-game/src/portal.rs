@@ -7,6 +7,13 @@
 //! (the entry portal), the world it arrives in finds or builds the exit. The server moves the
 //! player between the two.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{BlockPos, ChunkPos, Direction, Vec3};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BlockState, ids};
@@ -765,7 +772,6 @@ pub fn height_at(level: &Level, kind: HeightmapKind, x: i32, z: i32) -> i32 {
     let Some(map) = chunk.chunk.heightmaps().get(kind) else {
         return level.min_y();
     };
-    #[allow(clippy::cast_sign_loss, clippy::as_conversions)]
     let relative = map.get((x & 15) as u32, (z & 15) as u32) as i32;
     relative + chunk.chunk.min_y()
 }
@@ -1053,7 +1059,6 @@ pub fn is_exit_portal_at(level: &Level, center: BlockPos) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

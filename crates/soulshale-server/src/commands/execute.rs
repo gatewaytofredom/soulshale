@@ -2,6 +2,11 @@
 //! change or fork the source, `store` callbacks, and the conditions, both as modifiers and as
 //! the command at the end of a chain.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, Vec3};
@@ -87,7 +92,6 @@ pub(crate) fn store(store: &Store, env: &mut Env<'_>, success: bool, result: i32
 
 /// Java's narrowing of the scaled value: `(int)`, `(float)`, `(short)(int)`, `(long)`,
 /// `(byte)(int)`.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn number_tag(ty: NumType, v: f64) -> Tag {
     match ty {
         NumType::Int => Tag::Int(v as i32),
@@ -171,7 +175,6 @@ fn wrap_degrees(v: f32) -> f32 {
 }
 
 /// `CommandSourceStack.facing(Vec3)`.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn facing(source: &CommandSource, at: Vec3) -> CommandSource {
     let from = source.anchor_pos();
     let (xd, yd, zd) = (at.x - from.x, at.y - from.y, at.z - from.z);
@@ -500,9 +503,7 @@ pub(crate) fn modify(
 }
 
 fn floor(v: f64) -> i32 {
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
-    let f = v.floor().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
-    f
+    v.floor().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
 /// `Level.getHeight(heightmap, x, z)`.
@@ -828,7 +829,6 @@ fn summon_one(
         if stack.is_empty() {
             return Err(duplicate());
         }
-        #[allow(clippy::cast_possible_truncation)]
         let short = |name: &str, default: i16| {
             nbt.get(name)
                 .and_then(Tag::as_i64)

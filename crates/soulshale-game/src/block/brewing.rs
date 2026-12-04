@@ -2,6 +2,11 @@
 //! A brew takes 400 ticks and one use of fuel (blaze powder gives 20 uses); the recipes are the
 //! data driven `brewing` recipes of 26.3.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
@@ -118,7 +123,6 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
     };
     let speed = match (speed, crate::player::play::game_data()) {
         (Some(s), Some(d)) => d.recipes.resolve_float(&s),
-        #[allow(clippy::cast_possible_truncation)]
         (Some(s), None) => s.as_f64().map_or(1.0, |s| s as f32),
         (None, _) => 1.0,
     };
@@ -321,7 +325,6 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     } else if brewable && stand.fuel > 0 {
         let speed = if stand.speed > 0.0 { stand.speed } else { 1.0 };
         stand.fuel -= 1;
-        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
         let time = (400.0 / speed).ceil() as i32;
         stand.brew_time = time;
         stand.total_brew_time = time;

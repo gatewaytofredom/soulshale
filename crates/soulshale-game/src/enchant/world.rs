@@ -5,6 +5,11 @@
 //! `spawn_particles`. The effects that need the level wait in a [`EnchantAction`]
 //! (`WorldAction::Enchant`) until the level is at hand.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -21,7 +26,6 @@ use crate::level::Level;
 use crate::level::explosion::{BlockInteraction, CustomExplosion, ExplosionLook, ExplosionStyle};
 use crate::level::particles::Particle;
 
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn f32_of(v: &Value) -> Option<f32> {
     v.as_f64().map(|v| v as f32)
 }
@@ -101,7 +105,6 @@ impl FloatProvider {
     }
 
     /// `sample(random)`.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     pub fn sample(&self, random: &mut dyn FloatRandom) -> f32 {
         match *self {
             FloatProvider::Constant(v) => v,
@@ -974,7 +977,6 @@ pub fn apply(level: &mut Level, a: &EnchantAction) -> Option<EntityId> {
         }
         WorldEffect::ReplaceDisk(disk) => {
             let center = offset(block_of(a.pos), disk.change.offset);
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let (dist, height) = (
                 disk.radius.calculate(a.level) as i32,
                 disk.height.calculate(a.level) as i32,

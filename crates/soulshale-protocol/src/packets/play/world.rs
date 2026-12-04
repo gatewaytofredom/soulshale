@@ -506,7 +506,7 @@ pub mod serverbound {
     /// signed with `title` when present.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct EditBook {
-        #[allow(missing_docs)]
+        #[allow(missing_docs, reason = "the inventory slot, named by the field")]
         pub slot: i32,
         /// At most 100 pages of at most 1024 characters.
         pub pages: Vec<String>,

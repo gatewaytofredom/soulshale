@@ -2,15 +2,21 @@
 //! herds that attack players, flee from repellents and outnumbering piglins, breed with
 //! crimson fungi and turn into zoglins outside the Nether.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
-use super::{SpawnContext, State, convert_to, make_sound, nbt_bool, nbt_int, state, state_mut};
+use super::{SpawnContext, convert_to, make_sound, nbt_bool, nbt_int, state, state_mut};
 use crate::level::Level;
 use crate::mob::animal::Interaction;
-use crate::mob::brain::behavior::{self as bh, Behavior, Spec, for_manhattan};
+use crate::mob::brain::behavior::{self as bh, Spec, for_manhattan};
 use crate::mob::brain::{
     self, Activity, ActivitySpec, Brain, BrainSpec, MemValue, MemoryType as M, SensorKind,
     brain_ref, sensing,
@@ -376,7 +382,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     }
     let m = t.mob();
     let expected = if m.baby { 0.5 } else { 6.0 };
-    #[allow(clippy::float_cmp)]
+    #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
     if m.attrs.attack_damage != expected && !m.effects.has(crate::effect::MobEffect::STRENGTH) {
         age_boundary(m);
     }
@@ -399,12 +405,9 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
 
 /// `HoglinBase.hurtAndThrowTarget`.
 fn hurt_and_throw(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
-    #[allow(clippy::cast_possible_truncation)]
     let attack = t.mob_ref().attrs.attack_damage as f32;
-    #[allow(clippy::cast_possible_truncation)]
     let whole = attack as i32;
     let damage = if !t.mob_ref().baby && whole > 0 {
-        #[allow(clippy::cast_precision_loss)]
         let extra = t.env.random.next_int_bounded(whole) as f32;
         attack / 2.0 + extra
     } else {
@@ -435,7 +438,6 @@ pub fn throw_target(t: &mut Tick<'_, '_>, target: EntityId) {
     };
     let (xd, zd) = (them.x - me.x, them.z - me.z);
     let r = &mut *t.env.random;
-    #[allow(clippy::cast_precision_loss)]
     let angle = (r.next_int_bounded(21) - 10) as f32;
     let horizontal = effective * f64::from(r.next_float() * 0.5 + 0.2);
     let len = (xd * xd + zd * zd).sqrt();
@@ -624,6 +626,3 @@ pub fn can_be_hunted(m: &MobData) -> bool {
 pub fn is_near_repellent(m: &MobData, pos: BlockPos) -> bool {
     near_repellent(m, pos)
 }
-
-#[allow(dead_code)]
-fn _state(_: &State, _: Behavior) {}

@@ -4,6 +4,12 @@
 //! snow, doors (`OpenDoorGoal`, `BreakDoorGoal`) and breaking blocks (`RemoveBlockGoal`, the
 //! zombies' turtle egg trampling).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -314,7 +320,6 @@ fn door_can_use(t: &mut Tick<'_, '_>, door: &mut DoorState) -> bool {
 }
 
 /// `DoorInteractGoal.start`.
-#[allow(clippy::cast_possible_truncation)]
 fn door_start(t: &Tick<'_, '_>, door: &mut DoorState) {
     let p = t.pos();
     door.passed = false;
@@ -323,7 +328,6 @@ fn door_start(t: &Tick<'_, '_>, door: &mut DoorState) {
 }
 
 /// `DoorInteractGoal.tick`: passed once the mob is on the other side.
-#[allow(clippy::cast_possible_truncation)]
 fn door_tick(t: &Tick<'_, '_>, door: &mut DoorState) {
     let p = t.pos();
     let x = (f64::from(door.pos.x) + 0.5 - p.x) as f32;
@@ -784,9 +788,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut MoveGoal) {
 
 /// `BreakDoorGoal`'s crack stage: `(int) ((float) breakTime / doorBreakTime * 10.0F)`.
 pub fn break_progress(break_time: i32, total: i32) -> i32 {
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-    let progress = (break_time as f32 / total as f32 * 10.0) as i32;
-    progress
+    (break_time as f32 / total as f32 * 10.0) as i32
 }
 
 /// `swingForAttack` when not swinging: the arm swing animation.

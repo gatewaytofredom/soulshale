@@ -3,6 +3,11 @@
 //! random stroll, `DoNothing`, `RunOne`) are the brain's own; the warden's plug in as
 //! [`FamBehavior::Warden`] and its entity sensor as [`FamSensor::Warden`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
@@ -613,7 +618,6 @@ fn sonic_boom_tick(t: &mut Tick<'_, '_>) {
         Vec3::new(delta.x / len, delta.y / len, delta.z / len)
     };
     // The beam: one particle per block from the chest to the target's eyes and beyond.
-    #[allow(clippy::cast_possible_truncation)]
     let steps = len.floor() as i32 + 7;
     for i in 1..steps {
         let at = source + n * f64::from(i);

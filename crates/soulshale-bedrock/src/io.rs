@@ -42,7 +42,7 @@ macro_rules! read_le {
     ($($name:ident: $t:ty),*) => {
         $(
             /// Reads a little-endian value.
-            #[allow(dead_code)]
+            #[allow(dead_code, reason = "the macro generates a reader per type; not every one is used")]
             pub fn $name(&mut self) -> Result<$t> {
                 Ok(<$t>::from_le_bytes(self.array()?))
             }

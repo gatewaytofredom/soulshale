@@ -3,6 +3,13 @@
 //! power-of-two cell lines. Entities inside such a shape stop at its inner cell lines, so the
 //! grid (not only its boxes) decides how far they move.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -168,11 +175,7 @@ fn create(b: [f64; 6]) -> Option<Shape> {
     }
     // `CubeVoxelShape` over `CubePointRange`s: the lines `i / n`.
     let n = bits.map(|v| 1_usize << v);
-    let coords = n.map(|n| {
-        #[allow(clippy::cast_precision_loss)]
-        (0..=n).map(|i| i as f64 / n as f64).collect::<Vec<_>>()
-    });
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let coords = n.map(|n| (0..=n).map(|i| i as f64 / n as f64).collect::<Vec<_>>());
     let range = |a: usize| {
         let f = |v: f64| (v * n[a] as f64 + 0.5).floor() as usize;
         f(b[a])..f(b[a + 3])

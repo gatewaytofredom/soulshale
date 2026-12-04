@@ -247,6 +247,7 @@ impl ProtoChunk {
             self.end_dense(spare);
             return;
         };
+        #[allow(clippy::expect_used, reason = "`columns` was read just above")]
         let columns = self.columns.take().expect("column blocks");
         *spare = columns.states;
         for section in &mut self.sections {
@@ -1128,9 +1129,5 @@ impl ProtoChunk {
 pub fn void_air() -> BlockState {
     use std::sync::OnceLock;
     static VOID_AIR: OnceLock<BlockState> = OnceLock::new();
-    *VOID_AIR.get_or_init(|| {
-        BlockId::by_name("minecraft:void_air")
-            .expect("void_air")
-            .default_state()
-    })
+    *VOID_AIR.get_or_init(|| soulshale_data::block::ids::VOID_AIR.default_state())
 }

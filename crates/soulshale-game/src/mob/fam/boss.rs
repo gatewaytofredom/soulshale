@@ -3,6 +3,11 @@
 //! dispatch. Some boss hooks are called directly by the mob tick (`filter_hurt`,
 //! `tick_death`, `ai_step_override`, `move_control`) and are not repeated here.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -113,7 +118,6 @@ impl FamilyHooks for Hooks {
         let cost = f64::from(crate::mob::light_magic_value(level, env, pos) - 0.5);
         if guardian(kind) && crate::mob::is_water(level.block(pos)) {
             // `Guardian.getWalkTargetValue`: water first, lit water preferred.
-            #[allow(clippy::cast_possible_truncation)]
             let v = 10.0_f32 + cost as f32;
             return f64::from(v);
         }

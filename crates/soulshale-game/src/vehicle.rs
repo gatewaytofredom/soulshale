@@ -3,6 +3,11 @@
 //! boat on its own client (`move_vehicle`, `paddle_boat`); the server only checks and applies
 //! those moves (see [`crate::riding`]).
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::{ceil, floor};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -299,9 +304,8 @@ fn ground_friction(level: &Level, aabb: &Aabb) -> f32 {
             }
         }
     }
-    #[allow(clippy::cast_precision_loss)]
-    let f = friction / count as f32;
-    f
+
+    friction / count as f32
 }
 
 /// `getWaterLevelAbove`.
@@ -322,13 +326,11 @@ fn water_level_above(level: &Level, aabb: &Aabb, last_yd: f64) -> f32 {
             }
         }
         if height < 1.0 {
-            #[allow(clippy::cast_precision_loss)]
             return y as f32 + height;
         }
     }
-    #[allow(clippy::cast_precision_loss)]
-    let r = (y1 + 1) as f32;
-    r
+
+    (y1 + 1) as f32
 }
 
 /// `getStatus`.
@@ -1117,7 +1119,6 @@ pub(crate) fn blocks_boat(
 /// within its block interaction range, facing like the player, unless a pickable entity holds
 /// the player's eyes or the boat would collide with blocks, entities or the world border.
 /// Returns whether the item was used (the stack shrinks unless `infinite`).
-#[allow(clippy::too_many_arguments)]
 pub fn use_boat_item(
     level: &Level,
     ents: &mut Entities,

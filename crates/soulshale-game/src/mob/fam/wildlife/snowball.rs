@@ -3,6 +3,11 @@
 //! in water, go through End gateways, ride bubble columns and stop at the first block or entity they hit. A
 //! snowball breaks there; blazes take 3 damage, everything else a damage-free hit.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, Vec3};
 use soulshale_config::GameMode;
@@ -156,7 +161,6 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
     };
     // `updateRotation`.
     let sd = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let new_rot = Rotation {
         y_rot: lerp_rotation(rot.y_rot, crate::mob::atan2_deg(v.x, v.z) as f32),
         x_rot: lerp_rotation(rot.x_rot, crate::mob::atan2_deg(v.y, sd) as f32),

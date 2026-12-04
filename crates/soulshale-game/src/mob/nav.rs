@@ -1,6 +1,12 @@
 //! `GroundPathNavigation` and the mob controls (`MoveControl`, `LookControl`, `JumpControl`,
 //! `BodyRotationControl`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::wrap_degrees_f;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -181,7 +187,6 @@ impl Navigation {
     /// range and the length (`updatePathfinderMaxVisitedNodes`).
     pub fn set_required_path_length(&mut self, length: f32, follow_range: f64) {
         self.required_path_length = length;
-        #[allow(clippy::cast_possible_truncation)]
         let max = (follow_range as f32).max(length);
         self.max_visited_nodes = soulshale_base::math::floor(f64::from(max * 16.0));
     }
@@ -345,7 +350,6 @@ fn path_mob(t: &Tick<'_, '_>) -> PathMob {
         width: dims.width,
         height: dims.height,
         on_ground: t.on_ground(),
-        #[allow(clippy::cast_possible_truncation)]
         max_up_step: m.attrs.step_height as f32,
         max_fall_distance: super::living::max_fall_distance(t),
         in_water: m.fluids.in_water(),
@@ -457,11 +461,9 @@ fn create_path_limited(
     }
     let mob = path_mob(t);
     let m = t.mob_ref();
-    #[allow(clippy::cast_possible_truncation)]
     let max_len = max_path_length
         .unwrap_or_else(|| (m.attrs.follow_range as f32).max(m.nav.required_path_length));
     let budget = i32::try_from(t.cx.path_budget).unwrap_or(i32::MAX);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let max_nodes = (m.nav.max_visited_nodes as f32 * m.nav.max_visited_nodes_multiplier) as i32;
     let search = Search {
         max_path_length: max_len,
@@ -1040,7 +1042,6 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
                 (f64::from(end.y) + p.y) / 2.0,
                 (f64::from(end.z) + p.z) / 2.0,
             );
-            #[allow(clippy::cast_precision_loss)]
             let distance = (path.nodes.len() - path.next) as f64;
             let dx = f64::from(pos.x) + 0.5 - middle.x;
             let dy = f64::from(pos.y) + 0.5 - middle.y;
@@ -1278,7 +1279,10 @@ fn follow_the_path(t: &mut Tick<'_, '_>) {
 }
 
 /// `shouldTargetNextNodeInDirection`.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
+#[allow(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "Java's negated comparison, which lets NaN through like Vanilla"
+)]
 fn should_target_next_node(t: &Tick<'_, '_>, mob: Vec3, next_entity_pos: Vec3) -> bool {
     let Some(path) = &t.mob_ref().nav.path else {
         return false;
@@ -1344,7 +1348,6 @@ fn do_stuck_detection(t: &mut Tick<'_, '_>, mob_pos: Vec3) {
             0.0
         };
     }
-    #[allow(clippy::cast_precision_loss)]
     let timer = nav.timeout_timer as f64;
     if nav.timeout_limit > 0.0 && timer > nav.timeout_limit * 3.0 {
         nav.reset_stuck_timeout();
@@ -1500,9 +1503,7 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
     let ctl = t.mob_ref().move_ctl;
     match ctl.operation {
         Operation::Strafe => {
-            #[allow(clippy::cast_possible_truncation)]
             let speed = speed_attr as f32;
-            #[allow(clippy::cast_possible_truncation)]
             let modified = ctl.speed_modifier as f32 * speed;
             let mut xa = ctl.strafe_forwards;
             let mut za = ctl.strafe_right;
@@ -1543,14 +1544,12 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
                 t.mob().zza = 0.0;
                 return;
             }
-            #[allow(clippy::cast_possible_truncation)]
             let y_rot_d = atan2_deg(zd, xd) as f32 - 90.0;
             let mut rot = t.core().rot();
             rot.y_rot = rotlerp(rot.y_rot, y_rot_d, 90.0);
             t.core_mut().set_rot(rot);
             let width = t.core().dims().width;
             let step = t.mob_ref().attrs.step_height;
-            #[allow(clippy::cast_possible_truncation)]
             set_speed(t, (ctl.speed_modifier * speed_attr) as f32);
             let pos = t.block_pos();
             let state = t.level.block(pos);
@@ -1568,7 +1567,6 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
             }
         }
         Operation::Jumping => {
-            #[allow(clippy::cast_possible_truncation)]
             set_speed(t, (ctl.speed_modifier * speed_attr) as f32);
             let fluid = {
                 let m = t.mob_ref();
@@ -1586,7 +1584,6 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
 
 /// `Mth.atan2(y, x) * Mth.RAD_TO_DEG` as a float (the controls' angle maths; decompilers
 /// print the constant as `180.0F / (float) Math.PI`).
-#[allow(clippy::cast_possible_truncation)]
 fn atan2_deg_f(y: f64, x: f64) -> f32 {
     atan2_deg(y, x) as f32
 }
@@ -1624,7 +1621,6 @@ fn tick_flying_move_control(t: &mut Tick<'_, '_>, max_turn: i32, hovers: bool) {
     } else {
         attrs.flying_speed
     };
-    #[allow(clippy::cast_possible_truncation)]
     let speed = (ctl.speed_modifier * base) as f32;
     // `Mob.setSpeed` also sets the forward input.
     {
@@ -1635,7 +1631,6 @@ fn tick_flying_move_control(t: &mut Tick<'_, '_>, max_turn: i32, hovers: bool) {
     let sd = (xd * xd + zd * zd).sqrt();
     if yd.abs() > f64::from(1.0e-5_f32) || sd.abs() > f64::from(1.0e-5_f32) {
         let x_rot_d = -atan2_deg_f(yd, sd);
-        #[allow(clippy::cast_precision_loss)]
         let max = max_turn as f32;
         rot.x_rot = clamp_x_rot(rotlerp(rot.x_rot, x_rot_d, max));
         t.mob().yya = if yd > 0.0 { speed } else { -speed };
@@ -1675,20 +1670,17 @@ fn tick_smooth_swimming_move_control(
     }
     let y_rot_d = atan2_deg_f(zd, xd) - 90.0;
     let mut rot = t.core().rot();
-    #[allow(clippy::cast_precision_loss)]
     {
         rot.y_rot = rotlerp(rot.y_rot, y_rot_d, max_turn_y as f32);
     }
     rot.y_head_rot = rot.y_rot;
     t.mob().y_body_rot = rot.y_rot;
-    #[allow(clippy::cast_possible_truncation)]
     let speed = (ctl.speed_modifier * movement_speed(t)) as f32;
     if in_water {
         // `setSpeed` sets the forward input; it is overwritten below.
         t.mob().speed = speed * in_water_speed;
         let horizontal = (xd * xd + zd * zd).sqrt();
         if yd.abs() > f64::from(1.0e-5_f32) || horizontal.abs() > f64::from(1.0e-5_f32) {
-            #[allow(clippy::cast_precision_loss)]
             let max = max_turn_x as f32;
             let x_rot_d = wrap_degrees_f(-atan2_deg_f(yd, horizontal)).clamp(-max, max);
             rot.x_rot = rotate_towards(rot.x_rot, x_rot_d, 5.0);
@@ -1828,7 +1820,6 @@ fn tick_smooth_swimming_look_control(t: &mut Tick<'_, '_>, max_y_rot: i32) {
     }
     let body = t.mob_ref().y_body_rot;
     let diff = wrap_degrees_f(rot.y_head_rot - body);
-    #[allow(clippy::cast_precision_loss)]
     let max = max_y_rot as f32;
     if diff < -max {
         t.mob().y_body_rot -= 4.0;
@@ -1867,7 +1858,6 @@ pub fn tick_body_rotation(t: &mut Tick<'_, '_>) {
     } else {
         m.body.head_stable_time += 1;
         if m.body.head_stable_time > 10 {
-            #[allow(clippy::cast_precision_loss)]
             let fraction = ((m.body.head_stable_time - 10) as f32 / 10.0).clamp(0.0, 1.0);
             let remaining = max * (1.0 - fraction);
             m.y_body_rot = rotate_if_necessary(m.y_body_rot, rot.y_head_rot, remaining);

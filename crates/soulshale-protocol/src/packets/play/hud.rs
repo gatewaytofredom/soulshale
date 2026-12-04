@@ -384,7 +384,6 @@ pub struct ShowDialog {
 pub struct ClearDialog;
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 

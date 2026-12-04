@@ -99,7 +99,6 @@ pub fn remove_entities(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     }
     let owner = entity.as_ref().uuid();
     let p = entity.as_ref().pos();
-    #[allow(clippy::cast_lossless)]
     let pos = Vec3::new(p.x, p.y + f64::from(0.7_f32), p.z);
     for tag in [
         std::mem::take(&mut shoulders.left),

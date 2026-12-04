@@ -3,6 +3,12 @@
 //! random), the damage, and the break feedback (`LivingEntity.onEquippedItemBroken`: an entity
 //! event per slot that makes clients play the stack's `break_sound` with item particles).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::EntityEvent;
 
@@ -109,16 +115,13 @@ mod tests {
             .collect();
         let kept = draws.iter().filter(|&&f| f >= 0.75).count();
         let mut r = LegacyRandom::new(42);
-        #[allow(clippy::cast_precision_loss)]
         let expected = kept as f32;
         assert_eq!(remove_binomial(0.75, &mut r, 4.0), expected);
         // 200 points at 1/2: floor(100) + gaussian * sqrt(50), rounded.
         let mut g = LegacyRandom::new(7);
         let gauss = soulshale_base::random::RandomSource::next_gaussian(&mut g);
-        #[allow(clippy::cast_possible_truncation)]
         let drop = (100.0 + gauss * 50f64.sqrt() + 0.5).floor() as i32;
         let mut r = LegacyRandom::new(7);
-        #[allow(clippy::cast_precision_loss)]
         let want = 200.0 - drop.clamp(0, 200) as f32;
         assert_eq!(remove_binomial(0.5, &mut r, 200.0), want);
         assert_eq!(break_event(EquipmentSlot::Body), 65);

@@ -4,6 +4,14 @@
 //! It flies with the shared `FlyingPathNavigation` and `FlyingMoveControl(this, 10, false)`;
 //! it also steers itself towards its target in `aiStep`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::OnceLock;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
@@ -823,7 +831,6 @@ pub fn ai_step_before(t: &mut Tick<'_, '_>) {
     }
     t.set_velocity(v);
     if v.x * v.x + v.z * v.z > 0.05 {
-        #[allow(clippy::cast_possible_truncation)]
         let y_rot = atan2_deg(v.z, v.x) as f32 - 90.0;
         let mut rot = t.core().rot();
         rot.y_rot = y_rot;
@@ -867,7 +874,6 @@ fn head_pos(t: &Tick<'_, '_>, index: usize) -> Vec3 {
     if index == 0 {
         return Vec3::new(p.x, y, p.z);
     }
-    #[allow(clippy::cast_precision_loss)]
     let angle =
         (t.mob_ref().y_body_rot + 180.0 * (index as f32 - 1.0)) * (std::f32::consts::PI / 180.0);
     let cos = f64::from(soulshale_base::math::cos(f64::from(angle)));
@@ -908,7 +914,7 @@ fn perform_ranged_attack(t: &mut Tick<'_, '_>, head: usize, at: Vec3, dangerous:
 }
 
 /// `new WitherSkull(level, mob, direction)` at `pos`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_skull(
     level: &Level,
     ents: &mut Entities,
@@ -1188,6 +1194,7 @@ fn sync_bar(t: &mut Tick<'_, '_>) {
     });
     // `setCustomName` / `readAdditionalSaveData`: the bar shows `getDisplayName`.
     let name = crate::mob::combat::mob_name(t.mob_ref());
+    #[allow(clippy::expect_used, reason = "the bar was inserted just above")]
     let bar = t.cx.boss_bars.get_mut(&id).expect("inserted above");
     bar.set_name(name, t.env.out);
     bar.sync_players(&wanted, t.env.out);
@@ -1379,9 +1386,7 @@ pub struct Skull {
 /// `ProjectileUtil.rotateTowardsMovement(this, 0.2F)`.
 fn rotate_towards_movement(rot: &mut Rotation, v: Vec3) {
     let hd = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let x_target = (atan2_deg(v.y, hd) as f32) - 90.0;
-    #[allow(clippy::cast_possible_truncation)]
     let y_target = (atan2_deg(v.z, v.x) as f32) + 90.0;
     let lerp = |old: f32, new: f32| {
         let mut old = old;
@@ -1453,7 +1458,6 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
     let to = pos + velocity;
     let block_hit = physics::clip(t.level as &dyn Blocks, pos, to);
     let end = block_hit.map_or(to, |(_, p)| p);
-    #[allow(clippy::cast_precision_loss)]
     let margin = f64::from(((skull.tick_count - 2) as f32 / 20.0).clamp(0.0, 0.3));
     let area = aabb
         .expand_towards(velocity.x, velocity.y, velocity.z)

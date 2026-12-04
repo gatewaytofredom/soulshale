@@ -3,6 +3,13 @@
 //! `createResolverForChunk`) and the biome step of chunk generation
 //! (`ChunkGenerator.doCreateBiomes`, `ChunkAccess`/`LevelChunkSection.fillBiomesFromNoise`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use serde_json::Value;
 use soulshale_chunk::BiomeId;
 use soulshale_datapack::LoadedPacks;
@@ -153,7 +160,6 @@ impl BiomeSource {
                     .ok_or_else(|| Error::new("checkerboard biome source: scale not in 0..=62"))?;
                 Ok(Self::Checkerboard {
                     biomes,
-                    #[allow(clippy::cast_possible_truncation)]
                     shift: scale as u32 + 2,
                 })
             }
@@ -227,7 +233,6 @@ impl BiomeSource {
     /// samples the six climate functions over the whole quart grid first (`sampleVolume`, in
     /// `Climate.Sampler` order), then answers per quart from the buffers; the other sources
     /// resolve per quart.
-    #[allow(clippy::too_many_arguments)]
     pub fn create_resolver_for_chunk<'a>(
         &'a self,
         program: &'a Program,

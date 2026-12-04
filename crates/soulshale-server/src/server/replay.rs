@@ -1268,7 +1268,7 @@ impl Server {
     }
 
     /// A recorded player joins the replay world like a player with saved data.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn replay_join(
         &mut self,
         world: WorldId,
@@ -1358,7 +1358,6 @@ impl Server {
 
 /// The replayed clients of one tick in the replay world: each answers the teleport the server
 /// waits for, reports the world loaded in its first tick, then sends its recorded packets.
-#[allow(clippy::type_complexity)]
 fn client_side(
     w: &mut crate::world::ServerWorld,
     bots: &[(String, u128, Arc<soulshale_protocol::InboundSender>, bool)],

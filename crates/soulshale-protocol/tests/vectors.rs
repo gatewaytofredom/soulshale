@@ -2,8 +2,6 @@
 //! clients joining, walking, turning, sneaking and leaving): every captured body must decode
 //! with our play decoders and encode back to the same bytes.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::path::Path;
 
 use soulshale_protocol::sets::ClientboundPlay;

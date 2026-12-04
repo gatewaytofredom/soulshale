@@ -3205,7 +3205,9 @@ impl Chunks {
                 let unloaded_index = ((pos.z - center.z + 1) * 3 + (pos.x - center.x + 1)) as usize;
                 let area: [Option<&soulshale_chunk::Chunk>; 9] =
                     std::array::from_fn(|i| around[i].as_ref().map(|c| &c.chunk));
-                let mut light = around[4].as_ref().map(|c| c.chunk.light().clone()).unwrap();
+                let Some(mut light) = around[4].as_ref().map(|c| c.chunk.light().clone()) else {
+                    continue;
+                };
                 if !soulshale_chunk::light::forget_unkept_light(&mut light, &area, unloaded_index) {
                     continue;
                 }
@@ -3250,7 +3252,9 @@ impl Chunks {
                 let loaded_index = ((pos.z - center.z + 1) * 3 + (pos.x - center.x + 1)) as usize;
                 let area: [Option<&soulshale_chunk::Chunk>; 9] =
                     std::array::from_fn(|i| around[i].as_ref().map(|c| &c.chunk));
-                let mut light = around[4].as_ref().map(|c| c.chunk.light().clone()).unwrap();
+                let Some(mut light) = around[4].as_ref().map(|c| c.chunk.light().clone()) else {
+                    continue;
+                };
                 let restored =
                     soulshale_chunk::light::restore_kept_light(&mut light, &area, loaded_index);
                 drop(around);

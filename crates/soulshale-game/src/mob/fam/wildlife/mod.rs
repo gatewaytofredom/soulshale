@@ -403,7 +403,7 @@ pub(crate) fn load_ageable(m: &mut MobData, tag: &Compound) {
 
 /// A UUID as an int array.
 pub(crate) fn uuid_ints(uuid: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let v = vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,
@@ -1474,15 +1474,15 @@ pub(crate) fn water_travel(t: &mut Tick<'_, '_>, input: Vec3, speed: f32, sink: 
 
 /// Writes a var long (`LONG` serializer).
 fn write_varlong(out: &mut Vec<u8>, value: i64) {
-    #[allow(clippy::cast_sign_loss)]
+    #[allow(clippy::cast_sign_loss, reason = "Java's primitive cast")]
     let mut v = value as u64;
     loop {
         if v & !0x7F == 0 {
-            #[allow(clippy::cast_possible_truncation)]
+            #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
             out.push(v as u8);
             return;
         }
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         out.push((v as u8 & 0x7F) | 0x80);
         v >>= 7;
     }

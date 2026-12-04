@@ -48,7 +48,10 @@ pub fn lerp2_f(a1: f32, a2: f32, x00: f32, x10: f32, x01: f32, x11: f32) -> f32 
 }
 
 /// `Mth.lerp3(float…)`.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "mirrors the parameters of Vanilla's `Mth.lerp3`"
+)]
 #[inline]
 pub fn lerp3_f(
     a1: f32,

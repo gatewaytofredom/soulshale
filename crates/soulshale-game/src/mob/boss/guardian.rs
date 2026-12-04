@@ -1,6 +1,11 @@
 //! Guardians and elder guardians (`Guardian`, `ElderGuardian`): swimming, the beam attack,
 //! thorns and the elders' mining fatigue.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -751,13 +756,11 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
     let delta = ctl.wanted - p;
     let length = delta.length();
     let (xd, yd, zd) = (delta.x / length, delta.y / length, delta.z / length);
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot_d = atan2_deg(delta.z, delta.x) as f32 - 90.0;
     let mut rot = t.core().rot();
     rot.y_rot = rotlerp(rot.y_rot, y_rot_d, 90.0);
     t.core_mut().set_rot(rot);
     t.mob().y_body_rot = rot.y_rot;
-    #[allow(clippy::cast_possible_truncation)]
     let target_speed = (ctl.speed_modifier * t.mob_ref().attrs.movement_speed) as f32;
     let new_speed = {
         let m = t.mob();
@@ -1023,7 +1026,6 @@ pub fn in_water_spawn_position_ok(level: &Level, pos: BlockPos) -> bool {
 
 /// `Math.sin` and `Math.cos` of `yRot * (float)(Math.PI / 180.0)`.
 fn java_sin_cos(y_rot: f32) -> (f64, f64) {
-    #[allow(clippy::cast_possible_truncation)]
     let rad = f64::from(y_rot * (std::f64::consts::PI / 180.0) as f32);
     (rad.sin(), rad.cos())
 }

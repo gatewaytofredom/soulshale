@@ -1,6 +1,12 @@
 //! The server as a plugin sees it: [`Server`] for thread-safe calls, [`Ctx`] for the owner of
 //! the current call, and the scheduler.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::path::PathBuf;
@@ -419,7 +425,6 @@ impl Server {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn submit(
         &self,
         owner: abi::Owner,
@@ -1157,6 +1162,10 @@ impl Ctx<'_> {
     /// # Panics
     ///
     /// Never after `load`: contexts only exist in calls from the host.
+    #[allow(
+        clippy::expect_used,
+        reason = "contexts are only handed to the plugin in host calls after `load` (documented)"
+    )]
     pub fn server(&self) -> Server {
         Server::get().expect("contexts only exist after load")
     }
@@ -1398,7 +1407,6 @@ impl Ctx<'_> {
 
     /// A player's game mode. Since ABI 1.5.
     pub fn game_mode(&mut self, world: World, player: Uuid) -> Result<GameMode, Error> {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         self.player_prop(world, player, abi::player_prop::GAME_MODE)
             .map(|m| GameMode::from_abi(m as u32))
     }

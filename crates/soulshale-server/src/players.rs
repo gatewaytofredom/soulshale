@@ -2,6 +2,11 @@
 //! network layer hands over connections; the handlers themselves live in
 //! `soulshale_game::player`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_game::entities::PERSISTENT_DATA;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
@@ -523,7 +528,7 @@ impl WorldPlayers {
 
     /// `placeNewPlayer`: spawns the player and sends the join sequence. The player is already
     /// in the global player list. `fresh_spawn` is where a new player lands.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn join(
         &mut self,
         entities: &mut Entities,
@@ -782,7 +787,7 @@ impl WorldPlayers {
 
     /// Handles the queued packets of all players (Vanilla handles them between ticks), applies
     /// their effects to the entities and moves chunk views.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn handle_packets(
         &mut self,
         level: &mut Level,
@@ -2198,7 +2203,6 @@ pub fn player_actor(
         leads_mobs: false,
         ranges: soulshale_game::player::play::interaction_ranges(inventory, game_mode),
         own_mining: soulshale_game::player::play::own_mining(&effects.modifiers),
-        #[allow(clippy::cast_possible_truncation)]
         luck: effects.attribute(soulshale_game::effect::attribute::Attribute::LUCK, 0.0) as f32,
     }
 }

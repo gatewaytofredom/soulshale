@@ -395,12 +395,12 @@ impl Raid {
     /// `findRandomSpawnPos(level, maxTries)`.
     fn find_random_spawn_pos(&mut self, level: &Level, max_tries: i32) -> Option<BlockPos> {
         let seconds = self.raid_cooldown_ticks / 20;
-        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
         let how_far = 0.22_f32 * seconds as f32 - 0.24;
         let start_angle = self.random.next_float() * std::f32::consts::TAU;
         let far_floor = soulshale_base::math::floor(f64::from(how_far));
         for i in 0..max_tries {
-            #[allow(clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let angle = start_angle + std::f32::consts::PI * i as f32 / 8.0;
             let cos = soulshale_base::math::cos(f64::from(angle));
             let sin = soulshale_base::math::sin(f64::from(angle));
@@ -694,7 +694,7 @@ impl Raids {
     /// `pos` starts or grows a raid. `can_start` is `EnvironmentAttributes.CAN_START_RAID`
     /// there. Returns the raid id and whether the omen was absorbed before the first wave
     /// (`RAID_TRIGGER` and `RAID_OMEN` for the player).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn create_or_extend_raid(
         &mut self,
         ents: &Entities,
@@ -719,7 +719,7 @@ impl Raids {
         for r in &posses {
             total = total + Vec3::new(f64::from(r.pos.x), f64::from(r.pos.y), f64::from(r.pos.z));
         }
-        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
         let center = if posses.is_empty() {
             pos
         } else {
@@ -786,7 +786,7 @@ fn int(tag: &Compound, key: &str) -> Option<i32> {
 }
 
 fn uuid_ints(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     Tag::IntArray(vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,
@@ -797,7 +797,7 @@ fn uuid_ints(uuid: u128) -> Tag {
 
 fn uuid_of(tag: &Tag) -> Option<u128> {
     match tag {
-        #[allow(clippy::cast_sign_loss)]
+        #[allow(clippy::cast_sign_loss, reason = "Java's primitive cast")]
         Tag::IntArray(v) if v.len() == 4 => Some(
             (u128::from(v[0] as u32) << 96)
                 | (u128::from(v[1] as u32) << 64)
@@ -929,7 +929,7 @@ impl Raid {
                         self.update_players(valid, cx.out);
                     }
                     self.raid_cooldown_ticks -= 1;
-                    #[allow(clippy::cast_precision_loss)]
+                    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
                     let progress =
                         ((300 - self.raid_cooldown_ticks) as f32 / 300.0).clamp(0.0, 1.0);
                     self.bar.set_progress(progress, cx.out);

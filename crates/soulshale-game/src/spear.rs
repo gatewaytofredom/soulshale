@@ -9,6 +9,12 @@
 //!
 //! Not ported: dragon parts as targets.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::borrow::Cow;
 
 use soulshale_base::{Aabb, Vec3};
@@ -560,7 +566,6 @@ fn knockback_amount(
     weapon: &ItemStack,
     source: &DamageSource,
 ) -> f32 {
-    #[allow(clippy::cast_possible_truncation)]
     let base = if ents.player(attacker).is_some() {
         player_attribute(ents, attacker, "minecraft:attack_knockback", 0.0, 0.0, 5.0) as f32
     } else {
@@ -618,7 +623,7 @@ pub struct Stab {
 /// `stabAttack(slot, target, baseDamage, dealsDamage, dealsKnockback, dismounts)` of a mob
 /// (`LivingEntity`) or a player (`Player`): whether the target was affected. `weapon` is the
 /// item in `slot`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn stab_attack(
     level: &Level,
     ents: &mut Entities,
@@ -691,7 +696,7 @@ pub fn stab_attack(
 /// `Player.stabAttack`: a jab (the item not in use in `slot`) scales the damage by the attack
 /// strength; an affected target gets the magic crit, the weapon's use and durability
 /// (`itemAttackInteraction`), the damage statistic and 0.1 exhaustion.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn player_stab_attack(
     level: &Level,
     ents: &mut Entities,
@@ -835,7 +840,7 @@ fn remember_stabbed(ents: &mut Entities, id: EntityId, target: EntityId, now: i6
 
 /// `KineticWeapon.damageEntities(stack, ticksRemaining, entity, slot)` with the ticks the
 /// weapon has been used (`getUseDuration - ticksRemaining`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn damage_entities(
     level: &Level,
     ents: &mut Entities,
@@ -857,7 +862,6 @@ pub fn damage_entities(
     let attacker_speed = a.look.dot(motion(ents, user));
     let factor = if a.is_player { 1.0 } else { f64::from(0.2_f32) };
     let range = attack_range(weapon, 3.0);
-    #[allow(clippy::cast_possible_truncation)]
     let base_damage = if a.is_player {
         1.0
     } else {
@@ -883,7 +887,6 @@ pub fn damage_entities(
             test(kinetic.damage),
         );
         if dismount || knockback || damage {
-            #[allow(clippy::cast_possible_truncation)]
             let dealt = base_damage
                 + soulshale_base::math::floor(relative * f64::from(kinetic.damage_multiplier))
                     as f32;
@@ -974,7 +977,6 @@ pub fn player_stab(
         return;
     }
     let weapon = p.inventory.selected_item().clone();
-    #[allow(clippy::cast_precision_loss)]
     let ticker = p.survival.attack_ticker as f32;
     let required = minimum_attack_charge(&weapon);
     let optimistic = (ticker + 5.0) / attack_strength_delay(ents, player);
@@ -1000,7 +1002,6 @@ fn piercing_attack(
     let Some(a) = Attacker::of(ents, attacker) else {
         return;
     };
-    #[allow(clippy::cast_possible_truncation)]
     let damage = if a.is_player {
         player_attribute(ents, attacker, "minecraft:attack_damage", 1.0, 0.0, 2048.0) as f32
     } else {

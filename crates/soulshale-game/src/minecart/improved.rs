@@ -3,6 +3,11 @@
 //! `max_minecart_speed` rule), records each step for the clients (`lerpSteps`, sent as
 //! `move_minecart_along_track`) and lets the blocks it passed react after each step.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::{floor, wrap_degrees_f};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids as block_ids};
@@ -64,7 +69,6 @@ fn vec_of(v: [i32; 3]) -> Vec3 {
 }
 
 /// `(float)(Math.atan2(y, x) * 180.0 / Math.PI)`.
-#[allow(clippy::cast_possible_truncation)]
 fn degrees(y: f64, x: f64) -> f32 {
     (y.atan2(x) * 180.0 / std::f64::consts::PI) as f32
 }
@@ -224,7 +228,6 @@ pub(super) fn adjust_to_rails(
     set_rotation(ents, id, y_rot, x_rot);
     let adjusted = distance(previous, pos_of(ents, id));
     if adjusted > 0.0 {
-        #[allow(clippy::cast_possible_truncation)]
         let weight = if instant { 0.0 } else { adjusted as f32 };
         push_step(ents, id, weight);
     }
@@ -386,7 +389,6 @@ fn move_along_track(c: &mut Cart<'_, '_>) {
                 };
                 set_rot(c.ents, c.id, r.y_rot, x_rot);
             }
-            #[allow(clippy::cast_possible_truncation)]
             let weight = step_length.min(max_speed(c)) as f32;
             push_step(c.ents, c.id, weight);
         } else if horizontal_sqr(initial) > 0.0 {

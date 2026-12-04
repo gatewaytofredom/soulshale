@@ -203,7 +203,10 @@ fn effect_particles(r: &mut Reader<'_>) -> soulshale_protocol::codec::Result<i32
 
 /// Reads the values of a Java `set_entity_data` of an entity of type `kind` (Java name) up to
 /// the first value of a serializer it does not know (the rest is skipped).
-#[allow(clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per entity data serializer, in protocol order"
+)]
 pub fn read_data(raw: &[u8], kind: &str) -> Data {
     use soulshale_protocol::codec::Decode;
     let is_item = kind == "minecraft:item";

@@ -57,7 +57,7 @@ pub(super) fn item(name: &str) -> ItemId {
 
 /// A context for using `item` on the `face` of `clicked` at the face's centre, offset on the face
 /// by `(du, dv)` is not needed by most tests: `hit` is given absolute.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub(super) fn ctx_at(
     level: &TestLevel,
     item_name: &str,

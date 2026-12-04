@@ -5,6 +5,12 @@
 //! dimensions); otherwise (region mode) selectors without position options see the
 //! non-player entities of the source's world only.
 
+#![allow(
+    clippy::cast_lossless,
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{Aabb, Vec3};
 use soulshale_command::Source as _;
 use soulshale_command::error::CommandError;
@@ -387,7 +393,6 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
         // not reachable here; a random seeded by the game time and the entity stands in.
         Filter::Predicate { id, inverted } => {
             let origin = target.place.map_or(ctx.origin, |p| p.0);
-            #[allow(clippy::cast_possible_truncation)]
             let mut rng = soulshale_base::random::LegacyRandom::new(
                 ctx.global.level.game_time() ^ (target.uuid as i64),
             );

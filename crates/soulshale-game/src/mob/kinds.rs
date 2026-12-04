@@ -2,6 +2,12 @@
 //! specific parts of their tick (creeper fuse, spider climbing, sheep grazing, enderman
 //! teleports, animal ageing).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids};
@@ -694,7 +700,6 @@ pub fn mob_dimensions(m: &MobData) -> Dimensions {
     if scale == 1.0 {
         return d;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let s = scale as f32;
     Dimensions {
         width: d.width * s,
@@ -1281,7 +1286,6 @@ fn explode_creeper(t: &mut Tick<'_, '_>) {
     let m = t.mob();
     let c = classic::creeper(m);
     let multiplier = if c.powered { 2.0 } else { 1.0 };
-    #[allow(clippy::cast_precision_loss)]
     let radius = c.explosion_radius as f32 * multiplier;
     m.dead = true;
     m.removed = true;
@@ -1300,7 +1304,6 @@ fn explode_creeper(t: &mut Tick<'_, '_>) {
     let effects: Vec<_> = t.mob_ref().effects.iter().cloned().collect();
     if !effects.is_empty() {
         let (radius, duration) = (2.5_f32, 300);
-        #[allow(clippy::cast_precision_loss)]
         let data = crate::effect::cloud::CloudData {
             radius,
             radius_on_use: -0.5,
@@ -1496,7 +1499,6 @@ pub fn on_fall_damage(t: &mut Tick<'_, '_>, distance: f64) {
     }
     if t.mob_ref().kind == Kind::Creeper {
         let c = classic::creeper_mut(t.mob());
-        #[allow(clippy::cast_possible_truncation)]
         let add = (distance * 1.5) as i32;
         c.swell += add;
         if c.swell > c.max_swell - 5 {
@@ -1526,7 +1528,6 @@ pub fn after_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     }
     let diff = crate::level::difficulty::at(t.level, t.block_pos()).effective;
     if t.mob().random.next_float() < diff * 0.3 {
-        #[allow(clippy::cast_possible_truncation)]
         super::attack::ignite(t.ents, target, 2 * diff as i32 * 20);
     }
 }
@@ -1575,9 +1576,7 @@ pub fn look_at_entity(t: &mut Tick<'_, '_>, o: Other, y_max: f32, x_max: f32) {
     let zd = o.pos.z - p.z;
     let yd = o.eye_y - t.eye_y();
     let sd = (xd * xd + zd * zd).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot_d = atan2_deg(zd, xd) as f32 - 90.0;
-    #[allow(clippy::cast_possible_truncation)]
     let x_rot_d = -(atan2_deg(yd, sd) as f32);
     let mut rot = t.core().rot();
     let lerp =
@@ -1596,9 +1595,7 @@ pub fn look_at_entity_as(t: &mut Tick<'_, '_>, who: EntityId, o: Other, y_max: f
     let zd = o.pos.z - me.pos.z;
     let yd = o.eye_y - me.eye_y;
     let sd = (xd * xd + zd * zd).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot_d = atan2_deg(zd, xd) as f32 - 90.0;
-    #[allow(clippy::cast_possible_truncation)]
     let x_rot_d = -(atan2_deg(yd, sd) as f32);
     let Some(mut rot) = t.ents.store.get(who).map(|e| e.rot()) else {
         return;

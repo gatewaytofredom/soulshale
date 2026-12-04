@@ -1,7 +1,7 @@
 //! Lights chunks of a Vanilla world from their blocks and compares the result with the light
 //! Vanilla stored.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared by several test crates; each uses a part")]
 
 use std::fmt;
 use std::path::Path;

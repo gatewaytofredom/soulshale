@@ -70,6 +70,10 @@ pub fn install(tables: Tables) -> bool {
 }
 
 #[inline]
+#[allow(
+    clippy::expect_used,
+    reason = "`install` runs at startup, before any chunk exists"
+)]
 fn installed() -> &'static Installed {
     INSTALLED
         .get()

@@ -2,6 +2,11 @@
 //! `knockback`, `die`), melee attacks of mobs (`Mob.doHurtTarget`) and of players
 //! (`Player.attack`), and experience drops (`ExperienceOrb.award`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_protocol::SharedPacket;
@@ -379,7 +384,10 @@ pub fn hurt_mob(
     took
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "ports Vanilla's `LivingEntity.hurt` in one piece for parity review"
+)]
 fn hurt_mob_inner(
     level: &Level,
     ents: &mut Entities,
@@ -775,7 +783,6 @@ fn mob_armor_values(m: &super::MobData) -> (f32, f32) {
             crate::item::attribute_value(base, mods, 0.0, max)
         }
     };
-    #[allow(clippy::cast_possible_truncation)]
     (
         value(m.attrs.armor, &armor, 30.0) as f32,
         value(m.attrs.armor_toughness, &toughness, 20.0) as f32,
@@ -1745,9 +1752,8 @@ pub fn attack_damage(m: &super::MobData) -> f32 {
     } else {
         crate::item::attribute_value(m.attrs.attack_damage, &mods, 0.0, 2048.0)
     };
-    #[allow(clippy::cast_possible_truncation)]
-    let value = value as f32;
-    value
+
+    value as f32
 }
 
 pub fn base_mob_attack(t: &mut super::Tick<'_, '_>, target: EntityId) -> bool {
@@ -1777,7 +1783,6 @@ pub fn base_mob_attack(t: &mut super::Tick<'_, '_>, target: EntityId) -> bool {
     let hurt_ok = hurt(t.level, t.ents, t.env, t.cx, target, source, damage);
     if hurt_ok {
         // `getKnockback`: the attribute through the weapon's enchantments, halved.
-        #[allow(clippy::cast_possible_truncation)]
         let base = t.mob_ref().attrs.attack_knockback as f32;
         let kb = if weapon.is_empty() {
             base

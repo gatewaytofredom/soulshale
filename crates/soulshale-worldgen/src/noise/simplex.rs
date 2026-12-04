@@ -154,6 +154,10 @@ impl Octave for SimplexNoise {
             let z = f64::from(volume.block_z(index_z)) * xz_scale;
             for index_x in 0..volume.size_x {
                 let x = f64::from(volume.block_x(index_x)) * xz_scale;
+                #[allow(
+                    clippy::expect_used,
+                    reason = "the buffer is sized to cover the volume"
+                )]
                 let out = columns.next().expect("buffer covers the volume");
                 for (index_y, value) in (0..volume.size_y).zip(out.iter_mut()) {
                     let y = f64::from(volume.block_y(index_y)) * y_scale;

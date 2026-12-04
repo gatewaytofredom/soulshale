@@ -106,7 +106,7 @@ pub enum LevelValue {
 
 impl LevelValue {
     fn parse(v: &Value) -> Option<LevelValue> {
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let num = |v: &Value| v.as_f64().map(|n| n as f32);
         if let Some(n) = num(v) {
             return Some(LevelValue::Constant(n));
@@ -140,7 +140,7 @@ impl LevelValue {
     }
 
     /// `calculate(level)`.
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     pub fn calculate(&self, level: i32) -> f32 {
         match self {
             LevelValue::Constant(v) => *v,
@@ -203,7 +203,7 @@ impl ValueEffect {
     }
 
     /// `process(level, random, value)`.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     pub fn process(&self, level: i32, value: f32) -> f32 {
         match self {
             ValueEffect::Add(v) => value + v.calculate(level),
@@ -532,7 +532,11 @@ impl Enchanting {
                 min_cost,
                 max_cost_span,
             } => {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_precision_loss,
+                    reason = "Java's primitive cast"
+                )]
                 let span = (special_multiplier * *max_cost_span as f32) as i32;
                 let cost = random.next_int_between_inclusive(*min_cost, *min_cost + span);
                 self.select(random, stack, cost, enchantments)
@@ -653,7 +657,11 @@ impl Enchanting {
             + random.next_int_bounded(value / 4 + 1)
             + random.next_int_bounded(value / 4 + 1);
         let span = (random.next_float() + random.next_float() - 1.0) * 0.15;
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            reason = "Java's primitive cast"
+        )]
         {
             cost = ((cost as f32 + cost as f32 * span).round() as i32).max(1);
         }
@@ -726,9 +734,9 @@ impl Enchanting {
 
     /// `EnchantmentHelper.modifyDurabilityToRepairFromXp(level, stack, durability)`: the
     /// `repair_with_xp` effects of every enchantment of the stack applied to the experience.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     pub fn durability_to_repair_from_xp(&self, stack: &ItemStack, xp: i32) -> i32 {
-        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
         let mut value = xp as f32;
         for (id, level) in crate::item::enchantments(stack) {
             if let Some(effects) = self.get(id).and_then(|e| e.repair_with_xp.as_ref()) {
@@ -779,11 +787,10 @@ pub fn select_enchantment(
         .saturating_add(random.next_int(enchantable / 4 + 1))
         .saturating_add(random.next_int(enchantable / 4 + 1));
     let span = (random.next_float() + random.next_float() - 1.0) * 0.15;
-    // `Mth.clamp(Math.round(cost + cost * span), 1, MAX_VALUE)`.
     #[allow(
-        clippy::as_conversions,
         clippy::cast_possible_truncation,
-        clippy::cast_precision_loss
+        clippy::cast_precision_loss,
+        reason = "Java's `Mth.clamp(Math.round(cost + cost * span), 1, MAX_VALUE)`"
     )]
     let rounded = (cost as f32 + cost as f32 * span + 0.5).floor() as i32;
     cost = rounded.max(1);

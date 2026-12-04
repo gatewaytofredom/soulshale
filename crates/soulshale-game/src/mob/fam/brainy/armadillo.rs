@@ -547,8 +547,3 @@ pub fn trigger(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) -> bool {
         Behavior::BallUp { .. } => false,
     }
 }
-
-#[allow(dead_code)]
-fn _unused(t: &Tick<'_, '_>) -> bool {
-    bh::is_alive(t, t.id)
-}

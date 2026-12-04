@@ -4,6 +4,11 @@
 //! it sticks in plus one, `ints[2]` bit 0 dealt damage, bit 1 returning (no physics), the
 //! bits above the ticks in the ground of `inGroundTime`, `ints[3]` the loyalty level.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -193,14 +198,12 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     } else {
         set_in_ground_time(&mut d, 0);
         // A returning trident comes back handle first.
-        #[allow(clippy::cast_possible_truncation)]
         let y_rot = if no_physics {
             atan2_deg(-velocity.x, -velocity.z)
         } else {
             atan2_deg(velocity.x, velocity.z)
         } as f32;
         let hd = (velocity.x * velocity.x + velocity.z * velocity.z).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         let x_rot = atan2_deg(velocity.y, hd) as f32;
         rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
         rot.y_rot = lerp_rotation(rot.y_rot, y_rot);

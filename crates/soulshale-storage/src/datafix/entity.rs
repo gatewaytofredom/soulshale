@@ -1,5 +1,10 @@
 //! Entities and player data.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, Tag};
 
 use super::item::{self, item_field, items};
@@ -114,7 +119,7 @@ pub(super) fn step(c: &mut Compound, key: i32) {
                     if let Tag::Compound(stack) = stack
                         && let Some(slot) = stack.get("Slot")
                     {
-                        #[allow(clippy::cast_possible_truncation)] // `(byte)`.
+                        // `(byte)`.
                         let slot = (int_or(Some(slot), 2) - 2) as i8;
                         stack.insert("Slot", slot);
                     }
@@ -487,7 +492,6 @@ pub fn upgrade_player(root: &mut Compound) {
                     root.get("SpawnZ").and_then(number),
                 ) {
                     let mut respawn = Compound::new();
-                    #[allow(clippy::cast_possible_truncation)]
                     respawn.insert("pos", Tag::IntArray(vec![x as i32, y as i32, z as i32]));
                     for (from, to) in [
                         ("SpawnAngle", "angle"),
@@ -767,7 +771,6 @@ fn drop_chances(c: &mut Compound) {
     let armor = parse(c.remove("ArmorDropChances"));
     let hands = parse(c.remove("HandDropChances"));
     let body = c.remove("body_armor_drop_chance").as_ref().and_then(number);
-    #[allow(clippy::cast_possible_truncation)]
     let body = body.map_or(0.085, |b| b as f32);
     let mut chances = Compound::new();
     for (names, values) in [
@@ -965,7 +968,6 @@ fn particle(tag: &mut Tag) {
                     reader.expect(' ')?;
                     Some((x, y, z, reader.int()?))
                 })() {
-                    #[allow(clippy::cast_possible_truncation)]
                     let floor = |v: f64| (v as f32).floor() as i32;
                     let mut destination = Compound::new();
                     destination.insert("type", "minecraft:block");

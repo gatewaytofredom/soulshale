@@ -19,8 +19,10 @@
 //! advancements, stats, structure templates and the file layout fixes of 26.1 (moved by
 //! [`crate::import`]).
 
-// Version keys are written `<data version>_<sub version>`, like Vanilla's schema numbers.
-#![allow(clippy::inconsistent_digit_grouping)]
+#![allow(
+    clippy::inconsistent_digit_grouping,
+    reason = "version keys are written `<data version>_<sub version>`, like Vanilla's schema numbers"
+)]
 
 mod block_entity;
 mod entity;
@@ -211,7 +213,7 @@ fn number(tag: &Tag) -> Option<f64> {
         Tag::Byte(v) => Some(f64::from(v)),
         Tag::Short(v) => Some(f64::from(v)),
         Tag::Int(v) => Some(f64::from(v)),
-        #[allow(clippy::cast_precision_loss)] // Java's `Number.doubleValue`.
+        #[allow(clippy::cast_precision_loss, reason = "Java's `Number.doubleValue`")]
         Tag::Long(v) => Some(v as f64),
         Tag::Float(v) => Some(f64::from(v)),
         Tag::Double(v) => Some(v),
@@ -222,16 +224,22 @@ fn number(tag: &Tag) -> Option<f64> {
 /// `Dynamic.asInt(default)`: Java's `Number.intValue` of any number.
 fn int_or(tag: Option<&Tag>, default: i32) -> i32 {
     match tag {
-        #[allow(clippy::cast_possible_truncation)] // Java's narrowing `intValue`.
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Java's narrowing `intValue`"
+        )]
         Some(Tag::Long(v)) => *v as i32,
-        #[allow(clippy::cast_possible_truncation)] // Java's `(int)` of a double: saturating.
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Java's `(int)` of a double: saturating"
+        )]
         Some(tag) => number(tag).map_or(default, |v| v as i32),
         None => default,
     }
 }
 
 /// `Dynamic.asFloat(default)`.
-#[allow(clippy::cast_possible_truncation)] // Java's `floatValue`.
+#[allow(clippy::cast_possible_truncation, reason = "Java's `floatValue`")]
 fn float_or(tag: Option<&Tag>, default: f32) -> f32 {
     match tag {
         Some(Tag::Float(v)) => *v,
@@ -258,7 +266,10 @@ fn fix_block_pos(tag: Tag) -> Tag {
         c.get("Y").and_then(number),
         c.get("Z").and_then(number),
     ) {
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Java's `(int)` of a double: saturating"
+        )]
         (Some(x), Some(y), Some(z)) => Tag::IntArray(vec![x as i32, y as i32, z as i32]),
         _ => tag,
     }
@@ -274,7 +285,10 @@ fn fix_inline_block_pos(c: &mut Compound, x: &str, y: &str, z: &str, to: &str) {
         for key in [x, y, z] {
             c.remove(key);
         }
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Java's `(int)` of a double: saturating"
+        )]
         c.insert(to, Tag::IntArray(vec![px as i32, py as i32, pz as i32]));
     }
 }

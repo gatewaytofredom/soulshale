@@ -504,7 +504,7 @@ pub(crate) fn write_velocity_shorts(out: &mut Vec<u8>, v: [f64; 3]) {
         let s = (c.clamp(-3.9, 3.9) * 8000.0).round();
         // In range after the clamp.
         let s = s.clamp(f64::from(i16::MIN), f64::from(i16::MAX));
-        #[allow(clippy::as_conversions)]
+        #[allow(clippy::as_conversions, reason = "clamped to the i16 range first")]
         out.extend_from_slice(&(s as i16).to_be_bytes());
     }
 }

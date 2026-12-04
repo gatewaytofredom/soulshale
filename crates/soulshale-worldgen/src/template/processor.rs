@@ -154,7 +154,7 @@ impl StructureProcessor {
     /// `processBlock(level, targetPosition, referencePos, templateRelativePos,
     /// processedBlockInfo, settings)`; `None` drops the block. `random` is the generator passed
     /// to `placeInWorld` (what [`StructurePlaceSettings::random`] may hand out).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn process_block(
         &self,
         level: &WorldGenRegion<'_>,
@@ -285,7 +285,7 @@ impl StructureProcessor {
     /// `finalizeProcessing(level, position, referencePos, originalBlockInfoList,
     /// processedBlockInfoList, settings)`: only `capped` does anything. `originals` are the
     /// template relative positions of the processed blocks.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn finalize_processing(
         &self,
         level: &WorldGenRegion<'_>,
