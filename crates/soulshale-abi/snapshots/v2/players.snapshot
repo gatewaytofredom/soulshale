@@ -1,0 +1,113 @@
+abi 2.0
+const sound_source::MASTER: u32 = 0
+const sound_source::MUSIC: u32 = 1
+const sound_source::RECORD: u32 = 2
+const sound_source::WEATHER: u32 = 3
+const sound_source::BLOCK: u32 = 4
+const sound_source::HOSTILE: u32 = 5
+const sound_source::NEUTRAL: u32 = 6
+const sound_source::PLAYER: u32 = 7
+const sound_source::AMBIENT: u32 = 8
+const sound_source::VOICE: u32 = 9
+const sound_source::UI: u32 = 10
+const sound_source::ANY: u32 = 4294967295
+const player_flag::ON_GROUND: u32 = 1
+const player_flag::SPRINTING: u32 = 2
+const player_flag::SNEAKING: u32 = 4
+const player_flag::SWIMMING: u32 = 8
+const player_flag::FALL_FLYING: u32 = 16
+const player_flag::PASSENGER: u32 = 32
+const player_flag::DETAILED: u32 = 65536
+const player_flag::FLYING: u32 = 131072
+const player_flag::AWAITING_TELEPORT: u32 = 262144
+const player_flag::CLIENT_LOADED: u32 = 524288
+const input_key::FORWARD: u32 = 1
+const input_key::BACKWARD: u32 = 2
+const input_key::LEFT: u32 = 4
+const input_key::RIGHT: u32 = 8
+const input_key::JUMP: u32 = 16
+const input_key::SHIFT: u32 = 32
+const input_key::SPRINT: u32 = 64
+const client_edition::JAVA: u32 = 0
+const client_edition::BEDROCK: u32 = 1
+const client_flag::TRANSLATED: u32 = 1
+const client_flag::VIRTUAL: u32 = 2
+const input_mode::UNKNOWN: u32 = 0
+const input_mode::MOUSE: u32 = 1
+const input_mode::TOUCH: u32 = 2
+const input_mode::GAMEPAD: u32 = 3
+const input_mode::MOTION_CONTROLLER: u32 = 4
+struct TitleSpec size=72 align=8
+  size: u32 @0
+  title: Text @8
+  subtitle: Text @32
+  fade_in_ticks: i32 @56
+  stay_ticks: i32 @60
+  fade_out_ticks: i32 @64
+struct SoundSpec size=72 align=8
+  size: u32 @0
+  sound: Str @8
+  source: u32 @24
+  pos: Vec3 @32
+  volume: f32 @56
+  pitch: f32 @60
+  seed: i64 @64
+struct ParticleSpec size=88 align=8
+  size: u32 @0
+  particle: Str @8
+  pos: Vec3 @24
+  delta: Vec3 @48
+  speed: f32 @72
+  count: i32 @76
+  force: Bool @80
+struct PlayerInfo size=24 align=4
+  size: u32 @0
+  world: WorldHandle @4
+  game_mode: u32 @12
+  op_level: u32 @16
+  ping: i32 @20
+struct ClientInfo size=72 align=8
+  size: u32 @0
+  edition: u32 @4
+  protocol: i32 @8
+  flags: u32 @12
+  input_mode: u32 @16
+  device_os: i32 @20
+  version: Str @24
+  brand: Str @40
+  address: Str @56
+struct PlayerState size=136 align=8
+  size: u32 @0
+  flags: u32 @4
+  pos: Vec3 @8
+  bounds: Aabb @32
+  velocity: Vec3 @80
+  yaw: f32 @104
+  pitch: f32 @108
+  fall_distance: f64 @112
+  attack_strength: f32 @120
+  input: u32 @124
+  teleport_id: i32 @128
+struct Players size=184 align=8
+  online(plugin:PluginId)->Each<Uuid> [global] @8
+  find(plugin:PluginId,name:Str)->Uuid [global] @16
+  name(plugin:PluginId,player:Uuid)->Str [global] @24
+  info(plugin:PluginId,player:Uuid)->PlayerInfo [global] @32
+  client(plugin:PluginId,player:Uuid)->Each<ClientInfo> [global] @40
+  send_message(plugin:PluginId,player:Uuid,message:Text) [global] @48
+  send_action_bar(plugin:PluginId,player:Uuid,text:Text) [global] @56
+  send_title(plugin:PluginId,player:Uuid,title:In<TitleSpec>) [global] @64
+  set_tab_list(plugin:PluginId,player:Uuid,header:Text,footer:Text) [global] @72
+  play_sound(plugin:PluginId,player:Uuid,sound:In<SoundSpec>) [global] @80
+  stop_sound(plugin:PluginId,player:Uuid,sound:Str,source:u32) [global] @88
+  spawn_particle(plugin:PluginId,player:Uuid,particles:In<ParticleSpec>) [global] @96
+  kick(plugin:PluginId,player:Uuid,reason:Text) [global] @104
+  transfer(plugin:PluginId,player:Uuid,host:Str,port:u32) [global] @112
+  move_to(plugin:PluginId,player:Uuid,to:In<Location>) [global] @120
+  saved_data(plugin:PluginId,player:Uuid)->Bytes [global] @128
+  save_data(plugin:PluginId,player:Uuid,nbt:Bytes) [global] @136
+  state(ctx:Ctx,player:Uuid)->PlayerState [read(player)] @144
+  statistic(ctx:Ctx,player:Uuid,name:Str)->i32 [read(player)] @152
+  set_statistic(ctx:Ctx,player:Uuid,name:Str,value:i32) [write(player)] @160
+  advancement_done(ctx:Ctx,player:Uuid,advancement:Str)->Bool [read(player)] @168
+  set_advancement(ctx:Ctx,player:Uuid,advancement:Str,criterion:Str,granted:Bool) [write(player)] @176

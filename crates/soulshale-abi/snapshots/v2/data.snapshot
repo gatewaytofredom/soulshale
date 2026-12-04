@@ -1,0 +1,52 @@
+abi 2.0
+const block_type_flag::AIR: u32 = 1
+const block_type_flag::SOLID: u32 = 2
+const block_type_flag::OCCLUDING: u32 = 4
+const block_type_flag::FLAMMABLE: u32 = 8
+const block_type_flag::BURNABLE: u32 = 16
+const block_type_flag::GRAVITY: u32 = 32
+const block_type_flag::BLOCK_ENTITY: u32 = 64
+const block_type_flag::REPLACEABLE: u32 = 128
+const block_type_flag::LIQUID: u32 = 256
+const block_type_flag::ITEM: u32 = 512
+const item_type_flag::EDIBLE: u32 = 1
+const item_type_flag::RECORD: u32 = 2
+const item_type_flag::COMPOSTABLE: u32 = 4
+struct BlockTypeInfo size=36 align=4
+  size: u32 @0
+  default_state: BlockState @4
+  state_count: u32 @8
+  flags: u32 @12
+  hardness: f32 @16
+  blast_resistance: f32 @20
+  friction: f32 @24
+  speed_factor: f32 @28
+  jump_factor: f32 @32
+struct ItemTypeInfo size=28 align=4
+  size: u32 @0
+  max_stack_size: u32 @4
+  max_damage: u32 @8
+  block_state: BlockState @12
+  flags: u32 @16
+  rarity: u32 @20
+  equip_slot: u32 @24
+struct Data size=160 align=8
+  config_load(plugin:PluginId,defaults:Str) [host] @8
+  config_string(plugin:PluginId,key:Str)->Str [host] @16
+  config_int(plugin:PluginId,key:Str)->i64 [host] @24
+  config_float(plugin:PluginId,key:Str)->f64 [host] @32
+  config_bool(plugin:PluginId,key:Str)->Bool [host] @40
+  config_toml(plugin:PluginId,key:Str)->Str [host] @48
+  config_set(plugin:PluginId,key:Str,toml:Str) [host] @56
+  config_save(plugin:PluginId) [host] @64
+  server_rule(plugin:PluginId,name:Str)->Str [global] @72
+  key(plugin:PluginId,name:Str)->Key [host] @80
+  key_name(plugin:PluginId,key:Key)->Str [host] @88
+  registry_entries(plugin:PluginId,registry:Str)->Each<Str> [global] @96
+  registry_entry(plugin:PluginId,registry:Str,entry:Str)->Str [global] @104
+  registry_tags(plugin:PluginId,registry:Str)->Each<Str> [global] @112
+  tag_entries(plugin:PluginId,registry:Str,tag:Str)->Each<Str> [global] @120
+  data_pack_dir(plugin:PluginId)->Str [global] @128
+  data_packs(plugin:PluginId)->Each<Str> [global] @136
+  block_type(plugin:PluginId,block:Key)->BlockTypeInfo [global] @144
+  item_type(plugin:PluginId,item:Key)->ItemTypeInfo [global] @152

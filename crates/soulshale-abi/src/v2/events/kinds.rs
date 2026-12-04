@@ -1,0 +1,265 @@
+//! Event kinds, subscription records and plugin events.
+
+use crate::v2::prelude::*;
+
+decl! {
+    types {
+        /// An event handler; `event` points to the record of the event's kind.
+        pub type EventFn =
+            unsafe extern "C" fn(user: *mut c_void, ctx: Ctx, event: *mut EventHeader) -> Status;
+    }
+    consts {
+        /// Event kinds ([`EventHeader::kind`]) with their records.
+        pub mod event: u32 {
+            /// A player joined, after the join message ([`PlayerJoinEvent`](crate::v2::events::PlayerJoinEvent)).
+            PLAYER_JOIN = 0x101,
+            /// A player left ([`PlayerJoinEvent`](crate::v2::events::PlayerJoinEvent)).
+            PLAYER_LEAVE = 0x102,
+            /// A player logs in, after the server's own checks (bans, whitelist, player limit),
+            /// before configuration ([`LoginEvent`](crate::v2::events::LoginEvent)); runs on the global owner. Cancelled means
+            /// refused: handlers may refuse with a message or let a refused player in.
+            PLAYER_LOGIN = 0x103,
+            /// A player sends a chat message ([`PlayerTextEvent`](crate::v2::events::PlayerTextEvent)); cancellable.
+            PLAYER_CHAT = 0x104,
+            /// A player runs a command ([`PlayerTextEvent`](crate::v2::events::PlayerTextEvent), without `/`); cancellable.
+            PLAYER_COMMAND = 0x105,
+            /// The players of a world that moved this tick ([`PlayersMovedEvent`](crate::v2::events::PlayersMovedEvent)); batched.
+            PLAYERS_MOVED = 0x106,
+            /// A player moved or turned ([`PlayerMoveEvent`](crate::v2::events::PlayerMoveEvent)), per movement packet; cancellable:
+            /// the player is set back. Read-only context.
+            PLAYER_MOVE = 0x107,
+            /// A player is about to be teleported ([`PlayerTeleportEvent`](crate::v2::events::PlayerTeleportEvent)); cancellable.
+            PLAYER_TELEPORT = 0x108,
+            /// A player uses its item on a block or in the air, hits a block or swings, or steps
+            /// on a pressure plate ([`InteractEvent`](crate::v2::events::InteractEvent)); cancellable.
+            PLAYER_INTERACT = 0x109,
+            /// A player uses its item on an entity ([`InteractEntityEvent`](crate::v2::events::InteractEntityEvent)); cancellable.
+            PLAYER_INTERACT_ENTITY = 0x10A,
+            /// A player is about to attack an entity ([`InteractEntityEvent`](crate::v2::events::InteractEntityEvent)); cancellable.
+            PLAYER_ATTACK_ENTITY = 0x10B,
+            /// A player drops an item ([`PlayerItemEvent`](crate::v2::events::PlayerItemEvent)); cancellable: the item stays.
+            PLAYER_DROP_ITEM = 0x10C,
+            /// A player starts or stops sneaking ([`PlayerToggleEvent`](crate::v2::events::PlayerToggleEvent)).
+            PLAYER_TOGGLE_SNEAK = 0x10D,
+            /// A player starts or stops sprinting ([`PlayerToggleEvent`](crate::v2::events::PlayerToggleEvent)).
+            PLAYER_TOGGLE_SPRINT = 0x10E,
+            /// A player starts or stops flying ([`PlayerToggleEvent`](crate::v2::events::PlayerToggleEvent)); cancellable.
+            PLAYER_TOGGLE_FLIGHT = 0x10F,
+            /// A player selects another hotbar slot ([`ItemHeldEvent`](crate::v2::events::ItemHeldEvent)); cancellable.
+            PLAYER_ITEM_HELD = 0x110,
+            /// A player finishes eating or drinking ([`PlayerItemEvent`](crate::v2::events::PlayerItemEvent)); cancellable.
+            PLAYER_ITEM_CONSUME = 0x111,
+            /// A player is about to be kicked ([`KickEvent`](crate::v2::events::KickEvent)); cancellable (not for protocol
+            /// errors and shutdown).
+            PLAYER_KICK = 0x112,
+            /// A player's statistic changes ([`StatisticEvent`](crate::v2::events::StatisticEvent)); cancellable.
+            PLAYER_STATISTIC = 0x113,
+            /// A player's client reports a resource pack status ([`ResourcePackEvent`](crate::v2::events::ResourcePackEvent)).
+            PLAYER_RESOURCE_PACK = 0x114,
+            /// A player swaps the items of its hands ([`SwapHandsEvent`](crate::v2::events::SwapHandsEvent)); cancellable.
+            PLAYER_SWAP_HANDS = 0x115,
+            /// A player gains experience from an orb ([`ExpChangeEvent`](crate::v2::events::ExpChangeEvent)).
+            PLAYER_EXP_CHANGE = 0x116,
+            /// A player is about to throw or shoot a projectile from an item it uses
+            /// ([`LaunchProjectileEvent`](crate::v2::events::LaunchProjectileEvent)); cancellable: the item stays.
+            PLAYER_LAUNCH_PROJECTILE = 0x117,
+            /// A fishing rod action ([`FishEvent`](crate::v2::events::FishEvent)); cancellable.
+            PLAYER_FISH = 0x118,
+            /// A player is about to fall asleep ([`PlayerBlockEvent`](crate::v2::events::PlayerBlockEvent): the bed's head);
+            /// cancellable.
+            PLAYER_BED_ENTER = 0x119,
+            /// A player left its bed ([`PlayerBlockEvent`](crate::v2::events::PlayerBlockEvent)).
+            PLAYER_BED_LEAVE = 0x11A,
+            /// A bed or respawn anchor is about to become a player's respawn point
+            /// ([`PlayerBlockEvent`](crate::v2::events::PlayerBlockEvent)); cancellable.
+            PLAYER_SPAWN_CHANGE = 0x11B,
+            /// A player died ([`PlayerDeathEvent`](crate::v2::events::PlayerDeathEvent)).
+            PLAYER_DEATH = 0x11C,
+            /// A player respawned ([`PlayerWorldEvent`](crate::v2::events::PlayerWorldEvent)).
+            PLAYER_RESPAWN = 0x11D,
+            /// A player arrived in another world ([`PlayerWorldEvent`](crate::v2::events::PlayerWorldEvent)).
+            PLAYER_CHANGE_WORLD = 0x11E,
+            /// A player's game mode is about to change ([`GameModeEvent`](crate::v2::events::GameModeEvent)); cancellable.
+            PLAYER_GAME_MODE_CHANGE = 0x11F,
+            /// A player completed an advancement ([`AdvancementEvent`](crate::v2::events::AdvancementEvent)).
+            PLAYER_ADVANCEMENT_DONE = 0x120,
+            /// A player sent a message on a channel a plugin registered
+            /// ([`PluginMessageEvent`](crate::v2::events::PluginMessageEvent)).
+            PLAYER_PLUGIN_MESSAGE = 0x121,
+            /// An entity is about to take damage ([`EntityDamageEvent`](crate::v2::events::EntityDamageEvent)); cancellable.
+            ENTITY_DAMAGE = 0x201,
+            /// A mob died ([`EntityDeathEvent`](crate::v2::events::EntityDeathEvent)).
+            ENTITY_DEATH = 0x202,
+            /// An entity is about to be added to a world ([`EntitySpawnEvent`](crate::v2::events::EntitySpawnEvent)); cancellable.
+            /// Not for players and entities loaded from disk.
+            ENTITY_SPAWN = 0x203,
+            /// An entity died and is about to drop its loot ([`EntityDropsEvent`](crate::v2::events::EntityDropsEvent)); players too,
+            /// before their inventory drops.
+            ENTITY_DROPS = 0x204,
+            /// A mob is about to change its target ([`EntityTargetEvent`](crate::v2::events::EntityTargetEvent)); cancellable.
+            ENTITY_TARGET = 0x205,
+            /// An explosion is about to happen ([`ExplodeEvent`](crate::v2::events::ExplodeEvent)); cancellable.
+            ENTITY_EXPLODE = 0x206,
+            /// An entity picks up an item, arrow or trident ([`PickupEvent`](crate::v2::events::PickupEvent)); cancellable.
+            ENTITY_PICKUP_ITEM = 0x207,
+            /// An animal is about to be tamed ([`TameEvent`](crate::v2::events::TameEvent)); cancellable.
+            ENTITY_TAME = 0x208,
+            /// Two animals are about to make a child ([`BreedEvent`](crate::v2::events::BreedEvent)); cancellable.
+            ENTITY_BREED = 0x209,
+            /// An entity is about to travel through a portal ([`PortalEvent`](crate::v2::events::PortalEvent)); cancellable.
+            ENTITY_PORTAL = 0x20A,
+            /// An entity is about to turn into another ([`TransformEvent`](crate::v2::events::TransformEvent)); cancellable.
+            ENTITY_TRANSFORM = 0x20B,
+            /// A death protection item is about to save an entity ([`EntityEvent`](crate::v2::events::EntityEvent));
+            /// cancellable: it dies.
+            ENTITY_RESURRECT = 0x20C,
+            /// A player is about to dye a sheep ([`SheepDyeEvent`](crate::v2::events::SheepDyeEvent)); cancellable.
+            SHEEP_DYE_WOOL = 0x20D,
+            /// An entity is about to drop an item on its own, e.g. a chicken's egg
+            /// ([`EntityDropItemEvent`](crate::v2::events::EntityDropItemEvent)); cancellable.
+            ENTITY_DROP_ITEM = 0x20E,
+            /// A command is about to change an attribute ([`AttributeChangeEvent`](crate::v2::events::AttributeChangeEvent));
+            /// cancellable.
+            ENTITY_ATTRIBUTE_CHANGE = 0x20F,
+            /// A projectile is launched ([`ProjectileLaunchEvent`](crate::v2::events::ProjectileLaunchEvent)); cancellable: it is removed.
+            PROJECTILE_LAUNCH = 0x301,
+            /// A projectile hits something ([`ProjectileHitEvent`](crate::v2::events::ProjectileHitEvent)); cancellable.
+            PROJECTILE_HIT = 0x302,
+            /// An entity is about to mount a vehicle ([`VehicleEvent`](crate::v2::events::VehicleEvent)); cancellable.
+            VEHICLE_ENTER = 0x401,
+            /// An entity is about to leave its vehicle ([`VehicleEvent`](crate::v2::events::VehicleEvent)); cancellable where
+            /// Vanilla lets it stay.
+            VEHICLE_EXIT = 0x402,
+            /// A player is about to break a block ([`PlayerBlockEvent`](crate::v2::events::PlayerBlockEvent)); cancellable.
+            BLOCK_BREAK = 0x501,
+            /// A player is about to place a block ([`PlayerBlockEvent`](crate::v2::events::PlayerBlockEvent)); cancellable.
+            BLOCK_PLACE = 0x502,
+            /// A broken block is about to drop ([`BlockDropEvent`](crate::v2::events::BlockDropEvent)); cancellable.
+            BLOCK_DROP = 0x503,
+            /// A crop, stem, cactus, cane, sapling stage or similar grows
+            /// ([`BlockChangeEvent`](crate::v2::events::BlockChangeEvent)); cancellable.
+            BLOCK_GROW = 0x504,
+            /// A block forms: snow, ice, concrete, obsidian, cobblestone
+            /// ([`BlockChangeEvent`](crate::v2::events::BlockChangeEvent)); cancellable.
+            BLOCK_FORM = 0x505,
+            /// A block spreads: grass, mycelium, vines, fire, sculk ([`BlockChangeEvent`](crate::v2::events::BlockChangeEvent));
+            /// cancellable.
+            BLOCK_SPREAD = 0x506,
+            /// A block fades: ice and snow melt, coral dies, fire goes out, farmland dries
+            /// ([`BlockChangeEvent`](crate::v2::events::BlockChangeEvent)); cancellable.
+            BLOCK_FADE = 0x507,
+            /// Leaves decay ([`BlockChangeEvent`](crate::v2::events::BlockChangeEvent)); cancellable.
+            LEAVES_DECAY = 0x508,
+            /// A fluid flows into a block ([`FluidFlowEvent`](crate::v2::events::FluidFlowEvent)); cancellable.
+            BLOCK_FLUID_FLOW = 0x509,
+            /// Fire destroys a block ([`BlockChangeEvent`](crate::v2::events::BlockChangeEvent)); cancellable.
+            BLOCK_BURN = 0x50A,
+            /// A block catches fire ([`IgniteEvent`](crate::v2::events::IgniteEvent)); cancellable.
+            BLOCK_IGNITE = 0x50B,
+            /// A player uses bone meal ([`PlayerBlockEvent`](crate::v2::events::PlayerBlockEvent)); cancellable.
+            BLOCK_FERTILIZE = 0x50C,
+            /// A sapling or mushroom grows into a tree or huge mushroom
+            /// ([`StructureGrowEvent`](crate::v2::events::StructureGrowEvent)); cancellable.
+            STRUCTURE_GROW = 0x50D,
+            /// A piston extends or retracts ([`PistonEvent`](crate::v2::events::PistonEvent)); cancellable.
+            BLOCK_PISTON = 0x50E,
+            /// A player changes a sign's text ([`SignChangeEvent`](crate::v2::events::SignChangeEvent)); cancellable.
+            SIGN_CHANGE = 0x50F,
+            /// A dispenser or dropper is about to dispense ([`DispenseEvent`](crate::v2::events::DispenseEvent)); cancellable.
+            BLOCK_DISPENSE = 0x510,
+            /// A player's menu opens ([`MenuEvent`](crate::v2::events::MenuEvent)); cancellable: it stays closed.
+            INVENTORY_OPEN = 0x601,
+            /// A player clicks in its open menu ([`ClickEvent`](crate::v2::events::ClickEvent)); cancellable: nothing changes
+            /// and the client is corrected.
+            INVENTORY_CLICK = 0x602,
+            /// A player drags its cursor stack over slots ([`DragEvent`](crate::v2::events::DragEvent)); cancellable.
+            INVENTORY_DRAG = 0x603,
+            /// A player's menu closed ([`MenuEvent`](crate::v2::events::MenuEvent)).
+            INVENTORY_CLOSE = 0x604,
+            /// A crafting grid's result is computed ([`CraftPrepareEvent`](crate::v2::events::CraftPrepareEvent)).
+            CRAFT_PREPARE = 0x605,
+            /// A player takes a crafting result ([`CraftEvent`](crate::v2::events::CraftEvent)); cancellable.
+            CRAFT_ITEM = 0x606,
+            /// An anvil's result is computed ([`AnvilPrepareEvent`](crate::v2::events::AnvilPrepareEvent)).
+            ANVIL_PREPARE = 0x607,
+            /// A furnace, smoker or blast furnace finishes an item ([`SmeltEvent`](crate::v2::events::SmeltEvent));
+            /// cancellable.
+            FURNACE_SMELT = 0x608,
+            /// A furnace starts burning fuel ([`FuelBurnEvent`](crate::v2::events::FuelBurnEvent)); cancellable.
+            FURNACE_BURN = 0x609,
+            /// A player takes results out of a furnace ([`FurnaceExtractEvent`](crate::v2::events::FurnaceExtractEvent)).
+            FURNACE_EXTRACT = 0x60A,
+            /// A hopper or hopper minecart moves an item ([`ItemMoveEvent`](crate::v2::events::ItemMoveEvent)); cancellable.
+            INVENTORY_MOVE_ITEM = 0x60B,
+            /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::v2::events::EnchantEvent)); cancellable.
+            ENCHANT_ITEM = 0x60C,
+            /// A brewing stand finishes brewing ([`BrewEvent`](crate::v2::events::BrewEvent)); cancellable.
+            BREW = 0x60D,
+            /// A chunk was loaded ([`ChunkEvent`](crate::v2::events::ChunkEvent)).
+            CHUNK_LOAD = 0x701,
+            /// A chunk is about to be unloaded ([`ChunkEvent`](crate::v2::events::ChunkEvent)).
+            CHUNK_UNLOAD = 0x702,
+            /// A world is about to be saved ([`WorldEvent`](crate::v2::events::WorldEvent)).
+            WORLD_SAVE = 0x703,
+            /// A world's weather is about to change ([`WeatherChangeEvent`](crate::v2::events::WeatherChangeEvent)); cancellable.
+            WEATHER_CHANGE = 0x704,
+            /// A world's time is about to skip ahead by sleeping ([`TimeSkipEvent`](crate::v2::events::TimeSkipEvent));
+            /// cancellable.
+            TIME_SKIP = 0x705,
+            /// A nether portal is about to be created ([`PortalCreateEvent`](crate::v2::events::PortalCreateEvent)); cancellable.
+            PORTAL_CREATE = 0x706,
+            /// A world was loaded ([`WorldLoadEvent`](crate::v2::events::WorldLoadEvent)).
+            WORLD_LOAD = 0x707,
+            /// An extra world is about to be unloaded ([`WorldLoadEvent`](crate::v2::events::WorldLoadEvent)); cancellable: it
+            /// stays loaded.
+            WORLD_UNLOAD = 0x708,
+            /// A world's overload regulator changed its level ([`OverloadEvent`](crate::v2::events::OverloadEvent)).
+            WORLD_OVERLOAD = 0x709,
+            /// A Bedrock player answered or closed a form ([`FormResponseEvent`](crate::v2::events::FormResponseEvent)); runs on the
+            /// global owner.
+            BEDROCK_FORM_RESPONSE = 0x901,
+            /// The first kind `kind_of` hands out to plugin events ([`CustomEvent`](crate::v2::events::CustomEvent)).
+            FIRST_CUSTOM = 0x10000,
+        }
+        /// Flags of [`SubscribeSpec::flags`].
+        pub mod subscribe_flag: u32 {
+            /// The handler is skipped while the event is cancelled.
+            IGNORE_CANCELLED = 1,
+            /// The handler may run while its plugin is already in a call on the same thread: an
+            /// event its own action fires (spawning, an explosion, damage) reaches it at once,
+            /// nested. It gets its own context; the outer call's context is refused until the
+            /// handler returns. Without it such a call is dropped.
+            NESTED = 2,
+        }
+    }
+    structs {
+        /// A handler to add (`subscribe`).
+        pub struct SubscribeSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The event kind ([`event`]).
+            pub kind: u32,
+            /// One of [`priority`], or any value between.
+            pub priority: i32,
+            /// Bits of [`subscribe_flag`].
+            pub flags: u32,
+            /// The handler.
+            pub run: EventFn,
+            /// Frees `user` once the handler is removed and no call is running.
+            pub drop: Option<DropFn>,
+            /// Passed to `run` and `drop`.
+            pub user: *mut c_void,
+        }
+        /// An event of a kind from `kind_of`, fired by a plugin with `fire`.
+        pub struct CustomEvent {
+            /// Header; cancellable.
+            pub header: EventHeader,
+            /// The name the kind was registered with.
+            pub name: Str,
+            /// The id of the plugin that fired it.
+            pub source: Str,
+            /// The payload, in a format the plugins agree on.
+            pub data: Bytes,
+        }
+    }
+}

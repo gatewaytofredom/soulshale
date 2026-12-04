@@ -4,7 +4,6 @@
 
 # Source files longer than 1500 lines: they may not grow.
 [lines]
-"crates/soulshale-abi/src/lib.rs" = 3834
 "crates/soulshale-bedrock/src/items.rs" = 1615
 "crates/soulshale-bedrock/src/packets.rs" = 2751
 "crates/soulshale-bedrock/src/session.rs" = 2299
@@ -15,7 +14,6 @@
 "crates/soulshale-game/src/block/dispenser.rs" = 1859
 "crates/soulshale-game/src/block/place/building.rs" = 1589
 "crates/soulshale-game/src/block/trial_spawner.rs" = 1617
-"crates/soulshale-game/src/effect/living.rs" = 1506
 "crates/soulshale-game/src/enchant/effects.rs" = 1905
 "crates/soulshale-game/src/level/block_entity.rs" = 2089
 "crates/soulshale-game/src/level/explosion.rs" = 1716
@@ -45,7 +43,6 @@
 "crates/soulshale-game/src/player/connection.rs" = 1973
 "crates/soulshale-game/src/player/play.rs" = 3002
 "crates/soulshale-game/src/player/play/item_use.rs" = 1723
-"crates/soulshale-game/src/raid/mod.rs" = 1533
 "crates/soulshale-game/src/recipe/mod.rs" = 2343
 "crates/soulshale-game/src/riding.rs" = 1676
 "crates/soulshale-game/src/survival/player.rs" = 4941
@@ -60,13 +57,13 @@
 "crates/soulshale-protocol/src/text.rs" = 2271
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2142
-"crates/soulshale-server/src/mobs.rs" = 2434
+"crates/soulshale-server/src/mobs.rs" = 2391
 "crates/soulshale-server/src/players.rs" = 2318
 "crates/soulshale-server/src/plugins.rs" = 2302
-"crates/soulshale-server/src/server.rs" = 3346
+"crates/soulshale-server/src/server.rs" = 3311
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1799
-"crates/soulshale-server/src/world.rs" = 2108
+"crates/soulshale-server/src/world.rs" = 2105
 "crates/soulshale-server/src/world/travel.rs" = 2210
 "crates/soulshale-storage/src/datafix/item.rs" = 1773
 "crates/soulshale-storage/src/format.rs" = 2004
@@ -84,13 +81,6 @@
 "xtask/src/bench.rs" = 3021
 "xtask/src/loadtest.rs" = 1634
 "xtask/src/parity_worlds.rs" = 1518
-
-[lints."crates/soulshale-abi/src/layout.rs"]
-"clippy::match_same_arms" = 1
-
-[lints."crates/soulshale-abi/src/lib.rs"]
-"clippy::cast_possible_truncation" = 2
-"clippy::doc_markdown" = 1
 
 [lints."crates/soulshale-base/src/aabb.rs"]
 "clippy::needless_bitwise_bool" = 1
@@ -482,13 +472,6 @@
 "clippy::format_collect" = 1
 
 [lints."crates/soulshale-datapack/src/vanilla.rs"]
-"clippy::format_collect" = 1
-"clippy::semicolon_if_nothing_returned" = 1
-"clippy::unchecked_time_subtraction" = 1
-
-[lints."crates/soulshale-datapack/src/vanilla/partial.rs"]
-"clippy::cast_possible_truncation" = 3
-"clippy::cast_sign_loss" = 2
 "clippy::format_collect" = 1
 
 [lints."crates/soulshale-game/src/advancements/mod.rs"]
@@ -2198,7 +2181,6 @@
 "clippy::nonminimal_bool" = 1
 "clippy::semicolon_if_nothing_returned" = 1
 "clippy::too_many_lines" = 2
-"clippy::unnecessary_literal_bound" = 2
 
 [lints."crates/soulshale-server/src/net.rs"]
 "clippy::implicit_clone" = 1
@@ -3358,9 +3340,6 @@
 "clippy::redundant_closure_for_method_calls" = 5
 "clippy::too_many_lines" = 2
 "clippy::unnecessary_wraps" = 1
-
-[lints."xtask/src/data.rs"]
-"clippy::format_collect" = 1
 
 [lints."xtask/src/devenv.rs"]
 "clippy::match_same_arms" = 1

@@ -1,0 +1,115 @@
+abi 2.0
+const weather::CLEAR: u32 = 0
+const weather::RAIN: u32 = 1
+const weather::THUNDER: u32 = 2
+const environment::NORMAL: u32 = 0
+const environment::NETHER: u32 = 1
+const environment::THE_END: u32 = 2
+const environment::CUSTOM: u32 = 3
+const world_create_flag::SEED: u32 = 1
+const world_create_flag::NO_STRUCTURES: u32 = 2
+const world_create_flag::EXISTING: u32 = 4
+const world_flag::LOADED: u32 = 1
+const world_flag::EXTRA: u32 = 2
+const explode_flag::BREAK_BLOCKS: u32 = 1
+const explode_flag::FIRE: u32 = 2
+const raytrace_flag::BLOCKS: u32 = 1
+const raytrace_flag::FLUIDS: u32 = 2
+const raytrace_flag::ENTITIES: u32 = 4
+const ray_hit::MISS: u32 = 0
+const ray_hit::BLOCK: u32 = 1
+const ray_hit::ENTITY: u32 = 2
+const collide_flag::BORDER: u32 = 1
+const box_hit::COLLISION: u32 = 1
+const box_hit::LIQUID: u32 = 2
+const move_flag::ON_GROUND: u32 = 1
+const move_flag::COLLIDED_X: u32 = 2
+const move_flag::COLLIDED_Y: u32 = 4
+const move_flag::COLLIDED_Z: u32 = 8
+const move_flag::HORIZONTAL_COLLISION: u32 = 16
+const query_limits::MAX_EXTENT: u32 = 64
+struct WorldCreate size=64 align=8
+  size: u32 @0
+  name: Str @8
+  environment: u32 @24
+  generator: Str @32
+  seed: i64 @48
+  flags: u32 @56
+struct WorldInfo size=72 align=8
+  size: u32 @0
+  world: WorldHandle @4
+  environment: u32 @12
+  flags: u32 @16
+  seed: i64 @24
+  dimension: Str @32
+  folder: Str @48
+  min_y: i32 @64
+  height: u32 @68
+struct WeatherInfo size=20 align=4
+  size: u32 @0
+  weather: u32 @4
+  rain_time: i32 @8
+  thunder_time: i32 @12
+  clear_time: i32 @16
+struct BorderInfo size=72 align=8
+  size: u32 @0
+  center_x: f64 @8
+  center_z: f64 @16
+  diameter: f64 @24
+  target: f64 @32
+  lerp_ticks: i64 @40
+  damage_per_block: f64 @48
+  safe_zone: f64 @56
+  warning_blocks: i32 @64
+  warning_time: i32 @68
+struct ExplosionSpec size=56 align=8
+  size: u32 @0
+  center: Vec3 @8
+  radius: f32 @32
+  flags: u32 @36
+  source: Uuid @40
+struct RaySpec size=80 align=8
+  size: u32 @0
+  from: Vec3 @8
+  to: Vec3 @32
+  flags: u32 @56
+  ignore: Uuid @64
+struct RayHit size=64 align=8
+  size: u32 @0
+  kind: u32 @4
+  pos: Vec3 @8
+  block: BlockPos @32
+  face: u32 @44
+  entity: Uuid @48
+struct MoveQuery size=88 align=8
+  size: u32 @0
+  flags: u32 @4
+  bounds: Aabb @8
+  movement: Vec3 @56
+  step_height: f32 @80
+struct MoveResult size=32 align=8
+  size: u32 @0
+  flags: u32 @4
+  movement: Vec3 @8
+struct Worlds size=176 align=8
+  list(plugin:PluginId)->Each<WorldHandle> [global] @8
+  info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
+  find(plugin:PluginId,name:Str)->WorldHandle [global] @24
+  create(plugin:PluginId,spec:In<WorldCreate>)->WorldHandle [global] @32
+  open(ctx:Ctx,spec:In<WorldCreate>)->WorldHandle [host] @40
+  unload(plugin:PluginId,world:WorldHandle,save:Bool) [global] @48
+  time(plugin:PluginId,world:WorldHandle)->i64 [global] @56
+  set_time(plugin:PluginId,world:WorldHandle,time:i64) [global] @64
+  weather(plugin:PluginId,world:WorldHandle)->WeatherInfo [global] @72
+  set_weather(plugin:PluginId,world:WorldHandle,weather:u32,duration_ticks:i32) [global] @80
+  game_rule(plugin:PluginId,world:WorldHandle,rule:Str)->Str [global] @88
+  set_game_rule(plugin:PluginId,world:WorldHandle,rule:Str,value:Str) [global] @96
+  spawn(ctx:Ctx,world:WorldHandle)->Location [read(world)] @104
+  set_spawn(ctx:Ctx,world:WorldHandle,to:In<Location>) [write(world)] @112
+  border(ctx:Ctx,world:WorldHandle)->BorderInfo [read(world)] @120
+  set_border(ctx:Ctx,world:WorldHandle,border:In<BorderInfo>) [write(world)] @128
+  explode(ctx:Ctx,world:WorldHandle,spec:In<ExplosionSpec>) [write(world)] @136
+  raytrace(ctx:Ctx,world:WorldHandle,ray:In<RaySpec>)->RayHit [read(world)] @144
+  collision_boxes(ctx:Ctx,world:WorldHandle,area:Aabb,flags:u32)->Each<Aabb> [read(world)] @152
+  box_check(ctx:Ctx,world:WorldHandle,area:Aabb,flags:u32)->u32 [read(world)] @160
+  collide_move(ctx:Ctx,world:WorldHandle,query:In<MoveQuery>)->MoveResult [read(world)] @168
