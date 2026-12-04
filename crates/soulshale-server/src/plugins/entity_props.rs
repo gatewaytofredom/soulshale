@@ -11,6 +11,7 @@
 )]
 
 use super::ReadWorld;
+use soulshale_abi::v2::entities::prop as v2_prop;
 use soulshale_abi::{attribute_op, entity_prop, hand, item_use_end, player_prop, status};
 use soulshale_data::entity::ATTRIBUTES;
 use soulshale_game::effect::Operation;
@@ -167,6 +168,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::NO_AI => flag(m.no_ai),
             p::PERSISTENT => flag(m.persistent),
             p::AGE if m.kind.ageable() => f64::from(m.age),
+            v2_prop::READY_TO_SHEAR => flag(soulshale_game::mob::fam::shear::ready(m)),
             p::TICKS_LIVED => f64::from(m.tick_count),
             // Mobs use their bow or crossbow in the main hand.
             p::ITEM_USE_HAND if m.using_item >= 0 => f64::from(hand::MAIN),
@@ -210,6 +212,7 @@ pub(super) fn entity_set(
             | p::WIDTH
             | p::HEIGHT
             | p::ITEM_USE_HAND
+            | v2_prop::READY_TO_SHEAR
     ) {
         return Err(status::INVALID_ARGUMENT);
     }

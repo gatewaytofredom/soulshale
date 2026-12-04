@@ -1149,8 +1149,6 @@ fn shear_beehive(level: &mut Level, pos: BlockPos) -> bool {
 /// that loses a lead (`shearOffAllLeashConnections`) or is an alive `Shearable` ready for
 /// shearing gets sheared (sounds in `BLOCKS`), then `SHEAR` at the block.
 fn shear_entity(level: &mut Level, pos: BlockPos, tool: &ItemStack) -> bool {
-    use crate::mob::Kind;
-    use crate::mob::fam::{mount, undead, wildlife};
     let aabb = Aabb::of_block(pos);
     let mut candidates: Vec<EntityId> = Vec::new();
     level
@@ -1172,34 +1170,10 @@ fn shear_entity(level: &mut Level, pos: BlockPos, tool: &ItemStack) -> bool {
             if crate::mob::tame::shear_off_all_leash_connections(ents, env, id, None) {
                 return Some(false);
             }
-            let Some(m) = ents.mob(id) else {
-                continue;
-            };
-            if !m.is_alive() {
+            if !ents.mob(id).is_some_and(crate::mob::fam::shear::ready) {
                 continue;
             }
-            let ready = match m.kind {
-                Kind::Sheep => !m.sheared && !m.baby,
-                Kind::SnowGolem => wildlife::st(m).pumpkin,
-                Kind::Mooshroom => !m.baby,
-                Kind::Bogged => undead::skeletons::ready_for_shearing(m),
-                Kind::CopperGolem => mount::copper_golem::ready_for_shearing(m),
-                Kind::SulfurCube => undead::cubes::has_body_item(m),
-                _ => false,
-            };
-            if !ready {
-                continue;
-            }
-            match m.kind {
-                Kind::Sheep => crate::mob::animal::shear_sheep(level, ents, env, id, blocks, tool),
-                Kind::SnowGolem => wildlife::golem::snow_shear(level, ents, env, id, blocks, tool),
-                Kind::Mooshroom => {
-                    wildlife::mooshroom::shear(level, ents, env, cx, id, blocks, tool);
-                }
-                Kind::Bogged => undead::skeletons::shear(level, ents, env, id, blocks, tool),
-                Kind::CopperGolem => mount::copper_golem::shear(ents, env, id, blocks),
-                _ => undead::cubes::shear(ents, env, id),
-            }
+            crate::mob::fam::shear::shear(level, ents, env, cx, id, blocks, tool);
             return Some(true);
         }
         None

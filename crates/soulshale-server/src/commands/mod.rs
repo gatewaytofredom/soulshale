@@ -34,7 +34,7 @@ mod scores;
 mod select;
 mod slot_source;
 mod soulshale_cmd;
-mod sound;
+pub(crate) mod sound;
 mod source;
 mod survival;
 pub(crate) mod system_cmd;

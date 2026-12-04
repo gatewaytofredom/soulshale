@@ -1282,7 +1282,7 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
 }
 
 /// `Creeper.explodeCreeper`.
-fn explode_creeper(t: &mut Tick<'_, '_>) {
+pub fn explode_creeper(t: &mut Tick<'_, '_>) {
     let m = t.mob();
     let c = classic::creeper(m);
     let multiplier = if c.powered { 2.0 } else { 1.0 };

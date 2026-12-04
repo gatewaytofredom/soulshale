@@ -133,6 +133,7 @@ typedef struct SsEntityInfo SsEntityInfo;
 typedef struct SsAttributeValue SsAttributeValue;
 typedef struct SsAttributeModifier SsAttributeModifier;
 typedef struct SsEffectSpec SsEffectSpec;
+typedef struct SsActionSpec SsActionSpec;
 typedef struct SsGoalMob SsGoalMob;
 typedef struct SsGoalAction SsGoalAction;
 typedef struct SsGoalSpec SsGoalSpec;
@@ -3860,6 +3861,32 @@ struct SsEffectSpec {
 };
 
 /**
+ * Since 2.2. An action of an entity (`Entities::act`).
+ */
+struct SsActionSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * One of `entity_action`.
+     */
+    uint32_t action;
+    /**
+     * The number the action takes, 0 otherwise.
+     */
+    int64_t arg;
+    /**
+     * The entity the action is aimed at, `Uuid::NIL` otherwise.
+     */
+    SsUuid target;
+    /**
+     * The block the action is aimed at.
+     */
+    SsBlockPos pos;
+};
+
+/**
  * What a plugin goal sees of its mob.
  */
 struct SsGoalMob {
@@ -5878,7 +5905,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 1
+#define SS_ENTITIES_MINOR 2
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -6017,6 +6044,11 @@ struct SsEntities {
      * attribute.
      */
     SsStatus (*register_attribute)(SsContext *ctx, SsUuid entity, SsKey attribute, SsBool *out);
+    /**
+     * Since 2.2. The entity does an action (`entity_action`); writes what the action
+     * says. `status::INVALID_ARGUMENT` for an entity the action is not for.
+     */
+    SsStatus (*act)(SsContext *ctx, SsUuid entity, const SsActionSpec *spec, SsValue *out);
 };
 
 /**
@@ -7575,6 +7607,7 @@ struct SsRaids {
 #define SS_PROP_LAST_DAMAGE 39u
 #define SS_PROP_MAX_NO_DAMAGE_TICKS 40u
 #define SS_PROP_VISIBLE_BY_DEFAULT 41u
+#define SS_PROP_READY_TO_SHEAR 42u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u
@@ -7598,6 +7631,22 @@ struct SsRaids {
 #define SS_ITEM_USE_END_STOP 0u
 #define SS_ITEM_USE_END_RELEASE 1u
 #define SS_ITEM_USE_END_COMPLETE 2u
+
+/**
+ * Since 2.2. Actions of `Entities::act`: what entities do that no property or data
+ * merge gives. Each says what it takes from `ActionSpec` and what it writes.
+ */
+#define SS_ENTITY_ACTION_CREEPER_EXPLODE 1u
+#define SS_ENTITY_ACTION_SHEAR 2u
+#define SS_ENTITY_ACTION_GOAT_RAM 3u
+#define SS_ENTITY_ACTION_VILLAGER_RESTOCK 4u
+#define SS_ENTITY_ACTION_VILLAGER_UPDATE_DEMAND 5u
+#define SS_ENTITY_ACTION_VILLAGER_INCREASE_LEVEL 6u
+#define SS_ENTITY_ACTION_VILLAGER_ADD_TRADES 7u
+#define SS_ENTITY_ACTION_VILLAGER_SHAKE_HEAD 8u
+#define SS_ENTITY_ACTION_VILLAGER_WAKE_UP 9u
+#define SS_ENTITY_ACTION_VILLAGER_SLEEP 10u
+#define SS_ENTITY_ACTION_VILLAGER_ZOMBIFY 11u
 
 /**
  * Flags of `EffectSpec::flags`.
