@@ -17,7 +17,7 @@ use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
 
-use super::living::{add_to_entity_from, with_host_from};
+use super::living::{add_to_entity_by, with_host_from};
 use super::potion::{self, PotionContents};
 use super::{EffectInstance, HurtKind, active};
 use crate::entities::Entities;
@@ -332,6 +332,7 @@ fn splash(
     let mut targets = Vec::new();
     ents.store.for_each_in(&area, false, |id| targets.push(id));
     let margin = f64::from(margin);
+    let mut affected = Vec::new();
     for id in targets {
         let Some(e) = ents.store.get(id) else {
             continue;
@@ -344,7 +345,12 @@ fn splash(
         if dist >= 16.0 {
             continue;
         }
-        let scale = 1.0 - dist.sqrt() / 4.0;
+        affected.push((id, 1.0 - dist.sqrt() / 4.0));
+    }
+    let Some(affected) = splash_event(level, ents, projectile, owner, affected) else {
+        return;
+    };
+    for (id, scale) in affected {
         for effect in &effects {
             if effect.effect.is_instantaneous() {
                 let source = HurtKind::IndirectMagic {
@@ -373,11 +379,59 @@ fn splash(
                 );
                 // `getEffectSource()`: the owner, else the potion.
                 if !new.ends_within(20) {
-                    add_to_entity_from(level, ents, env, cx, id, new, owner.or(projectile));
+                    add_to_entity_by(
+                        level,
+                        ents,
+                        env,
+                        cx,
+                        id,
+                        new,
+                        owner.or(projectile),
+                        crate::effect::active::effect_cause::POTION_SPLASH,
+                    );
                 }
             }
         }
     }
+}
+
+/// Bukkit's `PotionSplashEvent` of the entities in reach with their intensities: those to
+/// affect, `None` when a plugin cancelled it.
+fn splash_event(
+    level: &Level,
+    ents: &Entities,
+    projectile: Option<EntityId>,
+    owner: Option<EntityId>,
+    affected: Vec<(EntityId, f64)>,
+) -> Option<Vec<(EntityId, f64)>> {
+    let Some(hooks) = ents.hooks_for(soulshale_abi::v2::events::event::POTION_SPLASH) else {
+        return Some(affected);
+    };
+    let uuid = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
+    let ids: Vec<(EntityId, u128)> = affected
+        .iter()
+        .map(|&(id, _)| (id, uuid(Some(id))))
+        .collect();
+    let by_uuid = affected
+        .iter()
+        .map(|&(id, scale)| (uuid(Some(id)), scale))
+        .collect();
+    let kept = crate::hook_events::potion_splash(
+        &*hooks,
+        crate::hooks::HookWorld::split(level, ents),
+        uuid(projectile),
+        uuid(owner),
+        by_uuid,
+    )?;
+    Some(
+        kept.into_iter()
+            .filter_map(|(u, scale)| {
+                ids.iter()
+                    .find(|&&(_, i)| i == u)
+                    .map(|&(id, _)| (id, scale))
+            })
+            .collect(),
+    )
 }
 
 /// `AABB.distanceToSqr(AABB)`.
@@ -574,7 +628,16 @@ pub fn tick(
                 });
             } else {
                 // The cloud is the source (`addEffect(effect, this)`).
-                add_to_entity_from(level, ents, env, cx, target, e.clone(), Some(id));
+                add_to_entity_by(
+                    level,
+                    ents,
+                    env,
+                    cx,
+                    target,
+                    e.clone(),
+                    Some(id),
+                    crate::effect::active::effect_cause::AREA_EFFECT_CLOUD,
+                );
             }
         }
         let Some(c) = ents.cloud_mut(id) else {
@@ -635,6 +698,15 @@ pub fn arrow_hit(
     // `forEachEffect(mob.addEffect(effect, effectSource))`: instant effects too, as one-tick
     // effects.
     for e in contents.scaled_effects(scale) {
-        add_to_entity_from(level, ents, env, cx, target, e, Some(effect_source));
+        add_to_entity_by(
+            level,
+            ents,
+            env,
+            cx,
+            target,
+            e,
+            Some(effect_source),
+            crate::effect::active::effect_cause::ARROW,
+        );
     }
 }

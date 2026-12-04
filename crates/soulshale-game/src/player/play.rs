@@ -23,10 +23,18 @@ use crate::loot::{BlockLootContext, LootTables};
 use crate::player::world::{PlayLevel, SoundSource, events};
 use crate::stats::{Stat, StatType, custom};
 
+mod block_effects;
 pub(crate) mod item_use;
+use block_effects::apply_player_effects;
 
 pub use item_use::adventure_allows;
 pub(crate) use item_use::flush_equips;
+mod wear;
+use wear::break_event_stack;
+use wear::equipment_broken;
+use wear::hurt_and_break;
+use wear::item_break_event;
+use wear::item_damage_event;
 
 /// Static gameplay data the handlers read: tool rules, loot tables and enchantment ids.
 #[derive(Clone, Debug, Default)]
@@ -1214,7 +1222,10 @@ impl Digging {
             if !ctx.actor.creative()
                 && let Some(food) = ctx.food.as_deref_mut()
             {
-                food.add_exhaustion(0.005);
+                food.exhaust(
+                    crate::gameplay_events::exhaustion_reason::BLOCK_MINED,
+                    0.005,
+                );
             }
             if !double_plant {
                 drop_resources(ctx, state, pos, &tool, entity.as_ref(), kept.as_ref());
@@ -1271,6 +1282,14 @@ impl Digging {
             infinite,
             &mut LevelRandom(&mut *ctx.level),
         );
+        let tool = ctx.inventory.selected_item().clone();
+        let amount = item_damage_event(
+            ctx,
+            &tool,
+            amount,
+            i32::try_from(damage).unwrap_or(i32::MAX),
+            infinite,
+        );
         let Some(tool) = ctx.inventory.selected_item_mut() else {
             return;
         };
@@ -1278,6 +1297,7 @@ impl Digging {
             return;
         }
         let new_damage = item::damage(tool).saturating_add(amount);
+        let before = break_event_stack(ctx.hooks, tool);
         let broke = crate::advancements::view::apply_damage(
             ctx.advancements.as_deref_mut(),
             ctx.stats.as_deref_mut(),
@@ -1285,6 +1305,7 @@ impl Digging {
             new_damage,
         );
         if broke {
+            item_break_event(ctx, before);
             equipment_broken(ctx, Hand::MainHand);
         }
     }
@@ -2557,45 +2578,6 @@ fn after_item_use(
     }
 }
 
-/// Applies what blocks did to the player during a use ([`crate::block::PlayerEffect`]).
-fn apply_player_effects(ctx: &mut PlayContext<'_>, hand: Hand) {
-    use crate::block::PlayerEffect;
-    let Some(level) = ctx.level.level_mut() else {
-        return;
-    };
-    let effects = level.take_player_effects();
-    for (player, effect) in effects {
-        if Some(player) != ctx.actor.entity {
-            continue;
-        }
-        match effect {
-            PlayerEffect::Eat(nutrition, saturation) => {
-                if let Some(food) = ctx.food.as_deref_mut() {
-                    food.eat(&crate::survival::food::FoodProperties {
-                        nutrition,
-                        saturation,
-                        can_always_eat: false,
-                    });
-                }
-            }
-            PlayerEffect::GiveIfMissing(mut stack) => {
-                if !ctx.inventory.contains(&stack) {
-                    ctx.inventory.add(None, &mut stack, true);
-                }
-            }
-            PlayerEffect::SetHand(stack) => {
-                let slot = match hand {
-                    Hand::MainHand => ctx.inventory.selected_item_mut(),
-                    Hand::OffHand => Some(&mut ctx.inventory.offhand),
-                };
-                if let Some(slot) = slot {
-                    *slot = stack;
-                }
-            }
-        }
-    }
-}
-
 /// The statistic a block awards when it opens its menu (`getOpenChestStat`,
 /// `INTERACT_WITH_*`, `INSPECT_*`).
 fn open_stat(block: soulshale_data::block::BlockId) -> Option<Stat> {
@@ -2693,41 +2675,6 @@ fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
     true
 }
 
-/// `ItemStack.hurtAndBreak(amount, player, hand)`: the item in `hand` loses durability (the
-/// unbreaking enchantment may save each point); creative players' items do not.
-fn hurt_and_break(ctx: &mut PlayContext<'_>, hand: Hand, amount: i32) {
-    let stack = match hand {
-        Hand::MainHand => ctx.inventory.selected_item().clone(),
-        Hand::OffHand => ctx.inventory.offhand.clone(),
-    };
-    let damage = crate::durability::change(
-        &stack,
-        amount,
-        ctx.actor.creative(),
-        &mut LevelRandom(&mut *ctx.level),
-    );
-    let slot = match hand {
-        Hand::MainHand => ctx.inventory.selected_item_mut(),
-        Hand::OffHand => Some(&mut ctx.inventory.offhand),
-    };
-    let Some(tool) = slot else {
-        return;
-    };
-    if damage == 0 {
-        return;
-    }
-    let new_damage = item::damage(tool).saturating_add(damage);
-    let broke = crate::advancements::view::apply_damage(
-        ctx.advancements.as_deref_mut(),
-        ctx.stats.as_deref_mut(),
-        tool,
-        new_damage,
-    );
-    if broke {
-        equipment_broken(ctx, hand);
-    }
-}
-
 /// The world's random source as the enchantment effects draw from it.
 impl crate::enchant::FloatRandom for LevelRandom<'_> {
     fn next_float(&mut self) -> f32 {
@@ -2735,20 +2682,6 @@ impl crate::enchant::FloatRandom for LevelRandom<'_> {
     }
     fn next_gaussian(&mut self) -> f64 {
         self.0.random_gaussian()
-    }
-}
-
-/// `LivingEntity.onEquippedItemBroken`: entity event 47 (main hand) or 48 (off hand), the
-/// break sound and particles for the player and everyone tracking it.
-fn equipment_broken(ctx: &mut PlayContext<'_>, hand: Hand) {
-    let slot = match hand {
-        Hand::MainHand => crate::item::EquipmentSlot::MainHand,
-        Hand::OffHand => crate::item::EquipmentSlot::OffHand,
-    };
-    let (network_id, pos) = (ctx.actor.network_id, ctx.actor.pos);
-    if let Some(level) = ctx.level.level_mut() {
-        let packet = crate::durability::break_packet(network_id, slot);
-        level.output().nearby_packets.push((pos, 128.0, packet));
     }
 }
 

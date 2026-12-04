@@ -8,6 +8,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::hook_events::Combuster;
 use soulshale_base::math::floor;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -22,6 +23,10 @@ use crate::survival::Effect;
 use crate::survival::blocks::{Landing, fluid_contact, inside_blocks, is_in_wall};
 use crate::survival::damage::DamageSource;
 use crate::survival::rules::Rule;
+mod wear;
+pub use wear::hurt_equipment;
+mod air;
+use air::{m_air, set_air};
 
 /// `Entity.EntityEvent` ids used by mobs.
 pub mod event {
@@ -212,26 +217,24 @@ fn base_tick(t: &mut Tick<'_, '_>) {
                 let bonus =
                     crate::mob::equipment::attribute(m, "minecraft:oxygen_bonus", 0.0, 0.0, 1024.0);
                 if !(bonus > 0.0 && m.random.next_double() >= 1.0 / (bonus + 1.0)) {
-                    m.air -= 1;
+                    set_air(t, m_air(t) - 1);
                 }
                 if t.mob_ref().air <= -20 {
-                    t.mob().air = 0;
+                    set_air(t, 0);
                     let id = t.id;
                     entity_event(t, id, event::DROWN);
                     let source = DamageSource::of(t.env.types.drown);
                     hurt_self(t, source, 2.0);
                 }
             } else if t.mob_ref().air < max_air && t.mob_ref().effects.refills_air() {
-                let m = t.mob();
-                m.air = (m.air + 4).min(max_air);
+                set_air(t, (m_air(t) + 4).min(max_air));
             }
             if t.exists() {
                 let id = t.id;
                 crate::riding::dismount_underwater(t.ents, t.env, id);
             }
         } else if t.mob_ref().air < max_air {
-            let m = t.mob();
-            m.air = (m.air + 4).min(max_air);
+            set_air(t, (m_air(t) + 4).min(max_air));
         }
         if !t.exists() {
             return;
@@ -328,16 +331,6 @@ pub(crate) fn tick_death(t: &mut Tick<'_, '_>) {
         // `remove(KILLED)` → `triggerOnDeathMobEffects`.
         crate::effect::living::on_mob_killed(t);
         t.mob().removed = true;
-    }
-}
-
-/// `LivingEntity.heal(amount)`.
-pub fn heal(t: &mut Tick<'_, '_>, amount: f32) {
-    let m = t.mob();
-    if m.health > 0.0 {
-        let max = m.max_health();
-        m.health = (m.health + amount).clamp(0.0, max);
-        t.core_mut().mark_data_dirty();
     }
 }
 
@@ -949,9 +942,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         };
         let helmet = t.mob_ref().equipment.get(head).clone();
         if helmet.is_empty() {
-            if super::attack::ignite_mob(t.mob(), 160) {
-                t.core_mut().mark_data_dirty();
-            }
+            ignite_self(t, 160, Combuster::Other);
         } else if crate::item::is_damageable(&helmet) {
             let amount = t.mob().random.next_int_bounded(2);
             hurt_equipment(t, head, amount);
@@ -1001,24 +992,6 @@ fn tick_ridden(t: &mut Tick<'_, '_>, rider: EntityId) {
     rot.y_head_rot = y_rot;
     t.core_mut().set_rot(rot);
     t.mob().y_body_rot = y_rot;
-}
-
-/// `hurtAndBreak(amount, mob, slot)` of a mob's equipment: the `item_damage` effects
-/// (Unbreaking) from the level random, and the slot's break event when it breaks.
-pub fn hurt_equipment(t: &mut Tick<'_, '_>, slot: crate::item::EquipmentSlot, amount: i32) {
-    let mut s = t.mob_ref().equipment.get(slot).clone();
-    let change = crate::durability::change(&s, amount, false, &mut *t.env.random);
-    if change == 0 {
-        return;
-    }
-    let d = crate::item::damage(&s) + change;
-    let broke = crate::durability::apply(&mut s, d);
-    t.mob().equipment.set(slot, s);
-    if broke {
-        let id = t.id;
-        entity_event(t, id, crate::durability::break_event(slot));
-    }
-    super::equipment::broadcast(t);
 }
 
 /// `Mob.jumpInLiquid`.
@@ -2577,8 +2550,9 @@ fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
             if m.fire_ticks < 0 {
                 m.fire_ticks += 1;
             }
-            if m.fire_ticks >= 0 && super::attack::ignite_mob(m, 160) {
-                t.core_mut().mark_data_dirty();
+            if m.fire_ticks >= 0 {
+                let by = step.fire_pos.map_or(Combuster::Other, Combuster::Block);
+                ignite_self(t, 160, by);
             }
             let source = DamageSource::of(t.env.types.in_fire);
             hurt_self(t, source, damage);
@@ -2588,9 +2562,8 @@ fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
         }
         if step.lava_blocks > 0 && !fire_immune {
             // `lavaIgnite` and `lavaHurt`.
-            if super::attack::ignite_mob(t.mob(), 300) {
-                t.core_mut().mark_data_dirty();
-            }
+            let by = step.lava_pos.map_or(Combuster::Other, Combuster::Block);
+            ignite_self(t, 300, by);
             let source = DamageSource::of(t.env.types.lava);
             if hurt_self(t, source, 4.0) {
                 kinds::play_sound(t, "minecraft:entity.generic.burn", 0.4, 2.0);
@@ -2604,8 +2577,10 @@ fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
             && t.env.rules.bool(Rule::MOB_GRIEFING)
         {
             // `PowderSnowBlock.entityInside`'s `runBefore(EXTINGUISH)`: a burning mob melts it.
-            t.cx.actions
-                .push(super::WorldAction::DestroyBlock(snow, false));
+            if t.may_change_block(snow, BlockState::AIR) {
+                t.cx.actions
+                    .push(super::WorldAction::DestroyBlock(snow, false));
+            }
         }
         if let Some(cauldron) = step.cauldron
             && t.mob_ref().fire_ticks > 0
@@ -3307,8 +3282,10 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     can_see
 }
 
+mod hooked;
 mod moving;
 mod pushable;
+pub use hooked::{heal, heal_entity, heal_for, ignite_by, ignite_self, regain};
 pub use moving::{move_by_piston, move_self};
 mod sun_burn;
 #[cfg(test)]
