@@ -1,4 +1,4 @@
-//! The HAProxy PROXY protocol (versions 1 and 2): a load balancer in front of the proxy sends
+//! The `HAProxy` PROXY protocol (versions 1 and 2): a load balancer in front of the proxy sends
 //! the player's address in a header before the Minecraft data. Only the source address is
 //! used; a v2 `LOCAL` header (the balancer's own health check) or an `UNKNOWN` family keeps the
 //! connection's address.
@@ -99,8 +99,6 @@ fn v2(buf: &[u8]) -> Result<Option<(Option<SocketAddr>, usize)>, &'static str> {
         return Ok(None);
     };
     let source = match (version_command & 0x0F, family) {
-        // LOCAL: the balancer's own connection.
-        (0, _) => None,
         // PROXY over TCP or UDP, IPv4.
         (1, 0x11 | 0x12) => {
             let a = body.get(..12).ok_or("v2 address")?;
@@ -127,8 +125,8 @@ fn v2(buf: &[u8]) -> Result<Option<(Option<SocketAddr>, usize)>, &'static str> {
             ]);
             Some(SocketAddr::new(IpAddr::V6(Ipv6Addr::from(octets)), port))
         }
-        // UNSPEC or a UNIX socket: no usable address.
-        (1, _) => None,
+        // LOCAL (the balancer's own connection), or UNSPEC or a UNIX socket: no usable address.
+        (0 | 1, _) => None,
         _ => return Err("v2 command"),
     };
     Ok(Some((source, total)))

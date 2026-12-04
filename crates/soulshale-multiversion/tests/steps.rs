@@ -1063,3 +1063,33 @@ fn recipe_book_add_with_tags_every_version() {
         assert!(out.is_ok(), "recipe_book_add for {}: {out:?}", v.id);
     }
 }
+
+/// A client that sends no `client_tick_end` (1.21.2 to 26.2 bots): 26.3 disconnects a second
+/// position before the tick end, so the translation ends the tick in front of it (#472).
+#[test]
+fn second_position_without_tick_end_gets_one() {
+    for dir in ["26.2", "1.21.4"] {
+        let ids = Ids::load(dir);
+        let (mut s, _) = ids.halves();
+        let mut fields = f64s([0.5, 64.0, 0.5]);
+        fields.push(1);
+        let tick_end = ids.new_sb("client_tick_end", &[]);
+        let moved = ids.new_sb("move_player_pos", &fields);
+        let old_move = ids.old_sb("move_player_pos", &fields);
+        assert_eq!(sb(&mut s, &old_move), Some(moved.clone()), "{dir}");
+        assert_eq!(sb(&mut s, &old_move), Some(tick_end.clone()), "{dir}");
+        assert_eq!(
+            s.pending().map(<[u8]>::to_vec),
+            Some(moved.clone()),
+            "{dir}"
+        );
+        // With the client's own tick end nothing is added.
+        assert_eq!(
+            sb(&mut s, &ids.old_sb("client_tick_end", &[])),
+            Some(tick_end),
+            "{dir}"
+        );
+        assert_eq!(sb(&mut s, &old_move), Some(moved), "{dir}");
+        assert_eq!(s.pending(), None, "{dir}");
+    }
+}

@@ -1,5 +1,5 @@
 //! Connecting a player to a backend: handshake, login with the configured player info
-//! forwarding (Velocity modern, BungeeCord legacy or none), and the switch to configuration. The result is a link whose next packets are the backend's
+//! forwarding (Velocity modern, `BungeeCord` legacy or none), and the switch to configuration. The result is a link whose next packets are the backend's
 //! configuration phase.
 
 use std::net::IpAddr;
@@ -78,7 +78,7 @@ pub(crate) struct Player {
     pub(crate) address: IpAddr,
     pub(crate) secret: Option<Secret>,
     pub(crate) forwarding: Forwarding,
-    /// BungeeGuard token for `bungeeguard` forwarding.
+    /// `BungeeGuard` token for `bungeeguard` forwarding.
     pub(crate) token: Option<crate::config::Token>,
     pub(crate) compression_level: i32,
     /// The client's compression threshold, offered to backends for a trusted link; `None` if
@@ -235,7 +235,9 @@ const STATUS_ANSWER_MAX: usize = 128 * 1024;
 /// Asks a backend for its server list answer (ping pass-through); the JSON text.
 pub(crate) async fn status(address: &str, timeout: Duration) -> Option<String> {
     let ask = async {
-        let stream = TcpStream::connect(address).await.ok()?;
+        let stream = TcpStream::connect(address)
+            .await
+            .map_err(|e| format!("cannot connect: {e}"))?;
         let (mut rx, mut tx) = link::split(stream, 1);
         // The answer: a JSON text of up to 32767 UTF-16 units.
         rx.decoder.set_limits(soulshale_protocol::frame::Limits {
@@ -244,34 +246,46 @@ pub(crate) async fn status(address: &str, timeout: Duration) -> Option<String> {
         });
         let (host, port) = address
             .rsplit_once(':')
-            .map(|(h, p)| (h, p.parse().unwrap_or(25565)))
-            .unwrap_or((address, 25565));
+            .map_or((address, 25565), |(h, p)| (h, p.parse().unwrap_or(25565)));
+        let fail = |e: soulshale_protocol::Error| format!("protocol error: {e}");
         tx.send(&Intention {
             protocol_version: soulshale_protocol::PROTOCOL_VERSION,
             host: host.to_owned(),
             port,
             intent: Intent::Status,
         })
-        .ok()?;
-        tx.send(&StatusRequest).ok()?;
-        tx.flush(timeout).await.ok()?;
+        .map_err(fail)?;
+        tx.send(&StatusRequest).map_err(fail)?;
+        tx.flush(timeout)
+            .await
+            .map_err(|e| format!("connection lost: {e}"))?;
         loop {
-            if let Some(frame) = rx.decoder.next_frame().ok()? {
-                return match ClientboundStatus::decode(frame).ok()? {
-                    ClientboundStatus::StatusResponse(r) => Some(r.json),
-                    ClientboundStatus::PongResponse(_) => None,
+            if let Some(frame) = rx.decoder.next_frame().map_err(fail)? {
+                return match ClientboundStatus::decode(frame).map_err(fail)? {
+                    ClientboundStatus::StatusResponse(r) => Ok(r.json),
+                    ClientboundStatus::PongResponse(_) => Err("unexpected pong".to_owned()),
                 };
             }
             if !rx.fill().await {
-                return None;
+                return Err("the server closed the connection".to_owned());
             }
         }
     };
-    tokio::time::timeout(timeout, ask).await.ok().flatten()
+    match tokio::time::timeout(timeout, ask).await {
+        Ok(Ok(json)) => Some(json),
+        Ok(Err(e)) => {
+            log::debug!("server list ping of {address} failed: {e}");
+            None
+        }
+        Err(_) => {
+            log::debug!("server list ping of {address} timed out");
+            None
+        }
+    }
 }
 
-/// BungeeCord forwarding: the handshake host carries the player's address, undashed UUID and
-/// profile properties (JSON), separated by NUL. BungeeGuard adds its token as a property.
+/// `BungeeCord` forwarding: the handshake host carries the player's address, undashed UUID and
+/// profile properties (JSON), separated by NUL. `BungeeGuard` adds its token as a property.
 fn legacy_host(host: &str, player: &Player, token: Option<&str>) -> String {
     // Written by hand in BungeeCord's field order (name, value, signature): a
     // `serde_json::Value` map would depend on whether some other crate in the

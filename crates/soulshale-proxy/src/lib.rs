@@ -64,7 +64,7 @@ pub(crate) enum Control {
     Chat(Component),
     /// Disconnect with this reason.
     Kick(Component),
-    /// Send this BungeeCord plugin message to the player's current server.
+    /// Send this `BungeeCord` plugin message to the player's current server.
     Payload(Vec<u8>),
 }
 
@@ -430,7 +430,7 @@ impl Proxy {
     }
 }
 
-/// Starts the GameSpy4 query listener and keeps its player names current.
+/// Starts the `GameSpy4` query listener and keeps its player names current.
 fn start_query(
     runtime: &tokio::runtime::Runtime,
     shared: &Arc<Shared>,
@@ -578,5 +578,5 @@ async fn haproxy_connection(
     let Some(guard) = shared.limiter.admit(source.ip()) else {
         return;
     };
-    client::handle(shared, socket, source, guard, rest).await;
+    Box::pin(client::handle(shared, socket, source, guard, rest)).await;
 }
