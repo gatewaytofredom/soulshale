@@ -1092,3 +1092,23 @@ fn cold_chunks_pack_and_unpack() {
     chunks.set_block(at(0), stone);
     assert_eq!(chunks.block(at(0)), Some(stone), "a write unpacks");
 }
+
+/// `ServerLevel.mayInteract`: spawn protection holds for everyone but operators, and only
+/// inside its square.
+#[test]
+fn spawn_protection_denies_non_operators() {
+    use soulshale_world::entity::EntityId;
+    let mut ids = soulshale_base::slot_map::SlotMap::<EntityId, ()>::new();
+    let (op, player) = (ids.insert(()), ids.insert(()));
+    let mut level = flat_level();
+    let inside = BlockPos::new(16, 4, -16);
+    let outside = BlockPos::new(17, 4, 0);
+    assert!(level.may_interact(player, inside), "off: everyone may");
+    level.settings.spawn_protection = super::SpawnProtection {
+        area: Some((0, 0, 16)),
+        operators: vec![op],
+    };
+    assert!(!level.may_interact(player, inside));
+    assert!(level.may_interact(player, outside));
+    assert!(level.may_interact(op, inside));
+}

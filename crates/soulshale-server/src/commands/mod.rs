@@ -619,6 +619,12 @@ pub(crate) fn run_player_command(
     let replaced = decision.text.map(|t| match t {
         soulshale_plugin_host::NewText::Plain(s) | soulshale_plugin_host::NewText::Json(s) => s,
     });
+    // A plugin's replacement runs instead of the original (parsed anew, without the
+    // original's signatures), so what is logged is what runs.
+    let (parse, signed_arguments) = match replaced.as_deref() {
+        Some(text) if text != command => (commands.parse(text, &source), SignedArguments::new()),
+        _ => (parse, signed_arguments),
+    };
     let command = replaced.as_deref().unwrap_or(command);
     log::info!("{name} issued server command: /{command}");
     let mut env = Env {
