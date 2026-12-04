@@ -232,6 +232,23 @@ impl TicketLevels {
     }
 }
 
+/// The level of the generation ticket of a chunk with this ticket level: the pyramid of a
+/// full chunk (or of the ring around full chunks); `None` above [`MAX_TICKET_LEVEL`].
+pub(super) fn generation_ticket_level(ticket: u8) -> Option<u8> {
+    (ticket <= MAX_TICKET_LEVEL).then_some(ticket.max(FULL_LEVEL))
+}
+
+/// The visibility of a full chunk at `level`.
+pub(super) fn visibility_of_level(level: u8) -> super::Visibility {
+    if level <= ENTITY_TICKING_LEVEL {
+        super::Visibility::Ticking
+    } else if level <= FULL_LEVEL {
+        super::Visibility::Tracked
+    } else {
+        super::Visibility::Hidden
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
