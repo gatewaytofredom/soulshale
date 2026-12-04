@@ -19,8 +19,9 @@ use soulshale_protocol::packets::login::{
     CookieResponse, CustomQueryAnswer, Hello, LoginAcknowledged,
 };
 use soulshale_protocol::packets::play::clientbound::{
-    AddEntity, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, PlayerPosition, PositionPath,
-    RemoveEntities, TeleportEntity, VecDelta, relative,
+    AddEntity, DisguisedChat, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, PlayerChat,
+    PlayerPosition, PositionPath, RemoveEntities, SetTitleText, SystemChat, TabList,
+    TeleportEntity, VecDelta, relative,
 };
 use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
@@ -28,6 +29,7 @@ use soulshale_protocol::packets::play::serverbound::{
     Punch, UseItemOn,
 };
 use soulshale_protocol::sets::{ClientboundConfiguration, ClientboundLogin};
+use soulshale_protocol::text::Component;
 use soulshale_protocol::types::{BlockPos, Uuid};
 use soulshale_protocol::{Decode, Packet, State};
 use tokio::io::AsyncWriteExt;
@@ -104,7 +106,7 @@ const TIMER_TICK: Duration = Duration::from_millis(33);
 /// [`MIN_Y`].
 type Ground = Box<[u16; 256]>;
 
-type BotResult<T> = Result<T, String>;
+pub(crate) type BotResult<T> = Result<T, String>;
 
 /// Runs one bot until it is disconnected; records the outcome in `metrics`.
 pub async fn run(
@@ -174,6 +176,8 @@ enum Action {
     EntitiesRemoved(Vec<i32>),
     Health(f32),
     Respawned,
+    /// Text the player sees (`--log-chat`): kind, component JSON, sender name JSON.
+    Chat(&'static str, String, Option<String>),
 }
 
 /// A survival bot's building round: place a block next to it, then dig it away.
@@ -314,7 +318,7 @@ impl Bot {
                 ready = conn.stream.readable() => {
                     ready.map_err(|e| format!("read: {e}"))?;
                     conn.fill()?;
-                    conn.drain_play(&mut actions, tracks_entities(movement))?;
+                    conn.drain_play(&mut actions, tracks_entities(movement), self.config.log_chat)?;
                     for action in actions.drain(..) {
                         match action {
                             Action::KeepAlive(id) => {
@@ -398,9 +402,15 @@ impl Bot {
                                     v.push(ms);
                                 }
                             }
+                            Action::Chat(kind, json, name) => {
+                                crate::control::log_text(&self.name, kind, &json, name.as_deref());
+                            }
                             Action::Disconnect(reason, json) => {
                                 self.metrics.kicks.fetch_add(1, Ordering::Relaxed);
                                 eprintln!("kick {}: {json}", self.name);
+                                if self.config.log_chat {
+                                    crate::control::log_text(&self.name, "kick", &json, None);
+                                }
                                 return Err(format!("kicked: {reason}"));
                             }
                             Action::StartConfiguration => {
@@ -642,13 +652,8 @@ impl Bot {
                     };
                     if self.say.has_changed().unwrap_or(false) {
                         let text = self.say.borrow_and_update().clone();
-                        match text.strip_prefix('/') {
-                            Some(command) => {
-                                let mut b = body(ids::play::serverbound::CHAT_COMMAND);
-                                write_str(&mut b, command);
-                                conn.queue_body(&b)?;
-                            }
-                            None => conn.queue_body(&chat_body(&text))?,
+                        if let Some(text) = crate::control::addressed(&self.name, &text) {
+                            crate::control::say(conn, text, &mut sequence)?;
                         }
                     }
                     if let Movement::Cheat(kind) = movement {
@@ -754,7 +759,7 @@ impl Bot {
 }
 
 /// The next block action sequence number.
-fn next(sequence: &mut i32) -> i32 {
+pub(crate) fn next(sequence: &mut i32) -> i32 {
     *sequence = sequence.wrapping_add(1);
     *sequence
 }
@@ -1068,14 +1073,14 @@ fn turn_deadline(movement: Movement) -> Option<tokio::time::Instant> {
 }
 
 /// A packet body starting with its id.
-fn body(id: i32) -> Vec<u8> {
+pub(crate) fn body(id: i32) -> Vec<u8> {
     let mut b = Vec::with_capacity(16);
     write_varint(&mut b, id);
     b
 }
 
 /// An unsigned `chat` message: message, timestamp, salt, no signature, no acknowledgements.
-fn chat_body(message: &str) -> Vec<u8> {
+pub(crate) fn chat_body(message: &str) -> Vec<u8> {
     let mut b = body(ids::play::serverbound::CHAT);
     write_str(&mut b, message);
     let millis = std::time::SystemTime::now()
@@ -1095,7 +1100,7 @@ fn micros_since(start: Instant) -> u64 {
 }
 
 /// The connection with framing, compression and byte counters.
-struct Conn {
+pub(crate) struct Conn {
     stream: TcpStream,
     decoder: FrameDecoder,
     encoder: FrameEncoder,
@@ -1116,7 +1121,7 @@ impl Conn {
         }
     }
 
-    fn queue<P: Packet>(&mut self, packet: &P) -> BotResult<()> {
+    pub(crate) fn queue<P: Packet>(&mut self, packet: &P) -> BotResult<()> {
         self.encoder
             .packet(packet, &mut self.out)
             .map_err(|e| format!("encode {}: {e}", P::NAME))?;
@@ -1124,7 +1129,7 @@ impl Conn {
         Ok(())
     }
 
-    fn queue_body(&mut self, body: &[u8]) -> BotResult<()> {
+    pub(crate) fn queue_body(&mut self, body: &[u8]) -> BotResult<()> {
         self.encoder
             .body(body, &mut self.out)
             .map_err(|e| format!("encode: {e}"))?;
@@ -1293,10 +1298,15 @@ impl Conn {
 
     /// Decodes the buffered play packets into actions; the rest is only counted. Entity
     /// packets only with `entities` (survival, reach and killaura bots).
-    fn drain_play(&mut self, actions: &mut Vec<Action>, entities: bool) -> BotResult<()> {
+    fn drain_play(
+        &mut self,
+        actions: &mut Vec<Action>,
+        entities: bool,
+        chat: bool,
+    ) -> BotResult<()> {
         // Counted once per call: the shared counter costs more than decoding at these rates.
         let mut packets = 0u64;
-        let drained = self.drain_frames(actions, entities, &mut packets);
+        let drained = self.drain_frames(actions, entities, chat, &mut packets);
         self.metrics
             .packets_in
             .fetch_add(packets, Ordering::Relaxed);
@@ -1307,6 +1317,7 @@ impl Conn {
         &mut self,
         actions: &mut Vec<Action>,
         entities: bool,
+        chat: bool,
         packets: &mut u64,
     ) -> Result<(), soulshale_protocol::Error> {
         use ids::play::clientbound as id;
@@ -1377,6 +1388,34 @@ impl Conn {
                     }
                     let p = t.change.position;
                     Action::EntityAt(t.entity_id, [p.x, p.y, p.z])
+                }
+                id::SYSTEM_CHAT if chat => {
+                    let m = SystemChat::decode(&mut r)?;
+                    let kind = if m.overlay { "actionbar" } else { "system" };
+                    Action::Chat(kind, m.content.to_json_string(), None)
+                }
+                id::PLAYER_CHAT if chat => {
+                    let m = PlayerChat::decode(&mut r)?;
+                    let text = m
+                        .unsigned_content
+                        .unwrap_or_else(|| Component::text(m.content));
+                    let name = m.chat_type.name.to_json_string();
+                    Action::Chat("player", text.to_json_string(), Some(name))
+                }
+                id::DISGUISED_CHAT if chat => {
+                    let m = DisguisedChat::decode(&mut r)?;
+                    let name = m.chat_type.name.to_json_string();
+                    Action::Chat("player", m.message.to_json_string(), Some(name))
+                }
+                id::SET_TITLE_TEXT if chat => Action::Chat(
+                    "title",
+                    SetTitleText::decode(&mut r)?.text.to_json_string(),
+                    None,
+                ),
+                id::TAB_LIST if chat => {
+                    let t = TabList::decode(&mut r)?;
+                    let footer = t.footer.to_json_string();
+                    Action::Chat("tablist", t.header.to_json_string(), Some(footer))
                 }
                 id::REMOVE_ENTITIES if entities => {
                     Action::EntitiesRemoved(RemoveEntities::decode(&mut r)?.ids.0)
