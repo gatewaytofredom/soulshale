@@ -16,6 +16,7 @@ use std::ops::RangeInclusive;
 use soulshale_abi::{effect_flag, game_mode, player_prop, status};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
+use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::entity::EntityTypeId;
 use soulshale_game::advancements::Grant;
 use soulshale_game::effect::{EffectInstance, MobEffect};
@@ -831,4 +832,48 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
     }
     let dimension = w.1.dimensions.name_or_overworld(id).to_owned();
     crate::commands::world_cmd::set_respawn(w.1, &dimension, block, yaw, pitch);
+}
+
+/// A block state as text: `minecraft:oak_log[axis=y]`.
+pub(crate) fn state_text(state: BlockState) -> String {
+    let mut text = state.block().name().to_owned();
+    let mut properties = state.properties().peekable();
+    if properties.peek().is_some() {
+        text.push('[');
+        for (i, (name, value)) in properties.enumerate() {
+            if i > 0 {
+                text.push(',');
+            }
+            text.push_str(name);
+            text.push('=');
+            text.push_str(value);
+        }
+        text.push(']');
+    }
+    text
+}
+
+/// Parses a block state text (`stone`, `minecraft:oak_log[axis=x]`); unspecified properties
+/// keep their defaults.
+pub(crate) fn parse_state(text: &str) -> Option<BlockState> {
+    let text = text.trim();
+    let (name, properties) = match text.split_once('[') {
+        Some((name, rest)) => (name, Some(rest.strip_suffix(']')?)),
+        None => (text, None),
+    };
+    let block = if name.contains(':') {
+        BlockId::by_name(name)?
+    } else {
+        BlockId::by_name(&format!("minecraft:{name}"))?
+    };
+    let mut state = block.default_state();
+    for pair in properties
+        .into_iter()
+        .flat_map(|p| p.split(','))
+        .filter(|p| !p.trim().is_empty())
+    {
+        let (key, value) = pair.split_once('=')?;
+        state = state.with(key.trim(), value.trim())?;
+    }
+    Some(state)
 }
