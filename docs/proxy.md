@@ -172,6 +172,30 @@ or reach them. An invite is stored by name and bound to the player's UUID the fi
 use it. `proxy reload` applies changes of `[worlds]` except `enabled` and `folder`, which need a
 restart or `proxy upgrade`.
 
+### Portals that run proxy commands
+
+A Soulshale backend can let its portals run a proxy command instead of taking players to the
+Nether or the End, for example a lobby whose portal sends each player to their own world. In the
+lobby's `soulshale.toml` (or `SOULSHALE_PORTALS__PROXY_COMMAND=world`):
+
+```toml
+[portals]
+proxy-command = "world"
+```
+
+and in the proxy's `proxy.toml`, which commands backends may run for their players:
+
+```toml
+server-commands = ["world"]
+```
+
+Every nether portal, End portal and End gateway of that server then works like the player typing
+`/world` (the nether portal after its usual delay), with the same messages and the world created
+on first use. A player who stays in the portal or arrives standing in it is sent only after
+leaving it once, like Vanilla's portal cooldown. The player's permission for the command still
+applies; requests for commands not in `server-commands` are ignored. More portals are simply
+more portal blocks in the map.
+
 ## Upgrades without disconnects
 
 The console command `proxy upgrade` (Unix) updates the proxy while players stay connected. Replace

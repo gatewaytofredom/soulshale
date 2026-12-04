@@ -11,6 +11,9 @@ version shows its section.
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
   with its comments kept and apply at once, or after a restart where the setting needs one.
+- Portals can run a command of `soulshale-proxy` instead of travelling, for example a lobby
+  portal that takes each player to their own world: `portals.proxy-command` on the server and
+  `server-commands` in `proxy.toml`.
 
 ### Gameplay
 

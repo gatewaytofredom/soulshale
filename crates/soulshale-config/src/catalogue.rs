@@ -716,6 +716,17 @@ rules! {
             /// Vanilla allows are kicked unless `allow-flight` is on.
             flying_kick: bool = "flying-kick", Security, vanilla = true;
         }
+        /// What portals do for the players of this world.
+        portals: PortalRules = "portals" {
+            /// A command of the `soulshale-proxy` in front of the server (`world`, `lobby`,
+            /// `server <name>`; without the slash). Set, a player who goes through a nether
+            /// portal, End portal or End gateway of this world does not travel: the proxy runs
+            /// the command for the player as if they had typed it, when its
+            /// `server-commands` allows it. Players are only sent again after they left the
+            /// portal, like Vanilla's portal cooldown. Without such a proxy nothing happens.
+            /// Empty: portals work like in Vanilla.
+            proxy_command: String = "proxy-command", Setting, vanilla = String::new();
+        }
         /// World generation: the generator a world is created with. The choice is stored in
         /// the world (`level.dat`) when it is created and wins on every later start, so a
         /// changed value or profile never switches an existing world unless `switch` is on.
