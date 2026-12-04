@@ -358,7 +358,7 @@ rules! {
             /// proxy, signed with it; `online-mode` then only applies to direct connections.
             velocity_secret: String = "velocity-secret", Setting, restart = true, secret = true,
                 vanilla = String::new();
-            /// `BungeeCord` forwarding (Spigot's `settings.bungeecord`), for BungeeCord,
+            /// `BungeeCord` forwarding (Spigot's `settings.bungeecord`), for `BungeeCord`,
             /// Waterfall and Velocity with `player-info-forwarding-mode = "legacy"` or
             /// `"bungeeguard"`: players' addresses, UUIDs and skins come from the proxy in the
             /// handshake, and `online-mode` only applies to direct connections. The data is not
