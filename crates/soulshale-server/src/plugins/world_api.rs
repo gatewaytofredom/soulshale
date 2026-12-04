@@ -17,7 +17,6 @@ use soulshale_abi::{effect_flag, game_mode, player_prop, status};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::entity::EntityTypeId;
-use soulshale_game::advancements::Grant;
 use soulshale_game::effect::{EffectInstance, MobEffect};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
@@ -85,7 +84,7 @@ pub(super) fn float(value: f64, range: RangeInclusive<f32>) -> Result<f32> {
 }
 
 /// The command environment of the plugin's world.
-fn env<'a>(w: &'a mut PluginWorld<'_>) -> Env<'a> {
+pub(super) fn env<'a>(w: &'a mut PluginWorld<'_>) -> Env<'a> {
     Env {
         world: w.0.id(),
         level: w.0.level_mut(),
@@ -218,12 +217,7 @@ fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Resu
 
 /// A statistic of a player by its criteria name.
 pub(super) fn player_statistic(w: &impl ReadWorld, player: u128, name: &str) -> Result<i32> {
-    let stat = soulshale_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
-    let entities = w.entities()?;
-    let p = entities
-        .player(player_id(entities, player)?)
-        .ok_or(status::NOT_FOUND)?;
-    Ok(p.stats.get(stat))
+    super::players::statistic(w, player, name).map_err(|e| e.code)
 }
 
 /// Sets a statistic of a player; its scores follow at the end of the player's tick.
@@ -233,11 +227,7 @@ pub(super) fn player_set_statistic(
     name: &str,
     value: i32,
 ) -> Result<()> {
-    let stat = soulshale_game::stats::Stat::by_criteria_name(name).ok_or(status::NOT_FOUND)?;
-    let id = player_id(w.0.entities(), player)?;
-    let p = w.0.entities_mut().player_mut(id).ok_or(status::NOT_FOUND)?;
-    p.stats.set_by_plugin(stat, value);
-    Ok(())
+    super::players::set_statistic(w, player, name, value).map_err(|e| e.code)
 }
 
 /// Sets a player property. Health 0 kills as `/kill` does (Vanilla's `setHealth(0)` would
@@ -762,24 +752,8 @@ pub(super) fn set_advancement(
     criterion: Option<&str>,
     grant: bool,
 ) -> Result<()> {
-    let set = w.1.systems.advancements();
-    let index = set
-        .index(&qualified(advancement))
-        .ok_or(status::INVALID_ARGUMENT)?;
-    let criterion = match criterion {
-        Some(name) => Some(
-            set.get(index)
-                .and_then(|a| a.criterion(name))
-                .ok_or(status::INVALID_ARGUMENT)?,
-        ),
-        None => None,
-    };
-    let action = if grant { Grant::Grant } else { Grant::Revoke };
-    let mut env = env(w);
-    let id = player_id(&env.level.entities, player)?;
-    crate::commands::perform_advancement(env.level, id, action, &[index], criterion, true);
-    crate::progress::grant_rewards(&mut env, id);
-    Ok(())
+    super::players::set_advancement(w, player, advancement, criterion.unwrap_or(""), grant)
+        .map_err(|e| e.code)
 }
 
 pub(super) fn advancement_done(
@@ -787,16 +761,7 @@ pub(super) fn advancement_done(
     player: u128,
     advancement: &str,
 ) -> Result<bool> {
-    let entities = w.0.entities();
-    let p = entities
-        .player(player_id(entities, player)?)
-        .ok_or(status::NOT_FOUND)?;
-    let index = p
-        .advancements
-        .advancements()
-        .index(&qualified(advancement))
-        .ok_or(status::INVALID_ARGUMENT)?;
-    Ok(p.advancements.is_done(index))
+    super::players::advancement_done(w, player, advancement).map_err(|e| e.code)
 }
 
 /// The world's spawn, where players without a respawn point appear in it.

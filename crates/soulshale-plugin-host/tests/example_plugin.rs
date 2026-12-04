@@ -886,8 +886,12 @@ fn example_plugin_runs_through_the_abi() {
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 
+    use std::sync::atomic::Ordering;
+
     use soulshale_abi::v2::ai::GoalSpec;
+    use soulshale_abi::v2::bossbars::BossBarState;
     use soulshale_abi::v2::entities::{AttributeModifier, EffectSpec, SpawnSpec};
+    use soulshale_abi::v2::players::{ParticleSpec, PlayerInfo, SoundSpec};
     use soulshale_abi::v2::{DataValue, Key, Location, Str, Uuid, Value, Vec3, WorldHandle};
     use soulshale_plugin_host::v2::{self, Owned, Subject, keys, persistent};
     use soulshale_plugin_host::{PluginGoal, Text};
@@ -896,17 +900,164 @@ mod v2_fakes {
 
     impl v2::BedrockGlobal for FakeServer {}
     impl v2::BlocksGlobal for FakeServer {}
-    impl v2::BossBarsGlobal for FakeServer {}
+    impl v2::BossBarsGlobal for FakeServer {
+        fn create(&self, _: &v2::Caller<'_>, key: &str, name: Text<'_>) -> v2::Result<()> {
+            self.record(format!("bossbar Create {{ key: {key:?}, name: {name:?} }}"));
+            Ok(())
+        }
+        fn get(&self, _: &v2::Caller<'_>, _: &str) -> v2::Result<BossBarState> {
+            Ok(BossBarState {
+                size: soulshale_abi::size_of::<BossBarState>(),
+                value: 0,
+                max: 100,
+                color: 0,
+                style: 0,
+                visible: 1,
+            })
+        }
+        fn set(&self, _: &v2::Caller<'_>, key: &str, state: &BossBarState) -> v2::Result<()> {
+            self.record(format!(
+                "bossbar Set {{ key: {key:?}, color: {} }}",
+                state.color
+            ));
+            Ok(())
+        }
+        fn show(&self, _: &v2::Caller<'_>, key: &str, player: Uuid, shown: bool) -> v2::Result<()> {
+            self.record(format!(
+                "bossbar Player {{ key: {key:?}, player: {}, show: {shown} }}",
+                player.to_u128()
+            ));
+            Ok(())
+        }
+    }
     impl v2::ChunksGlobal for FakeServer {}
     impl v2::CommandsGlobal for FakeServer {}
     impl v2::DataGlobal for FakeServer {}
     impl v2::HostingGlobal for FakeServer {}
     impl v2::ItemsGlobal for FakeServer {}
     impl v2::NetworkGlobal for FakeServer {}
-    impl v2::PlayersGlobal for FakeServer {}
+    impl v2::PlayersGlobal for FakeServer {
+        fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
+            self.online_calls.fetch_add(1, Ordering::Relaxed);
+            out(&Uuid::from_u128(super::PLAYER));
+            Ok(())
+        }
+        fn name(&self, _: &v2::Caller<'_>, player: Uuid) -> v2::Result<String> {
+            (player.to_u128() == super::PLAYER)
+                .then(|| "Alex".to_owned())
+                .ok_or_else(|| v2::Error::not_found("offline"))
+        }
+        fn info(&self, _: &v2::Caller<'_>, player: Uuid) -> v2::Result<PlayerInfo> {
+            if player.to_u128() != super::PLAYER {
+                return Err(v2::Error::not_found("offline"));
+            }
+            Ok(PlayerInfo {
+                size: soulshale_abi::size_of::<PlayerInfo>(),
+                world: WorldHandle {
+                    index: 0,
+                    generation: 0,
+                },
+                game_mode: 0,
+                op_level: 0,
+                ping: 0,
+            })
+        }
+        fn send_message(&self, _: &v2::Caller<'_>, player: Uuid, text: Text<'_>) -> v2::Result<()> {
+            let (Text::Plain(s) | Text::Json(s)) = text;
+            self.messages
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((player.to_u128(), s.to_owned()));
+            Ok(())
+        }
+        fn send_action_bar(&self, _: &v2::Caller<'_>, _: Uuid, text: Text<'_>) -> v2::Result<()> {
+            let (Text::Plain(s) | Text::Json(s)) = text;
+            self.action_bars
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(s.to_owned());
+            Ok(())
+        }
+        fn kick(&self, _: &v2::Caller<'_>, _: Uuid, _: Text<'_>) -> v2::Result<()> {
+            Ok(())
+        }
+        fn set_tab_list(
+            &self,
+            _: &v2::Caller<'_>,
+            _: Uuid,
+            _: Text<'_>,
+            _: Text<'_>,
+        ) -> v2::Result<()> {
+            Ok(())
+        }
+        fn play_sound(&self, _: &v2::Caller<'_>, _: Uuid, sound: &SoundSpec) -> v2::Result<()> {
+            // SAFETY: the plugin's record is valid for the call.
+            let name = unsafe { v2::record_str(sound.sound) }?;
+            self.record(format!("sound {name}"));
+            Ok(())
+        }
+        fn spawn_particle(
+            &self,
+            _: &v2::Caller<'_>,
+            _: Uuid,
+            particles: &ParticleSpec,
+        ) -> v2::Result<()> {
+            // SAFETY: the plugin's record is valid for the call.
+            let text = unsafe { v2::record_str(particles.particle) }?;
+            let name = text.split('{').next().unwrap_or_default().trim();
+            self.record(format!("particle {name} {}", particles.count));
+            Ok(())
+        }
+    }
     impl v2::SchedulerGlobal for FakeServer {}
-    impl v2::ScoreboardGlobal for FakeServer {}
-    impl v2::ServerGlobal for FakeServer {}
+    impl v2::ScoreboardGlobal for FakeServer {
+        fn objective_add(
+            &self,
+            _: &v2::Caller<'_>,
+            name: &str,
+            criteria: &str,
+            display: Text<'_>,
+        ) -> v2::Result<()> {
+            self.record(format!(
+                "scoreboard AddObjective {{ name: {name:?}, criteria: {criteria:?}, display: {display:?} }}"
+            ));
+            Ok(())
+        }
+        fn objective_display(&self, _: &v2::Caller<'_>, slot: u32, name: &str) -> v2::Result<()> {
+            let objective = (!name.is_empty()).then_some(name);
+            self.record(format!(
+                "scoreboard Display {{ slot: {slot}, objective: {objective:?} }}"
+            ));
+            Ok(())
+        }
+        fn score(&self, _: &v2::Caller<'_>, objective: &str, holder: &str) -> v2::Result<i32> {
+            self.record(format!(
+                "scoreboard GetScore {{ objective: {objective:?}, holder: {holder:?} }}"
+            ));
+            Err(v2::Error::not_found("no score"))
+        }
+        fn score_set(
+            &self,
+            _: &v2::Caller<'_>,
+            objective: &str,
+            holder: &str,
+            value: i32,
+        ) -> v2::Result<()> {
+            self.record(format!(
+                "scoreboard SetScore {{ objective: {objective:?}, holder: {holder:?}, value: {value} }}"
+            ));
+            Ok(())
+        }
+    }
+    impl v2::ServerGlobal for FakeServer {
+        fn broadcast(&self, _: &v2::Caller<'_>, _: Text<'_>) -> v2::Result<()> {
+            Ok(())
+        }
+        fn set_motd(&self, _: &v2::Caller<'_>, motd: Text<'_>) -> v2::Result<()> {
+            self.record(format!("motd {motd:?}"));
+            Ok(())
+        }
+    }
     impl v2::WorldsGlobal for FakeServer {}
     impl v2::AiRead for FakeWorld {}
     impl v2::AiWrite for FakeWorld {

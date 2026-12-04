@@ -30,10 +30,11 @@ use v16::*;
 use v18::*;
 use v27::*;
 
-use crate::{
-    AccessOp, BlockBox, BossBarOp, GlobalWorlds, Inner, Location, Particles, Plugin, ScoreReply,
-    ScoreboardOp, SetMode, Sound, Text, Title, WorldAccess,
+use crate::v2::{
+    BedrockGlobal, BossBarsGlobal, HostingGlobal, PlayersGlobal, PlayersRead, PlayersWrite,
+    ScoreboardGlobal, ServerGlobal,
 };
+use crate::{BlockBox, GlobalWorlds, Inner, Location, Plugin, SetMode, Text, WorldAccess};
 
 /// The table every plugin gets in `load`.
 pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
@@ -467,6 +468,26 @@ macro_rules! server {
     };
 }
 
+/// Runs a v1 function of the calling plugin on the server's ABI 2 side (the v1 adapter).
+fn on_server_v2(
+    id: abi::PluginId,
+    f: impl FnOnce(&dyn crate::v2::Server, &crate::v2::Caller<'_>) -> Status,
+) -> Status {
+    with(id, |inner, plugin| {
+        f(server!(inner).v2(), &crate::v2::Caller::new(plugin))
+    })
+}
+
+/// The status of a result of the ABI 2 side.
+fn v2_done<T>(r: crate::v2::Result<T>) -> Status {
+    r.err().map_or(status::OK, |e| e.code)
+}
+
+/// A v2 text record of a plugin's v1 text and format.
+fn v2_text(text: abi::Str, format: u32) -> abi::v2::Text {
+    abi::v2::Text { text, format }
+}
+
 unsafe extern "C" fn log(id: abi::PluginId, level: u32, message: abi::Str) {
     let _ = with(id, |_, plugin| {
         let level = match level {
@@ -568,12 +589,15 @@ unsafe extern "C" fn online_players(
     cap: usize,
     count: *mut usize,
 ) -> Status {
-    with(id, |inner, _| {
-        let players = server!(inner).online_players();
+    on_server_v2(id, |server, caller| {
+        let mut players = Vec::new();
+        if let Err(e) = PlayersGlobal::online(server, caller, &mut |p| players.push(*p)) {
+            return e.code;
+        }
         if !out.is_null() {
             for (i, player) in players.iter().take(cap).enumerate() {
                 // SAFETY: the buffer has `cap` entries.
-                unsafe { out.add(i).write(abi::Uuid::from_u128(*player)) };
+                unsafe { out.add(i).write(*player) };
             }
         }
         write(count, players.len())
@@ -585,19 +609,19 @@ unsafe extern "C" fn player_name(
     player: abi::Uuid,
     out: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, _| {
-        match server!(inner).player_name(player.to_u128()) {
-            Some(name) => write_str(out, &name),
-            None => status::NOT_FOUND,
+    on_server_v2(id, |server, caller| {
+        match PlayersGlobal::name(server, caller, player) {
+            Ok(name) => write_str(out, &name),
+            Err(e) => e.code,
         }
     })
 }
 
 unsafe extern "C" fn player_world(id: abi::PluginId, player: abi::Uuid, out: *mut u32) -> Status {
-    with(id, |inner, _| {
-        match server!(inner).player_world(player.to_u128()) {
-            Some(world) => write(out, world),
-            None => status::NOT_FOUND,
+    on_server_v2(id, |server, caller| {
+        match PlayersGlobal::info(server, caller, player) {
+            Ok(info) => write(out, info.world.index),
+            Err(e) => e.code,
         }
     })
 }
@@ -608,15 +632,9 @@ unsafe extern "C" fn player_send_message(
     message: abi::Str,
     format: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(text) = text(message, format) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if server!(inner).send_message(player.to_u128(), text) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+    on_server_v2(id, |server, caller| match text(message, format) {
+        Some(text) => v2_done(PlayersGlobal::send_message(server, caller, player, text)),
+        None => status::INVALID_ARGUMENT,
     })
 }
 
@@ -626,15 +644,9 @@ unsafe extern "C" fn player_kick(
     reason: abi::Str,
     format: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(text) = text(reason, format) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if server!(inner).kick(player.to_u128(), text) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+    on_server_v2(id, |server, caller| match text(reason, format) {
+        Some(text) => v2_done(PlayersGlobal::kick(server, caller, player, text)),
+        None => status::INVALID_ARGUMENT,
     })
 }
 
@@ -645,15 +657,13 @@ unsafe extern "C" fn player_set_tab_list(
     footer: abi::Str,
     format: u32,
 ) -> Status {
-    with(id, |inner, _| {
+    on_server_v2(id, |server, caller| {
         let (Some(header), Some(footer)) = (text(header, format), text(footer, format)) else {
             return status::INVALID_ARGUMENT;
         };
-        if server!(inner).set_tab_list(player.to_u128(), header, footer) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+        v2_done(PlayersGlobal::set_tab_list(
+            server, caller, player, header, footer,
+        ))
     })
 }
 
@@ -663,15 +673,9 @@ unsafe extern "C" fn player_send_action_bar(
     message: abi::Str,
     format: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(text) = text(message, format) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if server!(inner).send_action_bar(player.to_u128(), text) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+    on_server_v2(id, |server, caller| match text(message, format) {
+        Some(text) => v2_done(PlayersGlobal::send_action_bar(server, caller, player, text)),
+        None => status::INVALID_ARGUMENT,
     })
 }
 
@@ -680,7 +684,7 @@ unsafe extern "C" fn player_send_title(
     player: abi::Uuid,
     spec: *const abi::TitleSpec,
 ) -> Status {
-    with(id, |inner, _| {
+    on_server_v2(id, |server, caller| {
         // SAFETY: the plugin passes a valid record or null.
         let Some(spec) = (unsafe { spec.as_ref() }) else {
             return status::INVALID_ARGUMENT;
@@ -688,23 +692,15 @@ unsafe extern "C" fn player_send_title(
         if (spec.size as usize) < size_of::<abi::TitleSpec>() {
             return status::INVALID_ARGUMENT;
         }
-        let part = |s: abi::Str| (s.len > 0).then(|| text(s, spec.format));
-        let (Some(title), Some(subtitle)) = (
-            part(spec.title).map_or(Some(None), |t| t.map(Some)),
-            part(spec.subtitle).map_or(Some(None), |t| t.map(Some)),
-        ) else {
-            return status::INVALID_ARGUMENT;
+        let title = abi::v2::players::TitleSpec {
+            size: abi::size_of::<abi::v2::players::TitleSpec>(),
+            title: v2_text(spec.title, spec.format),
+            subtitle: v2_text(spec.subtitle, spec.format),
+            fade_in_ticks: spec.fade_in,
+            stay_ticks: spec.stay,
+            fade_out_ticks: spec.fade_out,
         };
-        let title = Title {
-            title,
-            subtitle,
-            times: [spec.fade_in, spec.stay, spec.fade_out],
-        };
-        if server!(inner).send_title(player.to_u128(), &title) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+        v2_done(PlayersGlobal::send_title(server, caller, player, &title))
     })
 }
 
@@ -814,12 +810,9 @@ unsafe extern "C" fn broadcast_message(
     message: abi::Str,
     format: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(text) = text(message, format) else {
-            return status::INVALID_ARGUMENT;
-        };
-        server!(inner).broadcast(text);
-        status::OK
+    on_server_v2(id, |server, caller| match text(message, format) {
+        Some(text) => v2_done(ServerGlobal::broadcast(server, caller, text)),
+        None => status::INVALID_ARGUMENT,
     })
 }
 
@@ -1449,20 +1442,20 @@ unsafe extern "C" fn player_info(
     player: abi::Uuid,
     out: *mut abi::PlayerInfo,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(info) = server!(inner).player_info(player.to_u128()) else {
-            return status::NOT_FOUND;
-        };
-        write(
-            out,
-            abi::PlayerInfo {
-                size: abi::size_of::<abi::PlayerInfo>(),
-                world: info.world,
-                game_mode: info.game_mode,
-                op_level: info.op_level,
-                ping: info.ping,
-            },
-        )
+    on_server_v2(id, |server, caller| {
+        match PlayersGlobal::info(server, caller, player) {
+            Ok(info) => write(
+                out,
+                abi::PlayerInfo {
+                    size: abi::size_of::<abi::PlayerInfo>(),
+                    world: info.world.index,
+                    game_mode: info.game_mode,
+                    op_level: info.op_level,
+                    ping: info.ping,
+                },
+            ),
+            Err(e) => e.code,
+        }
     })
 }
 
@@ -1471,10 +1464,15 @@ unsafe extern "C" fn player_address(
     player: abi::Uuid,
     out: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, _| {
-        match server!(inner).player_info(player.to_u128()) {
-            Some(info) => write_str(out, &info.address),
-            None => status::NOT_FOUND,
+    on_server_v2(id, |server, caller| {
+        let mut address = String::new();
+        let found = PlayersGlobal::client(server, caller, player, &mut |c| {
+            // SAFETY: the server's strings are valid during the call.
+            unsafe { str(c.address) }.clone_into(&mut address);
+        });
+        match found {
+            Ok(()) => write_str(out, &address),
+            Err(e) => e.code,
         }
     })
 }
@@ -1485,10 +1483,22 @@ unsafe extern "C" fn bedrock_player(
     player: abi::Uuid,
     out: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, _| {
-        match server!(inner).bedrock_player(player.to_u128()) {
-            Some(json) => write_str(out, &json),
-            None => status::NOT_FOUND,
+    on_server_v2(id, |server, caller| {
+        let mut json = String::new();
+        let found = BedrockGlobal::player(server, caller, player, &mut |b| {
+            // SAFETY: the server's strings are valid during the call.
+            let s = |s: abi::Str| unsafe { str(s) };
+            json = serde_json::json!({
+                "xuid": s(b.xuid), "username": s(b.username), "javaName": s(b.java_name),
+                "version": s(b.version), "language": s(b.language), "deviceOs": b.device_os,
+                "uiProfile": b.ui_profile, "inputMode": b.input_mode,
+                "deviceModel": s(b.device_model),
+            })
+            .to_string();
+        });
+        match found {
+            Ok(()) => write_str(out, &json),
+            Err(e) => e.code,
         }
     })
 }
@@ -1499,11 +1509,10 @@ unsafe extern "C" fn player_data_load(
     player: abi::Uuid,
     sink: *const abi::ByteSink,
 ) -> Status {
-    with(id, |inner, _| {
-        match server!(inner).player_data_load(player.to_u128()) {
-            Ok(Some(nbt)) => write_sink(sink, &nbt),
-            Ok(None) => status::NOT_FOUND,
-            Err(s) => s,
+    on_server_v2(id, |server, caller| {
+        match PlayersGlobal::saved_data(server, caller, player) {
+            Ok(nbt) => write_sink(sink, &nbt),
+            Err(e) => e.code,
         }
     })
 }
@@ -1514,14 +1523,11 @@ unsafe extern "C" fn player_data_save(
     player: abi::Uuid,
     nbt: abi::Bytes,
 ) -> Status {
-    with(id, |inner, _| {
+    on_server_v2(id, |server, caller| {
         // SAFETY: the plugin passes bytes valid for the call.
-        let Some(nbt) = (unsafe { bytes(nbt) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match server!(inner).player_data_save(player.to_u128(), nbt) {
-            Ok(()) => status::OK,
-            Err(s) => s,
+        match unsafe { bytes(nbt) } {
+            Some(nbt) => v2_done(PlayersGlobal::save_data(server, caller, player, nbt)),
+            None => status::INVALID_ARGUMENT,
         }
     })
 }
@@ -1533,7 +1539,7 @@ unsafe extern "C" fn bedrock_send_form(
     json: abi::Str,
     form: *mut u32,
 ) -> Status {
-    with(id, |inner, _| {
+    on_server_v2(id, |server, caller| {
         if json.len > abi::limits::MAX_FORM_JSON as usize {
             return status::INVALID_ARGUMENT;
         }
@@ -1541,9 +1547,9 @@ unsafe extern "C" fn bedrock_send_form(
             Ok(j) => j,
             Err(s) => return s,
         };
-        match server!(inner).bedrock_send_form(player.to_u128(), json) {
+        match BedrockGlobal::send_form(server, caller, player, json) {
             Ok(sent) => write(form, sent),
-            Err(s) => s,
+            Err(e) => e.code,
         }
     })
 }
@@ -1553,30 +1559,21 @@ unsafe extern "C" fn player_play_sound(
     player: abi::Uuid,
     spec: *const abi::SoundSpec,
 ) -> Status {
-    with(id, |inner, _| {
+    on_server_v2(id, |server, caller| {
         // SAFETY: the plugin passes a valid record or null.
         let Some(spec) = (unsafe { spec.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
-        let Ok(sound) = arg(spec.sound) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if spec.source > abi::sound_source::UI {
-            return status::INVALID_ARGUMENT;
-        }
-        let sound = Sound {
-            sound,
+        let sound = abi::v2::players::SoundSpec {
+            size: abi::size_of::<abi::v2::players::SoundSpec>(),
+            sound: spec.sound,
             source: spec.source,
-            pos: [spec.pos.x, spec.pos.y, spec.pos.z],
+            pos: spec.pos,
             volume: spec.volume,
             pitch: spec.pitch,
             seed: spec.seed,
         };
-        if server!(inner).play_sound(player.to_u128(), &sound) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+        v2_done(PlayersGlobal::play_sound(server, caller, player, &sound))
     })
 }
 
@@ -1586,20 +1583,11 @@ unsafe extern "C" fn player_stop_sound(
     sound: abi::Str,
     source: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Ok(sound) = opt_arg(sound) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let source = match source {
-            abi::sound_source::ANY => None,
-            s if s <= abi::sound_source::UI => Some(s),
-            _ => return status::INVALID_ARGUMENT,
-        };
-        if server!(inner).stop_sound(player.to_u128(), sound, source) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+    on_server_v2(id, |server, caller| match arg(sound) {
+        Ok(sound) => v2_done(PlayersGlobal::stop_sound(
+            server, caller, player, sound, source,
+        )),
+        Err(s) => s,
     })
 }
 
@@ -1608,33 +1596,23 @@ unsafe extern "C" fn player_spawn_particle(
     player: abi::Uuid,
     spec: *const abi::ParticleSpec,
 ) -> Status {
-    with(id, |inner, _| {
+    on_server_v2(id, |server, caller| {
         // SAFETY: the plugin passes a valid record or null.
         let Some(spec) = (unsafe { spec.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
-        let Ok(text) = arg(spec.particle) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let (particle, options) = match text.find('{') {
-            Some(at) => {
-                let Ok(options) = soulshale_nbt::snbt::parse_compound(&text[at..]) else {
-                    return status::INVALID_ARGUMENT;
-                };
-                (text[..at].trim(), options)
-            }
-            None => (text.trim(), soulshale_nbt::Compound::new()),
-        };
-        let particles = Particles {
-            particle,
-            options,
-            pos: [spec.pos.x, spec.pos.y, spec.pos.z],
-            delta: [spec.delta.x, spec.delta.y, spec.delta.z],
+        let particles = abi::v2::players::ParticleSpec {
+            size: abi::size_of::<abi::v2::players::ParticleSpec>(),
+            particle: spec.particle,
+            pos: spec.pos,
+            delta: spec.delta,
             speed: spec.speed,
             count: spec.count,
-            force: spec.force != 0,
+            force: spec.force,
         };
-        done(server!(inner).spawn_particle(player.to_u128(), &particles))
+        v2_done(PlayersGlobal::spawn_particle(
+            server, caller, player, &particles,
+        ))
     })
 }
 
@@ -1644,18 +1622,9 @@ unsafe extern "C" fn player_transfer(
     host: abi::Str,
     port: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let (Ok(host), Ok(port)) = (arg(host), u16::try_from(port)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if host.is_empty() || host.len() > 255 {
-            return status::INVALID_ARGUMENT;
-        }
-        if server!(inner).transfer(player.to_u128(), host, port) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
+    on_server_v2(id, |server, caller| match arg(host) {
+        Ok(host) => v2_done(PlayersGlobal::transfer(server, caller, player, host, port)),
+        Err(s) => s,
     })
 }
 
@@ -1694,26 +1663,6 @@ unsafe extern "C" fn player_send_plugin_message(
     })
 }
 
-/// Runs a scoreboard operation.
-fn scoreboard(
-    id: abi::PluginId,
-    op: impl FnOnce() -> Result<ScoreboardOp<'static>, Status>,
-) -> Result<ScoreReply, Status> {
-    let mut reply = Err(status::ERROR);
-    let s = with(id, |inner, _| {
-        let op = match op() {
-            Ok(op) => op,
-            Err(s) => return s,
-        };
-        reply = server!(inner).scoreboard(op);
-        match &reply {
-            Ok(_) => status::OK,
-            Err(s) => *s,
-        }
-    });
-    if s == status::OK { reply } else { Err(s) }
-}
-
 /// A non-empty name of a plugin (objective, holder, team, entity type).
 fn name_arg<'a>(s: abi::Str) -> Result<&'a str, Status> {
     match arg(s) {
@@ -1729,39 +1678,34 @@ unsafe extern "C" fn objective_add(
     display: abi::Str,
     format: u32,
 ) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::AddObjective {
-                name: name_arg(name)?,
-                criteria: name_arg(criteria)?,
-                display: text_arg(display, format)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| {
+        match (
+            name_arg(name),
+            name_arg(criteria),
+            text_arg(display, format),
+        ) {
+            (Ok(name), Ok(criteria), Ok(display)) => v2_done(ScoreboardGlobal::objective_add(
+                server, caller, name, criteria, display,
+            )),
+            _ => status::INVALID_ARGUMENT,
+        }
+    })
 }
 
 unsafe extern "C" fn objective_remove(id: abi::PluginId, name: abi::Str) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::RemoveObjective {
-                name: name_arg(name)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| match name_arg(name) {
+        Ok(name) => v2_done(ScoreboardGlobal::objective_remove(server, caller, name)),
+        Err(s) => s,
+    })
 }
 
 unsafe extern "C" fn objective_display(id: abi::PluginId, slot: u32, name: abi::Str) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::Display {
-                slot,
-                objective: opt_arg(name)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| match arg(name) {
+        Ok(name) => v2_done(ScoreboardGlobal::objective_display(
+            server, caller, slot, name,
+        )),
+        Err(s) => s,
+    })
 }
 
 unsafe extern "C" fn score_get(
@@ -1770,16 +1714,17 @@ unsafe extern "C" fn score_get(
     holder: abi::Str,
     out: *mut i32,
 ) -> Status {
-    match scoreboard(id, || {
-        Ok(ScoreboardOp::GetScore {
-            objective: name_arg(objective)?,
-            holder: name_arg(holder)?,
-        })
-    }) {
-        Ok(ScoreReply::Score(v)) => write(out, v),
-        Ok(_) => status::NOT_FOUND,
-        Err(s) => s,
-    }
+    on_server_v2(id, |server, caller| {
+        match (name_arg(objective), name_arg(holder)) {
+            (Ok(objective), Ok(holder)) => {
+                match ScoreboardGlobal::score(server, caller, objective, holder) {
+                    Ok(v) => write(out, v),
+                    Err(e) => e.code,
+                }
+            }
+            _ => status::INVALID_ARGUMENT,
+        }
+    })
 }
 
 unsafe extern "C" fn score_set(
@@ -1788,16 +1733,14 @@ unsafe extern "C" fn score_set(
     holder: abi::Str,
     value: i32,
 ) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::SetScore {
-                objective: name_arg(objective)?,
-                holder: name_arg(holder)?,
-                value,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| {
+        match (name_arg(objective), name_arg(holder)) {
+            (Ok(objective), Ok(holder)) => v2_done(ScoreboardGlobal::score_set(
+                server, caller, objective, holder, value,
+            )),
+            _ => status::INVALID_ARGUMENT,
+        }
+    })
 }
 
 unsafe extern "C" fn score_reset(
@@ -1805,60 +1748,46 @@ unsafe extern "C" fn score_reset(
     objective: abi::Str,
     holder: abi::Str,
 ) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::ResetScore {
-                objective: opt_arg(objective)?,
-                holder: name_arg(holder)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| {
+        match (arg(objective), name_arg(holder)) {
+            (Ok(objective), Ok(holder)) => v2_done(ScoreboardGlobal::score_reset(
+                server, caller, objective, holder,
+            )),
+            _ => status::INVALID_ARGUMENT,
+        }
+    })
 }
 
 unsafe extern "C" fn team_add(id: abi::PluginId, name: abi::Str) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::AddTeam {
-                name: name_arg(name)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| match name_arg(name) {
+        Ok(name) => v2_done(ScoreboardGlobal::team_add(server, caller, name)),
+        Err(s) => s,
+    })
 }
 
 unsafe extern "C" fn team_remove(id: abi::PluginId, name: abi::Str) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::RemoveTeam {
-                name: name_arg(name)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| match name_arg(name) {
+        Ok(name) => v2_done(ScoreboardGlobal::team_remove(server, caller, name)),
+        Err(s) => s,
+    })
 }
 
 unsafe extern "C" fn team_join(id: abi::PluginId, team: abi::Str, holder: abi::Str) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::JoinTeam {
-                team: name_arg(team)?,
-                holder: name_arg(holder)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| {
+        match (name_arg(team), name_arg(holder)) {
+            (Ok(team), Ok(holder)) => {
+                v2_done(ScoreboardGlobal::team_join(server, caller, team, holder))
+            }
+            _ => status::INVALID_ARGUMENT,
+        }
+    })
 }
 
 unsafe extern "C" fn team_leave(id: abi::PluginId, holder: abi::Str) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::LeaveTeam {
-                holder: name_arg(holder)?,
-            })
-        })
-        .map(drop),
-    )
+    on_server_v2(id, |server, caller| match name_arg(holder) {
+        Ok(holder) => v2_done(ScoreboardGlobal::team_leave(server, caller, holder)),
+        Err(s) => s,
+    })
 }
 
 unsafe extern "C" fn team_modify(
@@ -1867,65 +1796,108 @@ unsafe extern "C" fn team_modify(
     option: abi::Str,
     value: abi::Str,
 ) -> Status {
-    done(
-        scoreboard(id, || {
-            Ok(ScoreboardOp::ModifyTeam {
-                team: name_arg(team)?,
-                option: name_arg(option)?,
-                value: arg(value)?,
-            })
-        })
-        .map(drop),
-    )
+    const OPTIONS: [&str; 9] = [
+        "displayName",
+        "color",
+        "prefix",
+        "suffix",
+        "friendlyFire",
+        "seeFriendlyInvisibles",
+        "nametagVisibility",
+        "deathMessageVisibility",
+        "collisionRule",
+    ];
+    on_server_v2(id, |server, caller| {
+        let (Ok(team), Ok(option), Ok(value)) = (name_arg(team), name_arg(option), arg(value))
+        else {
+            return status::INVALID_ARGUMENT;
+        };
+        match OPTIONS
+            .iter()
+            .position(|o| *o == option)
+            .and_then(|i| u32::try_from(i).ok())
+        {
+            Some(option) => v2_done(ScoreboardGlobal::team_set(
+                server, caller, team, option, value,
+            )),
+            None => status::INVALID_ARGUMENT,
+        }
+    })
 }
 
 unsafe extern "C" fn team_of(id: abi::PluginId, holder: abi::Str, out: *mut abi::StrBuf) -> Status {
-    match scoreboard(id, || {
-        Ok(ScoreboardOp::TeamOf {
-            holder: name_arg(holder)?,
-        })
-    }) {
-        Ok(ScoreReply::Team(team)) => write_str(out, &team),
-        Ok(_) => status::NOT_FOUND,
+    on_server_v2(id, |server, caller| match name_arg(holder) {
+        Ok(holder) => match ScoreboardGlobal::team_of(server, caller, holder) {
+            Ok(team) => write_str(out, &team),
+            Err(e) => e.code,
+        },
         Err(s) => s,
-    }
+    })
 }
 
 unsafe extern "C" fn team_list(id: abi::PluginId, out: *mut abi::StrBuf) -> Status {
-    match scoreboard(id, || Ok(ScoreboardOp::Teams)) {
-        Ok(ScoreReply::Json(json)) => write_str(out, &json),
-        Ok(_) => status::ERROR,
-        Err(s) => s,
-    }
+    on_server_v2(id, |server, caller| {
+        let mut names = Vec::new();
+        let listed = ScoreboardGlobal::teams(server, caller, &mut |t| {
+            // SAFETY: the server's strings are valid during the call.
+            names.push(unsafe { str(*t) }.to_owned());
+        });
+        match listed {
+            Ok(()) => write_str(out, &serde_json::json!(names).to_string()),
+            Err(e) => e.code,
+        }
+    })
 }
 
 unsafe extern "C" fn team_info(id: abi::PluginId, team: abi::Str, out: *mut abi::StrBuf) -> Status {
-    match scoreboard(id, || {
-        Ok(ScoreboardOp::TeamInfo {
-            team: name_arg(team)?,
-        })
-    }) {
-        Ok(ScoreReply::Json(json)) => write_str(out, &json),
-        Ok(_) => status::NOT_FOUND,
-        Err(s) => s,
-    }
+    on_server_v2(id, |server, caller| {
+        let team = match name_arg(team) {
+            Ok(team) => team,
+            Err(s) => return s,
+        };
+        let mut json = String::new();
+        let found = ScoreboardGlobal::team(server, caller, team, &mut |t| {
+            // SAFETY: the server's strings and lists are valid during the call.
+            let s = |s: abi::Str| unsafe { str(s) };
+            let text = |t: abi::Str| {
+                serde_json::from_str(s(t)).unwrap_or_else(|_| serde_json::Value::from(s(t)))
+            };
+            // SAFETY: as above.
+            let members: Vec<&str> = unsafe { crate::v2::generate::items_arg(t.members) }
+                .iter()
+                .map(|m| s(*m))
+                .collect();
+            json = serde_json::json!({
+                "name": s(t.name),
+                "displayName": text(t.display_name),
+                "prefix": text(t.prefix),
+                "suffix": text(t.suffix),
+                "color": s(t.color),
+                "friendlyFire": t.friendly_fire != 0,
+                "seeFriendlyInvisibles": t.see_friendly_invisibles != 0,
+                "nametagVisibility": s(t.nametag_visibility),
+                "deathMessageVisibility": s(t.death_message_visibility),
+                "collisionRule": s(t.collision_rule),
+                "players": members,
+            })
+            .to_string();
+        });
+        match found {
+            Ok(()) => write_str(out, &json),
+            Err(e) => e.code,
+        }
+    })
 }
 
-/// Runs a boss bar operation with the plugin's full key.
+/// Runs a boss bar function of the ABI 2 side with the plugin's full key.
 fn boss_bar(
     id: abi::PluginId,
     key: abi::Str,
-    op: impl FnOnce(&str) -> Result<BossBarOp<'_>, Status>,
+    f: impl FnOnce(&dyn crate::v2::Server, &crate::v2::Caller<'_>, &str) -> Status,
 ) -> Status {
-    with(id, |inner, plugin| {
-        let key = match key_arg(plugin, key) {
-            Ok(key) => key,
-            Err(s) => return s,
-        };
-        match op(&key) {
-            Ok(op) => done(server!(inner).boss_bar(op)),
-            Err(s) => s,
-        }
+    with(id, |inner, plugin| match key_arg(plugin, key) {
+        Ok(key) => f(server!(inner).v2(), &crate::v2::Caller::new(plugin), &key),
+        Err(s) => s,
     })
 }
 
@@ -1935,16 +1907,18 @@ unsafe extern "C" fn bossbar_create(
     name: abi::Str,
     format: u32,
 ) -> Status {
-    boss_bar(id, key, |key| {
-        Ok(BossBarOp::Create {
-            key,
-            name: text_arg(name, format)?,
-        })
+    boss_bar(id, key, |server, caller, key| {
+        match text_arg(name, format) {
+            Ok(name) => v2_done(BossBarsGlobal::create(server, caller, key, name)),
+            Err(s) => s,
+        }
     })
 }
 
 unsafe extern "C" fn bossbar_remove(id: abi::PluginId, key: abi::Str) -> Status {
-    boss_bar(id, key, |key| Ok(BossBarOp::Remove { key }))
+    boss_bar(id, key, |server, caller, key| {
+        v2_done(BossBarsGlobal::remove(server, caller, key))
+    })
 }
 
 unsafe extern "C" fn bossbar_set(
@@ -1953,7 +1927,25 @@ unsafe extern "C" fn bossbar_set(
     prop: u32,
     value: i64,
 ) -> Status {
-    boss_bar(id, key, |key| Ok(BossBarOp::Set { key, prop, value }))
+    boss_bar(id, key, |server, caller, key| {
+        let mut state = match BossBarsGlobal::get(server, caller, key) {
+            Ok(state) => state,
+            Err(e) => return e.code,
+        };
+        let Ok(int) = i32::try_from(value) else {
+            return status::INVALID_ARGUMENT;
+        };
+        let index = u32::try_from(value).unwrap_or(u32::MAX);
+        match prop {
+            abi::bossbar_prop::VALUE => state.value = int,
+            abi::bossbar_prop::MAX => state.max = int,
+            abi::bossbar_prop::COLOR => state.color = index,
+            abi::bossbar_prop::STYLE => state.style = index,
+            abi::bossbar_prop::VISIBLE => state.visible = u32::from(value != 0),
+            _ => return status::INVALID_ARGUMENT,
+        }
+        v2_done(BossBarsGlobal::set(server, caller, key, &state))
+    })
 }
 
 unsafe extern "C" fn bossbar_set_name(
@@ -1962,11 +1954,11 @@ unsafe extern "C" fn bossbar_set_name(
     name: abi::Str,
     format: u32,
 ) -> Status {
-    boss_bar(id, key, |key| {
-        Ok(BossBarOp::SetName {
-            key,
-            name: text_arg(name, format)?,
-        })
+    boss_bar(id, key, |server, caller, key| {
+        match text_arg(name, format) {
+            Ok(name) => v2_done(BossBarsGlobal::set_name(server, caller, key, name)),
+            Err(s) => s,
+        }
     })
 }
 
@@ -1976,19 +1968,22 @@ unsafe extern "C" fn bossbar_player(
     player: abi::Uuid,
     show: u32,
 ) -> Status {
-    boss_bar(id, key, |key| {
-        Ok(BossBarOp::Player {
-            key,
-            player: player.to_u128(),
-            show: show != 0,
-        })
+    boss_bar(id, key, |server, caller, key| {
+        v2_done(BossBarsGlobal::show(server, caller, key, player, show != 0))
     })
 }
 
 unsafe extern "C" fn bossbar_list(id: abi::PluginId, out: *mut abi::StrBuf) -> Status {
-    with(id, |inner, _| match server!(inner).boss_bar_query(None) {
-        Ok(json) => write_str(out, &json),
-        Err(s) => s,
+    on_server_v2(id, |server, caller| {
+        let mut keys = Vec::new();
+        let listed = BossBarsGlobal::list(server, caller, &mut |k| {
+            // SAFETY: the server's strings are valid during the call.
+            keys.push(unsafe { str(*k) }.to_owned());
+        });
+        match listed {
+            Ok(()) => write_str(out, &serde_json::json!(keys).to_string()),
+            Err(e) => e.code,
+        }
     })
 }
 
@@ -1997,42 +1992,69 @@ unsafe extern "C" fn bossbar_info(
     key: abi::Str,
     out: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, plugin| {
-        let key = match key_arg(plugin, key) {
-            Ok(key) => key,
-            Err(s) => return s,
-        };
-        match server!(inner).boss_bar_query(Some(&key)) {
-            Ok(json) => write_str(out, &json),
-            Err(s) => s,
+    boss_bar(id, key, |server, caller, key| {
+        let mut json = String::new();
+        let found = BossBarsGlobal::info(server, caller, key, &mut |b| {
+            // SAFETY: the server's strings and lists are valid during the call.
+            let s = |s: abi::Str| unsafe { str(s) };
+            // SAFETY: as above.
+            let players: Vec<String> = unsafe { crate::v2::generate::items_arg(b.players) }
+                .iter()
+                .map(|p| {
+                    let v = p.to_u128();
+                    format!(
+                        "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
+                        v >> 96,
+                        (v >> 80) & 0xffff,
+                        (v >> 64) & 0xffff,
+                        (v >> 48) & 0xffff,
+                        v & 0xffff_ffff_ffff
+                    )
+                })
+                .collect();
+            json = serde_json::json!({
+                "key": s(b.key),
+                "name": serde_json::from_str::<serde_json::Value>(s(b.name))
+                    .unwrap_or_else(|_| serde_json::Value::from(s(b.name))),
+                "value": b.state.value,
+                "max": b.state.max,
+                "color": b.state.color,
+                "style": b.state.style,
+                "visible": b.state.visible != 0,
+                "players": players,
+            })
+            .to_string();
+        });
+        match found {
+            Ok(()) => write_str(out, &json),
+            Err(e) => e.code,
         }
     })
 }
 
 unsafe extern "C" fn server_stats(id: abi::PluginId, out: *mut abi::ServerStats) -> Status {
-    with(id, |inner, _| {
-        let Some(stats) = server!(inner).stats() else {
-            return status::UNSUPPORTED;
-        };
-        write(
-            out,
-            abi::ServerStats {
-                size: abi::size_of::<abi::ServerStats>(),
-                tick: stats.tick,
-                mspt: stats.mspt,
-                tps: stats.tps,
-                tick_rate: stats.tick_rate,
-                online: stats.online,
-                max_players: stats.max_players,
-            },
-        )
+    on_server_v2(id, |server, caller| {
+        match ServerGlobal::stats(server, caller) {
+            Ok(stats) => write(
+                out,
+                abi::ServerStats {
+                    size: abi::size_of::<abi::ServerStats>(),
+                    tick: stats.tick,
+                    mspt: stats.mspt,
+                    tps: stats.tps,
+                    tick_rate: stats.tick_rate,
+                    online: stats.online,
+                    max_players: stats.max_players,
+                },
+            ),
+            Err(e) => e.code,
+        }
     })
 }
 
 unsafe extern "C" fn server_set_motd(id: abi::PluginId, motd: abi::Str, format: u32) -> Status {
-    with(id, |inner, _| match text_arg(motd, format) {
-        Ok(motd) if server!(inner).set_motd(motd) => status::OK,
-        Ok(_) => status::UNSUPPORTED,
+    on_server_v2(id, |server, caller| match text_arg(motd, format) {
+        Ok(motd) => v2_done(ServerGlobal::set_motd(server, caller, motd)),
         Err(s) => s,
     })
 }
@@ -2045,17 +2067,15 @@ unsafe extern "C" fn access_set(
     add: u32,
     reason: abi::Str,
 ) -> Status {
-    with(id, |inner, _| {
-        let (Ok(name), Ok(reason)) = (arg(name), arg(reason)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let op = AccessOp {
+    on_server_v2(id, |server, caller| {
+        let entry = abi::v2::server::AccessEntry {
+            size: abi::size_of::<abi::v2::server::AccessEntry>(),
             list,
-            player: player.to_u128(),
+            player,
             name,
-            change: Some((add != 0, reason)),
+            reason,
         };
-        done(server!(inner).access(op).map(drop))
+        v2_done(ServerGlobal::access_set(server, caller, &entry, add != 0))
     })
 }
 
@@ -2066,20 +2086,12 @@ unsafe extern "C" fn access_get(
     name: abi::Str,
     out: *mut u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Ok(name) = arg(name) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let op = AccessOp {
-            list,
-            player: player.to_u128(),
-            name,
-            change: None,
-        };
-        match server!(inner).access(op) {
+    on_server_v2(id, |server, caller| match arg(name) {
+        Ok(name) => match ServerGlobal::access_get(server, caller, list, player, name) {
             Ok(on) => write(out, u32::from(on)),
-            Err(s) => s,
-        }
+            Err(e) => e.code,
+        },
+        Err(s) => s,
     })
 }
 
@@ -2166,15 +2178,12 @@ unsafe extern "C" fn player_statistic(
     name: abi::Str,
     out: *mut i32,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let name = match arg(name) {
-            Ok(n) => n,
-            Err(s) => return s,
-        };
-        match w.player_statistic(player.to_u128(), name) {
+    on_world(raw, world, |w| match arg(name) {
+        Ok(name) => match PlayersRead::statistic(&*w.v2(), player, name) {
             Ok(v) => write(out, v),
-            Err(s) => s,
-        }
+            Err(e) => e.code,
+        },
+        Err(s) => s,
     })
 }
 
@@ -2185,15 +2194,9 @@ unsafe extern "C" fn player_set_statistic(
     name: abi::Str,
     value: i32,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let name = match arg(name) {
-            Ok(n) => n,
-            Err(s) => return s,
-        };
-        if value < 0 {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.player_set_statistic(player.to_u128(), name, value))
+    on_world(raw, world, |w| match arg(name) {
+        Ok(name) => v2_done(PlayersWrite::set_statistic(w.v2(), player, name, value)),
+        Err(s) => s,
     })
 }
 
@@ -2582,33 +2585,23 @@ unsafe extern "C" fn set_hosted_plugins(
 }
 
 unsafe extern "C" fn vanilla_server_jar(id: abi::PluginId, out: *mut abi::StrBuf) -> Status {
-    with(id, |inner, plugin| {
-        let Some(provider) = inner.settings.server_jar.as_ref() else {
-            return status::UNSUPPORTED;
-        };
-        match (provider.0)() {
-            Ok(path) => write_str(out, &path.to_string_lossy()),
-            Err(e) => {
-                log::error!("[{}] Mojang's server jar: {e}", plugin.id());
-                status::ERROR
-            }
-        }
-    })
+    on_server_v2(
+        id,
+        |server, caller| match HostingGlobal::vanilla_server_jar(server, caller) {
+            Ok(path) => write_str(out, &path),
+            Err(e) => e.code,
+        },
+    )
 }
 
-/// Most ids one `entity_ids_reserve` call reserves.
-const MAX_RESERVED_IDS: u32 = 1 << 20;
-
 unsafe extern "C" fn entity_ids_reserve(id: abi::PluginId, count: u32, out: *mut i32) -> Status {
-    with(id, |inner, _| {
-        if count == 0 || count > MAX_RESERVED_IDS {
-            return status::INVALID_ARGUMENT;
-        }
-        match server!(inner).reserve_entity_ids(count) {
-            Some(first) => write(out, first),
-            None => status::UNSUPPORTED,
-        }
-    })
+    on_server_v2(
+        id,
+        |server, caller| match HostingGlobal::reserve_entity_ids(server, caller, count) {
+            Ok(first) => write(out, first),
+            Err(e) => e.code,
+        },
+    )
 }
 
 unsafe extern "C" fn data_packs(
@@ -2721,10 +2714,16 @@ unsafe extern "C" fn advancement_set(
     grant: u32,
 ) -> Status {
     on_world(raw, world, |w| {
-        let (Ok(advancement), Ok(criterion)) = (name_arg(advancement), opt_arg(criterion)) else {
+        let (Ok(advancement), Ok(criterion)) = (name_arg(advancement), arg(criterion)) else {
             return status::INVALID_ARGUMENT;
         };
-        done(w.set_advancement(player.to_u128(), advancement, criterion, grant != 0))
+        v2_done(PlayersWrite::set_advancement(
+            w.v2(),
+            player,
+            advancement,
+            criterion,
+            grant != 0,
+        ))
     })
 }
 
@@ -2735,14 +2734,12 @@ unsafe extern "C" fn advancement_done(
     advancement: abi::Str,
     out: *mut u32,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let Ok(advancement) = name_arg(advancement) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match w.advancement_done(player.to_u128(), advancement) {
+    on_world(raw, world, |w| match name_arg(advancement) {
+        Ok(advancement) => match PlayersRead::advancement_done(&*w.v2(), player, advancement) {
             Ok(done) => write(out, u32::from(done)),
-            Err(s) => s,
-        }
+            Err(e) => e.code,
+        },
+        Err(s) => s,
     })
 }
 

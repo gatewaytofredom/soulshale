@@ -4,7 +4,7 @@
 
 use soulshale_abi::{self as abi, Status, status};
 
-use super::{on_world, with, write, write_str};
+use super::{on_world, str, with, write, write_str};
 
 /// A box as `[min x, min y, min z, max x, max y, max z]` if it is finite, ordered and at most
 /// [`abi::query_limits::MAX_EXTENT`] long on every side.
@@ -129,15 +129,26 @@ pub(crate) unsafe extern "C" fn player_state(
     player: abi::Uuid,
     out: *mut abi::PlayerState,
 ) -> Status {
-    on_world(raw, world, |w| match w.player_state(player.to_u128()) {
-        Ok(state) => write(
-            out,
-            abi::PlayerState {
-                size: abi::size_of::<abi::PlayerState>(),
-                ..state
-            },
-        ),
-        Err(s) => s,
+    on_world(raw, world, |w| {
+        match crate::v2::PlayersRead::state(&*w.v2(), player) {
+            Ok(s) => write(
+                out,
+                abi::PlayerState {
+                    size: abi::size_of::<abi::PlayerState>(),
+                    flags: s.flags,
+                    pos: s.pos,
+                    bounds: s.bounds,
+                    velocity: s.velocity,
+                    yaw: s.yaw,
+                    pitch: s.pitch,
+                    fall_distance: s.fall_distance,
+                    attack_strength: s.attack_strength,
+                    input: s.input,
+                    teleport_id: s.teleport_id,
+                },
+            ),
+            Err(e) => e.code,
+        }
     })
 }
 
@@ -149,32 +160,37 @@ pub(crate) unsafe extern "C" fn client_info(
     version: *mut abi::StrBuf,
     brand: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, _| {
+    with(id, |inner, plugin| {
         let Some(server) = inner.server() else {
             return status::WRONG_PHASE;
         };
-        let Some(facts) = server.client_info(player.to_u128()) else {
-            return status::NOT_FOUND;
-        };
-        for (buf, text) in [(version, &facts.version), (brand, &facts.brand)] {
-            if !buf.is_null() {
-                let s = write_str(buf, text);
-                if s != status::OK {
-                    return s;
+        let caller = crate::v2::Caller::new(plugin);
+        let mut result = status::NOT_FOUND;
+        let found = crate::v2::PlayersGlobal::client(server.v2(), &caller, player, &mut |c| {
+            // SAFETY: the server's strings are valid during the call.
+            let texts = unsafe { [str(c.version), str(c.brand)] };
+            for (buf, text) in [version, brand].into_iter().zip(texts) {
+                if !buf.is_null() {
+                    let s = write_str(buf, text);
+                    if s != status::OK {
+                        result = s;
+                        return;
+                    }
                 }
             }
-        }
-        write(
-            out,
-            abi::ClientInfo {
-                size: abi::size_of::<abi::ClientInfo>(),
-                edition: facts.edition,
-                protocol: facts.protocol,
-                flags: facts.flags,
-                input_mode: facts.input_mode,
-                device_os: facts.device_os,
-            },
-        )
+            result = write(
+                out,
+                abi::ClientInfo {
+                    size: abi::size_of::<abi::ClientInfo>(),
+                    edition: c.edition,
+                    protocol: c.protocol,
+                    flags: c.flags,
+                    input_mode: c.input_mode,
+                    device_os: c.device_os,
+                },
+            );
+        });
+        found.err().map_or(result, |e| e.code)
     })
 }
 

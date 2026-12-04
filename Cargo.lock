@@ -1957,6 +1957,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
+ "serde_json",
  "sha2",
  "soulshale-abi",
  "soulshale-base",

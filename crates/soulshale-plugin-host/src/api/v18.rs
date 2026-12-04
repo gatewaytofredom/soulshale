@@ -3,8 +3,8 @@
 
 use soulshale_abi::{self as abi, Status, status};
 
-use super::{arg, ctx, done, guard, valid_pos, with, write, write_str};
-use crate::{Location, WorldCreator};
+use super::{arg, ctx, done, guard, with, write, write_str};
+use crate::WorldCreator;
 
 macro_rules! server {
     ($inner:expr) => {
@@ -147,23 +147,24 @@ pub(crate) unsafe extern "C" fn player_move(
     player: abi::Uuid,
     to: *const abi::Location,
 ) -> Status {
-    with(id, |inner, _| {
+    with(id, |inner, plugin| {
         // SAFETY: the plugin passes a valid record or null.
         let Some(to) = (unsafe { to.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
-        let pos = [to.pos.x, to.pos.y, to.pos.z];
-        if !valid_pos(pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
-            return status::INVALID_ARGUMENT;
-        }
-        done(server!(inner).move_player(
-            player.to_u128(),
-            Location {
-                world: to.world,
-                pos,
-                yaw: to.yaw,
-                pitch: to.pitch,
+        let to = abi::v2::Location {
+            world: abi::v2::WorldHandle {
+                index: to.world,
+                generation: 0,
             },
-        ))
+            pos: to.pos,
+            yaw: to.yaw,
+            pitch: to.pitch,
+        };
+        let caller = crate::v2::Caller::new(plugin);
+        let server = server!(inner).v2();
+        crate::v2::PlayersGlobal::move_to(server, &caller, player, &to)
+            .err()
+            .map_or(status::OK, |e| e.code)
     })
 }

@@ -349,3 +349,21 @@ pub(crate) fn on_owner<R>(
     });
     result
 }
+
+/// A string field of a record a plugin passed; refused unless UTF-8.
+///
+/// # Safety
+/// `s` points to `len` readable bytes valid for the call, or `len` is 0.
+pub unsafe fn record_str<'a>(s: abi::Str) -> Result<&'a str> {
+    // SAFETY: guaranteed by the caller.
+    unsafe { generate::str_arg(s) }
+}
+
+/// A text field of a record a plugin passed.
+///
+/// # Safety
+/// As [`record_str`].
+pub unsafe fn record_text<'a>(t: abi::Text) -> Result<crate::Text<'a>> {
+    // SAFETY: guaranteed by the caller.
+    unsafe { generate::text_arg(t) }
+}

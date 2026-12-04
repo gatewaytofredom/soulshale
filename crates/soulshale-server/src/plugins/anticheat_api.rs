@@ -4,10 +4,9 @@
 //! a world's owner and inside hooks that lend the level.
 
 use super::ReadWorld;
-use soulshale_abi::{self as abi, box_hit, move_flag, player_flag, status};
+use soulshale_abi::{self as abi, box_hit, move_flag};
 use soulshale_base::{Aabb, Vec3};
 use soulshale_game::mob::physics::{self, Blocks, Collider};
-use soulshale_world::entity::EntityFlags;
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -119,79 +118,20 @@ pub(super) fn collide_move(
     Ok(([moved.x, moved.y, moved.z], flags))
 }
 
-/// `player_state`: the entity's part always, the player data's part (`DETAILED`) when the
-/// player's data is in the world (not while its packets are handled).
+/// `player_state` of ABI 1.28 ([`super::players::state`]).
 pub(super) fn player_state(w: &impl ReadWorld, player: u128) -> Result<abi::PlayerState> {
-    let entities = w.entities()?;
-    let id = entities.player_by_uuid(player).ok_or(status::NOT_FOUND)?;
-    let e = entities.store.get(id).ok_or(status::NOT_FOUND)?;
-    let vec = |v: Vec3| abi::Vec3 {
-        x: v.x,
-        y: v.y,
-        z: v.z,
-    };
-    let b = e.aabb();
-    let f = e.flags();
-    let mut flags = 0;
-    for (have, bit) in [
-        (EntityFlags::ON_GROUND, player_flag::ON_GROUND),
-        (EntityFlags::SPRINTING, player_flag::SPRINTING),
-        (EntityFlags::CROUCHING, player_flag::SNEAKING),
-        (EntityFlags::SWIMMING, player_flag::SWIMMING),
-        (EntityFlags::FALL_FLYING, player_flag::FALL_FLYING),
-        (EntityFlags::PASSENGER, player_flag::PASSENGER),
-    ] {
-        if f.contains(have) {
-            flags |= bit;
-        }
-    }
-    let rot = e.rot();
-    let mut state = abi::PlayerState {
+    let s = super::players::state(w, abi::Uuid::from_u128(player)).map_err(|e| e.code)?;
+    Ok(abi::PlayerState {
         size: abi::size_of::<abi::PlayerState>(),
-        flags,
-        pos: vec(e.pos()),
-        bounds: abi::Aabb {
-            min: vec(Vec3::new(b.min_x, b.min_y, b.min_z)),
-            max: vec(Vec3::new(b.max_x, b.max_y, b.max_z)),
-        },
-        velocity: vec(e.velocity()),
-        yaw: rot.y_rot,
-        pitch: rot.x_rot,
-        fall_distance: 0.0,
-        attack_strength: 0.0,
-        input: 0,
-        teleport_id: -1,
-    };
-    if let Some(p) = entities.player(id) {
-        let movement = &p.connection.movement;
-        state.flags |= player_flag::DETAILED;
-        if p.survival.flying {
-            state.flags |= player_flag::FLYING;
-        }
-        if let Some((teleport, _)) = movement.pending_teleport() {
-            state.flags |= player_flag::AWAITING_TELEPORT;
-            state.teleport_id = teleport;
-        }
-        if movement.has_client_loaded() {
-            state.flags |= player_flag::CLIENT_LOADED;
-        }
-        state.fall_distance = p.survival.fall_distance;
-        state.attack_strength =
-            soulshale_game::mob::attack::attack_strength_scale(entities, id, 0.5);
-        let i = p.connection.vehicle.input;
-        for (on, bit) in [
-            (i.forward, abi::input_key::FORWARD),
-            (i.backward, abi::input_key::BACKWARD),
-            (i.left, abi::input_key::LEFT),
-            (i.right, abi::input_key::RIGHT),
-            (i.jump, abi::input_key::JUMP),
-            (i.shift, abi::input_key::SHIFT),
-            (i.sprint, abi::input_key::SPRINT),
-        ] {
-            if on {
-                state.input |= bit;
-            }
-        }
-    }
-    Ok(state)
+        flags: s.flags,
+        pos: s.pos,
+        bounds: s.bounds,
+        velocity: s.velocity,
+        yaw: s.yaw,
+        pitch: s.pitch,
+        fall_distance: s.fall_distance,
+        attack_strength: s.attack_strength,
+        input: s.input,
+        teleport_id: s.teleport_id,
+    })
 }
