@@ -789,6 +789,14 @@ mod v2_fakes {
         FakeWorld
     );
     impl v2::RaidsWrite for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_bossbars,
+        soulshale_abi::v2::bossbars,
+        read,
+        v2::BossBarsRead,
+        FakeWorld
+    );
+    impl v2::BossBarsWrite for FakeWorld {}
     impl v2::AiWrite for FakeWorld {
         fn add_goal(&mut self, mob: Uuid, goal: &GoalSpec) -> v2::Result<u64> {
             let goal = PluginGoal::of_caller(goal)?;
@@ -1275,6 +1283,24 @@ mod v2_world_fakes {
         ) -> soulshale_plugin_host::v2::Result<u32> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn face_sturdy(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: u32,
+            _: u32,
+            _: u32,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn state_shape(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: u32,
+            _: BlockPos,
+            _: &mut dyn FnMut(&soulshale_abi::v2::Aabb),
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
 
     impl v2::BlocksRead for FakeWorld {
@@ -1323,6 +1349,9 @@ mod v2_world_fakes {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
         fn signal(&self, _: WorldHandle, _: BlockPos, _: u32, _: u32) -> Result<u32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn can_survive(&self, _: WorldHandle, _: BlockPos, _: BlockState) -> Result<bool> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
     }

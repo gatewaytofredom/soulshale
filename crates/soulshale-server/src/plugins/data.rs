@@ -221,6 +221,15 @@ impl DataGlobal for Services {
         })
     }
 
+    fn attribute_default(&self, _caller: &Caller<'_>, attribute: Key) -> Result<f64> {
+        let name = keys::require(attribute)?;
+        soulshale_data::entity::ATTRIBUTES
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.default)
+            .ok_or_else(|| Error::not_found(format!("no attribute {name}")))
+    }
+
     fn block_state_info(&self, _caller: &Caller<'_>, state: BlockState) -> Result<BlockStateInfo> {
         let state = super::blocks::plugin_state(state)
             .ok_or_else(|| Error::invalid("unknown block state id"))?;

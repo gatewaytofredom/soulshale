@@ -144,7 +144,7 @@ output_by_pointer!(BlockTypeInfo, ItemTypeInfo, BlockStateInfo);
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (2, 2), export soulshale_data {
+    pub interface Data = "soulshale.data" (2, 3), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
@@ -194,6 +194,9 @@ interface! {
         /// Since 2.1. Static facts of a block state (light, map colour, piston reaction,
         /// sounds, flags), as `BlockData` reports them.
         fn block_state_info(plugin: PluginId, state: BlockState) -> BlockStateInfo [global];
+        /// Since 2.3. The default value of an attribute (`Attribute.getDefaultValue`), e.g.
+        /// `minecraft:movement_speed`; [`status::NOT_FOUND`] for an unknown attribute.
+        fn attribute_default(plugin: PluginId, attribute: Key) -> f64 [global];
     }
 }
 
