@@ -51,6 +51,7 @@ pub(crate) mod overload;
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
 mod travel;
+mod viewers;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
 /// end, then others).
@@ -1658,28 +1659,7 @@ impl ServerWorld {
         self.viewers.clear();
         self.entity_updates.clear();
         self.moved_viewers.clear();
-        let ents = &mut self.level.entities;
-        for (entity, player) in ents.players.iter_mut() {
-            // What `ServerPlayer.broadcastToPlayer` reads of the player.
-            if let Some(mut e) = ents.store.get_mut(entity) {
-                let spectator = player.game_mode == soulshale_config::GameMode::Spectator;
-                e.set_flags(soulshale_world::entity::EntityFlags::SPECTATOR, spectator);
-                e.set_flags(
-                    soulshale_world::entity::EntityFlags::CAMERA_ELSEWHERE,
-                    spectator && player.connection.camera.is_some(),
-                );
-            }
-            let view_center = player.chunk_view.center;
-            self.viewers.push(Viewer {
-                entity,
-                view_center,
-                view_distance: player.chunk_view.view_distance,
-                sent_radius: player.connection.chunks.sent_radius(view_center),
-            });
-            if std::mem::take(&mut player.connection.movement.chunk_move) {
-                self.moved_viewers.push(entity);
-            }
-        }
+        self.collect_viewers();
         let entities = &self.level.entities;
         let input = TrackerInput {
             entities: &entities.store,
