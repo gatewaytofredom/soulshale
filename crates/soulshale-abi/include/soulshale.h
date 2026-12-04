@@ -179,6 +179,7 @@ typedef struct SsHostedPlugin SsHostedPlugin;
 typedef struct SsBedrockPlayer SsBedrockPlayer;
 typedef struct SsLootParams SsLootParams;
 typedef struct SsRaidInfo SsRaidInfo;
+typedef struct SsMapInfo SsMapInfo;
 typedef struct SsLifecycle SsLifecycle;
 typedef struct SsData SsData;
 typedef struct SsEvents SsEvents;
@@ -203,6 +204,7 @@ typedef struct SsHosting SsHosting;
 typedef struct SsBedrock SsBedrock;
 typedef struct SsLoot SsLoot;
 typedef struct SsRaids SsRaids;
+typedef struct SsMaps SsMaps;
 
 typedef int32_t SsStatus;
 typedef uint32_t SsPluginId;
@@ -5387,6 +5389,36 @@ struct SsRaidInfo {
 };
 
 /**
+ * The state of a map.
+ */
+struct SsMapInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Flags from `map_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Its scale, 0 (1:1) to `map_limits::MAX_SCALE` (1:16).
+     */
+    uint32_t scale;
+    /**
+     * The block X of its centre.
+     */
+    int32_t center_x;
+    /**
+     * The block Z of its centre.
+     */
+    int32_t center_z;
+    /**
+     * The dimension it shows (`minecraft:overworld`).
+     */
+    SsKey dimension;
+};
+
+/**
  * The plugin's folder, the other plugins and services.
  */
 #define SS_LIFECYCLE_NAME "soulshale.lifecycle"
@@ -5596,7 +5628,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 2
+#define SS_PLAYERS_MINOR 3
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -5719,6 +5751,12 @@ struct SsPlayers {
      * Since 2.2. Closes the player's dialog, as `/dialog clear`.
      */
     SsStatus (*clear_dialog)(SsContext *ctx, SsUuid player);
+    /**
+     * Since 2.3. The player says `text` in chat (Bukkit's `Player.chat`) as an unsigned
+     * message: the chat event, then everyone sees it like the player's own. Not for
+     * commands; at most 256 characters, without illegal characters.
+     */
+    SsStatus (*chat)(SsContext *ctx, SsUuid player, SsStr text);
 };
 
 /**
@@ -6946,6 +6984,45 @@ struct SsRaids {
 };
 
 /**
+ * The server's maps (`filled_map` items name them by their `map_id`).
+ */
+#define SS_MAPS_NAME "soulshale.maps"
+#define SS_MAPS_MAJOR 2
+#define SS_MAPS_MINOR 0
+struct SsMaps {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The state of a map; `status::NOT_FOUND` for an id without map data.
+     */
+    SsStatus (*info)(SsPluginId plugin, int32_t id, SsMapInfo *out);
+    /**
+     * Changes a map's state; its holders get the whole map again.
+     */
+    SsStatus (*set_info)(SsPluginId plugin, int32_t id, const SsMapInfo *info);
+    /**
+     * A new map of a dimension around a block position as `MapItem.createNewSavedData`
+     * (the centre snaps to the scale's grid; `flags`: `map_flag::TRACKING_POSITION`,
+     * `map_flag::UNLIMITED_TRACKING`); writes its id.
+     */
+    SsStatus (*create)(SsPluginId plugin, SsKey dimension, int32_t x, int32_t z, uint32_t scale, uint32_t flags, int32_t *out);
+    /**
+     * The map's colours (`map_limits::COLORS` map colour ids, row by row) into `out`.
+     */
+    SsStatus (*colors)(SsPluginId plugin, int32_t id, SsItemsMut_u8 out);
+    /**
+     * The players the map's updates go to now (carrying it or seeing it in a frame).
+     */
+    SsStatus (*holders)(SsPluginId plugin, int32_t id, const SsListSink_Uuid *out);
+    /**
+     * Whether a plugin draws the map (Bukkit's `MapRenderer`s): the server then sends its
+     * holders no colours of its own (markers still), the plugin sends its pixels.
+     */
+    SsStatus (*set_plugin_drawn)(SsPluginId plugin, int32_t id, SsBool drawn);
+};
+
+/**
  * Result codes (`Status`).
  */
 #define SS_STATUS_OK 0
@@ -7986,6 +8063,19 @@ struct SsRaids {
 #define SS_RAID_STATUS_VICTORY 1u
 #define SS_RAID_STATUS_LOSS 2u
 #define SS_RAID_STATUS_STOPPED 3u
+
+/**
+ * Flags of `MapInfo`.
+ */
+#define SS_MAP_FLAG_TRACKING_POSITION 1u
+#define SS_MAP_FLAG_UNLIMITED_TRACKING 2u
+#define SS_MAP_FLAG_LOCKED 4u
+
+/**
+ * Limits of maps.
+ */
+#define SS_MAP_LIMITS_COLORS 16384u
+#define SS_MAP_LIMITS_MAX_SCALE 4u
 
 #ifdef __cplusplus
 }

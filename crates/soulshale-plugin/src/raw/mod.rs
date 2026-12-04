@@ -74,6 +74,7 @@ tables! {
     bedrock: bedrock::Bedrock [optional];
     loot: loot::Loot [optional];
     raids: raids::Raids [optional];
+    maps: maps::Maps [optional];
 }
 
 /// One interface table from the host, or `None` when it has none of that version.

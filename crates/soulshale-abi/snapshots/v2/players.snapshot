@@ -1,4 +1,4 @@
-abi 2.2
+abi 2.3
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
 const sound_source::RECORD: u32 = 2
@@ -88,7 +88,7 @@ struct PlayerState size=136 align=8
   attack_strength: f32 @120
   input: u32 @124
   teleport_id: i32 @128
-struct Players size=208 align=8
+struct Players size=216 align=8
   online(plugin:PluginId)->Each<Uuid> [global] @8
   find(plugin:PluginId,name:Str)->Uuid [global] @16
   name(plugin:PluginId,player:Uuid)->Str [global] @24
@@ -114,3 +114,4 @@ struct Players size=208 align=8
   set_entity_hidden(ctx:Ctx,player:Uuid,entity:Uuid,hidden:Bool) [write(player)] @184
   show_dialog(ctx:Ctx,player:Uuid,dialog:Str) [write(player)] @192
   clear_dialog(ctx:Ctx,player:Uuid) [write(player)] @200
+  chat(ctx:Ctx,player:Uuid,text:Str) [write(player)] @208
