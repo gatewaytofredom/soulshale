@@ -1652,7 +1652,7 @@ impl WorldPlayers {
     }
 
     /// The player leaves: kicked with `reason`, or the connection is gone.
-    fn leave(
+    pub(crate) fn leave(
         &mut self,
         level: &mut Level,
         global: &Global,

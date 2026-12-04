@@ -1105,7 +1105,7 @@ fn world_loop(
             WorldMsg::Task(task) => task(world),
             WorldMsg::Lend(reply) => lent::lend(world, reply, || heartbeat.leave()),
             WorldMsg::Stop { save } => {
-                world.save(true, !save);
+                world.stop(global, save);
                 heartbeat.leave();
                 return;
             }
@@ -2750,7 +2750,7 @@ impl Server {
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 if let Some(mut world) = worlds.get_mut(id.index()).and_then(Option::take) {
-                    world.save(true, !save);
+                    world.stop(&self.global, save);
                 }
             }
             Worlds::Parallel(threads) => {
@@ -2797,7 +2797,7 @@ impl Server {
             Worlds::Sequential(mut worlds) => {
                 for world in worlds.iter_mut().flatten() {
                     log::info!("Saving chunks for level '{level}'/{}", world.dimension());
-                    world.save(true, false);
+                    world.stop(&self.global, true);
                 }
             }
             Worlds::Parallel(threads) => {

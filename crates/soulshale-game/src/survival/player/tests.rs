@@ -1,0 +1,90 @@
+//! Unit tests of the player survival state.
+
+use super::*;
+
+/// `SwingState.startIfAble`: a new swing starts unless the current one is in its first
+/// half; Haste shortens the duration (#272, I3-16).
+#[test]
+fn swing_starts_only_after_half_the_current_one() {
+    let mut s = Survival::default();
+    assert!(start_swing(&mut s, 6));
+    assert_eq!(s.swing, Some((0, 6)));
+    // In the same tick (ticks 0) it starts again.
+    assert!(start_swing(&mut s, 6));
+    s.swing = Some((3, 6));
+    assert!(!start_swing(&mut s, 6));
+    s.swing = Some((4, 6));
+    assert!(start_swing(&mut s, 6));
+}
+
+/// `calculateFallDamage` of Vanilla 26.3: `floor(distance + 1e-6 - 3)`.
+#[test]
+fn fall_damage_values() {
+    assert_eq!(fall_damage(3.0, 1.0), 0);
+    assert_eq!(fall_damage(3.5, 1.0), 0);
+    assert_eq!(fall_damage(4.0, 1.0), 1);
+    // The captured Vanilla fall: 12 blocks cost 9 health.
+    assert_eq!(fall_damage(12.0, 1.0), 9);
+    assert_eq!(fall_damage(23.0, 1.0), 20);
+    // Hay bale.
+    assert_eq!(fall_damage(23.0, 0.2), 4);
+    // Slime without sneaking.
+    assert_eq!(fall_damage(50.0, 0.0), 0);
+}
+
+#[test]
+fn experience_levels() {
+    let mut xp = Experience::default();
+    xp.give_points(7);
+    assert_eq!((xp.level, xp.total), (1, 7));
+    assert_eq!(xp.progress, 0.0);
+    xp.give_points(9 + 11 + 13);
+    assert_eq!(xp.level, 4);
+    assert_eq!(xp.needed_for_next_level(), 15);
+    let mut high = Experience {
+        level: 30,
+        ..Experience::default()
+    };
+    assert_eq!(high.needed_for_next_level(), 112);
+    high.give_levels(-31);
+    assert_eq!((high.level, high.total), (0, 0));
+}
+
+#[test]
+fn survival_nbt_round_trip() {
+    let mut s = Survival {
+        health: 7.5,
+        ..Survival::default()
+    };
+    s.food.food_level = 13;
+    s.air = 120;
+    s.xp.level = 3;
+    s.last_death = Some(("minecraft:overworld".to_owned(), BlockPos::new(1, -60, 2)));
+    let mut nbt = Compound::new();
+    s.save(&mut nbt);
+    let back = Survival::load(&nbt);
+    assert_eq!(back.health, 7.5);
+    assert_eq!(back.food.food_level, 13);
+    assert_eq!(back.air, 120);
+    assert_eq!(back.xp.level, 3);
+    assert_eq!(back.last_death, s.last_death);
+    assert_eq!(back.keep_inventory_override, None);
+}
+
+/// A plugin's keepInventory choice at death is saved with the player (#540): a player who
+/// leaves on the death screen respawns with it, not with the game rule.
+#[test]
+fn keep_inventory_override_is_saved() {
+    for keep in [true, false] {
+        let s = Survival {
+            keep_inventory_override: Some(keep),
+            ..Survival::default()
+        };
+        let mut nbt = Compound::new();
+        s.save(&mut nbt);
+        assert_eq!(Survival::load(&nbt).keep_inventory_override, Some(keep));
+        // Respawned, the choice is gone and so is its key.
+        s.respawned(false).save(&mut nbt);
+        assert_eq!(Survival::load(&nbt).keep_inventory_override, None);
+    }
+}
