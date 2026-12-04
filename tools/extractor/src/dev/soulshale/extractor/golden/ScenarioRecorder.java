@@ -544,6 +544,8 @@ public final class ScenarioRecorder {
           scenario.has("client_combat") && scenario.get("client_combat").getAsBoolean();
       entities.clientEffects =
           scenario.has("client_effects") && scenario.get("client_effects").getAsBoolean();
+      entities.clientWaypoints =
+          scenario.has("client_waypoints") && scenario.get("client_waypoints").getAsBoolean();
       trace.frame(level, 0, true);
       int ticks = scenario.get("ticks").getAsInt();
       // `"checkpoint": {"tick": t, "dir": d}` (the resync of a session replay, #392): Vanilla's

@@ -482,7 +482,8 @@ impl ServerWorld {
             captures: Vec::new(),
             clients: crate::client_view::ClientViews::with_attributes(spec.client_attributes)
                 .with_combat(spec.client_combat)
-                .with_effects(spec.client_effects),
+                .with_effects(spec.client_effects)
+                .with_waypoints(spec.client_waypoints),
             use_echoes: Vec::new(),
             client_players: Vec::new(),
         };

@@ -665,7 +665,12 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     if ents.mob(id).is_some_and(|m| m.effects.has_events()) {
         send_to_passengers(ents, out, id);
     }
-    let Entities { store, mobs, .. } = ents;
+    let Entities {
+        store,
+        mobs,
+        waypoint_mobs,
+        ..
+    } = ents;
     let Some(mut entity) = store.get_mut(id) else {
         return;
     };
@@ -692,6 +697,10 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
         return;
     }
     let dirty = m.effects.modifiers.take_dirty();
+    // `onAttributeUpdated(WAYPOINT_TRANSMIT_RANGE)`: the locator bar looks at it from now on.
+    if dirty.contains(&Attribute::WAYPOINT_TRANSMIT_RANGE) {
+        waypoint_mobs.insert(id);
+    }
     let base = apply_mob_modifiers(m, &dirty);
     if m.health > 0.0 {
         entity.mark_data_dirty();
@@ -704,6 +713,17 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
         }
     }
     push_attributes(&entity, &dirty, &m.effects, kind, Some(&base), out);
+}
+
+/// Whether a mob was given a `waypoint_transmit_range` of its own (a base value or a
+/// modifier): only then may it transmit a waypoint (its type's default is 0).
+pub fn has_waypoint_range(m: &crate::mob::MobData) -> bool {
+    let modifiers = &m.effects.modifiers;
+    modifiers.base(Attribute::WAYPOINT_TRANSMIT_RANGE).is_some()
+        || modifiers
+            .of(Attribute::WAYPOINT_TRANSMIT_RANGE)
+            .next()
+            .is_some()
 }
 
 /// Folds the effect modifiers of `dirty` attributes into the mob's `attrs` (the unmodified

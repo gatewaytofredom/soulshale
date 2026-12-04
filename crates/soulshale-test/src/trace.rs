@@ -196,7 +196,8 @@ impl Trace {
             blessed_for: None,
             clients: crate::client_view::ClientViews::with_attributes(true)
                 .with_combat(true)
-                .with_effects(true),
+                .with_effects(true)
+                .with_waypoints(true),
         }
     }
 

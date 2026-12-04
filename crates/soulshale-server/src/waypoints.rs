@@ -1,7 +1,8 @@
 //! The locator bar of a world (`ServerWaypointManager`, `WaypointTransmitter`): every player
 //! transmits a waypoint the other players of the world receive as a block position, a chunk or,
 //! when really far, an azimuth. Sneaking, invisibility and heads (the `waypoint_transmit_range`
-//! modifiers) hide a player; spectators receive all.
+//! modifiers) hide a player; spectators receive all. Mobs given a `waypoint_transmit_range`
+//! above 0 transmit too ([`Entities::waypoint_mobs`]); only players receive.
 //!
 //! Vanilla updates the connections whenever a player moves; here they are updated once per
 //! tick for the players that moved or changed, with the same connections and packets.
@@ -13,6 +14,7 @@ use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::entity::ids::PLAYER;
 use soulshale_game::effect::attribute::Attribute;
+use soulshale_game::effect::attribute_map;
 use soulshale_game::entities::Entities;
 use soulshale_game::item::EquipmentSlot;
 use soulshale_game::player::ChunkView;
@@ -48,10 +50,15 @@ struct Icon {
     color: Option<i32>,
 }
 
-/// What the locator bar needs of a player this tick.
+/// What the locator bar needs of a player or transmitting mob this tick.
 struct Snapshot {
     uuid: u128,
-    sink: Arc<dyn PacketSink>,
+    /// The player's connection; `None` for a mob (it only transmits).
+    sink: Option<Arc<dyn PacketSink>>,
+    /// A mob that was still in its first tick when it began to transmit (`firstTick`: no
+    /// connection is made) and has not moved since: it connects once it moves or a receiver
+    /// changes.
+    unmoved_first_tick: bool,
     pos: Vec3,
     block: BlockPos,
     chunk: ChunkPos,
@@ -307,8 +314,10 @@ fn packet(
     }
 }
 
-fn untrack(sink: &dyn PacketSink, uuid: u128) {
-    sink.send(&packet(WaypointOperation::Untrack, uuid, None, None));
+fn untrack(sink: Option<&Arc<dyn PacketSink>>, uuid: u128) {
+    if let Some(sink) = sink {
+        sink.send(&packet(WaypointOperation::Untrack, uuid, None, None));
+    }
 }
 
 /// `waypoint_transmit_range` of a player: the default with the modifiers of its equipment
@@ -503,7 +512,7 @@ impl Waypoints {
     /// `interval` ticks.
     pub(crate) fn tick(
         &mut self,
-        entities: &Entities,
+        entities: &mut Entities,
         global: &Global,
         compute: &Compute,
         tap: &PacketTap,
@@ -531,7 +540,10 @@ impl Waypoints {
             *self = Waypoints::default();
             return;
         }
+        prune_mobs(entities);
+        let entities = &*entities;
         let mut now_list = snapshots(entities, global);
+        mob_snapshots(entities, global, &mut now_list);
         // `removePlayer`: the leaving player's own connections and those to it break.
         let present: FxHashSet<EntityId> = now_list.iter().map(|(id, _)| *id).collect();
         let gone: Vec<u32> = self
@@ -588,7 +600,7 @@ impl Waypoints {
             .zip(&self.players)
             .map(|(now, before)| match (now, before) {
                 (Some((_, now)), Some((_, before))) => now.changed(before),
-                (Some(_), None) => true,
+                (Some((_, now)), None) => !now.unmoved_first_tick,
                 _ => false,
             })
             .collect();
@@ -645,7 +657,11 @@ impl Waypoints {
         };
         let mut rows: Vec<(u32, &mut Vec<u64>, &mut FxHashMap<u32, f32>)> = (0u32..)
             .zip(self.kinds.iter_mut().zip(self.angles.iter_mut()))
-            .filter(|(slot, _)| now.get(*slot as usize).is_some_and(Option::is_some))
+            .filter(|(slot, _)| {
+                now.get(*slot as usize)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|(_, s)| s.sink.is_some())
+            })
             .map(|(slot, (kinds, angles))| (slot, kinds, angles))
             .collect();
         compute.parts(&mut rows, RECEIVERS_PER_PART, |_, part| {
@@ -657,9 +673,10 @@ impl Waypoints {
                 ctx.receiver(*receiver, kinds, angles, &mut codec, &mut batch);
                 if !batch.is_empty()
                     && let Some((_, r)) = &ctx.now[*receiver as usize]
+                    && let Some(sink) = &r.sink
                 {
                     let size = batch.len();
-                    r.sink.send_batch(
+                    sink.send_batch(
                         std::mem::replace(&mut batch, Vec::with_capacity(size)),
                         threshold,
                         mark,
@@ -671,7 +688,7 @@ impl Waypoints {
         self.players = now;
     }
 
-    /// Drops the player in `slot`: untracks its connections both ways and frees the slot.
+    /// Drops the player or mob in `slot`: untracks its connections both ways and frees the slot.
     fn forget(&mut self, slot: u32) {
         let Some((id, gone)) = self.players.get_mut(slot as usize).and_then(Option::take) else {
             return;
@@ -979,7 +996,8 @@ fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> 
             id,
             Snapshot {
                 uuid,
-                sink: Arc::clone(&player.connection.sink),
+                sink: Some(Arc::clone(&player.connection.sink)),
+                unmoved_first_tick: false,
                 pos,
                 block,
                 chunk: ChunkPos::new(block.x >> 4, block.z >> 4),
@@ -996,4 +1014,81 @@ fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> 
         ));
     }
     out
+}
+
+/// Drops the mobs that are gone or no longer transmit from [`Entities::waypoint_mobs`] (a
+/// change of their `waypoint_transmit_range` adds them again). Nothing to do without any.
+fn prune_mobs(entities: &mut Entities) {
+    if entities.waypoint_mobs.is_empty() {
+        return;
+    }
+    let silent: Vec<EntityId> = entities
+        .waypoint_mobs
+        .iter()
+        .copied()
+        .filter(|&id| mob_transmit_range(entities, id).is_none_or(|r| r <= 0.0))
+        .collect();
+    for id in silent {
+        entities.waypoint_mobs.remove(&id);
+    }
+}
+
+/// `waypoint_transmit_range` of a mob; `None` if it is no mob of this world.
+fn mob_transmit_range(entities: &Entities, id: EntityId) -> Option<f64> {
+    entities.mob(id)?;
+    attribute_map::value(entities, id, Attribute::WAYPOINT_TRANSMIT_RANGE).ok()
+}
+
+/// The transmitting mobs of the world as the locator bar sees them (`LivingEntity` as
+/// `WaypointTransmitter`), after the players.
+fn mob_snapshots(entities: &Entities, global: &Global, out: &mut Vec<(EntityId, Snapshot)>) {
+    if entities.waypoint_mobs.is_empty() {
+        return;
+    }
+    let icons = global.systems.waypoints().clone();
+    let board = global.systems.scoreboard();
+    let mut ids: Vec<EntityId> = entities.waypoint_mobs.iter().copied().collect();
+    ids.sort_unstable();
+    for id in ids {
+        let (Some(entity), Some(mob), Some(range)) = (
+            entities.store.get(id),
+            entities.mob(id),
+            mob_transmit_range(entities, id),
+        ) else {
+            continue;
+        };
+        let pos = entity.pos();
+        let block = soulshale_game::player::play::block_pos_of(pos);
+        let uuid = entity.uuid();
+        let own = icons.get(&uuid);
+        // `cloneAndAssignStyle`: the icon's colour, else the team's (by the mob's UUID).
+        let color = own.and_then(|i| i.color).or_else(|| {
+            let color = board.team_of(&Uuid(uuid).to_string())?.color?;
+            Some(if color == 0 {
+                BLACK
+            } else {
+                TEAM_RGB.get(usize::from(color)).copied()?
+            })
+        });
+        out.push((
+            id,
+            Snapshot {
+                uuid,
+                sink: None,
+                unmoved_first_tick: mob.tick_count <= 1 && pos == entity.old_pos(),
+                pos,
+                block,
+                chunk: ChunkPos::new(block.x >> 4, block.z >> 4),
+                view: None,
+                transmit_range: range,
+                receive_range: 0.0,
+                spectator: false,
+                vehicles: Vec::new(),
+                icon: Icon {
+                    style: own.and_then(|i| i.style.clone()),
+                    color,
+                },
+            },
+        ));
+    }
 }

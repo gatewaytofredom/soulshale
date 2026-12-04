@@ -104,6 +104,9 @@ final class ScenarioEntities {
   /** Also records the sound and hand swing packets ({@code "client_effects"}). */
   boolean clientEffects;
 
+  /** Also records the locator bar packets ({@code "client_waypoints"}). */
+  boolean clientWaypoints;
+
   private static final java.util.Set<String> EFFECT_PACKETS =
       java.util.Set.of("sound", "swing_animation");
 
@@ -604,7 +607,8 @@ final class ScenarioEntities {
         if (!VIEW_PACKETS.contains(path)
             && !(clientAttributes && path.equals("update_attributes"))
             && !(clientCombat && COMBAT_PACKETS.contains(path))
-            && !(clientEffects && EFFECT_PACKETS.contains(path))) {
+            && !(clientEffects && EFFECT_PACKETS.contains(path))
+            && !(clientWaypoints && path.equals("waypoint"))) {
           continue;
         }
         io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();

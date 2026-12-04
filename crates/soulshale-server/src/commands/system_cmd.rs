@@ -639,8 +639,8 @@ fn test(
     }
 }
 
-/// The waypoints of a world: the players in it (living entities transmit by their
-/// `waypoint_transmit_range`, which only players have by default).
+/// The waypoints of a world: the players in it and the mobs given a `waypoint_transmit_range`
+/// above 0 (only players have one by default).
 fn waypoint(
     op: WaypointOp,
     parsed: &Parsed<CommandId>,
@@ -650,11 +650,24 @@ fn waypoint(
     let global = env.global;
     if op == WaypointOp::List {
         let dimension = global.dimensions.name_or_overworld(source.world);
-        let transmitters: Vec<Target> =
-            select::online_players(&env.level.entities, global, source.world)
-                .into_iter()
-                .filter(|t| t.world == source.world)
-                .collect();
+        let entities = &env.level.entities;
+        let mut transmitters: Vec<Target> = select::online_players(entities, global, source.world)
+            .into_iter()
+            .filter(|t| t.world == source.world)
+            .collect();
+        let mut mobs: Vec<_> = entities.waypoint_mobs.iter().copied().collect();
+        mobs.sort_unstable();
+        transmitters.extend(mobs.into_iter().filter_map(|id| {
+            let range = soulshale_game::effect::attribute_map::value(
+                entities,
+                id,
+                soulshale_game::effect::attribute::Attribute::WAYPOINT_TRANSMIT_RANGE,
+            )
+            .ok()?;
+            (range > 0.0)
+                .then(|| select::local(entities, source.world, id))
+                .flatten()
+        }));
         if transmitters.is_empty() {
             source.send_success(
                 global,

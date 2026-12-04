@@ -34,6 +34,11 @@
 //!   registered or direct, the position in eighths, without the seed) and `swing <entity>
 //!   <hand>` (`swing_animation`).
 //!
+//! - With `client_waypoints`: `waypoint <op> <source> <style> <color> <target>` (`waypoint`,
+//!   the locator bar): the source is the type of the entity of that UUID the client got
+//!   (`?` for another), the target `pos <x> <y> <z>`, `chunk <x> <z>`, `azimuth <radians>` (3
+//!   decimals) or `-`.
+//!
 //! Entity ids, packet order and batching within a tick, chunk data, light, keep-alives and
 //! everything else are left out. So is the game mode the player joins in: the Java recorder
 //! joins players in the world's creative mode and then sets the scenario's (a `game_event 3`
@@ -63,6 +68,10 @@ pub struct ClientView {
     with_combat: bool,
     /// Whether the sound and hand swing packets count (`client_effects`).
     with_effects: bool,
+    /// Whether the locator bar packets count (`client_waypoints`).
+    with_waypoints: bool,
+    /// Entity type by UUID of the entities the client got.
+    kinds_by_uuid: HashMap<u128, String>,
     /// The dimension of the client's level (`login`, `respawn`).
     dimension: Option<String>,
     /// The player's own network id (`login`).
@@ -192,7 +201,31 @@ impl ClientView {
                     round(p.position.y),
                     round(p.position.z)
                 ));
+                if self.with_waypoints {
+                    self.kinds_by_uuid.insert(p.uuid.0, kind.clone());
+                }
                 self.entities.insert(p.entity_id, kind);
+            }
+            cb::Waypoint::ID if self.with_waypoints => {
+                let p: cb::Waypoint = decode(r)?;
+                let source =
+                    p.id.as_ref()
+                        .ok()
+                        .and_then(|u| self.kinds_by_uuid.get(&u.0))
+                        .map_or("?", String::as_str);
+                let color = p
+                    .color
+                    .map_or_else(|| "-".to_owned(), |c| format!("{c:06x}"));
+                let target = match p.target {
+                    cb::WaypointTarget::Empty => "-".to_owned(),
+                    cb::WaypointTarget::Position { x, y, z } => format!("pos {x} {y} {z}"),
+                    cb::WaypointTarget::Chunk { x, z } => format!("chunk {x} {z}"),
+                    cb::WaypointTarget::Azimuth(a) => format!("azimuth {a:.3}"),
+                };
+                events.push(format!(
+                    "waypoint {:?} {source} {} {color} {target}",
+                    p.operation, p.style
+                ));
             }
             cb::RemoveEntities::ID => {
                 let p: cb::RemoveEntities = decode(r)?;
@@ -540,13 +573,21 @@ fn state(id: i32) -> String {
 
 /// The client views of a scenario's players, by name.
 #[derive(Clone, Debug, Default)]
-pub struct ClientViews(BTreeMap<String, ClientView>, bool, bool, bool);
+pub struct ClientViews(BTreeMap<String, ClientView>, bool, bool, bool, bool);
 
 impl ClientViews {
     /// Views that also show the players' own attributes (`client_attributes`); a golden holds
     /// `update_attributes` only when its scenario asked for them.
     pub fn with_attributes(attributes: bool) -> Self {
-        Self(BTreeMap::new(), attributes, false, false)
+        Self(BTreeMap::new(), attributes, false, false, false)
+    }
+
+    /// Views that also show the locator bar packets (`client_waypoints`); a golden holds them
+    /// only when its scenario asked for them.
+    #[must_use]
+    pub fn with_waypoints(mut self, waypoints: bool) -> Self {
+        self.4 = waypoints;
+        self
     }
 
     /// Views that also show the sounds and hand swings (`client_effects`); a golden holds
@@ -573,11 +614,12 @@ impl ClientViews {
     ) -> Vec<String> {
         let mut out = Vec::new();
         for (name, packets) in players {
-            let (attributes, combat, effects) = (self.1, self.2, self.3);
+            let (attributes, combat, effects, waypoints) = (self.1, self.2, self.3, self.4);
             let view = self.0.entry(name.to_owned()).or_insert_with(|| ClientView {
                 with_attributes: attributes,
                 with_combat: combat,
                 with_effects: effects,
+                with_waypoints: waypoints,
                 ..ClientView::default()
             });
             out.extend(
