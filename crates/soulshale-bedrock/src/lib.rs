@@ -30,6 +30,7 @@ pub mod forms;
 mod io;
 mod items;
 mod login;
+mod names;
 mod nbt;
 mod nethernet;
 mod num;
@@ -235,6 +236,8 @@ impl Frontend {
         status: Arc<Status>,
         threads: usize,
     ) -> std::io::Result<Self> {
+        login::check_name_prefix(&config.name_prefix)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(threads.max(1))
             .thread_name("soulshale-bedrock")
@@ -294,6 +297,7 @@ impl Frontend {
             java_skins: Mutex::new(FxHashMap::default()),
             forms: Arc::clone(&forms),
             tags: Mutex::default(),
+            names: names::Names::default(),
         });
         let socket = Arc::new(socket);
         if let Some(l) = signaling {
@@ -356,6 +360,20 @@ pub(crate) fn entity_types() -> rustc_hash::FxHashSet<String> {
     set
 }
 
+/// Runs its closure when dropped, also when the task that holds it panics.
+pub(crate) struct Defer<F: FnOnce()>(pub Option<F>);
+
+impl<F: FnOnce()> Drop for Defer<F> {
+    fn drop(&mut self) {
+        if let Some(f) = self.0.take() {
+            f();
+        }
+    }
+}
+
+/// Unconnected requests (pings, handshake starts) answered per network and second.
+const UNCONNECTED_PER_NETWORK: u32 = 50;
+
 /// A connected peer as the listener sees it: its session's datagram queue.
 enum Peer {
     Rak(nethernet::Inbox),
@@ -372,7 +390,14 @@ async fn listen(
 ) {
     let mut buf = vec![0u8; 2048];
     let mut peers: FxHashMap<SocketAddr, Peer> = FxHashMap::default();
+    // RakNet sessions (NetherNet sessions are counted by the hub).
+    let mut rak_sessions = 0u32;
     let mut per_ip = raknet::PerIp::default();
+    let mut unconnected = raknet::PerNetwork::new(
+        Duration::from_secs(1),
+        UNCONNECTED_PER_NETWORK,
+        Instant::now(),
+    );
     let mut cookies = raknet::Cookies::new(Instant::now());
     let guid = shared.guid;
     let port = socket.local_addr().map_or(0, |a| a.port());
@@ -399,7 +424,8 @@ async fn listen(
             Some(closed) = closed_rx.recv() => {
                 match closed {
                     Some(addr) => {
-                        if peers.remove(&addr).is_some() {
+                        if let Some(Peer::Rak(_)) = peers.remove(&addr) {
+                            rak_sessions = rak_sessions.saturating_sub(1);
                             per_ip.release(addr.ip());
                         }
                     }
@@ -427,14 +453,26 @@ async fn listen(
             }
             _ => {}
         }
-        // The first STUN request of a NetherNet client names its session.
-        if let Some(tx) = hub.route(data) {
+        // The first STUN request of a NetherNet client names its session; it never takes over
+        // the address of another peer.
+        if !peers.contains_key(&from)
+            && let Some(tx) = hub.route(data)
+        {
             let _ = tx.try_send((from, data.to_vec()));
             peers.insert(from, Peer::Net(tx));
             continue;
         }
         let now = Instant::now();
         cookies.rotate(now);
+        let unanswered = matches!(
+            kind,
+            raknet::id::UNCONNECTED_PING
+                | raknet::id::UNCONNECTED_PING_OPEN
+                | raknet::id::OPEN_CONNECTION_REQUEST_1
+        );
+        if unanswered && !unconnected.allow(from.ip(), now) {
+            continue;
+        }
         match kind {
             raknet::id::UNCONNECTED_PING | raknet::id::UNCONNECTED_PING_OPEN => {
                 if now.saturating_duration_since(pongs.0) >= Duration::from_secs(1) {
@@ -475,9 +513,8 @@ async fn listen(
                     continue;
                 }
                 let mtu = mtu.clamp(raknet::MIN_MTU, raknet::MAX_MTU);
-                if !peers.contains_key(&from) {
-                    let full = u32::try_from(peers.len()).unwrap_or(u32::MAX)
-                        >= shared.config.max_connections;
+                if let std::collections::hash_map::Entry::Vacant(slot) = peers.entry(from) {
+                    let full = rak_sessions >= shared.config.max_connections;
                     if full || !per_ip.admit(from.ip(), shared.config.max_connections_per_ip) {
                         log_refusal(
                             now,
@@ -492,25 +529,39 @@ async fn listen(
                         );
                         continue;
                     }
-                    let (tx, rx) = mpsc::channel(512);
-                    peers.insert(from, Peer::Rak(tx));
-                    let shared = Arc::clone(&shared);
-                    let socket = Arc::clone(&socket);
-                    let closed = closed_tx.clone();
-                    let link = session::Link::Rak(Box::new(raknet::RakConn::new(
-                        from,
-                        mtu,
-                        shared.config.raknet,
-                        Instant::now(),
-                    )));
-                    tokio::spawn(async move {
-                        session::run(shared, socket, from, link, rx).await;
-                        let _ = closed.send(Some(from));
-                    });
+                    let tx = spawn_rak(&shared, &socket, &closed_tx, from, mtu);
+                    slot.insert(Peer::Rak(tx));
+                    rak_sessions = rak_sessions.saturating_add(1);
                 }
                 let _ = socket.try_send_to(&raknet::reply_2(guid, from, mtu), from);
             }
             _ => {}
         }
     }
+}
+
+/// Starts the session of a new `RakNet` peer; its datagram queue. The UDP loop learns when it ends,
+/// also when it panics.
+fn spawn_rak(
+    shared: &Arc<session::Shared>,
+    socket: &Arc<UdpSocket>,
+    closed: &mpsc::UnboundedSender<Option<SocketAddr>>,
+    from: SocketAddr,
+    mtu: u16,
+) -> nethernet::Inbox {
+    let (tx, rx) = mpsc::channel(512);
+    let (shared, socket, closed) = (Arc::clone(shared), Arc::clone(socket), closed.clone());
+    let link = session::Link::Rak(Box::new(raknet::RakConn::new(
+        from,
+        mtu,
+        shared.config.raknet,
+        Instant::now(),
+    )));
+    tokio::spawn(async move {
+        let _closed = Defer(Some(move || {
+            let _ = closed.send(Some(from));
+        }));
+        session::run(shared, socket, from, link, rx).await;
+    });
+    tx
 }

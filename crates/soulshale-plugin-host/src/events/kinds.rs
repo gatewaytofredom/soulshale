@@ -109,7 +109,20 @@ pub(crate) fn to_v2(kind: u32) -> Option<u32> {
     KINDS.iter().find(|&&(k1, _)| k1 == kind).map(|&(_, k2)| k2)
 }
 
-/// The ABI 1 kind of an ABI 2 kind of a built-in event.
+/// The host's slot of `PLAYER_CUSTOM_CLICK`, an event of ABI 2 only.
+pub(crate) const PLAYER_CUSTOM_CLICK: u32 = 160;
+
+/// The built-in events of ABI 2 only as (host slot, ABI 2 kind). Their slots lie between the
+/// ABI 1 kinds and ABI 1's plugin events (192 on) and have a bit in the subscription mask; ABI 1
+/// cannot subscribe them ([`to_v2`] knows only [`KINDS`]).
+const V2_ONLY: &[(u32, u32)] = &[(PLAYER_CUSTOM_CLICK, v2::PLAYER_CUSTOM_CLICK)];
+
+/// The ABI 1 kind (or the host's slot of an event of ABI 2 only) of an ABI 2 kind of a
+/// built-in event.
 pub(crate) fn to_v1(kind: u32) -> Option<u32> {
-    KINDS.iter().find(|&&(_, k2)| k2 == kind).map(|&(k1, _)| k1)
+    KINDS
+        .iter()
+        .chain(V2_ONLY)
+        .find(|&&(_, k2)| k2 == kind)
+        .map(|&(k1, _)| k1)
 }

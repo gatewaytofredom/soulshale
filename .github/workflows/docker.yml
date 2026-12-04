@@ -3,7 +3,9 @@ name: Docker
 # Manual Docker Hub runs: rebuild or retag the image of an existing release, an image of a commit,
 # or a dry run. The image of a new release tag is built and pushed by release.yml (job docker)
 # from the release binaries. Needs the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN;
-# without them the job skips. Daily images go to the private registry with
+# without them the job skips. Publishing runs only from main or dev, with the secrets of the
+# docker-hub environment; a version tag that is already on Docker Hub is never built again (only
+# retagged), and every pushed image gets a keyless cosign signature. Daily images go to the private registry with
 # `cargo xtask docker --push`.
 on:
   workflow_dispatch:
@@ -29,6 +31,9 @@ on:
         required: false
         default: false
 
+permissions:
+  contents: read
+
 concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: false
@@ -41,9 +46,9 @@ jobs:
     # Compiles all binaries inside Docker.
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -54,7 +59,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # The amd64 image from the same build cache, loaded to look inside.
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
@@ -84,13 +89,23 @@ jobs:
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    environment: docker-hub
+    permissions:
+      contents: read
+      # Keyless cosign signature of the pushed image.
+      id-token: write
     env:
       HAS_SECRETS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
+      - name: Only from main or dev
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev'
+        run: |
+          echo "::error::Docker Hub images are published only from main or dev, not from $GITHUB_REF (dry_run works from any ref)."
+          exit 1
       - name: Skip without Docker Hub secrets
         if: env.HAS_SECRETS != 'true'
         run: echo "::notice::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not set; nothing is published."
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         if: env.HAS_SECRETS == 'true'
         with:
           ref: ${{ inputs.release_tag || github.ref }}
@@ -100,12 +115,18 @@ jobs:
       - name: Use this branch's Dockerfile and tag rules
         if: env.HAS_SECRETS == 'true' && inputs.release_tag != ''
         run: git checkout "${{ github.sha }}" -- Dockerfile scripts/release/meta.sh scripts/release/third-party-licenses.py scripts/release/licenses scripts/docker/THIRD-PARTY-IMAGE.txt
+      # release_tag must name a tag, not a branch or a commit.
+      - name: The release tag exists
+        if: env.HAS_SECRETS == 'true' && inputs.release_tag != ''
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" > /dev/null || { echo "::error::$TAG is not a tag"; exit 1; }
       - id: source
         if: env.HAS_SECRETS == 'true'
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: env.HAS_SECRETS == 'true'
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         if: env.HAS_SECRETS == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -127,6 +148,20 @@ jobs:
             echo EOF
           } >> "$GITHUB_OUTPUT"
           sed -n 's/^docker_tags=//p' "$RUNNER_TEMP/release" | tr ',' ' ' | sed 's/^/list=/' >> "$GITHUB_OUTPUT"
+      # The first tag is the release's immutable version tag: a published one is never rebuilt
+      # (retag moves only the other tags).
+      - name: The version tag is not published yet
+        if: env.HAS_SECRETS == 'true' && !inputs.retag && steps.release.outputs.list != ''
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/soulshale
+          TAGS: ${{ steps.release.outputs.list }}
+        run: |
+          read -r version _ <<< "$TAGS"
+          if out="$(docker buildx imagetools inspect "$IMAGE:$version" 2>&1)"; then
+            echo "::error::$IMAGE:$version is already published and stays as it is; use retag to move the other tags to it."
+            exit 1
+          fi
+          grep -qi 'not found' <<< "$out" || { echo "$out"; echo "::error::could not check $IMAGE:$version"; exit 1; }
       # Retag: the first tag is the immutable one of the published release (multi-arch index).
       - name: Point the moving tags at the published release image
         if: env.HAS_SECRETS == 'true' && inputs.retag && inputs.release_tag != ''
@@ -140,7 +175,7 @@ jobs:
           docker buildx imagetools create "${args[@]}" "$IMAGE:$source"
           docker buildx imagetools inspect "$IMAGE:$source"
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         if: env.HAS_SECRETS == 'true' && !inputs.retag
         with:
           images: ${{ secrets.DOCKERHUB_USERNAME }}/soulshale
@@ -149,7 +184,8 @@ jobs:
             type=sha,format=short,enable=${{ github.event_name == 'workflow_dispatch' && inputs.release_tag == '' }}
           flavor: latest=false
       # The binaries are cross-compiled in the build stage (cargo-zigbuild): no emulation.
-      - uses: docker/build-push-action@v6
+      - id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         if: env.HAS_SECRETS == 'true' && !inputs.retag
         with:
           context: .
@@ -162,3 +198,11 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.HAS_SECRETS == 'true' && !inputs.retag
+      - name: Sign the image
+        if: env.HAS_SECRETS == 'true' && !inputs.retag
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/soulshale
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"

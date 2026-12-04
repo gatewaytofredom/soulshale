@@ -161,6 +161,7 @@ fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
             skip_crashed: true,
             development: true,
             pins: String::new(),
+            skip: Vec::new(),
             data_version: 1,
             server_jar: None,
         },
@@ -368,6 +369,13 @@ mod v2_fakes {
         soulshale_abi::v2::hosting,
         global,
         v2::HostingGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_maps,
+        soulshale_abi::v2::maps,
+        global,
+        v2::MapsGlobal,
         FakeServer
     );
     soulshale_plugin_host::unsupported!(

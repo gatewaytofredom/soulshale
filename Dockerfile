@@ -17,16 +17,33 @@
 
 ARG BINARY=build
 
-FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-bookworm AS build
+# Base images by digest (Dependabot updates them, .github/dependabot.yml).
+FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-bookworm@sha256:2c3a22f0a5533ea2dd5a16627bc841228151faa2d4de2644ac9987e4a2f1f2fa AS build
+# The downloaded tools are checked against these SHA-256 sums (per build machine architecture);
+# a new version needs its new sums.
 ARG ZIG_VERSION=0.14.1
+ARG ZIG_SHA256_X86_64=24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c
+ARG ZIG_SHA256_AARCH64=f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b
 ARG ZIGBUILD_VERSION=0.24.1
 ARG CARGO_ABOUT_VERSION=0.9.3
+ARG CARGO_ABOUT_SHA256_X86_64=3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+ARG CARGO_ABOUT_SHA256_AARCH64=eb4d9ff6ebd2518152a8308729431a04b3836e71d2bd5ead7aea69f91a71162e
 RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-$(uname -m)-unknown-linux-musl.tar.gz" \
-       | tar -xz --strip-components=1 -C /usr/local/cargo/bin "cargo-about-${CARGO_ABOUT_VERSION}-$(uname -m)-unknown-linux-musl/cargo-about" \
-    && curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-$(uname -m)-linux-${ZIG_VERSION}.tar.xz" \
-       | tar -xJ -C /opt && ln -s /opt/zig-*/zig /usr/local/bin/zig \
+    && arch="$(uname -m)" \
+    && case "${arch}" in \
+      x86_64) about_sha="${CARGO_ABOUT_SHA256_X86_64}" zig_sha="${ZIG_SHA256_X86_64}" ;; \
+      aarch64) about_sha="${CARGO_ABOUT_SHA256_AARCH64}" zig_sha="${ZIG_SHA256_AARCH64}" ;; \
+      *) echo "unsupported build architecture ${arch}" >&2; exit 1 ;; \
+    esac \
+    && about="cargo-about-${CARGO_ABOUT_VERSION}-${arch}-unknown-linux-musl" \
+    && curl -fsSL -o /tmp/about.tar.gz "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/${about}.tar.gz" \
+    && echo "${about_sha}  /tmp/about.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/about.tar.gz --strip-components=1 -C /usr/local/cargo/bin "${about}/cargo-about" \
+    && curl -fsSL -o /tmp/zig.tar.xz "https://ziglang.org/download/${ZIG_VERSION}/zig-${arch}-linux-${ZIG_VERSION}.tar.xz" \
+    && echo "${zig_sha}  /tmp/zig.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/zig.tar.xz -C /opt && ln -s /opt/zig-*/zig /usr/local/bin/zig \
+    && rm /tmp/about.tar.gz /tmp/zig.tar.xz \
     && cargo install --locked cargo-zigbuild --version "${ZIGBUILD_VERSION}" \
     && rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
        x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
@@ -76,16 +93,16 @@ FROM binary-${BINARY} AS binary
 # The data folder, owned by the server user (an empty base has no mkdir), and the applets of a
 # static busybox for the entrypoint (Pterodactyl's STARTUP command). The busybox binary comes
 # from the target platform's image by COPY, so multi-arch builds need no emulation.
-FROM --platform=$BUILDPLATFORM busybox:stable-musl AS data
+FROM --platform=$BUILDPLATFORM busybox:stable-musl@sha256:3c6ae8008e2c2eedd141725c30b20d9c36b026eb796688f88205845ef17aa213 AS data
 RUN mkdir -p /rootfs/data /rootfs/tmp /rootfs/bin && chown 10001:10001 /rootfs/data \
     && chmod 1777 /rootfs/tmp \
     && for applet in sh sed env; do ln -s busybox "/rootfs/bin/${applet}"; done
 
-FROM busybox:stable-musl AS busybox
+FROM busybox:stable-musl@sha256:3c6ae8008e2c2eedd141725c30b20d9c36b026eb796688f88205845ef17aa213 AS busybox
 
 # The glibc files soulshale-gnu and the Bukkit layer's Java runtime load, from Debian of the
 # target platform. Only copied, nothing runs, so no emulation.
-FROM debian:bookworm-slim AS debian
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS debian
 FROM scratch AS glibc-amd64
 COPY --from=debian /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 /lib64/
 COPY --from=debian /usr/lib/x86_64-linux-gnu/libc.so.6 /usr/lib/x86_64-linux-gnu/libm.so.6 \

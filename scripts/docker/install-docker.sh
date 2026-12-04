@@ -20,8 +20,15 @@ if [ ${#missing[@]} -gt 0 ]; then
     sudo apt-get update -q
     sudo apt-get install -y -q ca-certificates curl gnupg
     sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL "https://download.docker.com/linux/${ID}/gpg" \
-        | sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
+    # Only Docker's key with its published fingerprint.
+    key=$(mktemp)
+    curl -fsSL -o "$key" "https://download.docker.com/linux/${ID}/gpg"
+    fpr=$(gpg --show-keys --with-colons "$key" \
+        | awk -F: '$1 == "pub" { n++ } $1 == "fpr" && f == "" { f = $10 } END { print n ":" f }')
+    [ "$fpr" = "1:9DC858229FC7DD38854AE2D88D81803C0EBFCD88" ] \
+        || { echo "Docker's apt key has an unexpected fingerprint ($fpr)" >&2; exit 1; }
+    sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg "$key"
+    rm -f "$key"
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" \
         | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
     sudo apt-get update -q

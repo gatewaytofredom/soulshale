@@ -33,6 +33,7 @@ pub mod items;
 pub mod keys;
 pub mod lifecycle;
 pub mod loot;
+pub mod maps;
 pub mod network;
 pub mod persistent;
 pub mod players;
@@ -58,6 +59,7 @@ pub use hosting::HostingGlobal;
 pub use inventories::{InventoriesGlobal, InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
 pub use loot::LootRead;
+pub use maps::MapsGlobal;
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
 pub use raids::{RaidsRead, RaidsWrite};
@@ -231,9 +233,10 @@ macro_rules! super_traits {
 
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
-    Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
-        CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, NetworkGlobal,
-        PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
+    Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
+        ChunksGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
+        MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
+        ServerGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {

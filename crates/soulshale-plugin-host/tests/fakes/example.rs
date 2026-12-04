@@ -339,6 +339,13 @@ mod v2_fakes {
         v2::HostingGlobal,
         FakeServer
     );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_maps,
+        soulshale_abi::v2::maps,
+        global,
+        v2::MapsGlobal,
+        FakeServer
+    );
     impl v2::PlayersGlobal for FakeServer {
         fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
             self.online_calls.fetch_add(1, Ordering::Relaxed);

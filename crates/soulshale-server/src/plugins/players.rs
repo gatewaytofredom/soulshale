@@ -667,6 +667,34 @@ impl PlayersWrite for PluginWorld<'_> {
     fn set_entity_hidden(&mut self, player: AbiUuid, entity: AbiUuid, hidden: bool) -> Result<()> {
         set_entity_hidden(self, player.to_u128(), entity.to_u128(), hidden)
     }
+
+    fn show_dialog(&mut self, player: AbiUuid, dialog: &str) -> Result<()> {
+        super::dialogs::show(self, player.to_u128(), dialog)
+    }
+
+    fn clear_dialog(&mut self, player: AbiUuid) -> Result<()> {
+        super::dialogs::clear(self, player.to_u128())
+    }
+
+    fn chat(&mut self, player: AbiUuid, text: &str) -> Result<()> {
+        if text.chars().count() > 256
+            || soulshale_game::player::chat::is_chat_message_illegal(text)
+            || text.starts_with('/')
+        {
+            return Err(Error::invalid(
+                "not a chat message (too long, illegal characters or a command)",
+            ));
+        }
+        let uuid = player.to_u128();
+        let entities = self.0.entities();
+        let name = entities
+            .player_by_uuid(uuid)
+            .and_then(|id| entities.player(id))
+            .map(|p| p.profile.name.clone())
+            .ok_or_else(|| Error::not_found("no such player in this world"))?;
+        crate::chat::plugin_chat(self.1, &name, uuid, text);
+        Ok(())
+    }
 }
 
 impl PlayersWrite for LevelView<'_> {}

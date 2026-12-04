@@ -41,6 +41,7 @@ use tokio::sync::mpsc;
 
 use crate::batch::{self, Codec};
 use crate::chunk::{self, BiomeTable, ChunkCache, Layout};
+use crate::dump::Recent;
 use crate::login::{self, TokenKeys, field};
 use crate::num::{angle_deg, f32_of, floor_i32};
 use crate::packets::{self as bp, id, input, move_mode, status};
@@ -69,6 +70,8 @@ pub(crate) struct Shared {
     pub forms: Arc<crate::forms::FormRegistry>,
     /// The server tags of the last session that set them (shared while equal).
     pub tags: Mutex<std::sync::Weak<crate::items::Tags>>,
+    /// Java names of logged-in Bedrock players.
+    pub names: crate::names::Names,
 }
 
 /// Messages to a session from other tasks.
@@ -83,35 +86,6 @@ pub(crate) enum Event {
 impl std::fmt::Debug for Shared {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Shared").finish_non_exhaustive()
-    }
-}
-
-/// The last Bedrock packet ids of one direction (disconnect logs).
-#[derive(Debug, Default)]
-struct Recent {
-    ids: [u32; 8],
-    count: usize,
-}
-
-impl Recent {
-    fn push(&mut self, id: u32) {
-        if let Some(slot) = self.ids.get_mut(self.count % 8) {
-            *slot = id;
-        }
-        self.count = self.count.wrapping_add(1);
-    }
-}
-
-impl std::fmt::Display for Recent {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let shown = self.count.min(8);
-        write!(f, "{} packets, last [", self.count)?;
-        for i in 0..shown {
-            let at = self.count.wrapping_sub(shown).wrapping_add(i) % 8;
-            let sep = if i == 0 { "" } else { " " };
-            write!(f, "{sep}{}", self.ids.get(at).copied().unwrap_or_default())?;
-        }
-        f.write_str("]")
     }
 }
 
@@ -351,6 +325,8 @@ pub(crate) struct Session {
     window: (Instant, u32),
     uuid: u128,
     name: String,
+    /// The name this session holds in [`Shared::names`].
+    claimed_name: Option<String>,
     xuid: String,
     language: String,
     /// What plugins learn about the player (from the login).
@@ -475,6 +451,7 @@ impl Session {
             window: (now, 0),
             uuid: 0,
             name: String::new(),
+            claimed_name: None,
             xuid: String::new(),
             language: "en_us".into(),
             facts: Arc::default(),
@@ -983,6 +960,16 @@ impl Session {
             }
         };
         let (uuid, name) = login::java_profile(&verified.identity, &self.shared.config.name_prefix);
+        let key = name.to_ascii_lowercase();
+        if !self.shared.names.claim(&key, uuid) {
+            log::info!(
+                "Bedrock login from {} refused: {name} is online as another player",
+                self.peer
+            );
+            self.kick("Login failed: this name is already in use");
+            return;
+        }
+        self.claimed_name = Some(key);
         self.uuid = uuid;
         self.name = name;
         self.xuid = verified.identity.xuid.clone();
@@ -2103,6 +2090,9 @@ impl Drop for Session {
         }
         if self.uuid != 0 {
             self.shared.forms.leave(self.uuid);
+        }
+        if let Some(key) = &self.claimed_name {
+            self.shared.names.release(key, self.uuid);
         }
     }
 }

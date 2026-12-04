@@ -224,7 +224,9 @@ impl LentLevels {
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
 pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
-    global.systems.set_functions(functions::load(global, packs));
+    global
+        .systems
+        .set_functions(functions::load(global, packs, None, None));
     global
         .systems
         .load(&global.level.data, &|key| global.level.legacy(key));
@@ -237,16 +239,19 @@ pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::Op
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
 pub(crate) fn load_advancements(
     packs: &[soulshale_datapack::OpenedPack],
+    plugin: &std::collections::BTreeMap<String, String>,
 ) -> soulshale_game::advancements::Advancements {
     let roots: Vec<std::path::PathBuf> = packs.iter().flat_map(|p| p.layers.clone()).collect();
-    load_advancements_from(&roots)
+    load_advancements_from(&roots, plugin)
 }
 
-/// The advancements of the pack directories `roots`, in load order.
+/// The advancements of the pack directories `roots`, in load order, and those of plugins
+/// (`plugin`, id → JSON; a pack's file of the same id wins).
 pub(crate) fn load_advancements_from(
     roots: &[std::path::PathBuf],
+    plugin: &std::collections::BTreeMap<String, String>,
 ) -> soulshale_game::advancements::Advancements {
-    let files = functions::list(roots, "advancement", ".json")
+    let mut files = functions::list(roots, "advancement", ".json")
         .into_iter()
         .filter_map(|(id, file)| match std::fs::read_to_string(&file) {
             Ok(text) => Some((id, text)),
@@ -256,6 +261,9 @@ pub(crate) fn load_advancements_from(
             }
         })
         .collect::<std::collections::BTreeMap<_, _>>();
+    for (id, json) in plugin {
+        files.entry(id.clone()).or_insert_with(|| json.clone());
+    }
     soulshale_game::advancements::Advancements::load(&files)
 }
 
@@ -398,7 +406,11 @@ pub(crate) fn resolve_book(
             _ => return,
         },
     };
-    if soulshale_game::book::needs_resolving(&stack) {
+    // `commands.book-resolution-for-everyone` off: only for the books game masters open or
+    // place.
+    let may_resolve = global.chat.book_resolution_for_everyone
+        || permission_level(global, level.entities.store.get(id).map_or(0, |e| e.uuid())) >= 2;
+    if may_resolve && soulshale_game::book::needs_resolving(&stack) {
         let env = Env {
             level: &mut *level,
             global,
@@ -609,7 +621,9 @@ pub(crate) fn run_player_command(
                 } else {
                     crate::chat::decode_failure(sink.as_ref(), &name, e);
                 }
-                return None;
+                return (global.chat.count_refused_commands)
+                    .then(|| command_spam(player, global, uuid))
+                    .flatten();
             }
         }
     };
@@ -644,8 +658,16 @@ pub(crate) fn run_player_command(
         }
         Err(e) => send_error(&source, global, &e, command),
     }
-    // `detectCommandRateSpam`.
-    let player = env.level.entities.player_mut(id)?;
+    command_spam(env.level.entities.player_mut(id)?, global, uuid)
+}
+
+/// `detectCommandRateSpam`: the kick reason once a player who is no operator sent commands
+/// above `command-spam-threshold-seconds`.
+fn command_spam(
+    player: &mut soulshale_game::player::PlayerData,
+    global: &Global,
+    uuid: u128,
+) -> Option<Component> {
     let spam = &mut player.connection.chat.command_spam;
     spam.increment();
     (!spam.is_under_threshold() && global.access.op_level(uuid).is_none())
@@ -1104,4 +1126,28 @@ pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world
             sink.send(&packet);
         }
     }
+}
+
+/// Tab completion of the server console: the start (byte offset in `input`, the command without
+/// a slash) of the range the suggestions replace, and their texts. The same tree and providers
+/// as for players (native plugins and the Bukkit layer included), from the console's level 4.
+pub fn console_suggestions(global: &Global, input: &str) -> (usize, Vec<String>) {
+    let Some(arc) = global.arc() else {
+        return (input.len(), Vec::new());
+    };
+    let pos = global.systems.spawn();
+    let source = CommandSource::new(
+        arc,
+        SourceKind::Console,
+        4,
+        WorldId(0),
+        pos,
+        (0.0, 0.0),
+        None,
+    );
+    let commands = global.commands();
+    let max = commands.limits().max_suggestions;
+    let suggestions = commands.suggest(input, &source);
+    let texts = suggestions.list.into_iter().take(max).map(|s| s.text);
+    (suggestions.start, texts.collect())
 }

@@ -55,6 +55,13 @@ roll reproducible. The stacks are item stack handles of the plugin. `raw::raids`
 world's raids (center, state, waves, bad omen level, health of the raiders), their raiders
 and heroes, and sets a raid's bad omen level.
 
+## Maps
+
+`raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),
+creates maps, reads their colours and the players their updates go to. A plugin that draws a
+map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then sends no
+colours of its own for that map, and the plugin sends its pixels with `raw::network::send`.
+
 ## AI
 
 Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds
