@@ -28,7 +28,10 @@ fn a_plugin_command_runs_at_once_with_its_result() {
     let mut run = |line: &str| plugin_run::run(world, &global, Sender::Console, line).unwrap();
 
     let added = run("scoreboard objectives add t dummy");
-    assert!(added.known && added.parsed && added.successes == 1, "{added:?}");
+    assert!(
+        added.known && added.parsed && added.successes == 1,
+        "{added:?}"
+    );
     let set = run("scoreboard players set a t 7");
     assert_eq!((set.successes, set.result), (1, 7), "{set:?}");
     let stored = run("execute store result score b t run scoreboard players get a t");

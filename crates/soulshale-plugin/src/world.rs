@@ -193,9 +193,33 @@ impl<'c> WorldMut<'c> {
         use abi::commands::sender as kind;
         let none = Uuid::from_u128(0);
         let (kind, entity, pos) = match sender {
-            crate::command::Sender::Console => (kind::CONSOLE, none, Vec3 { x: 0.0, y: 0.0, z: 0.0 }),
-            crate::command::Sender::Player(uuid) => (kind::PLAYER, uuid, Vec3 { x: 0.0, y: 0.0, z: 0.0 }),
-            crate::command::Sender::Entity(uuid) => (kind::ENTITY, uuid, Vec3 { x: 0.0, y: 0.0, z: 0.0 }),
+            crate::command::Sender::Console => (
+                kind::CONSOLE,
+                none,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ),
+            crate::command::Sender::Player(uuid) => (
+                kind::PLAYER,
+                uuid,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ),
+            crate::command::Sender::Entity(uuid) => (
+                kind::ENTITY,
+                uuid,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            ),
             crate::command::Sender::CommandBlock(_, pos) => (kind::COMMAND_BLOCK, none, pos),
         };
         let sender = abi::commands::Sender {

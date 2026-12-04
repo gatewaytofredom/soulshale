@@ -82,7 +82,11 @@ fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<Comman
         let entity = entities.store.by_uuid(uuid)?;
         let e = entities.store.get(entity)?;
         let target = select::local(entities, id, entity)?;
-        Some((e.pos(), (e.rot().y_rot, e.rot().x_rot), target.source_entity(global)))
+        Some((
+            e.pos(),
+            (e.rot().y_rot, e.rot().x_rot),
+            target.source_entity(global),
+        ))
     };
     match sender {
         Sender::Console => Some(CommandSource::new(
