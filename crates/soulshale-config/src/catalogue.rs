@@ -402,6 +402,12 @@ rules! {
             /// `plugins/bukkit/runtime/` (both checked by SHA-256). Off (offline servers): the
             /// log says what to download and where to put it.
             auto_setup: bool = "auto-setup", Setting, restart = true, vanilla = true;
+            /// When the installed layer (`plugins/bukkit/`) is older than the release made for
+            /// this Soulshale version, replace it at startup with that release (checked by
+            /// SHA-256; the Java runtime and the layer's `config.toml` stay). Off for a layer you
+            /// installed or built yourself: it is then never replaced. Downloads also need
+            /// `auto-setup`.
+            auto_update: bool = "auto-update", Setting, restart = true, vanilla = true;
         }
         /// Bedrock Edition players (`soulshale-bedrock`): a RakNet listener on UDP that
         /// translates Bedrock clients into virtual connections. The address is `server-ip`.
