@@ -1504,7 +1504,7 @@
     },
     {
       "name": "Performance: Spawning › Fast Player Speed",
-      "description": "Players moving faster than this many blocks per second (horizontally, averaged over about a second; teleports do not count) do not make the chunks around them spawn mobs naturally, so fast flight (elytra, creative flight, boats on ice) does not pay for spawn attempts in chunks the player leaves again within moments. The animals of newly generated chunks still appear. Deviation: no natural spawns (and no thunder and inhabited time) in chunks near only fast players; spawning resumes shortly after the player slows down. \"disabled\" = Vanilla. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: the profile's value (paper profile: 16). soulshale.toml: performance.spawning.fast-player-speed.",
+      "description": "Players moving faster than this many blocks per second (horizontally, averaged over about a second; teleports do not count) do not make the chunks around them spawn mobs naturally, so fast flight (elytra, creative flight, boats on ice) does not pay for spawn attempts in chunks the player leaves again within moments. The animals of newly generated chunks still appear. Deviation: no natural spawns (and no thunder and inhabited time) in chunks near only fast players; spawning resumes about 10 seconds after the player slowed down (short waits and turns keep a flyer fast). \"disabled\" = Vanilla. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: the profile's value (paper profile: 16). soulshale.toml: performance.spawning.fast-player-speed.",
       "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__FAST_PLAYER_SPEED",
       "default_value": "",
       "user_viewable": true,
