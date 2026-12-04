@@ -978,7 +978,8 @@ impl ServerWorld {
             // `advanceWeatherCycle`, then `tickTime`: the overworld advances the shared game
             // time, every world runs on it. The world border moves first.
             self.level.border.tick();
-            self.survival.tick_level(&mut self.level, ctx.global);
+            self.survival
+                .tick_level(&mut self.level, ctx.global, &self.dimension);
             self.level.set_weather(self.survival.weather);
             self.level
                 .settings
