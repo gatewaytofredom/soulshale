@@ -1503,6 +1503,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Spawning › Fast Player Speed",
+      "description": "Players moving faster than this many blocks per second (horizontally, averaged over about a second; teleports do not count) do not make the chunks around them spawn mobs naturally, so fast flight (elytra, creative flight, boats on ice) does not pay for spawn attempts in chunks the player leaves again within moments. The animals of newly generated chunks still appear. Deviation: no natural spawns (and no thunder and inhabited time) in chunks near only fast players; spawning resumes shortly after the player slows down. \"disabled\" = Vanilla. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: the profile's value (paper profile: 16). soulshale.toml: performance.spawning.fast-player-speed.",
+      "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__FAST_PLAYER_SPEED",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Spawning › Hard Despawn Range",
       "description": "Blocks from the nearest player beyond which a mob that may despawn is removed at once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to tick. Deviation: mobs disappear closer to players. Applies to every world. Range: 8 to 512. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). soulshale.toml: performance.spawning.hard-despawn-range.",
       "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__HARD_DESPAWN_RANGE",

@@ -78,7 +78,7 @@
 "crates/soulshale-worldgen/src/structure/kinds/ocean_monument.rs" = 2968
 "crates/soulshale-worldgen/src/structure/kinds/woodland_mansion.rs" = 1653
 "crates/soulshale-worldgen/tests/structure_goldens.rs" = 1559
-"xtask/src/bench.rs" = 3021
+"xtask/src/bench.rs" = 2979
 "xtask/src/loadtest.rs" = 1634
 "xtask/src/parity_worlds.rs" = 1518
 
