@@ -22,7 +22,7 @@
 "crates/soulshale-game/src/menu/container.rs" = 1643
 "crates/soulshale-game/src/mob/animal.rs" = 1759
 "crates/soulshale-game/src/mob/attack.rs" = 1949
-"crates/soulshale-game/src/mob/boss/wither.rs" = 1683
+"crates/soulshale-game/src/mob/boss/wither.rs" = 1602
 "crates/soulshale-game/src/mob/brain/behavior.rs" = 2761
 "crates/soulshale-game/src/mob/combat.rs" = 1841
 "crates/soulshale-game/src/mob/fam/brainy/piglin.rs" = 2116
@@ -52,7 +52,7 @@
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2136
 "crates/soulshale-server/src/mobs.rs" = 2341
-"crates/soulshale-server/src/players.rs" = 2158
+"crates/soulshale-server/src/players.rs" = 2181
 "crates/soulshale-server/src/server.rs" = 3169
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1677
