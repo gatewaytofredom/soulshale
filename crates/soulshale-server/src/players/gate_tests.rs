@@ -1,5 +1,3 @@
-//! The gate of packets before `login`.
-
 use soulshale_protocol::frame::encode_body;
 use soulshale_protocol::packets::play::clientbound::Disconnect;
 use soulshale_protocol::text::Component;

@@ -1,5 +1,6 @@
 //! The worlds and blocks of the fakes in ABI 2.
 
+use soulshale_abi::v2::blocks::{BellState, Light};
 use soulshale_abi::v2::worlds::{RayHit, RaySpec, WorldInfo, raytrace_flag};
 use soulshale_abi::v2::{
     BlockBox, BlockPos, BlockState, Str, Uuid, Vec3, WorldHandle, block_state, status,
@@ -221,12 +222,8 @@ impl v2::BlocksRead for FakeWorld {
     ) -> soulshale_plugin_host::v2::Result<u32> {
         Err(soulshale_plugin_host::v2::Error::unsupported())
     }
-    fn light(
-        &self,
-        _: soulshale_abi::v2::WorldHandle,
-        _: soulshale_abi::BlockPos,
-    ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::blocks::Light> {
-        Err(soulshale_plugin_host::v2::Error::unsupported())
+    fn light(&self, _: WorldHandle, _: BlockPos) -> Result<Light> {
+        Err(Error::unsupported())
     }
     fn drops(
         &self,
@@ -243,6 +240,9 @@ impl v2::BlocksRead for FakeWorld {
     }
     fn can_survive(&self, _: WorldHandle, _: BlockPos, _: BlockState) -> Result<bool> {
         Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+    fn bell(&self, _: WorldHandle, _: BlockPos) -> Result<BellState> {
+        Err(Error::unsupported())
     }
 }
 
