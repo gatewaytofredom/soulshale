@@ -20,8 +20,8 @@ use soulshale_protocol::packets::login::{
 };
 use soulshale_protocol::packets::play::clientbound::{
     AddEntity, DisguisedChat, EntityPositionSync, MoveEntityPos, MoveEntityPosRot, OpenScreen,
-    PlayerChat, PlayerPosition, PositionPath, RemoveEntities, SetTitleText, SystemChat, TabList,
-    TeleportEntity, VecDelta, relative,
+    PlayerChat, PlayerPosition, PositionPath, RemoveEntities, SetActionBarText, SetTitleText,
+    SystemChat, TabList, TeleportEntity, VecDelta, relative,
 };
 use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
@@ -1419,6 +1419,11 @@ impl Conn {
                     let o = OpenScreen::decode(&mut r)?;
                     Action::Screen(o.container_id, o.title.to_json_string())
                 }
+                id::SET_ACTION_BAR_TEXT if chat => Action::Chat(
+                    "actionbar",
+                    SetActionBarText::decode(&mut r)?.text.to_json_string(),
+                    None,
+                ),
                 id::SET_TITLE_TEXT if chat => Action::Chat(
                     "title",
                     SetTitleText::decode(&mut r)?.text.to_json_string(),
