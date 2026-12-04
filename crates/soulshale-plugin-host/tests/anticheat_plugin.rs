@@ -434,10 +434,11 @@ fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 
-    use soulshale_abi::v2::WorldHandle;
+    use soulshale_abi::v2::entities::prop;
+    use soulshale_abi::v2::{Location, Str, Uuid, Value, Vec3, WorldHandle, key, value_tag};
     use soulshale_plugin_host::v2::{self, Owned, Subject};
 
-    use super::{FakeServer, FakeWorld};
+    use super::{ALEX, ALEX_ID, FakeServer, FakeWorld, STEVE};
 
     impl v2::BedrockGlobal for FakeServer {}
     impl v2::BlocksGlobal for FakeServer {}
@@ -459,7 +460,39 @@ mod v2_fakes {
     impl v2::BlocksWrite for FakeWorld {}
     impl v2::ChunksRead for FakeWorld {}
     impl v2::ChunksWrite for FakeWorld {}
-    impl v2::EntitiesRead for FakeWorld {}
+    impl v2::EntitiesRead for FakeWorld {
+        fn get(&self, entity: Uuid, p: u32) -> v2::Result<Value> {
+            let f = match (entity.to_u128(), p) {
+                (ALEX, prop::NETWORK_ID) => f64::from(ALEX_ID),
+                (_, prop::WIDTH) => 0.6,
+                (_, prop::HEIGHT) => 1.8,
+                _ => return Err(v2::Error::not_found("no such property")),
+            };
+            Ok(Value {
+                tag: value_tag::FLOAT,
+                i: 0,
+                f,
+                v: Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+                uuid: Uuid::NIL,
+                key: key::NONE,
+                text: Str::new(""),
+            })
+        }
+
+        fn location(&self, entity: Uuid) -> v2::Result<Location> {
+            let x = if entity.to_u128() == STEVE { 5.0 } else { 0.0 };
+            Ok(Location {
+                world: self.handle(),
+                pos: Vec3 { x, y: 64.0, z: 0.0 },
+                yaw: 0.0,
+                pitch: 0.0,
+            })
+        }
+    }
     impl v2::EntitiesWrite for FakeWorld {}
     impl v2::InventoriesRead for FakeWorld {}
     impl v2::InventoriesWrite for FakeWorld {}

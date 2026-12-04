@@ -15,10 +15,18 @@ use soulshale_abi::{self as abi, Status, status};
 use soulshale_nbt::Tag;
 
 mod batch;
+mod entities;
+mod goal;
 mod v16;
 mod v18;
 mod v27;
 mod v28;
+use entities::{
+    entities_in_box, entities_near, entity_data_get, entity_data_keys, entity_data_remove,
+    entity_data_set, entity_effect_add, entity_effect_remove, entity_location, entity_nbt,
+    entity_nbt_merge, entity_remove, entity_set_velocity, entity_spawn, entity_teleport,
+    entity_type, player_get, player_position, player_set,
+};
 use v16::*;
 use v18::*;
 use v27::*;
@@ -303,8 +311,15 @@ impl Drop for CallCtx<'_, '_> {
 thread_local! {
     /// The contexts handed to callbacks of this thread that are still running ([`ctx`]).
     static LIVE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
-    /// The contexts host functions of this thread hold right now ([`ctx`]).
-    static IN_USE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    /// The contexts host functions of this thread hold right now ([`ctx`]), with the plugin
+    /// each belongs to.
+    static IN_USE: RefCell<Vec<(usize, abi::PluginId)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The plugin whose context the innermost host function of this thread holds: the caller of
+/// an owner-bound function.
+pub(crate) fn calling_plugin() -> Option<abi::PluginId> {
+    IN_USE.with_borrow(|held| held.last().map(|&(_, plugin)| plugin))
 }
 
 /// A context a host function holds; [`ctx`] refuses it to others until dropped.
@@ -330,8 +345,8 @@ impl Drop for CtxRef<'_> {
     fn drop(&mut self) {
         let addr = std::ptr::from_mut(&mut *self.ctx).addr();
         IN_USE.with_borrow_mut(|held| {
-            if let Some(i) = held.iter().rposition(|&a| a == addr) {
-                held.swap_remove(i);
+            if let Some(i) = held.iter().rposition(|&(a, _)| a == addr) {
+                held.remove(i);
             }
         });
     }
@@ -349,13 +364,13 @@ pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
     let addr = raw.addr();
     if raw.is_null()
         || !LIVE.with_borrow(|live| live.contains(&addr))
-        || IN_USE.with_borrow(|held| held.contains(&addr))
+        || IN_USE.with_borrow(|held| held.iter().any(|&(a, _)| a == addr))
     {
         return None;
     }
     // SAFETY: guaranteed by the caller; no host function of this thread holds it.
     let ctx = unsafe { raw.cast::<CallCtx<'a, 'a>>().as_mut() }?;
-    IN_USE.with_borrow_mut(|held| held.push(addr));
+    IN_USE.with_borrow_mut(|held| held.push((addr, ctx.plugin.abi_id)));
     Some(CtxRef { ctx })
 }
 
@@ -1307,26 +1322,6 @@ unsafe extern "C" fn blocks_set(
     })
 }
 
-unsafe extern "C" fn player_position(
-    raw: *mut abi::Context,
-    player: abi::Uuid,
-    out: *mut abi::Vec3,
-) -> Status {
-    guard(|| {
-        // SAFETY: the plugin passes the context of the running callback.
-        let Some(ctx) = (unsafe { ctx(raw) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let Some(world) = ctx.world.as_deref() else {
-            return status::WRONG_OWNER;
-        };
-        match world.player_position(player.to_u128()) {
-            Some([x, y, z]) => write(out, abi::Vec3 { x, y, z }),
-            None => status::WRONG_OWNER,
-        }
-    })
-}
-
 /// A [`abi::ByteSinkFn`] that appends to the `Vec<u8>` behind `state`.
 pub(crate) unsafe extern "C" fn collect_bytes(state: *mut c_void, data: abi::Bytes) {
     let _ = guard(|| {
@@ -1347,82 +1342,17 @@ pub(crate) unsafe extern "C" fn collect_bytes(state: *mut c_void, data: abi::Byt
 fn data_key(plugin: &Plugin, key: abi::Str) -> Option<String> {
     // SAFETY: the plugin's string is valid for the call.
     let key = unsafe { str_checked(key) }?;
-    let (namespace, path) = key.split_once(':').unwrap_or((plugin.id(), key));
-    let valid = |s: &str, slash: bool| {
-        !s.is_empty()
-            && s.bytes().all(|b| {
-                b.is_ascii_lowercase()
-                    || b.is_ascii_digit()
-                    || matches!(b, b'_' | b'-' | b'.')
-                    || (slash && b == b'/')
-            })
-    };
-    let full = format!("{namespace}:{path}");
-    (valid(namespace, false)
-        && valid(path, true)
-        && full.len() <= abi::data_limits::MAX_KEY as usize)
-        .then_some(full)
+    crate::v2::persistent::qualified_key(plugin.id(), key)
 }
 
 /// A persistent data value from its type and bytes.
 fn data_tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
-    fn array<const N: usize, T>(bytes: &[u8], f: fn([u8; N]) -> T) -> Option<Vec<T>> {
-        let (chunks, rest) = bytes.as_chunks::<N>();
-        rest.is_empty()
-            .then(|| chunks.iter().map(|c| f(*c)).collect())
-    }
-    use abi::data_type as t;
-    Some(match kind {
-        t::BYTE => Tag::Byte(i8::from_le_bytes(bytes.try_into().ok()?)),
-        t::SHORT => Tag::Short(i16::from_le_bytes(bytes.try_into().ok()?)),
-        t::INT => Tag::Int(i32::from_le_bytes(bytes.try_into().ok()?)),
-        t::LONG => Tag::Long(i64::from_le_bytes(bytes.try_into().ok()?)),
-        t::FLOAT => Tag::Float(f32::from_le_bytes(bytes.try_into().ok()?)),
-        t::DOUBLE => Tag::Double(f64::from_le_bytes(bytes.try_into().ok()?)),
-        t::BYTE_ARRAY => Tag::ByteArray(array(bytes, i8::from_le_bytes)?),
-        t::STRING => Tag::String(std::str::from_utf8(bytes).ok()?.to_owned()),
-        t::INT_ARRAY => Tag::IntArray(array(bytes, i32::from_le_bytes)?),
-        t::LONG_ARRAY => Tag::LongArray(array(bytes, i64::from_le_bytes)?),
-        t::LIST | t::COMPOUND => {
-            let tag = soulshale_nbt::snbt::parse(std::str::from_utf8(bytes).ok()?).ok()?;
-            match (&tag, kind) {
-                (Tag::List(_), t::LIST) | (Tag::Compound(_), t::COMPOUND) => tag,
-                _ => return None,
-            }
-        }
-        _ => return None,
-    })
+    crate::v2::persistent::tag(kind, bytes)
 }
 
 /// The type and bytes of a persistent data value (lists and compounds as SNBT).
 fn tag_data(tag: &Tag) -> Option<(u32, Vec<u8>)> {
-    use abi::data_type as t;
-    Some(match tag {
-        Tag::Byte(v) => (t::BYTE, v.to_le_bytes().to_vec()),
-        Tag::Short(v) => (t::SHORT, v.to_le_bytes().to_vec()),
-        Tag::Int(v) => (t::INT, v.to_le_bytes().to_vec()),
-        Tag::Long(v) => (t::LONG, v.to_le_bytes().to_vec()),
-        Tag::Float(v) => (t::FLOAT, v.to_le_bytes().to_vec()),
-        Tag::Double(v) => (t::DOUBLE, v.to_le_bytes().to_vec()),
-        Tag::ByteArray(v) => (
-            t::BYTE_ARRAY,
-            v.iter().flat_map(|b| b.to_le_bytes()).collect(),
-        ),
-        Tag::String(v) => (t::STRING, v.as_bytes().to_vec()),
-        Tag::IntArray(v) => (
-            t::INT_ARRAY,
-            v.iter().flat_map(|b| b.to_le_bytes()).collect(),
-        ),
-        Tag::LongArray(v) => (
-            t::LONG_ARRAY,
-            v.iter().flat_map(|b| b.to_le_bytes()).collect(),
-        ),
-        Tag::List(_) => (t::LIST, soulshale_nbt::snbt::to_string(tag).into_bytes()),
-        Tag::Compound(_) => (
-            t::COMPOUND,
-            soulshale_nbt::snbt::to_string(tag).into_bytes(),
-        ),
-    })
+    Some(crate::v2::persistent::bytes_of(tag))
 }
 
 /// Hands bytes to a plugin's sink.
@@ -1434,122 +1364,6 @@ fn write_sink(sink: *const abi::ByteSink, data: &[u8]) -> Status {
     // SAFETY: the plugin's sink copies the bytes before it returns.
     unsafe { (sink.write)(sink.state, abi::Bytes::new(data)) };
     status::OK
-}
-
-/// The full data key of a context call's plugin.
-fn ctx_key(raw: *mut abi::Context, key: abi::Str) -> Option<String> {
-    // SAFETY: the plugin passes the context of the running callback.
-    data_key(unsafe { ctx(raw) }?.plugin, key)
-}
-
-unsafe extern "C" fn entity_data_get(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    key: abi::Str,
-    kind: *mut u32,
-    sink: *const abi::ByteSink,
-) -> Status {
-    guard(|| {
-        let Some(key) = ctx_key(raw, key) else {
-            return status::INVALID_ARGUMENT;
-        };
-        with_owned(raw, world, |w| {
-            let data = match w.entity_data(entity.to_u128()) {
-                Ok(data) => data,
-                Err(s) => return s,
-            };
-            let Some(tag) = data.and_then(|d| d.get(&key)) else {
-                return status::NOT_FOUND;
-            };
-            let Some((t, bytes)) = tag_data(tag) else {
-                return status::UNSUPPORTED;
-            };
-            match write(kind, t) {
-                status::OK => write_sink(sink, &bytes),
-                s => s,
-            }
-        })
-    })
-}
-
-unsafe extern "C" fn entity_data_set(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    key: abi::Str,
-    kind: u32,
-    value: abi::Bytes,
-) -> Status {
-    guard(|| {
-        let Some(key) = ctx_key(raw, key) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if value.len > abi::data_limits::MAX_VALUE as usize
-            || (value.len > 0 && value.ptr.is_null())
-        {
-            return status::INVALID_ARGUMENT;
-        }
-        let bytes = if value.len == 0 {
-            &[][..]
-        } else {
-            // SAFETY: the plugin passes `len` readable bytes.
-            unsafe { std::slice::from_raw_parts(value.ptr, value.len) }
-        };
-        let Some(tag) = data_tag(kind, bytes) else {
-            return status::INVALID_ARGUMENT;
-        };
-        with_owned(raw, world, |w| {
-            let data = match w.entity_data_mut(entity.to_u128()) {
-                Ok(data) => data,
-                Err(s) => return s,
-            };
-            if data.get(&key).is_none() && data.len() >= abi::data_limits::MAX_KEYS as usize {
-                return status::INVALID_ARGUMENT;
-            }
-            data.insert(key, tag);
-            status::OK
-        })
-    })
-}
-
-unsafe extern "C" fn entity_data_remove(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    key: abi::Str,
-) -> Status {
-    guard(|| {
-        let Some(key) = ctx_key(raw, key) else {
-            return status::INVALID_ARGUMENT;
-        };
-        with_owned(raw, world, |w| match w.entity_data_mut(entity.to_u128()) {
-            Ok(data) => {
-                data.remove(&key);
-                status::OK
-            }
-            Err(s) => s,
-        })
-    })
-}
-
-unsafe extern "C" fn entity_data_keys(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    sink: *const abi::ByteSink,
-) -> Status {
-    guard(|| {
-        with_owned(raw, world, |w| {
-            let keys = match w.entity_data(entity.to_u128()) {
-                Ok(data) => data
-                    .map(|d| d.iter().map(|(k, _)| k).collect::<Vec<_>>().join("\n"))
-                    .unwrap_or_default(),
-                Err(s) => return s,
-            };
-            write_sink(sink, keys.as_bytes())
-        })
-    })
 }
 
 // ---- ABI 1.5 ----
@@ -1589,6 +1403,14 @@ fn text_arg<'a>(s: abi::Str, format: u32) -> Result<Text<'a>, Status> {
 /// Turns a `Result` into a status.
 fn done(r: Result<(), Status>) -> Status {
     r.err().unwrap_or(status::OK)
+}
+
+/// The status of an ABI 2 result: `f` of its value, or its error's code.
+pub(crate) fn v2_status<T>(r: crate::v2::Result<T>, f: impl FnOnce(T) -> Status) -> Status {
+    match r {
+        Ok(v) => f(v),
+        Err(e) => e.code,
+    }
 }
 
 /// Parses an SNBT compound of a plugin (empty text: an empty compound).
@@ -2609,34 +2431,6 @@ fn on_world(
     guard(|| with_owned(raw, world, f))
 }
 
-unsafe extern "C" fn player_get(
-    raw: *mut abi::Context,
-    world: u32,
-    player: abi::Uuid,
-    prop: u32,
-    out: *mut f64,
-) -> Status {
-    on_world(raw, world, |w| match w.player_get(player.to_u128(), prop) {
-        Ok(v) => write(out, v),
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn player_set(
-    raw: *mut abi::Context,
-    world: u32,
-    player: abi::Uuid,
-    prop: u32,
-    value: f64,
-) -> Status {
-    on_world(raw, world, |w| {
-        if !value.is_finite() {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.player_set(player.to_u128(), prop, value))
-    })
-}
-
 unsafe extern "C" fn player_statistic(
     raw: *mut abi::Context,
     world: u32,
@@ -2688,30 +2482,6 @@ fn to_abi_location(l: Location) -> abi::Location {
     }
 }
 
-unsafe extern "C" fn entity_location(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    out: *mut abi::Location,
-) -> Status {
-    on_world(raw, world, |w| match w.entity_location(entity.to_u128()) {
-        Ok(l) => write(out, to_abi_location(l)),
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn entity_type(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    out: *mut abi::StrBuf,
-) -> Status {
-    on_world(raw, world, |w| match w.entity_type(entity.to_u128()) {
-        Ok(t) => write_str(out, &t),
-        Err(s) => s,
-    })
-}
-
 /// Whether a position is finite and inside the world's coordinate limits.
 fn valid_pos(p: [f64; 3]) -> bool {
     p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
@@ -2747,152 +2517,6 @@ unsafe extern "C" fn world_set_spawn(
             return status::INVALID_ARGUMENT;
         }
         done(w.set_spawn(pos, to.yaw, to.pitch))
-    })
-}
-
-unsafe extern "C" fn entity_teleport(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    to: *const abi::Location,
-) -> Status {
-    on_world(raw, world, |w| {
-        // SAFETY: the plugin passes a valid record or null.
-        let Some(to) = (unsafe { to.as_ref() }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let pos = [to.pos.x, to.pos.y, to.pos.z];
-        if !valid_pos(pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.teleport(
-            entity.to_u128(),
-            Location {
-                world: to.world,
-                pos,
-                yaw: to.yaw,
-                pitch: to.pitch,
-            },
-        ))
-    })
-}
-
-unsafe extern "C" fn entity_set_velocity(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    v: abi::Vec3,
-) -> Status {
-    on_world(raw, world, |w| {
-        let v = [v.x, v.y, v.z];
-        if v.iter().any(|c| !c.is_finite() || c.abs() > 10.0) {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.set_velocity(entity.to_u128(), v))
-    })
-}
-
-unsafe extern "C" fn entity_spawn(
-    raw: *mut abi::Context,
-    world: u32,
-    kind: abi::Str,
-    pos: abi::Vec3,
-    nbt: abi::Str,
-    out: *mut abi::Uuid,
-) -> Status {
-    on_world(raw, world, |w| {
-        let (Ok(kind), Ok(nbt)) = (name_arg(kind), snbt(nbt)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let pos = [pos.x, pos.y, pos.z];
-        if !valid_pos(pos) {
-            return status::INVALID_ARGUMENT;
-        }
-        match w.spawn_entity(kind, pos, &nbt) {
-            Ok(_) if out.is_null() => status::OK,
-            Ok(uuid) => write(out, abi::Uuid::from_u128(uuid)),
-            Err(s) => s,
-        }
-    })
-}
-
-unsafe extern "C" fn entity_remove(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-) -> Status {
-    on_world(raw, world, |w| done(w.remove_entity(entity.to_u128())))
-}
-
-unsafe extern "C" fn entities_near(
-    raw: *mut abi::Context,
-    world: u32,
-    center: abi::Vec3,
-    radius: f64,
-    kind: abi::Str,
-    out: *mut abi::Uuid,
-    cap: usize,
-    count: *mut usize,
-) -> Status {
-    on_world(raw, world, |w| {
-        let Ok(kind) = opt_arg(kind) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let center = [center.x, center.y, center.z];
-        if !valid_pos(center) || !radius.is_finite() || !(0.0..=1024.0).contains(&radius) {
-            return status::INVALID_ARGUMENT;
-        }
-        if cap > 0 && out.is_null() {
-            return status::INVALID_ARGUMENT;
-        }
-        let found = w.entities_near(center, radius, kind);
-        for (i, uuid) in found.iter().take(cap).enumerate() {
-            // SAFETY: the plugin passes `cap` writable entries.
-            unsafe { out.add(i).write(abi::Uuid::from_u128(*uuid)) };
-        }
-        write(count, found.len())
-    })
-}
-
-unsafe extern "C" fn entities_in_box(
-    raw: *mut abi::Context,
-    world: u32,
-    min: abi::Vec3,
-    max: abi::Vec3,
-    kind: abi::Str,
-    out: *mut abi::EntityInfo,
-    cap: usize,
-    count: *mut usize,
-) -> Status {
-    on_world(raw, world, |w| {
-        let Ok(kind) = opt_arg(kind) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let (min, max) = ([min.x, min.y, min.z], [max.x, max.y, max.z]);
-        let sides_ok = (0..3).all(|i| max[i] >= min[i] && max[i] - min[i] <= 2048.0);
-        if !valid_pos(min) || !valid_pos(max) || !sides_ok || (cap > 0 && out.is_null()) {
-            return status::INVALID_ARGUMENT;
-        }
-        let mut n = 0usize;
-        w.entities_in_box(min, max, kind, &mut |e| {
-            if n < cap {
-                let record = abi::EntityInfo {
-                    uuid: abi::Uuid::from_u128(e.uuid),
-                    pos: abi::Vec3 {
-                        x: e.pos[0],
-                        y: e.pos[1],
-                        z: e.pos[2],
-                    },
-                    yaw: e.yaw,
-                    pitch: e.pitch,
-                    kind: e.kind,
-                };
-                // SAFETY: the plugin passes `cap` writable entries.
-                unsafe { out.add(n).write(record) };
-            }
-            n += 1;
-        });
-        write(count, n)
     })
 }
 
@@ -3283,62 +2907,6 @@ unsafe extern "C" fn player_update_commands(id: abi::PluginId, player: abi::Uuid
         } else {
             status::NOT_FOUND
         }
-    })
-}
-
-unsafe extern "C" fn entity_nbt(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    sink: *const abi::ByteSink,
-) -> Status {
-    on_world(raw, world, |w| match w.entity_nbt(entity.to_u128()) {
-        Ok(c) => write_snbt(sink, c),
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn entity_nbt_merge(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    nbt: abi::Str,
-) -> Status {
-    on_world(raw, world, |w| match snbt(nbt) {
-        Ok(nbt) => done(w.merge_entity_nbt(entity.to_u128(), &nbt)),
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn entity_effect_add(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    effect: abi::Str,
-    duration: i32,
-    amplifier: i32,
-    flags: u32,
-) -> Status {
-    on_world(raw, world, |w| {
-        let Ok(effect) = name_arg(effect) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if duration < -1 || !(0..=255).contains(&amplifier) || flags > 7 {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.add_effect(entity.to_u128(), effect, duration, amplifier, flags))
-    })
-}
-
-unsafe extern "C" fn entity_effect_remove(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    effect: abi::Str,
-) -> Status {
-    on_world(raw, world, |w| match opt_arg(effect) {
-        Ok(effect) => done(w.remove_effect(entity.to_u128(), effect)),
-        Err(s) => s,
     })
 }
 

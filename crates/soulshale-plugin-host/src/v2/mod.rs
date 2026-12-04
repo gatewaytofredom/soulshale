@@ -32,6 +32,7 @@ pub mod items;
 pub mod keys;
 pub mod lifecycle;
 pub mod network;
+pub mod persistent;
 pub mod players;
 pub mod scheduler;
 pub mod scoreboard;
