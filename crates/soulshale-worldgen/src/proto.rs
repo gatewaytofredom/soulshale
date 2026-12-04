@@ -846,16 +846,19 @@ impl ProtoChunk {
     #[cold]
     fn primed(&self, kind: HeightmapKind) -> [i32; 256] {
         let top = (self.highest_filled_section_index() + 1) * 16 + self.min_y;
-        std::array::from_fn(|column| {
-            let (x, z) = ((column & 15) as i32, (column >> 4) as i32);
-            (self.min_y..top)
+        let mut map = [self.min_y; 256];
+        // Column order `x | z << 4`: z outer, x inner.
+        let columns = (0..16).flat_map(|z| (0..16).map(move |x| (x, z)));
+        for (height, (x, z)) in map.iter_mut().zip(columns) {
+            *height = (self.min_y..top)
                 .rev()
                 .find(|&y| {
                     let state = self.block(x, y, z);
                     state != BlockState::AIR && kind.matches(facts::block_flags(state.0))
                 })
-                .map_or(self.min_y, |y| y + 1)
-        })
+                .map_or(self.min_y, |y| y + 1);
+        }
+        map
     }
 
     /// `Heightmap.update(x, y, z, state)` of a world generation heightmap with local x/z and

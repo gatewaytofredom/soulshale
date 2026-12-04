@@ -45,6 +45,7 @@ mod holders;
 mod idle;
 pub mod levels;
 mod light_change;
+mod order;
 mod save;
 mod scheduled;
 pub mod simulation;
@@ -56,6 +57,7 @@ use cold::{Slot, ThawLog};
 use holders::Holders;
 pub use light_change::LightChange;
 use light_change::note_light;
+use order::{NOT_URGENT, job_priority, urgency};
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -79,6 +81,7 @@ pub use levels::{
     BLOCK_TICKING_LEVEL, ENTITY_TICKING_LEVEL, FULL_LEVEL, LevelChange, MAX_LEVEL,
     MAX_TICKET_LEVEL, TicketLevels, required_status,
 };
+use levels::{generation_ticket_level, visibility_of_level};
 
 use simulation::SimulationLevels;
 
@@ -3981,25 +3984,6 @@ fn light_changes(light: &dyn LightEngine, old: &ProtoChunk, new: &ProtoChunk) ->
     changed
 }
 
-/// The order of a chunk's next step (lower first): the level of the most urgent chunk that
-/// may wait for it, its own level less the step's [`ChunkStatus::reach`]. The chunk under a
-/// player and everything its way to full needs (the structure starts eleven chunks away
-/// included) then come before the chunks around it, whose own levels are higher. Steps of the
-/// same urgency go by level: where a view moves, the chunks entering it finish before the
-/// work for the chunks after them. Everything outside the urgent areas
-/// ([`Chunks::set_urgent`]) comes after the work inside them ([`NOT_URGENT`]).
-fn urgency(level: u8, reach: u8, urgent: bool) -> u8 {
-    let urgency = level.saturating_sub(reach);
-    if urgent {
-        urgency
-    } else {
-        urgency.saturating_add(NOT_URGENT)
-    }
-}
-
-/// Added to the [`urgency`] of work outside the urgent areas: above every level.
-const NOT_URGENT: u8 = 64;
-
 /// Restores Java's floating point environment on the calling worker before a generation or
 /// light job, in case a native library changed it (#291): logged once.
 fn ensure_fp_default() {
@@ -4011,29 +3995,6 @@ fn ensure_fp_default() {
             "A native library changed the floating point mode of a worker thread \
              (control register {found:#x}); restored it so world generation stays exact"
         );
-    }
-}
-
-/// The compute-pool priority of a chunk job: by urgency ([`urgency`]), then by level, then by
-/// rank ([`Chunks::set_focus`]). Below `1 << 20`, where the plugins' background jobs start.
-fn job_priority(urgency: u8, level: u8, rank: u8) -> u32 {
-    u32::from(urgency.min(127)) << 13 | u32::from(level.min(63)) << 7 | u32::from(rank.min(127))
-}
-
-/// The level of the generation ticket of a chunk with this ticket level: the pyramid of a
-/// full chunk (or of the ring around full chunks); `None` above [`MAX_TICKET_LEVEL`].
-fn generation_ticket_level(ticket: u8) -> Option<u8> {
-    (ticket <= MAX_TICKET_LEVEL).then_some(ticket.max(FULL_LEVEL))
-}
-
-/// The visibility of a full chunk at `level`.
-fn visibility_of_level(level: u8) -> Visibility {
-    if level <= ENTITY_TICKING_LEVEL {
-        Visibility::Ticking
-    } else if level <= FULL_LEVEL {
-        Visibility::Tracked
-    } else {
-        Visibility::Hidden
     }
 }
 
