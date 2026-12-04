@@ -50,15 +50,23 @@ fn soulshale_commands_answer() {
     for _ in 0..5 {
         step(&mut server);
     }
-    let help = run(&mut server, "soulshale", "debug");
-    assert!(help.contains("Soulshale commands:"), "{help}");
-    assert!(help.contains("/soulshale profile [<seconds>]"), "{help}");
+    let help = run(&mut server, "soulshale", "Page");
+    assert!(help.contains("--- Soulshale commands (1/3) ---"), "{help}");
+    assert!(help.contains("/soulshale profile [<seconds>] - "), "{help}");
+    let page = run(&mut server, "soul help 3", "Page");
+    assert!(
+        page.contains("(3/3)") && page.contains("/soulshale dump"),
+        "{page}"
+    );
+    let usage = run(&mut server, "soul debug", "Usage");
+    assert!(
+        usage.contains("Usage: /soulshale debug <player>"),
+        "{usage}"
+    );
 
     let version = run(&mut server, "soul version", "Apache");
-    assert!(
-        version.contains("Hannes Thöne · https://soulshale.org · Apache-2.0"),
-        "{version}"
-    );
+    assert!(version.contains("Author: Hannes Thöne"), "{version}");
+    assert!(version.contains("License: Apache-2.0"), "{version}");
 
     let tps = run(&mut server, "soulshale:tps", "TPS");
     assert!(tps.starts_with("TPS from last 5s, 1m, 5m: "), "{tps}");
@@ -70,31 +78,22 @@ fn soulshale_commands_answer() {
 
     let status = run(&mut server, "soul status", "Total");
     assert!(status.contains("Soulshale status"), "{status}");
-    assert!(status.contains("minecraft:overworld: "), "{status}");
+    assert!(status.contains(" • overworld: "), "{status}");
     assert!(status.contains("Memory: "), "{status}");
     assert!(status.contains("Total: "), "{status}");
 
     let memory = run(&mut server, "soul memory", "Other");
-    assert!(
-        memory.contains("Chunks (blocks, light, heightmaps): "),
-        "{memory}"
-    );
-    assert!(memory.contains("Other (code, caches"), "{memory}");
+    assert!(memory.contains(" • Chunks: "), "{memory}");
+    assert!(memory.contains(" • Other: "), "{memory}");
 
     let chunks = run(&mut server, "soul chunks minecraft:overworld", "Top");
-    assert!(
-        chunks.contains("Top chunks in minecraft:overworld"),
-        "{chunks}"
-    );
+    assert!(chunks.contains("Top chunks in overworld"), "{chunks}");
     let entities = run(
         &mut server,
         "soul entities minecraft:overworld minecraft:zombie",
         "most zombie",
     );
-    assert!(
-        entities.contains("Entities in minecraft:overworld: "),
-        "{entities}"
-    );
+    assert!(entities.contains("Entities in overworld: "), "{entities}");
     assert!(
         entities.contains("Chunks with the most zombie:"),
         "{entities}"
@@ -106,17 +105,15 @@ fn soulshale_commands_answer() {
     )
     .unwrap();
     let reload = run(&mut server, "soul reload config", "Reloaded");
-    assert!(
-        reload.contains("Reloaded soulshale.toml: 1 changes apply now, 1 need a restart"),
-        "{reload}"
-    );
+    assert!(reload.contains("Reloaded soulshale.toml"), "{reload}");
+    assert!(reload.contains("Apply after a restart:"), "{reload}");
     assert!(reload.contains("performance.threads.compute"), "{reload}");
 
     let debug = run(&mut server, "soul debug nobody", "");
     assert!(!debug.contains("Debug of"), "{debug}");
 
     let profile = run(&mut server, "soul profile 1", "Report");
-    assert!(profile.contains("Profiling for 1 seconds..."), "{profile}");
+    assert!(profile.contains("Profiling for 1 s"), "{profile}");
     assert!(profile.contains("Profile of "), "{profile}");
     assert!(profile.contains("overworld: "), "{profile}");
     let reports: Vec<_> = fs::read_dir(dir.join("profiles"))

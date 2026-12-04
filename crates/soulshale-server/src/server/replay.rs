@@ -320,35 +320,33 @@ fn parse_time(s: &str) -> Option<u64> {
 
 /// The short English help of `/soulshale replay`.
 pub(crate) fn help() -> Vec<Component> {
+    use soulshale_protocol::text::style;
     let rows = [
-        ("list", "recordings, newest first (click one to load it)"),
-        ("load <n|id>", "load a recording, paused at its start"),
-        ("play", "play"),
-        ("pause", "pause (freezes the server's ticks)"),
-        ("speed <x>", "play at x times the normal speed (0.05 to 50)"),
-        ("seek <tick|mm:ss|divergence>", "jump to a time, then pause"),
-        (
-            "follow <p0|p1|...>",
-            "teleport to a recorded player (/spectate p0: their view)",
-        ),
-        ("info", "the loaded recording and where it stands"),
-        ("stop", "end the replay"),
+        ("list", "Recordings, newest first"),
+        ("load <n|id>", "Load a recording"),
+        ("play", "Play"),
+        ("pause", "Pause the ticks"),
+        ("speed <x>", "Speed, 0.05 to 50"),
+        ("seek <time>", "Jump to a tick or mm:ss"),
+        ("follow <player>", "Follow a player"),
+        ("info", "The loaded recording"),
+        ("stop", "End the replay"),
     ];
-    let mut out = vec![text(
-        "Replay viewer: watch recorded sessions. You watch in creative mode; the hotbar \
-         and its menus control the replay.",
-        NamedColor::Gold,
-    )];
+    let mut out = vec![
+        style::header(Component::text("Replay viewer")),
+        style::text(Component::text("Watch recorded sessions in creative mode;")),
+        style::text(Component::text(
+            "the hotbar and its menus control the replay.",
+        )),
+    ];
     for (usage, what) in rows {
-        let command = format!(
-            "/soulshale replay {}",
-            usage.split(' ').next().unwrap_or("")
-        );
-        out.push(line(vec![
-            text(format!(" /soulshale replay {usage}"), NamedColor::Yellow)
-                .click(ClickEvent::SuggestCommand(command)),
-            text(format!(" - {what}"), NamedColor::Gray),
-        ]));
+        let (action, arguments) = usage.split_once(' ').unwrap_or((usage, ""));
+        out.push(style::help_entry(
+            &format!("/soulshale replay {action}"),
+            arguments,
+            Component::text(what),
+            None,
+        ));
     }
     out
 }

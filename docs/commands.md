@@ -4,7 +4,10 @@ Besides Vanilla's commands (and Paper's `/plugins`, `/version` with `commands.bu
 Soulshale has its own admin commands under `/soulshale <subcommand>`, alias `/soul`, also with
 the namespace: `/soulshale:soulshale`, `/soulshale:soul`. They cost nothing while nobody uses
 them: the figures are read when a command asks, and the profiler measures only while a profile
-runs. `/soulshale` alone lists the subcommands the sender may use.
+runs. `/soulshale` alone (or `/soulshale help [<page>]`) lists the subcommands the sender may
+use, in pages, each with a short description; hover shows every form and the permission node,
+a click fills the command in. A line that does not parse gets the usage of its subcommand below
+the error.
 
 Each subcommand has its own permission node `soulshale.command.<subcommand>`. A permission
 plugin (LuckPerms through the Paper layer, or a native plugin's permission provider) can grant
@@ -26,23 +29,46 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale debug <player>` | level 4 | Client edition and version (Java, Java through the multi-version layer, Bedrock), brand, language, ping, address, world, view distance (effective, client, server) and the packet rates over the next second. |
 | `/soulshale session` | level 2 | Whether session recording (`debug.session-recording`) is on, and the running session: its start (UTC, the name of its folder), ticks and marks. Also from the console. |
 | `/soulshale session mark [<note>]` | level 2 | Marks the running session for checking at the current tick: `meta.json` of the recording gets `"marked": true` and the mark with its tick and note (the note is not recorded as a command). The nightly replay replays marked sessions first, at least up to the last mark, names the marks in its report, and the test servers keep them. Also from the console. |
-| `/soulshale plugins [list]` | level 4 | Every plugin, native ones and the Paper/Spigot plugins of the Bukkit layer, with version and state (enabled in green, disabled in red). Also from the console. |
+| `/soulshale plugins [list [<page>]]` | level 4 | Every plugin (in pages of ten), native ones and the Paper/Spigot plugins of the Bukkit layer, with version and state (enabled in green, disabled in red). Also from the console. |
 | `/soulshale plugins reload` | level 4 | Loads all Paper/Spigot plugins anew while the server runs and players stay online: the plugins are disabled in reverse order (they save as on a shutdown), the Bukkit layer drops their classes and loads itself and every plugin jar in `plugins/` from disk (new and changed jars and their configs), then enables them. Players see no join or quit; plugins find them online as after a reload on Paper. The plugins load in the background, only disabling and enabling run in the tick. One line tells how many plugins run and how long it took; a plugin that fails to load or enable is named and stays off, the others run. Unlike Paper's `/reload`, no class of the old plugins stays in memory. Also from the console. |
 | `/soulshale plugins reload <plugin>` | level 4 | Loads one plugin, and the plugins that need it (`depend`), anew from its jar. Plugins that keep state in static fields or in other plugins can break this way; `/soulshale plugins reload` is the safe way. |
 | `/soulshale plugins disable <plugin>` | level 4 | Disables a plugin and the plugins that need it. They stay disabled after a restart (`plugins/bukkit/disabled-plugins.txt`) until `/soulshale plugins enable <plugin>`. |
 | `/soulshale plugins enable <plugin>` | level 4 | Enables a disabled plugin (loading it first if it is not loaded); its dependencies must be enabled. |
 | `/soulshale plugins load <file>` | level 4 | Loads and enables a jar put into `plugins/` while the server runs. A plugin that listens to events no other plugin needed so far, or that needs Minecraft's internals while they are not loaded, gets them with `/soulshale plugins reload`. |
 | `/soulshale tablist <targets> set <header> <footer>` | level 3 | Sets the header and footer of the player list (Tab) for the target players, each a text component like in `/tellraw` (`""` leaves one empty). `/soulshale tablist <targets> clear` empties both. Nothing is stored: players who join later see no header or footer until the command runs again, so a script that keeps them current runs it regularly (for example from the console or RCON with `@a`). Not recorded in session recordings. |
-| `/soulshale players` | level 3 | Every online player with ping, client (Java version, through the multi-version layer, Bedrock) and world; vanished players are marked. Hover shows the UUID (and, for level 4, the address), a click runs `/soulshale debug <player>`. Also from the console. |
+| `/soulshale players [<page>]` | level 3 | Every online player, by name and in pages of ten, with ping, client (Java version, through the multi-version layer, Bedrock) and world; vanished players are marked. Hover shows the UUID (and, for level 4, the address), a click runs `/soulshale debug <player>`. Also from the console. |
 | `/soulshale ping [<player>]` | everyone | The own ping; another player's needs `soulshale.command.ping.others` (level 2). |
 | `/soulshale worlds` | level 3 | The loaded worlds with their chunks (loaded, full), entities and players; hover shows the dimension type, view and simulation distance and what is not saved yet, a click teleports to the world's center. |
 | `/soulshale save [status]` | level 3 | Whether autosave is on and when the next round starts, and per world the changed chunks, a running save round and the bytes waiting for the disk. Saving itself stays `/save-all`. |
 | `/soulshale vanish [<player>]` | level 3 | Vanishes the player (itself without an argument) or shows it again: it is hidden in the world, off the tab list and the server list's count and sample, and joins and leaves without a message, also for Bedrock players. Players with `soulshale.command.vanish.see` (level 3) still see it. Another player needs `soulshale.command.vanish.others` (level 3). Kept across restarts. For plugins of the Paper layer a vanished player is not visible by default (`Entity.isVisibleByDefault`), so `Player.canSee` is `false` unless a plugin shows it. |
 | `/soulshale maintenance` | level 4 | Whether maintenance mode is on. `/soulshale maintenance on [<reason>]` turns it on: only players with `soulshale.command.maintenance.bypass` (level 3) may join, others are refused with `maintenance.kick-message` and the reason, and the server list shows `maintenance.motd`. Players online stay; `/soulshale maintenance kick [<reason>]` also kicks those without bypass. `/soulshale maintenance off` ends it. Kept across restarts. |
 | `/soulshale restart [<seconds> [<reason>]]` | level 4 | Restarts after a countdown (`restart.countdown`, 60 seconds, without seconds): players see it in the chat at fixed steps and above the hotbar in the last ten seconds; then the server saves like `/stop` and exits with `restart.exit-code` (75), which a process manager restarts (Docker or systemd with a restart policy, a panel's restart on crash). `/soulshale restart cancel` stops the countdown. `restart.schedule` restarts at fixed times of day. |
-| `/soulshale backup [status]` | level 4 | The running backup, the last one with its archive and duration, and when the next automatic one (`backup.interval`) is due. `/soulshale backup now` makes one at once in the background and tells the sender when it is written; `/soulshale backup list` lists the archives in `backup.directory` with size and age. |
+| `/soulshale backup [status]` | level 4 | The running backup, the last one with its archive and duration, and when the next automatic one (`backup.interval`) is due. `/soulshale backup now` makes one at once in the background and tells the sender when it is written; `/soulshale backup list [<page>]` lists the archives in `backup.directory` with size and age, in pages of ten. |
 | `/soulshale pregen <world> (<radius>\|border) [<center>]` | level 4 | Generates every chunk of the square around the center (the sender's position, or the column given) with the radius in blocks, or of the world border: in a spiral from the center, in the background, at most `pregen.max-chunks-in-flight` chunks at once and none while the ticks are slow, so players do not lag. Chunks that exist are only loaded. `/soulshale pregen status` shows the progress with rate and time left, `pause`, `resume` and `cancel [<world>]` control it (all worlds without one). Progress is logged every 30 seconds and survives restarts (`soulshale-pregen.json`); one pregeneration per world. |
 | `/soulshale dump` | level 4 | Writes `dumps/dump-<date>.zip` for bug reports: version, system, tick times, worlds, plugins, threads, `soulshale.toml` and `server.properties` with every password, secret, token and key replaced by `<redacted>`, and the end of `logs/latest.log` with IP addresses masked. Nothing is uploaded; check the file before sharing it. |
+
+## How the commands look
+
+Every Soulshale command (the server's `/soulshale` and the proxy's commands) answers in one
+style, built from the shared helpers in `soulshale_protocol::text::style`:
+
+- **Header**: `--- Title ---`, the dashes dark grey, the title gold; lists in pages show
+  `--- Title (1/3) ---` and end with `« Page 1/3 »`, whose arrows open the page before and after.
+- **Help entries**: `/command <argument> - description`: the command aqua (a click fills it into
+  the chat), arguments grey, the dash dark grey, the description white. Values of an argument,
+  the full usage and the permission are on hover.
+- **Fields**: `Label: value`, the label grey, values white, names (players, worlds, plugins,
+  files, keys) yellow. List entries start with ` • `.
+- **Outcomes**: success green, errors red, warnings gold; ratings such as TPS, tick times and
+  ping green, yellow or red.
+- **Actions**: `[Action]` buttons in green; a button that changes something fills the command in,
+  one that only shows something runs it.
+- **Width**: a line fits the default chat width (about 53 characters); details go into hover
+  texts, long lists into pages. Numbers have thousands separators (`1,234`), sizes binary units
+  (`64.0 MiB`), durations `1h 2m 3s`.
+- **Console**: the same texts; the console shows the colours or plain text (`SOULSHALE_COLOR`).
+- **Texts**: English, translatable (`soulshale.command.*`). Vanilla's commands keep Vanilla's
+  texts, and Paper's `/tps`, `/mspt`, `/plugins` and `/version` keep Paper's.
 
 With `plugins.development`, the console also has `soulshale plugin reload <id>` (a new build of a
 native plugin).

@@ -48,7 +48,7 @@
 "crates/soulshale-protocol/src/components.rs" = 1615
 "crates/soulshale-protocol/src/components_nbt.rs" = 1953
 "crates/soulshale-protocol/src/packets/play/world.rs" = 1532
-"crates/soulshale-protocol/src/text.rs" = 2028
+"crates/soulshale-protocol/src/text.rs" = 1991
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2131
 "crates/soulshale-server/src/mobs.rs" = 2293

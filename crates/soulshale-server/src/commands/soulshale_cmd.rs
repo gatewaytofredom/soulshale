@@ -6,16 +6,16 @@
 //! Texts are translatable (`soulshale.command.*`) with their English text as the fallback.
 
 use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use soulshale_base::ChunkPos;
 use soulshale_command::error::CommandError;
-use soulshale_command::{Arg as ErrArg, GameValue, Parsed, Requirement, Source as _};
+use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
 use soulshale_data::entity::EntityTypeId;
 use soulshale_game::commands::{CommandId, SoulshaleOp};
 use soulshale_protocol::packets::play::clientbound::TabList;
-use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::text::style::{self, Rating};
+use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
 
 use super::Env;
 use super::plugins_cmd::{AUTHOR, LICENSE, WEBSITE};
@@ -33,15 +33,11 @@ const WINDOWS: [(&str, usize); 3] = [("5s", 100), ("1m", 1200), ("5m", 6000)];
 /// Default length of `profile`.
 const PROFILE_SECONDS: i32 = 10;
 /// Entity types `entities` lists.
-const TYPES_SHOWN: usize = 15;
+const TYPES_SHOWN: usize = 10;
 
 /// A text of these commands: key `soulshale.command.<key>`, English fallback.
 pub(super) fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
     Component::translatable_args(format!("soulshale.command.{key}"), args).fallback(fallback)
-}
-
-pub(super) fn named(text: impl Into<String>, color: NamedColor) -> Component {
-    Component::text(text).color(Color::Named(color))
 }
 
 pub(super) fn arg(c: Component) -> Arg {
@@ -52,12 +48,24 @@ pub(super) fn plain(text: impl Into<String>) -> Arg {
     Arg::String(text.into())
 }
 
+/// A value argument (white).
 pub(super) fn value(text: impl Into<String>) -> Arg {
-    arg(named(text, NamedColor::Aqua))
+    arg(style::value(text))
 }
 
-pub(super) fn header(c: Component) -> Component {
-    c.color(Color::Named(NamedColor::Gold))
+/// A name argument (yellow).
+pub(super) fn name(text: impl Into<String>) -> Arg {
+    arg(style::name(text))
+}
+
+/// A count argument with thousands separators.
+pub(super) fn count(n: impl Into<u64>) -> Arg {
+    value(style::number(n.into()))
+}
+
+/// A world's name without the `minecraft:` namespace.
+pub(super) fn short(dimension: &str) -> &str {
+    dimension.strip_prefix("minecraft:").unwrap_or(dimension)
 }
 
 /// A failure with a text of these commands (the client knows no `soulshale.*` key, `%s`
@@ -79,13 +87,17 @@ pub(crate) fn run(
     let global = env.global;
     match op {
         SoulshaleOp::Help => {
-            for line in help_lines(source) {
+            let page = parsed.args.int("page").copied().unwrap_or(1);
+            let page = usize::try_from(page).unwrap_or(1);
+            for line in super::soulshale_help::help_lines(source, page) {
                 source.send_system(global, line);
             }
             Ok(1)
         }
         SoulshaleOp::Version => {
-            source.send_system(global, version_line(&global.version));
+            for line in version_lines(&global.version) {
+                source.send_system(global, line);
+            }
             Ok(1)
         }
         SoulshaleOp::Tps => {
@@ -124,7 +136,7 @@ pub(crate) fn run(
         }
         SoulshaleOp::Profile => profile(parsed, source, global),
         SoulshaleOp::ReloadConfig => reload(source, global),
-        SoulshaleOp::Debug => debug(parsed, source, env),
+        SoulshaleOp::Debug => super::soulshale_debug::debug(parsed, source, env),
         SoulshaleOp::Session => session(None, source, global),
         SoulshaleOp::SessionMark => {
             let note = parsed.args.string("note").map_or("", String::as_str);
@@ -140,45 +152,6 @@ pub(crate) fn run(
         // The operator subcommands.
         _ => super::admin_cmd::run(op, parsed, source, env),
     }
-}
-
-/// `soulshale`: the subcommands the source may use, each a click away.
-fn help_lines(source: &CommandSource) -> Vec<Component> {
-    let mut lines = vec![header(t("help", "Soulshale commands:", vec![]))];
-    for (_, name, node, level) in SoulshaleOp::SUBCOMMANDS {
-        let requirement = Requirement {
-            level,
-            permission: Some(node),
-            node_decides: true,
-        };
-        if !source.meets(&requirement) {
-            continue;
-        }
-        let usage = match name {
-            "profile" => " [<seconds>]",
-            "chunks" => " [<world>]",
-            "entities" => " [<world> [<type>]]",
-            "reload" => " config",
-            "debug" => " <player>",
-            "session" => " [mark [<note>]]",
-            "replay" => " [list|load|play|pause|speed|seek|follow|info|stop]",
-            "tablist" => " <targets> (set <header> <footer>|clear)",
-            "ping" | "vanish" => " [<player>]",
-            "save" => " [status]",
-            "maintenance" => " [on [<reason>]|kick [<reason>]|off]",
-            "restart" => " [<seconds> [<reason>]|cancel]",
-            "backup" => " [status|now|list]",
-            "pregen" => " <world> (<radius>|border) [<center>]|status|pause|resume|cancel",
-            _ => "",
-        };
-        let command = format!("/soulshale {name}");
-        lines.push(
-            named(format!(" {command}{usage}"), NamedColor::Yellow)
-                .click(ClickEvent::SuggestCommand(command))
-                .hover(HoverEvent::ShowText(Component::text(node))),
-        );
-    }
-    lines
 }
 
 /// `soulshale tablist <targets> set <header> <footer>` and `... clear`: sets (or empties) the
@@ -224,35 +197,44 @@ fn tab_list(
         sink.send(&TabList { header, footer });
         count = count.saturating_add(1);
     }
-    source.send_system(
-        env.global,
+    let line = if texts.is_some() {
         t(
             "tablist.done",
-            "Set the player list header and footer of %s players",
+            "Set the tab list header and footer of %s players",
             vec![value(count.to_string())],
-        ),
-    );
+        )
+    } else {
+        t(
+            "tablist.cleared",
+            "Cleared the tab list header and footer of %s players",
+            vec![value(count.to_string())],
+        )
+    };
+    source.send_system(env.global, style::success(line));
     Ok(count)
 }
 
-/// `soulshale version`: `Soulshale 0.1.0 (Minecraft 26.3, abc1234) by … · … · …`.
-fn version_line(version: &str) -> Component {
-    let dot = || named(" · ", NamedColor::DarkGray);
-    named(version, NamedColor::Green)
-        .hover(HoverEvent::ShowText(Component::text(
-            "Click to copy to clipboard",
-        )))
-        .click(ClickEvent::CopyToClipboard(version.to_owned()))
-        .append(Component::text(" by "))
-        .append(named(AUTHOR, NamedColor::Green))
-        .append(dot())
-        .append(
-            named(WEBSITE, NamedColor::Aqua)
-                .underlined(true)
-                .click(ClickEvent::OpenUrl(WEBSITE.to_owned())),
-        )
-        .append(dot())
-        .append(named(LICENSE, NamedColor::Green))
+/// `soulshale version`: the version (a click copies it), author, website and licence.
+fn version_lines(version: &str) -> Vec<Component> {
+    vec![
+        style::header(Component::text("Soulshale")),
+        style::value(version)
+            .hover(HoverEvent::ShowText(Component::text(
+                "Click to copy to clipboard",
+            )))
+            .click(ClickEvent::CopyToClipboard(version.to_owned())),
+        style::field(t("version.author", "Author", vec![]), style::name(AUTHOR)),
+        style::field(
+            t("version.website", "Website", vec![]),
+            style::colored(WEBSITE, style::COMMAND)
+                .click(ClickEvent::OpenUrl(WEBSITE.to_owned()))
+                .hover(HoverEvent::ShowText(Component::text("Click to open"))),
+        ),
+        style::field(
+            t("version.license", "License", vec![]),
+            style::value(LICENSE),
+        ),
+    ]
 }
 
 /// The tick windows and the target tick rate.
@@ -279,57 +261,58 @@ const EMPTY: TickWindow = TickWindow {
     min: 0.0,
 };
 
-/// A TPS value like Paper's: at most the tick rate (`*` when above it), coloured.
+/// A TPS value like Paper's: at most the tick rate (`*` when above it), rated.
 fn tps_value(tps: f64, rate: f64) -> Component {
     let shown = tps.min(rate);
     let text = format!("{}{shown:.2}", if tps > rate * 1.05 { "*" } else { "" });
-    let color = if shown >= rate * 0.9 {
-        NamedColor::Green
+    let rating = if shown >= rate * 0.9 {
+        Rating::Good
     } else if shown >= rate * 0.75 {
-        NamedColor::Yellow
+        Rating::Fair
     } else {
-        NamedColor::Red
+        Rating::Bad
     };
-    named(text, color)
+    style::rated(text, rating)
 }
 
-/// Milliseconds coloured by the share of the tick budget.
+/// Milliseconds rated by the share of the tick budget.
 fn ms_value(ms: f64, rate: f64) -> Component {
     let budget = 1000.0 / rate.max(0.1);
-    let color = if ms < budget * 0.6 {
-        NamedColor::Green
+    let rating = if ms < budget * 0.6 {
+        Rating::Good
     } else if ms <= budget {
-        NamedColor::Yellow
+        Rating::Fair
     } else {
-        NamedColor::Red
+        Rating::Bad
     };
-    named(format!("{ms:.1}"), color)
+    style::rated(format!("{ms:.1}"), rating)
 }
 
+/// Paper's `tps` line.
 fn tps_line(windows: &[TickWindow], rate: f64) -> Component {
-    let mut args = Vec::new();
-    for w in windows {
-        args.push(arg(tps_value(w.tps, rate)));
-    }
-    t("tps", "TPS from last 5s, 1m, 5m: %s, %s, %s", args)
+    let args = windows
+        .iter()
+        .map(|w| arg(tps_value(w.tps, rate)))
+        .collect();
+    style::text(t("tps", "TPS from last 5s, 1m, 5m: %s, %s, %s", args))
 }
 
 /// Paper's `mspt`: average, minimum and maximum per window.
 fn mspt_lines(windows: &[TickWindow], rate: f64) -> Vec<Component> {
-    let mut line = Component::text("◴ ").color(Color::Named(NamedColor::Gold));
+    let mut line = style::colored("◴ ", style::TITLE);
     for (i, w) in windows.iter().enumerate() {
         if i > 0 {
-            line = line.append(named(", ", NamedColor::Gray));
+            line = line.append(style::colored(", ", style::DECOR));
         }
         line = line
             .append(ms_value(w.mean, rate))
-            .append(named("/", NamedColor::Gray))
+            .append(style::colored("/", style::DECOR))
             .append(ms_value(w.min, rate))
-            .append(named("/", NamedColor::Gray))
+            .append(style::colored("/", style::DECOR))
             .append(ms_value(w.max, rate));
     }
     vec![
-        header(t(
+        style::section(t(
             "mspt",
             "Server tick times (avg/min/max) from last 5s, 1m, 5m:",
             vec![],
@@ -413,9 +396,14 @@ pub(super) fn not_running() -> CommandError {
     err("not_running", "The server is not running")
 }
 
-/// A label and a value: `Label: value`.
+/// A label and its value.
 pub(super) fn field(key: &str, label: &str, value: Component) -> Component {
-    t(key, label, vec![arg(value)]).color(Color::Named(NamedColor::Gray))
+    style::field(t(key, label, vec![]), value)
+}
+
+/// A hover text of lines.
+fn lines_hover(c: Component, lines: &[String]) -> Component {
+    style::hover(c, Component::text(lines.join("\n")))
 }
 
 /// `soulshale status`.
@@ -428,129 +416,126 @@ fn status(
 ) -> Vec<Component> {
     let (windows, rate) = windows(global);
     let process = diagnostics::process();
-    let mut lines = vec![header(t("status", "Soulshale status", vec![]))];
-    lines.push(field(
-        "status.version",
-        "Version: %s",
-        named(global.version.clone(), NamedColor::White),
-    ));
-    lines.push(field(
-        "status.uptime",
-        "Uptime: %s",
-        named(
-            diagnostics::uptime(global.diagnostics.started.elapsed()),
-            NamedColor::White,
+    let version = global.version.as_str();
+    let mut lines = vec![
+        style::header(t("status", "Soulshale status", vec![])),
+        field(
+            "status.version",
+            "Version",
+            style::value(version.strip_prefix("Soulshale ").unwrap_or(version)),
         ),
-    ));
-    lines.push(tps_line(&windows, rate).color(Color::Named(NamedColor::Gray)));
-    for ((label, _), w) in WINDOWS.iter().zip(&windows) {
-        lines.push(
-            t(
-                "status.mspt",
-                "MSPT %s: avg %s, p50 %s, p95 %s, max %s (%s ticks)",
-                vec![
-                    plain(*label),
-                    arg(ms_value(w.mean, rate)),
-                    arg(ms_value(w.p50, rate)),
-                    arg(ms_value(w.p95, rate)),
-                    arg(ms_value(w.max, rate)),
-                    plain(w.ticks.to_string()),
-                ],
-            )
-            .color(Color::Named(NamedColor::Gray)),
-        );
+        field(
+            "status.uptime",
+            "Uptime",
+            style::value(diagnostics::uptime(global.diagnostics.started.elapsed())),
+        ),
+    ];
+    let mut tps = style::text(Component::text("TPS: "));
+    let mut mspt = style::text(Component::text("MSPT: "));
+    let mut details = Vec::new();
+    for (i, ((label, _), w)) in WINDOWS.iter().zip(&windows).enumerate() {
+        if i > 0 {
+            tps = tps.append(style::colored(", ", style::DECOR));
+            mspt = mspt.append(style::colored(", ", style::DECOR));
+        }
+        tps = tps.append(tps_value(w.tps, rate));
+        mspt = mspt.append(ms_value(w.mean, rate));
+        details.push(format!(
+            "{label}: avg {:.1}, p50 {:.1}, p95 {:.1}, max {:.1} ms ({} ticks)",
+            w.mean, w.p50, w.p95, w.max, w.ticks
+        ));
     }
-    let rss = bytes_or_unknown(process.rss);
-    let limit = facts
-        .memory_limit
-        .map_or_else(|| "none".to_owned(), diagnostics::bytes);
-    lines.push(
-        t(
+    lines.push(lines_hover(tps, &["Last 5s, 1m, 5m".to_owned()]));
+    lines.push(lines_hover(mspt, &details));
+    let mut memory = vec![format!("Peak: {}", bytes_or_unknown(process.peak))];
+    if facts.jvm {
+        memory.push("Includes the Bukkit layer's JVM".to_owned());
+    }
+    lines.push(lines_hover(
+        style::text(t(
             "status.memory",
-            "Memory: %s resident (peak %s), limit %s",
+            "Memory: %s of %s",
             vec![
-                value(rss),
-                value(bytes_or_unknown(process.peak)),
-                value(limit),
+                value(bytes_or_unknown(process.rss)),
+                value(limit_text(facts.memory_limit)),
             ],
-        )
-        .color(Color::Named(NamedColor::Gray)),
-    );
+        )),
+        &memory,
+    ));
     if let Some(cpu) = process.cpu_seconds {
         let (percent, over) = global.diagnostics.cpu_percent(cpu);
-        lines.push(
-            t(
+        let threads = process
+            .threads
+            .map_or_else(|| "?".to_owned(), |t| t.to_string());
+        lines.push(lines_hover(
+            style::text(t(
                 "status.cpu",
-                "CPU: %s%% of one core over the last %s (%s cores available, %s threads)",
+                "CPU: %s%% of one core (%s cores)",
                 vec![
                     value(format!("{percent:.1}")),
-                    plain(diagnostics::uptime(over)),
-                    plain(format!("{:.1}", facts.cores)),
-                    plain(
-                        process
-                            .threads
-                            .map_or_else(|| "?".to_owned(), |t| t.to_string()),
-                    ),
+                    value(format!("{:.1}", facts.cores)),
                 ],
-            )
-            .color(Color::Named(NamedColor::Gray)),
-        );
+            )),
+            &[
+                format!("Over the last {}", diagnostics::uptime(over)),
+                format!("Threads: {threads}"),
+            ],
+        ));
     }
     lines.push(field(
         "status.players",
-        "Players: %s",
-        named(
-            format!(
-                "{} / {}",
-                global.players.count(),
-                global.players.max_players()
-            ),
-            NamedColor::Aqua,
-        ),
+        "Players",
+        style::value(format!(
+            "{} / {}",
+            global.players.count(),
+            global.players.max_players()
+        )),
     ));
     let mut totals = (0, 0, 0);
     for w in worlds {
         totals.0 += w.chunks;
         totals.1 += w.entities;
         totals.2 += w.block_entities;
-        lines.push(
-            t(
+        lines.push(style::run(
+            style::item(style::name(short(&w.dimension)).append(style::text(t(
                 "status.world",
-                " %s: %s chunks (%s full), %s entities, %s block entities (%s ticking), %s players",
-                vec![
-                    arg(named(w.dimension.clone(), NamedColor::White)),
-                    value(w.chunks.to_string()),
-                    plain(w.full_chunks.to_string()),
-                    value(w.entities.to_string()),
-                    value(w.block_entities.to_string()),
-                    plain(w.ticking_block_entities.to_string()),
-                    plain(w.players.to_string()),
-                ],
-            )
-            .color(Color::Named(NamedColor::Gray))
-            .hover(HoverEvent::ShowText(Component::text(
-                "Click for the top chunks",
-            )))
-            .click(ClickEvent::RunCommand(format!(
-                "/soulshale chunks {}",
-                w.dimension
-            ))),
-        );
+                ": %s chunks, %s entities",
+                vec![count(w.chunks as u64), count(w.entities as u64)],
+            )))),
+            &format!("/soulshale chunks {}", w.dimension),
+            Component::text(format!(
+                "{}\nFull chunks: {}\nBlock entities: {} ({} ticking)\nPlayers: {}\n\
+                 Click for the top chunks",
+                w.dimension, w.full_chunks, w.block_entities, w.ticking_block_entities, w.players
+            )),
+        ));
     }
-    lines.push(
-        t(
+    lines.push(lines_hover(
+        style::text(t(
             "status.total",
-            "Total: %s chunks, %s entities, %s block entities, %s plugins",
-            vec![
-                value(totals.0.to_string()),
-                value(totals.1.to_string()),
-                value(totals.2.to_string()),
-                value(facts.plugins.to_string()),
-            ],
-        )
-        .color(Color::Named(NamedColor::Gray)),
-    );
+            "Total: %s chunks, %s entities",
+            vec![count(totals.0 as u64), count(totals.1 as u64)],
+        )),
+        &[format!(
+            "Block entities: {}",
+            style::number(totals.2 as u64)
+        )],
+    ));
+    lines.push(style::run(
+        field(
+            "status.plugins",
+            "Plugins",
+            style::value(facts.plugins.to_string()),
+        ),
+        "/soulshale plugins",
+        Component::text("Click to list them"),
+    ));
     lines
+}
+
+/// The memory limit, or `no limit`.
+fn limit_text(limit: Option<u64>) -> String {
+    limit.map_or_else(|| "no limit".to_owned(), diagnostics::bytes)
 }
 
 /// `soulshale memory`.
@@ -569,23 +554,20 @@ fn memory_impl(
     worlds: &[WorldSnapshot],
     process: diagnostics::ProcessStats,
 ) -> Vec<Component> {
-    let mut lines = vec![header(t("memory", "Soulshale memory", vec![]))];
-    lines.push(
-        t(
-            "memory.process",
-            "Process: %s resident (peak %s), limit %s",
-            vec![
-                value(bytes_or_unknown(process.rss)),
-                value(bytes_or_unknown(process.peak)),
-                value(
-                    facts
-                        .memory_limit
-                        .map_or_else(|| "none".to_owned(), diagnostics::bytes),
-                ),
-            ],
-        )
-        .color(Color::Named(NamedColor::Gray)),
-    );
+    let mut lines = vec![
+        style::header(t("memory", "Soulshale memory", vec![])),
+        lines_hover(
+            style::text(t(
+                "memory.process",
+                "Process: %s of %s",
+                vec![
+                    value(bytes_or_unknown(process.rss)),
+                    value(limit_text(facts.memory_limit)),
+                ],
+            )),
+            &[format!("Peak: {}", bytes_or_unknown(process.peak))],
+        ),
+    ];
     let per_world = |f: fn(&diagnostics::WorldMemory) -> usize| -> Vec<(String, u64)> {
         worlds
             .iter()
@@ -600,86 +582,83 @@ fn memory_impl(
     let parts = [
         (
             "memory.chunks",
-            " Chunks (blocks, light, heightmaps): %s",
+            "Chunks",
+            "Blocks, light and heightmaps",
             per_world(|m| m.chunks),
         ),
-        (
-            "memory.entities",
-            " Entities: %s",
-            per_world(|m| m.entities),
-        ),
+        ("memory.entities", "Entities", "", per_world(|m| m.entities)),
         (
             "memory.block_entities",
-            " Block entities: %s",
+            "Block entities",
+            "",
             per_world(|m| m.block_entities),
         ),
         (
             "memory.tick_history",
-            " Tick history: %s",
+            "Tick history",
+            "",
             vec![(String::new(), (crate::tick_rate::HISTORY * 8) as u64)],
         ),
     ];
     let mut known = 0u64;
-    for (key, label, per) in parts {
+    for (key, label, about, per) in parts {
         let bytes: u64 = per.iter().map(|(_, b)| b).sum();
         known += bytes;
-        let hover = per
-            .iter()
-            .filter(|(w, _)| !w.is_empty())
-            .map(|(w, b)| format!("{w}: {}", diagnostics::bytes(*b)))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let mut line = t(key, label, vec![value(diagnostics::bytes(bytes))])
-            .color(Color::Named(NamedColor::Gray));
-        if !hover.is_empty() {
-            line = line.hover(HoverEvent::ShowText(Component::text(hover)));
+        let mut hover: Vec<String> = Vec::new();
+        if !about.is_empty() {
+            hover.push(about.to_owned());
         }
-        lines.push(line);
+        hover.extend(
+            per.iter()
+                .filter(|(w, _)| !w.is_empty())
+                .map(|(w, b)| format!("{}: {}", short(w), diagnostics::bytes(*b))),
+        );
+        let line = style::item(field(key, label, style::value(diagnostics::bytes(bytes))));
+        lines.push(if hover.is_empty() {
+            line
+        } else {
+            lines_hover(line, &hover)
+        });
     }
-    lines.push(
-        t(
-            "memory.other",
-            " Other (code, caches, network buffers, allocator, %s plugins): %s",
-            vec![
-                plain(facts.plugins.to_string()),
-                value(bytes_or_unknown(
-                    process.rss.map(|rss| rss.saturating_sub(known)),
-                )),
-            ],
-        )
-        .color(Color::Named(NamedColor::Gray)),
-    );
+    let mut other = vec![
+        "Code, caches, network buffers, the allocator".to_owned(),
+        format!("and {} plugins", facts.plugins),
+    ];
     if facts.jvm {
         // The layer's JVM allocates outside Soulshale's accounting: its heap, code and
         // threads are part of the process's resident memory, so of "Other".
-        lines.push(
-            t(
-                "memory.jvm",
-                " Bukkit layer JVM (heap, code, threads): included in Other",
-                vec![],
-            )
-            .color(Color::Named(NamedColor::DarkGray)),
-        );
+        other.push("Includes the Bukkit layer's JVM (heap, code, threads)".to_owned());
     }
+    lines.push(lines_hover(
+        style::item(field(
+            "memory.other",
+            "Other",
+            style::value(bytes_or_unknown(
+                process.rss.map(|rss| rss.saturating_sub(known)),
+            )),
+        )),
+        &other,
+    ));
     lines
 }
 
 /// A chunk of a top list as a line: teleports there on click.
 fn chunk_line(dimension: &str, pos: ChunkPos, text: Component, hover: String) -> Component {
     let (x, z) = (pos.x * 16 + 8, pos.z * 16 + 8);
-    let short = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
+    let short = short(dimension);
     let mut hover = hover;
     if !hover.is_empty() {
         hover.push('\n');
     }
     hover.push_str(&format!("{short}, blocks {x} {z}\nClick to teleport"));
-    Component::text(format!(" {short} {} {}: ", pos.x, pos.z))
-        .color(Color::Named(NamedColor::Yellow))
-        .append(text)
-        .hover(HoverEvent::ShowText(Component::text(hover)))
-        .click(ClickEvent::RunCommand(format!(
-            "/execute in {dimension} run tp @s {x} ~ {z}"
-        )))
+    style::run(
+        style::item(
+            style::name(format!("{short} {} {}", pos.x, pos.z))
+                .append(style::text(Component::text(": ").append(text))),
+        ),
+        &format!("/execute in {dimension} run tp @s {x} ~ {z}"),
+        Component::text(hover),
+    )
 }
 
 fn type_name(kind: EntityTypeId) -> &'static str {
@@ -688,7 +667,7 @@ fn type_name(kind: EntityTypeId) -> &'static str {
 }
 
 fn where_text(only: Option<&str>) -> String {
-    only.map_or_else(|| "all worlds".to_owned(), str::to_owned)
+    only.map_or_else(|| "all worlds".to_owned(), |w| short(w).to_owned())
 }
 
 /// The top chunks of all snapshots, most first.
@@ -714,9 +693,9 @@ fn chunks(
 }
 
 fn chunks_impl(worlds: &[WorldSnapshot], only: Option<&str>) -> Vec<Component> {
-    let mut lines = vec![header(t(
+    let mut lines = vec![style::header(t(
         "chunks",
-        "Top chunks in %s (entities, block entities):",
+        "Top chunks in %s",
         vec![plain(where_text(only))],
     ))];
     for (dimension, c) in top_chunks(worlds) {
@@ -732,16 +711,13 @@ fn chunks_impl(worlds: &[WorldSnapshot], only: Option<&str>) -> Vec<Component> {
             t(
                 "chunks.entry",
                 "%s entities, %s block entities",
-                vec![
-                    value(c.entities.to_string()),
-                    value(c.block_entities.to_string()),
-                ],
+                vec![count(c.entities as u64), count(c.block_entities as u64)],
             ),
             hover,
         ));
     }
     if lines.len() == 1 {
-        lines.push(t("chunks.none", " No loaded chunks", vec![]));
+        lines.push(style::text(t("chunks.none", "No loaded chunks", vec![])));
     }
     lines
 }
@@ -769,32 +745,32 @@ fn entities_impl(worlds: &[WorldSnapshot], detail: Detail, only: Option<&str>) -
         }
     }
     types.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    let mut lines = vec![header(t(
+    let mut lines = vec![style::header(t(
         "entities",
         "Entities in %s: %s",
-        vec![plain(where_text(only)), plain(total.to_string())],
+        vec![plain(where_text(only)), plain(style::number(total as u64))],
     ))];
-    let mut line = Component::text(" ");
-    for (i, (kind, n)) in types.iter().take(TYPES_SHOWN).enumerate() {
-        if i > 0 {
-            line = line.append(named(", ", NamedColor::Gray));
-        }
-        let world = only.unwrap_or("minecraft:overworld");
-        line = line.append(
-            named(format!("{} ", type_name(*kind)), NamedColor::Yellow)
-                .append(named(n.to_string(), NamedColor::Aqua))
-                .hover(HoverEvent::ShowText(Component::text(
-                    "Click for the chunks with the most of them",
-                )))
-                .click(ClickEvent::RunCommand(format!(
-                    "/soulshale entities {world} {}",
-                    kind.name()
-                ))),
-        );
+    let world = only.unwrap_or("minecraft:overworld");
+    for (kind, n) in types.iter().take(TYPES_SHOWN) {
+        lines.push(style::run(
+            style::item(
+                style::name(type_name(*kind))
+                    .append(style::text(Component::text(": ")))
+                    .append(style::value(style::number(*n as u64))),
+            ),
+            &format!("/soulshale entities {world} {}", kind.name()),
+            Component::text("Click for the chunks with the most of them"),
+        ));
     }
-    lines.push(line);
+    if types.len() > TYPES_SHOWN {
+        lines.push(style::text(t(
+            "entities.more",
+            "... and %s more types",
+            vec![plain((types.len() - TYPES_SHOWN).to_string())],
+        )));
+    }
     if let Detail::Entities(Some(kind)) = detail {
-        lines.push(header(t(
+        lines.push(style::section(t(
             "entities.chunks",
             "Chunks with the most %s:",
             vec![plain(type_name(kind))],
@@ -803,7 +779,7 @@ fn entities_impl(worlds: &[WorldSnapshot], detail: Detail, only: Option<&str>) -
             lines.push(chunk_line(
                 dimension,
                 c.pos,
-                named(c.entities.to_string(), NamedColor::Aqua),
+                style::value(style::number(c.entities as u64)),
                 String::new(),
             ));
         }
@@ -828,11 +804,11 @@ fn profile(
     }
     source.send_system(
         global,
-        t(
+        style::text(t(
             "profile.started",
-            "Profiling for %s seconds...",
+            "Profiling for %s s, the summary follows...",
             vec![value(seconds.to_string())],
-        ),
+        )),
     );
     Ok(i32::try_from(seconds).unwrap_or(i32::MAX))
 }
@@ -861,10 +837,11 @@ pub(crate) fn profile_finished(
 }
 
 fn row_line(r: &Row) -> Component {
-    let text = Component::text(format!(" {:>6.2} ms ", r.millis_per_tick))
-        .color(Color::Named(NamedColor::Aqua))
-        .append(named(format!("{:>5.1}% ", r.percent), NamedColor::Gray))
-        .append(named(r.name.clone(), NamedColor::White));
+    let text = style::item(
+        style::value(format!("{:>6.2} ms ", r.millis_per_tick))
+            .append(style::colored(format!("{:>5.1}% ", r.percent), style::TEXT))
+            .append(style::name(r.name.clone())),
+    );
     text.hover(HoverEvent::ShowText(Component::text(format!(
         "{:.3} ms per tick, {:.2}% of the tick time\n{} {}",
         r.millis_per_tick,
@@ -885,39 +862,47 @@ fn profile_lines(report: &Report, file: Option<&Path>) -> Vec<Component> {
     } else {
         0.0
     };
-    let mut lines = vec![header(t(
-        "profile.done",
-        "Profile of %s s: %s ticks, %s ms per tick, TPS %s",
-        vec![
-            plain(format!("{:.1}", report.seconds)),
-            plain(report.ticks.to_string()),
-            value(format!("{:.2}", report.mspt)),
-            value(format!("{tps:.2}")),
-        ],
-    ))];
-    lines.push(t("profile.phases", "Tick phases:", vec![]).color(Color::Named(NamedColor::Gold)));
+    let mut lines = vec![
+        style::header(t(
+            "profile.done",
+            "Profile of %s s",
+            vec![plain(format!("{:.1}", report.seconds))],
+        )),
+        style::text(t(
+            "profile.ticks",
+            "%s ticks, %s ms per tick, TPS %s",
+            vec![
+                count(report.ticks),
+                value(format!("{:.2}", report.mspt)),
+                value(format!("{tps:.2}")),
+            ],
+        )),
+        style::section(t("profile.phases", "Tick phases:", vec![])),
+    ];
     lines.extend(report.phases.iter().take(8).map(row_line));
     if !report.entity_types.is_empty() {
-        lines.push(
-            t("profile.entities", "Entities by type:", vec![])
-                .color(Color::Named(NamedColor::Gold)),
-        );
+        lines.push(style::section(t(
+            "profile.entities",
+            "Entities by type:",
+            vec![],
+        )));
         lines.extend(report.entity_types.iter().take(5).map(row_line));
     }
     if !report.chunks.is_empty() {
-        lines.push(
-            t("profile.chunks", "Chunks by entity time:", vec![])
-                .color(Color::Named(NamedColor::Gold)),
-        );
+        lines.push(style::section(t(
+            "profile.chunks",
+            "Chunks by entity time:",
+            vec![],
+        )));
         for r in report.chunks.iter().take(5) {
             match &r.chunk {
                 Some((dimension, pos)) => lines.push(chunk_line(
                     dimension,
                     *pos,
-                    named(
-                        format!("{:.2} ms, {} entity ticks", r.millis_per_tick, r.count),
-                        NamedColor::Aqua,
-                    ),
+                    style::value(format!(
+                        "{:.2} ms, {} entity ticks",
+                        r.millis_per_tick, r.count
+                    )),
                     String::new(),
                 )),
                 None => lines.push(row_line(r)),
@@ -925,22 +910,29 @@ fn profile_lines(report: &Report, file: Option<&Path>) -> Vec<Component> {
         }
     }
     if report.sync_loads.0 > 0 {
-        lines.push(t(
+        lines.push(style::warning(t(
             "profile.sync_loads",
-            "Synchronous chunk loads blocked the tick %s times (%s ms)",
+            "%s synchronous chunk loads blocked the tick (%s ms)",
             vec![
-                value(report.sync_loads.0.to_string()),
-                value(report.sync_loads.1.as_millis().to_string()),
+                plain(report.sync_loads.0.to_string()),
+                plain(report.sync_loads.1.as_millis().to_string()),
             ],
-        ));
+        )));
     }
     if let Some(path) = file {
         let shown = path.display().to_string();
-        lines.push(
-            t("profile.file", "Report: %s", vec![plain(shown.clone())])
-                .color(Color::Named(NamedColor::Gray))
+        let file_name = path
+            .file_name()
+            .map_or_else(|| shown.clone(), |n| n.to_string_lossy().into_owned());
+        lines.push(field(
+            "profile.file",
+            "Report",
+            style::name(file_name)
+                .hover(HoverEvent::ShowText(Component::text(format!(
+                    "{shown}\nClick to copy the path"
+                ))))
                 .click(ClickEvent::CopyToClipboard(shown)),
-        );
+        ));
     }
     lines
 }
@@ -989,123 +981,50 @@ fn reload_lines(result: &Result<crate::server::ReloadReport, String>) -> Vec<Com
         Ok(report) => report,
         Err(e) => {
             return vec![
-                t(
+                style::error(t(
                     "reload.failed",
-                    "Reloading soulshale.toml failed, the old values stay: %s",
-                    vec![plain(e.clone())],
-                )
-                .color(Color::Named(NamedColor::Red)),
+                    "Reloading soulshale.toml failed, the old values stay:",
+                    vec![],
+                )),
+                style::item(style::value(e.clone())),
             ];
         }
     };
-    let mut lines = vec![
-        t(
-            "reload.done",
-            "Reloaded soulshale.toml: %s changes apply now, %s need a restart",
-            vec![
-                value(report.applied.len().to_string()),
-                value(report.restart.len().to_string()),
-            ],
-        )
-        .color(Color::Named(NamedColor::Green)),
-    ];
+    let mut lines = vec![style::success(t(
+        "reload.done",
+        "Reloaded soulshale.toml",
+        vec![],
+    ))];
+    if report.applied.is_empty() && report.restart.is_empty() {
+        lines.push(style::text(t(
+            "reload.unchanged",
+            "Nothing changed",
+            vec![],
+        )));
+    }
     if !report.applied.is_empty() {
-        lines.push(
-            t(
-                "reload.applied",
-                " Applied: %s",
-                vec![plain(report.applied.join(", "))],
-            )
-            .color(Color::Named(NamedColor::Gray)),
+        lines.push(style::text(t("reload.applied", "Applied now:", vec![])));
+        lines.extend(
+            report
+                .applied
+                .iter()
+                .map(|k| style::item(style::name(k.clone()))),
         );
     }
     if !report.restart.is_empty() {
-        lines.push(
-            t(
-                "reload.restart",
-                " After a restart: %s",
-                vec![plain(report.restart.join(", "))],
-            )
-            .color(Color::Named(NamedColor::Yellow)),
+        lines.push(style::warning(t(
+            "reload.restart",
+            "Apply after a restart:",
+            vec![],
+        )));
+        lines.extend(
+            report
+                .restart
+                .iter()
+                .map(|k| style::item(style::name(k.clone()))),
         );
     }
     lines
-}
-
-/// What `debug` reads of the player in its world.
-#[derive(Debug, Clone, Default)]
-struct PlayerView {
-    client_view: u8,
-    view: i32,
-    server_view: i32,
-    language: String,
-}
-
-/// `soulshale debug <player>`: the facts at once, then the packet rates over one second.
-fn debug(
-    parsed: &Parsed<CommandId>,
-    source: &CommandSource,
-    env: &mut Env<'_>,
-) -> Result<i32, CommandError> {
-    let selector = parsed.args.selector("player").ok_or_else(|| {
-        CommandError::new(
-            "command.exception",
-            vec![ErrArg::Str("missing argument player".into())],
-        )
-    })?;
-    let target = super::select::single(env, source, selector)?;
-    let global = env.global;
-    let entry = global
-        .players
-        .snapshot()
-        .into_iter()
-        .find(|p| p.uuid == Uuid(target.uuid))
-        .ok_or_else(|| CommandError::new("argument.entity.notfound.player", vec![]))?;
-    let source = source.clone();
-    let world = entry.world;
-    global.run_in_world(world, move |w| {
-        let view = w
-            .level()
-            .entities
-            .player_by_uuid(entry.uuid.0)
-            .and_then(|id| w.level().entities.player(id))
-            .map(|p| PlayerView {
-                client_view: p.client.view_distance,
-                view: p.chunk_view.view_distance,
-                server_view: w.players.view_distance(),
-                language: p.client.language.clone(),
-            })
-            .unwrap_or_default();
-        let dimension = w.dimension().to_owned();
-        let global = Arc::clone(&source.global);
-        for line in debug_lines(&entry, &view, &dimension) {
-            source.send_system(&global, line);
-        }
-        let Some(details) = entry.details.clone() else {
-            return;
-        };
-        let before = (details.packets_received(), details.packets_sent());
-        // The rates over the next second, from the connection's counters.
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(1));
-            let after = (details.packets_received(), details.packets_sent());
-            source.send_system(
-                &global,
-                t(
-                    "debug.packets",
-                    "Packets: %s/s in, %s/s out (%s in, %s out since joining)",
-                    vec![
-                        value(after.0.saturating_sub(before.0).to_string()),
-                        value(after.1.saturating_sub(before.1).to_string()),
-                        plain(after.0.to_string()),
-                        plain(after.1.to_string()),
-                    ],
-                )
-                .color(Color::Named(NamedColor::Gray)),
-            );
-        });
-    });
-    Ok(1)
 }
 
 /// `soulshale session [mark [<note>]]`: the overworld's session recording, or marks its
@@ -1125,14 +1044,12 @@ fn session(
         let recording = &mut w.players.recording;
         let line = match &mark {
             Some(note) => match recording.mark(note) {
-                Some(tick) => t(
+                Some(tick) => style::success(t(
                     "session.marked",
                     "Session marked at tick %s",
                     vec![value(tick.to_string())],
-                )
-                .color(Color::Named(NamedColor::Green)),
-                None => t("session.none", "No session is being recorded", vec![])
-                    .color(Color::Named(NamedColor::Red)),
+                )),
+                None => style::error(t("session.none", "No session is being recorded", vec![])),
             },
             None => session_line(&recording.state()),
         };
@@ -1142,105 +1059,38 @@ fn session(
 }
 
 fn session_line(state: &crate::session_recording::RecordingState) -> Component {
+    let label = t("session", "Session recording", vec![]);
     match (&state.session, state.on) {
-        (Some((name, ticks, marks)), _) => t(
-            "session.running",
-            "Session recording: on, session %s (UTC) running for %s ticks, %s marks",
-            vec![
-                value(name.clone()),
-                value(ticks.to_string()),
-                value(marks.to_string()),
-            ],
+        (Some((name, ticks, marks)), _) => style::hover(
+            style::field(
+                label,
+                style::success(Component::text("on")).append(style::text(t(
+                    "session.running",
+                    ", %s ticks, %s marks",
+                    vec![count(*ticks), value(marks.to_string())],
+                ))),
+            ),
+            Component::text(format!("Session {name} (UTC)")),
         ),
-        (None, true) => t(
-            "session.waiting",
-            "Session recording: on, no session running (one starts when a player joins)",
-            vec![],
+        (None, true) => style::field(
+            label,
+            style::success(Component::text("on")).append(style::text(t(
+                "session.waiting",
+                ", waiting for a player",
+                vec![],
+            ))),
         ),
-        (None, false) => t(
-            "session.off",
-            "Session recording: off (debug.session-recording)",
-            vec![],
+        (None, false) => style::hover(
+            style::field(label, style::error(Component::text("off"))),
+            Component::text("debug.session-recording in soulshale.toml"),
         ),
     }
-    .color(Color::Named(NamedColor::Gray))
-}
-
-/// The edition and client version of a player.
-pub(super) fn client_text(bedrock: bool, details: Option<&soulshale_net::ClientDetails>) -> String {
-    if bedrock {
-        return "Bedrock (through the Bedrock frontend)".to_owned();
-    }
-    match details {
-        Some(details) => java_text(details.protocol()),
-        None => "Java (in-process connection)".to_owned(),
-    }
-}
-
-/// A Java client of `protocol`.
-fn java_text(protocol: i32) -> String {
-    if protocol == soulshale_protocol::PROTOCOL_VERSION {
-        return format!(
-            "Java {} (protocol {protocol})",
-            soulshale_protocol::VERSION_ID
-        );
-    }
-    let name = soulshale_multiversion::Accepted::all()
-        .version(protocol)
-        .map_or_else(|| "?".to_owned(), |v| v.names.join("/"));
-    format!("Java {name} (protocol {protocol}, through the multi-version layer)")
-}
-
-fn debug_lines(
-    entry: &crate::player_list::PlayerEntry,
-    view: &PlayerView,
-    dimension: &str,
-) -> Vec<Component> {
-    let gray = |c: Component| c.color(Color::Named(NamedColor::Gray));
-    vec![
-        header(t(
-            "debug",
-            "Debug of %s (%s)",
-            vec![plain(entry.name.clone()), plain(entry.uuid.to_string())],
-        )),
-        gray(t(
-            "debug.client",
-            "Client: %s, brand %s, language %s",
-            vec![
-                value(client_text(entry.bedrock, entry.details.as_deref())),
-                value(
-                    entry
-                        .details
-                        .as_ref()
-                        .and_then(|d| d.brand().map(str::to_owned))
-                        .unwrap_or_else(|| "unknown".to_owned()),
-                ),
-                plain(view.language.clone()),
-            ],
-        )),
-        gray(t(
-            "debug.connection",
-            "Ping: %s ms, address %s",
-            vec![
-                value(entry.sink.latency_ms().to_string()),
-                plain(entry.ip.clone()),
-            ],
-        )),
-        gray(t(
-            "debug.view",
-            "World %s, view distance %s (client %s, server %s)",
-            vec![
-                plain(dimension.to_owned()),
-                value(view.view.to_string()),
-                plain(view.client_view.to_string()),
-                plain(view.server_view.to_string()),
-            ],
-        )),
-    ]
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     fn english(c: &Component) -> String {
@@ -1261,12 +1111,19 @@ mod tests {
 
     #[test]
     fn version_names_author_website_and_licence() {
-        let line = version_line("Soulshale 0.1.0 (Minecraft 26.3, abc1234)");
+        let lines = version_lines("Soulshale 0.1.0 (Minecraft 26.3, abc1234)");
+        let text: Vec<String> = lines.iter().map(english).collect();
         assert_eq!(
-            english(&line),
-            "Soulshale 0.1.0 (Minecraft 26.3, abc1234) by Hannes Thöne · https://soulshale.org · Apache-2.0"
+            text,
+            [
+                "--- Soulshale ---",
+                "Soulshale 0.1.0 (Minecraft 26.3, abc1234)",
+                "Author: Hannes Thöne",
+                "Website: https://soulshale.org",
+                "License: Apache-2.0",
+            ]
         );
-        assert!(line.to_json_string().contains("open_url"));
+        assert!(lines[3].to_json_string().contains("open_url"));
     }
 
     #[test]
@@ -1341,13 +1198,10 @@ mod tests {
             snapshot("minecraft:the_nether"),
         ];
         let lines = chunks_impl(&worlds, None);
-        assert_eq!(
-            english(&lines[0]),
-            "Top chunks in all worlds (entities, block entities):"
-        );
+        assert_eq!(english(&lines[0]), "--- Top chunks in all worlds ---");
         assert_eq!(
             english(&lines[1]),
-            " overworld 2 -1: 4 entities, 2 block entities"
+            " • overworld 2 -1: 4 entities, 2 block entities"
         );
         let json = lines[1].to_json_string();
         assert!(
@@ -1356,7 +1210,7 @@ mod tests {
         );
         assert!(json.contains("zombie: 4"), "{json}");
         assert_eq!(lines.len(), 3);
-        assert_eq!(english(&chunks_impl(&[], None)[1]), " No loaded chunks");
+        assert_eq!(english(&chunks_impl(&[], None)[1]), "No loaded chunks");
     }
 
     #[test]
@@ -1368,8 +1222,8 @@ mod tests {
         let texts = |lines: Vec<Component>| lines.iter().map(english).collect::<Vec<_>>();
         let zombie = EntityTypeId::by_name("minecraft:zombie").unwrap();
         let entity_lines = texts(entities_impl(&worlds, Detail::Entities(Some(zombie)), None));
-        assert_eq!(entity_lines[0], "Entities in all worlds: 10");
-        assert_eq!(entity_lines[1], " zombie 10");
+        assert_eq!(entity_lines[0], "--- Entities in all worlds: 10 ---");
+        assert_eq!(entity_lines[1], " • zombie: 10");
         assert_eq!(entity_lines[2], "Chunks with the most zombie:");
         let process = diagnostics::ProcessStats {
             rss: Some(64 << 20),
@@ -1378,47 +1232,28 @@ mod tests {
             cpu_seconds: Some(1.0),
         };
         let memory = texts(memory_impl(&facts(), &worlds, process));
-        assert_eq!(
-            memory[1],
-            "Process: 64.0 MiB resident (peak 80.0 MiB), limit 1.0 GiB"
+        assert_eq!(memory[0], "--- Soulshale memory ---");
+        assert_eq!(memory[1], "Process: 64.0 MiB of 1.0 GiB");
+        assert_eq!(memory[2], " • Chunks: 2.0 MiB");
+        assert_eq!(memory[3], " • Entities: 2.0 KiB");
+        assert_eq!(memory[4], " • Block entities: 1.0 KiB");
+        assert!(memory[6].starts_with(" • Other: "), "{memory:?}");
+        let other = memory_impl(&facts(), &worlds, process)
+            .pop()
+            .map(|c| c.to_json_string());
+        let other = other.unwrap_or_default();
+        assert!(
+            other.contains("3 plugins") && other.contains("JVM"),
+            "{other}"
         );
-        assert_eq!(memory[2], " Chunks (blocks, light, heightmaps): 2.0 MiB");
-        assert_eq!(memory[3], " Entities: 2.0 KiB");
-        assert_eq!(memory[4], " Block entities: 1.0 KiB");
-        assert!(memory[6].contains("3 plugins"), "{memory:?}");
-        assert!(memory[7].contains("JVM"), "{memory:?}");
         // What the system does not tell is unknown, not 0 B (#565).
         let unknown = texts(memory_impl(
             &facts(),
             &worlds,
             diagnostics::ProcessStats::default(),
         ));
-        assert_eq!(
-            unknown[1],
-            "Process: unknown resident (peak unknown), limit 1.0 GiB"
-        );
+        assert_eq!(unknown[1], "Process: unknown of 1.0 GiB");
         assert!(unknown[6].ends_with(": unknown"), "{unknown:?}");
-    }
-
-    #[test]
-    fn debug_names_edition_and_version() {
-        assert_eq!(
-            client_text(true, None),
-            "Bedrock (through the Bedrock frontend)"
-        );
-        assert_eq!(client_text(false, None), "Java (in-process connection)");
-        assert_eq!(
-            java_text(soulshale_protocol::PROTOCOL_VERSION),
-            format!(
-                "Java {} (protocol {})",
-                soulshale_protocol::VERSION_ID,
-                soulshale_protocol::PROTOCOL_VERSION
-            )
-        );
-        let older = soulshale_multiversion::Accepted::all().versions()[0];
-        let text = java_text(older.protocol);
-        assert!(text.contains(older.names[0]), "{text}");
-        assert!(text.ends_with("through the multi-version layer)"), "{text}");
     }
 
     #[test]
@@ -1431,15 +1266,23 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "Reloaded soulshale.toml: 1 changes apply now, 1 need a restart",
-                " Applied: performance.tick.max-relights",
-                " After a restart: network.threads",
+                "Reloaded soulshale.toml",
+                "Applied now:",
+                " • performance.tick.max-relights",
+                "Apply after a restart:",
+                " • network.threads",
             ]
         );
-        let failed = reload_lines(&Err("bad value".into()));
+        let failed: Vec<String> = reload_lines(&Err("bad value".into()))
+            .iter()
+            .map(english)
+            .collect();
         assert_eq!(
-            english(&failed[0]),
-            "Reloading soulshale.toml failed, the old values stay: bad value"
+            failed,
+            [
+                "Reloading soulshale.toml failed, the old values stay:",
+                " • bad value"
+            ]
         );
     }
 
@@ -1476,14 +1319,12 @@ mod tests {
             .iter()
             .map(english)
             .collect();
-        assert_eq!(
-            lines[0],
-            "Profile of 10.0 s: 200 ticks, 4.00 ms per tick, TPS 20.00"
-        );
-        assert_eq!(lines[1], "Tick phases:");
-        assert!(lines[2].contains("overworld: entities"), "{lines:?}");
-        assert!(lines[4].contains("zombie"), "{lines:?}");
-        assert_eq!(lines[6], " overworld 1 2: 0.50 ms, 2000 entity ticks");
-        assert_eq!(lines[7], "Report: profiles/p.txt");
+        assert_eq!(lines[0], "--- Profile of 10.0 s ---");
+        assert_eq!(lines[1], "200 ticks, 4.00 ms per tick, TPS 20.00");
+        assert_eq!(lines[2], "Tick phases:");
+        assert!(lines[3].contains("overworld: entities"), "{lines:?}");
+        assert!(lines[5].contains("zombie"), "{lines:?}");
+        assert_eq!(lines[7], " • overworld 1 2: 0.50 ms, 2000 entity ticks");
+        assert_eq!(lines[8], "Report: p.txt");
     }
 }
