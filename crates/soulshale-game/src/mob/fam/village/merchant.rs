@@ -311,7 +311,9 @@ fn replenish_offers(level: &Level, ents: &mut Entities, id: EntityId) {
     use crate::inventory_events::villager_trade;
     let kind = soulshale_abi::v2::events::event::VILLAGER_REPLENISH_TRADE;
     let Some(hooks) = level.hooks_for(kind) else {
-        if let Some(offers) = ents.mob_mut(id).and_then(|m| state_mut(m).merchant.offers.as_mut())
+        if let Some(offers) = ents
+            .mob_mut(id)
+            .and_then(|m| state_mut(m).merchant.offers.as_mut())
         {
             for o in &mut offers.0 {
                 o.reset_uses();

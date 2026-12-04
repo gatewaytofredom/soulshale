@@ -273,14 +273,17 @@ fn record(out: &mut String, s: &StructLayout, kinds: &[String]) {
     let _ = writeln!(out, "}}\n");
 }
 
-/// The file of the records of an event area (the kind's high byte); the player events of
-/// ABI 2 only (from `PLAYER_CUSTOM_CLICK` on) have their own.
+/// The file of the records of an event area (the kind's high byte); the player and inventory
+/// events of ABI 2 only (from `PLAYER_CUSTOM_CLICK` and `PREPARE_RESULT` on) and the vehicle
+/// events have their own.
 fn area_file(kind: i64) -> &'static str {
     match kind >> 8 {
         1 if kind >= 0x122 => "player_v2",
         1 => "player",
-        2..=4 => "entity",
+        2 | 3 => "entity",
+        4 => "vehicle",
         5 => "block",
+        6 if kind >= 0x60E => "inventory_v2",
         6 => "inventory",
         _ => "world",
     }
@@ -319,8 +322,10 @@ fn render() -> Vec<(String, String)> {
         "player",
         "player_v2",
         "entity",
+        "vehicle",
         "block",
         "inventory",
+        "inventory_v2",
         "world",
     ]
     .iter()

@@ -945,7 +945,7 @@ impl Connection {
                 }
             }
             ServerboundPlay::RecipeBookChangeSettings(p) => {
-                inventory::recipe_book_settings(&p, play)
+                inventory::recipe_book_settings(&p, play);
             }
             ServerboundPlay::ContainerClose(_) => {
                 // `doCloseContainer`: whatever menu is open (Vanilla does not check the id).

@@ -1182,7 +1182,8 @@ pub fn dispense(
         improved::place(level, &mut ents, id);
         level.entities = ents;
     }
-    if hooks::created_in(level, id) && level.spawned(id, soulshale_abi::spawn_reason::DISPENSER, 0) {
+    if hooks::created_in(level, id) && level.spawned(id, soulshale_abi::spawn_reason::DISPENSER, 0)
+    {
         stack.shrink(1);
     }
     true

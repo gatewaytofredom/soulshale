@@ -19,9 +19,9 @@ use soulshale_data::registry::{BLOCK, DATA_COMPONENT_TYPE, ITEM};
 use soulshale_game::block::container::ContainerRef;
 use soulshale_game::commands::ItemOp;
 use soulshale_game::entities::Entities;
-use soulshale_game::inventory::OFFHAND;
 use soulshale_game::item::{self, EquipmentSlot, ItemStack};
 use soulshale_game::level::Level;
+use soulshale_game::{inventory::OFFHAND, player::with_player_hooks};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::codec::{DecodeLimited as _, Encode as _, Reader, write_varint};
 use soulshale_protocol::components::ids as component_ids;
@@ -91,11 +91,14 @@ pub(crate) fn on_player(
 
 /// `containerMenu.broadcastChanges` of a player.
 pub(crate) fn sync_inventory(entities: &mut Entities, id: EntityId) {
-    send_inventory(entities, id);
+    if let Some(p) = entities.player_mut(id) {
+        p.inventory
+            .broadcast_changes(std::sync::Arc::clone(&p.connection.sink).as_ref());
+    }
     // The inventory's container listener (`slotChanged`): `inventory_changed` at once.
     let kinds = [soulshale_abi::v2::events::event::INVENTORY_SLOT_CHANGE];
-    soulshale_game::player::with_player_hooks(entities, id, &kinds, |p, events| {
-        p.advancements.check_inventory(&p.inventory, events);
+    with_player_hooks(entities, id, &kinds, |p, e| {
+        p.advancements.check_inventory(&p.inventory, e)
     });
 }
 

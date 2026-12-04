@@ -208,12 +208,7 @@ fn vehicle(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>
             } else {
                 Uuid::NIL
             };
-            record!(
-                h,
-                c,
-                e.kind,
-                e2::VehicleEvent { passenger, vehicle }
-            );
+            record!(h, c, e.kind, e2::VehicleEvent { passenger, vehicle });
         }
         event::VEHICLE_DAMAGE | event::VEHICLE_DESTROY => {
             let r = record!(
@@ -548,9 +543,10 @@ fn enchant_prepare(
             },
         }
     );
-    let same = offers.iter().zip(&before).all(|(a, b)| {
-        a.enchantment == b.enchantment && a.level == b.level && a.cost == b.cost
-    });
+    let same = offers
+        .iter()
+        .zip(&before)
+        .all(|(a, b)| a.enchantment == b.enchantment && a.level == b.level && a.cost == b.cost);
     if !same {
         let mut out = String::new();
         for (i, o) in offers.iter().enumerate() {

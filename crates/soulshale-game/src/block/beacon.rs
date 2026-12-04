@@ -359,9 +359,13 @@ pub fn update_effects(
     let mut consume = true;
     if let Some(hooks) = level.hooks_for(soulshale_abi::v2::events::event::BEACON_EFFECT) {
         let (p, s) = (primary.map(MobEffect::key), secondary.map(MobEffect::key));
-        let Some((p, s, c)) =
-            crate::inventory_events::beacon_effect(&*hooks, player, pos, p.as_deref(), s.as_deref())
-        else {
+        let Some((p, s, c)) = crate::inventory_events::beacon_effect(
+            &*hooks,
+            player,
+            pos,
+            p.as_deref(),
+            s.as_deref(),
+        ) else {
             return false;
         };
         primary = p.as_deref().and_then(MobEffect::by_name);
