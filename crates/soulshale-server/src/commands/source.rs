@@ -95,6 +95,25 @@ impl SourceEntity {
     }
 }
 
+/// The plugin sender kind and its player or entity for a source: the one who gets the
+/// feedback, as Paper's `getBukkitSender`. `execute as` changes only the executing entity, so
+/// a player's command stays the player's (its messages and errors go to the player, with its
+/// permissions) whoever it runs as; the console, a function or a plugin running a command as
+/// an entity (a player too) gives `ENTITY`, which a Bukkit layer turns into a proxied sender
+/// whose messages go to the console.
+fn plugin_sender_kind(kind: &SourceKind, entity: Option<&SourceEntity>) -> (u32, Option<u128>) {
+    match (kind, entity) {
+        (SourceKind::CommandBlock(_), _) => (soulshale_abi::sender::COMMAND_BLOCK, None),
+        (SourceKind::Player { uuid, .. }, _) => (soulshale_abi::sender::PLAYER, Some(*uuid)),
+        (SourceKind::Console | SourceKind::Rcon(_) | SourceKind::Server, Some(e)) => {
+            (soulshale_abi::sender::ENTITY, Some(e.uuid))
+        }
+        (SourceKind::Console | SourceKind::Rcon(_) | SourceKind::Server, None) => {
+            (soulshale_abi::sender::CONSOLE, None)
+        }
+    }
+}
+
 /// A command source (`CommandSourceStack`).
 #[derive(Clone)]
 pub(crate) struct CommandSource {
@@ -425,18 +444,10 @@ impl soulshale_command::Source for CommandSource {
 impl CommandSource {
     /// The source as a plugin command sender.
     pub(crate) fn plugin_sender(&self) -> soulshale_plugin_host::Sender {
-        let kind = match (&self.kind, &self.entity) {
-            (SourceKind::CommandBlock(_), _) => soulshale_abi::sender::COMMAND_BLOCK,
-            (_, Some(e)) if !e.is_player() => soulshale_abi::sender::ENTITY,
-            _ => soulshale_abi::sender::CONSOLE,
-        };
+        let (kind, player) = plugin_sender_kind(&self.kind, self.entity.as_deref());
         soulshale_plugin_host::Sender {
             kind,
-            player: self.uuid().or_else(|| {
-                (kind == soulshale_abi::sender::ENTITY)
-                    .then(|| self.entity.as_ref().map(|e| e.uuid))
-                    .flatten()
-            }),
+            player,
             world: Some(u32::from(self.world.0)),
             pos: [self.pos.x, self.pos.y, self.pos.z],
         }
@@ -672,6 +683,82 @@ impl CommandSource {
             Component::empty()
                 .append(message)
                 .color(Color::Named(NamedColor::Red)),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_abi::sender;
+
+    struct NullSink;
+
+    impl PacketSink for NullSink {
+        fn send_body(&self, _: Vec<u8>) -> bool {
+            false
+        }
+        fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
+            false
+        }
+        fn close(&self) {}
+        fn is_closed(&self) -> bool {
+            true
+        }
+        fn latency_ms(&self) -> u32 {
+            0
+        }
+    }
+
+    fn entity(uuid: u128, kind: EntityTypeId) -> SourceEntity {
+        SourceEntity {
+            uuid,
+            world: WorldId(0),
+            id: None,
+            kind,
+            name: String::new(),
+            display: Component::text(""),
+            eye_height: 1.62,
+        }
+    }
+
+    fn player(uuid: u128) -> SourceKind {
+        SourceKind::Player {
+            uuid,
+            name: "Caller".to_owned(),
+            sink: Arc::new(NullSink),
+        }
+    }
+
+    /// `execute as` another player or a mob keeps a player's plugin command (its messages,
+    /// errors and permissions) with that player (#628).
+    #[test]
+    fn plugin_commands_of_a_player_stay_with_the_player() {
+        use soulshale_data::entity::ids::{ENDERMITE, PLAYER};
+        let (caller, other) = (1, 2);
+        let own = entity(caller, PLAYER);
+        assert_eq!(
+            plugin_sender_kind(&player(caller), Some(&own)),
+            (sender::PLAYER, Some(caller))
+        );
+        let as_other = entity(other, PLAYER);
+        assert_eq!(
+            plugin_sender_kind(&player(caller), Some(&as_other)),
+            (sender::PLAYER, Some(caller))
+        );
+        let as_mob = entity(other, ENDERMITE);
+        assert_eq!(
+            plugin_sender_kind(&player(caller), Some(&as_mob)),
+            (sender::PLAYER, Some(caller))
+        );
+        // The console's `execute as <player>`: proxied, feedback to the console.
+        assert_eq!(
+            plugin_sender_kind(&SourceKind::Console, Some(&as_other)),
+            (sender::ENTITY, Some(other))
+        );
+        assert_eq!(
+            plugin_sender_kind(&SourceKind::Server, None),
+            (sender::CONSOLE, None)
         );
     }
 }

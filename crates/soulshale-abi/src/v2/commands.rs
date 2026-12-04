@@ -91,7 +91,9 @@ decl! {
             PLAYER = 1,
             /// A command block or command block minecart.
             COMMAND_BLOCK = 2,
-            /// An entity that is no player, e.g. through `execute as` ([`Sender::entity`]).
+            /// The entity (also a player) that the console, a function or a plugin runs a
+            /// command as, e.g. through `execute as` ([`Sender::entity`]); its feedback goes to
+            /// the console. A player's command stays `PLAYER`, whoever it runs as.
             ENTITY = 3,
         }
         /// Answers of a permission provider and of `has_permission`.
