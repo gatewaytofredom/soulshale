@@ -152,14 +152,6 @@ pub(crate) fn parse_state(text: &str) -> Option<BlockState> {
     Some(state)
 }
 
-/// The world index of a dimension key.
-fn world_index(global: &Global, dimension: &str) -> u32 {
-    global
-        .dimensions
-        .world(dimension)
-        .map_or(0, |w| u32::from(w.0))
-}
-
 fn component(text: Text<'_>) -> Component {
     match text {
         Text::Plain(s) => Component::text(s),
@@ -927,7 +919,7 @@ impl ServerAccess for Services {
     }
 
     fn world_time(&self, world: u32) -> Option<i64> {
-        server_api::world_time(&*self.global.upgrade()?, world)
+        worlds::world_time(&*self.global.upgrade()?, world)
     }
 
     fn set_world_time(&self, world: u32, time: i64) -> Result<(), i32> {
@@ -935,7 +927,7 @@ impl ServerAccess for Services {
             .global
             .upgrade()
             .ok_or(soulshale_abi::status::WRONG_PHASE)?;
-        server_api::set_world_time(&global, world, time)
+        worlds::set_world_time(&global, world, time)
     }
 
     fn weather(&self, world: u32) -> Option<soulshale_plugin_host::Weather> {
@@ -961,11 +953,11 @@ impl ServerAccess for Services {
             .global
             .upgrade()
             .ok_or(soulshale_abi::status::WRONG_PHASE)?;
-        server_api::set_weather(&global, weather, duration)
+        worlds::set_weather(&global, weather, duration)
     }
 
     fn game_rule(&self, name: &str) -> Option<String> {
-        server_api::game_rule(&*self.global.upgrade()?, name)
+        worlds::game_rule(&*self.global.upgrade()?, name)
     }
 
     fn set_game_rule(&self, name: &str, value: &str) -> Result<(), i32> {
@@ -973,7 +965,7 @@ impl ServerAccess for Services {
             .global
             .upgrade()
             .ok_or(soulshale_abi::status::WRONG_PHASE)?;
-        server_api::set_game_rule(&global, name, value)
+        worlds::set_game_rule(&global, name, value)
     }
 
     fn item_component(
@@ -1164,16 +1156,18 @@ impl ReadWorld for PluginWorld<'_> {
 pub(crate) struct LevelView<'a> {
     world: HookWorld<'a>,
     id: u32,
+    generation: u32,
     /// A leaving player's persistent data, taken out of the level for its quit event: plugins
     /// change it there (as on Paper) and it is saved with the player.
     leaving: Option<(u128, &'a mut soulshale_nbt::Compound)>,
 }
 
 impl<'a> LevelView<'a> {
-    pub(crate) fn new(world: HookWorld<'a>, id: u32) -> Self {
+    pub(crate) fn new(world: HookWorld<'a>, id: u32, generation: u32) -> Self {
         LevelView {
             world,
             id,
+            generation,
             leaving: None,
         }
     }
@@ -1476,29 +1470,29 @@ impl WorldAccess for PluginWorld<'_> {
         mode: SetMode,
     ) -> Result<bool, i32> {
         use soulshale_abi::status;
-        let state = plugin_state(state).ok_or(status::INVALID_ARGUMENT)?;
+        let state = blocks::plugin_state(state).ok_or(status::INVALID_ARGUMENT)?;
         let pos = BlockPos::new(x, y, z);
         let level = self.0.level_mut();
         if !level.is_loaded(pos) {
             return Err(status::NOT_FOUND);
         }
-        Ok(level.set_block(pos, state, set_flags(mode)))
+        Ok(level.set_block(pos, state, blocks::set_flags(mode)))
     }
 
     fn set_blocks(&mut self, area: BlockBox, states: &[u32], mode: SetMode) -> Result<usize, i32> {
         use soulshale_abi::{limits, status};
         if states
             .iter()
-            .any(|&s| s != limits::NO_BLOCK && plugin_state(s).is_none())
+            .any(|&s| s != limits::NO_BLOCK && blocks::plugin_state(s).is_none())
         {
             return Err(status::INVALID_ARGUMENT);
         }
-        let flags = set_flags(mode);
+        let flags = blocks::set_flags(mode);
         let level = self.0.level_mut();
         let mut changed = 0;
         for ([x, y, z], &state) in area.positions().zip(states) {
             let pos = BlockPos::new(x, y, z);
-            if let Some(state) = plugin_state(state)
+            if let Some(state) = blocks::plugin_state(state)
                 && level.is_loaded(pos)
                 && level.set_block(pos, state, flags)
             {
@@ -1880,25 +1874,12 @@ fn any_entity(
     entities.store.by_uuid(uuid)
 }
 
-/// A block state id from a plugin, if it is one.
-fn plugin_state(state: u32) -> Option<BlockState> {
-    let state = BlockState(u16::try_from(state).ok()?);
-    state.is_valid().then_some(state)
-}
-
-/// The `setBlock` flags of a plugin's block change.
-fn set_flags(mode: SetMode) -> u32 {
-    use soulshale_game::level::update;
-    match mode {
-        SetMode::Update => update::ALL,
-        SetMode::NoPhysics => update::CLIENTS | update::KNOWN_SHAPE,
-    }
-}
-
 /// The game hooks of one world, forwarding to the plugins.
 pub(crate) struct Hooks<'a> {
     pub(crate) host: &'a PluginHost,
     pub(crate) world: u32,
+    /// The world's generation (plugins' world handles).
+    pub(crate) generation: u32,
     /// The replay viewer's guard, first (#444).
     pub(crate) guard: Option<&'a crate::replay_guard::Guard>,
 }
@@ -1909,17 +1890,27 @@ impl<'a> Hooks<'a> {
         Hooks {
             host: &global.plugins,
             world: u32::from(world.0),
+            generation: global.dimensions.generation(world).unwrap_or(0),
             guard: global.replay_guard.as_deref(),
         }
     }
 
     /// The hooks of the world with this dimension key.
     pub(crate) fn of(global: &'a Global, dimension: &str) -> Self {
+        let world = global.dimensions.world(dimension);
         Hooks {
             host: &global.plugins,
-            world: world_index(global, dimension),
+            world: world.map_or(0, |w| u32::from(w.0)),
+            generation: world
+                .and_then(|w| global.dimensions.generation(w))
+                .unwrap_or(0),
             guard: global.replay_guard.as_deref(),
         }
+    }
+
+    /// A read-only view of this world for its plugin events.
+    pub(crate) fn view<'v>(&self, world: HookWorld<'v>) -> LevelView<'v> {
+        LevelView::new(world, self.world, self.generation)
     }
 
     /// Whether the replay viewer's guard takes `player`'s event (a viewer's).
@@ -1948,6 +1939,7 @@ impl Hooks<'_> {
 pub(crate) struct WorldHooks {
     host: PluginHost,
     world: u32,
+    generation: u32,
     guard: Option<Arc<crate::replay_guard::Guard>>,
 }
 
@@ -1956,6 +1948,7 @@ impl WorldHooks {
         WorldHooks {
             host: global.plugins.clone(),
             world: u32::from(world.0),
+            generation: global.dimensions.generation(world).unwrap_or(0),
             guard: global.replay_guard.clone(),
         }
     }
@@ -1964,6 +1957,7 @@ impl WorldHooks {
         Hooks {
             host: &self.host,
             world: self.world,
+            generation: self.generation,
             guard: self.guard.as_deref(),
         }
     }
@@ -2151,7 +2145,7 @@ impl GameHooks for Hooks<'_> {
         if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
             return;
         }
-        let mut view = LevelView::new(world, self.world);
+        let mut view = self.view(world);
         self.event_in(Some(&mut view), event);
     }
 
@@ -2169,7 +2163,7 @@ impl GameHooks for Hooks<'_> {
             return Some(amount);
         }
         self.host.entity_damage(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut self.view(world)),
             self.world,
             entity,
             entity_type,
@@ -2193,7 +2187,7 @@ impl GameHooks for Hooks<'_> {
         }
         !self.host.wants(event::BLOCK_BREAK)
             || self.host.block_change(
-                Some(&mut LevelView::new(world, self.world)),
+                Some(&mut self.view(world)),
                 false,
                 self.world,
                 player,
@@ -2215,7 +2209,7 @@ impl GameHooks for Hooks<'_> {
         }
         !self.host.wants(event::BLOCK_PLACE)
             || self.host.block_change(
-                Some(&mut LevelView::new(world, self.world)),
+                Some(&mut self.view(world)),
                 true,
                 self.world,
                 player,
@@ -2258,7 +2252,7 @@ impl GameHooks for Hooks<'_> {
             .map(Component::to_json_string)
             .unwrap_or_default();
         let Some(outcome) = self.host.player_death(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut self.view(world)),
             self.world,
             player,
             damage_type,
@@ -2286,7 +2280,7 @@ impl GameHooks for Hooks<'_> {
             return;
         }
         self.host.entity_death(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut self.view(world)),
             self.world,
             entity,
             entity_type,
@@ -2320,7 +2314,7 @@ impl GameHooks for Hooks<'_> {
             state: state.as_deref().unwrap_or(""),
         });
         self.host.player_interact(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut self.view(world)),
             self.world,
             player,
             action,

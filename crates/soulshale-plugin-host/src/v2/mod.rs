@@ -143,7 +143,12 @@ pub struct Caller<'a> {
     plugin: &'a Plugin,
 }
 
-impl Caller<'_> {
+impl<'a> Caller<'a> {
+    /// The call of `plugin`.
+    pub(crate) fn new(plugin: &'a Plugin) -> Caller<'a> {
+        Caller { plugin }
+    }
+
     /// The plugin's id (its name in `plugin.toml`).
     pub fn id(&self) -> &str {
         self.plugin.id()
@@ -228,7 +233,7 @@ pub(crate) struct HostCall<'a> {
 }
 
 /// The size of a table as its `size` field.
-pub(crate) const fn table_size<T>() -> u32 {
+pub const fn table_size<T>() -> u32 {
     #[allow(
         clippy::cast_possible_truncation,
         reason = "a function table is far smaller than 4 GiB"

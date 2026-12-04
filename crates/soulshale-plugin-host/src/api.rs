@@ -19,13 +19,20 @@ mod v16;
 mod v18;
 mod v27;
 mod v28;
+mod worlds;
 use v16::*;
 use v18::*;
 use v27::*;
+use worlds::{
+    block_entity_merge, block_entity_nbt, block_get, block_get_id, block_set, block_set_id,
+    block_state_id, block_state_name, blocks_get, blocks_set, chunk_capture, chunk_capture_nbt,
+    chunk_load, game_rule_get, game_rule_set, world_name, world_set_spawn, world_set_time,
+    world_set_weather, world_spawn, world_time, world_weather,
+};
 
 use crate::{
     AccessOp, BlockBox, BossBarOp, GlobalWorlds, Inner, Location, Particles, Plugin, ScoreReply,
-    ScoreboardOp, SetMode, Sound, Text, Title, WorldAccess,
+    ScoreboardOp, Sound, Text, Title, WorldAccess,
 };
 
 /// The table every plugin gets in `load`.
@@ -852,37 +859,6 @@ unsafe extern "C" fn broadcast_message(
     })
 }
 
-unsafe extern "C" fn world_name(id: abi::PluginId, world: u32, out: *mut abi::StrBuf) -> Status {
-    with(id, |inner, _| match server!(inner).world_name(world) {
-        Some(name) => write_str(out, &name),
-        None => status::NOT_FOUND,
-    })
-}
-
-unsafe extern "C" fn block_state_id(id: abi::PluginId, state: abi::Str, out: *mut u32) -> Status {
-    with(id, |inner, _| {
-        // SAFETY: the plugin's string is valid for the call.
-        let state = unsafe { str(state) };
-        match server!(inner).block_state_id(state) {
-            Some(v) => write(out, v),
-            None => status::INVALID_ARGUMENT,
-        }
-    })
-}
-
-unsafe extern "C" fn block_state_name(
-    id: abi::PluginId,
-    state: u32,
-    out: *mut abi::StrBuf,
-) -> Status {
-    with(id, |inner, _| {
-        match server!(inner).block_state_name(state) {
-            Some(name) => write_str(out, &name),
-            None => status::INVALID_ARGUMENT,
-        }
-    })
-}
-
 unsafe extern "C" fn run_command(id: abi::PluginId, command: abi::Str) -> Status {
     with(id, |inner, plugin| {
         // SAFETY: the plugin's string is valid for the call.
@@ -1182,64 +1158,6 @@ unsafe extern "C" fn owner_world(raw: *mut abi::Context, out: *mut u32) -> Statu
     })
 }
 
-unsafe extern "C" fn block_get(
-    raw: *mut abi::Context,
-    world: u32,
-    pos: abi::BlockPos,
-    out: *mut abi::StrBuf,
-) -> Status {
-    on_world(raw, world, |w| match w.block([pos.x, pos.y, pos.z]) {
-        Some(state) => write_str(out, &state),
-        None => status::NOT_FOUND,
-    })
-}
-
-unsafe extern "C" fn block_set(
-    raw: *mut abi::Context,
-    world: u32,
-    pos: abi::BlockPos,
-    state: abi::Str,
-) -> Status {
-    on_world(raw, world, |w| {
-        // SAFETY: the plugin's string is valid for the call.
-        let Some(state) = (unsafe { str_checked(state) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match w.set_block([pos.x, pos.y, pos.z], state) {
-            Ok(()) => status::OK,
-            Err(s) => s,
-        }
-    })
-}
-
-unsafe extern "C" fn block_get_id(
-    raw: *mut abi::Context,
-    world: u32,
-    pos: abi::BlockPos,
-    out: *mut u32,
-) -> Status {
-    on_world(raw, world, |w| match w.block_id([pos.x, pos.y, pos.z]) {
-        Some(state) => write(out, state),
-        None => status::NOT_FOUND,
-    })
-}
-
-unsafe extern "C" fn block_set_id(
-    raw: *mut abi::Context,
-    world: u32,
-    pos: abi::BlockPos,
-    state: u32,
-    mode: u32,
-) -> Status {
-    on_world(raw, world, |w| match SetMode::from_abi(mode) {
-        Some(mode) => match w.set_block_id([pos.x, pos.y, pos.z], state, mode) {
-            Ok(_) => status::OK,
-            Err(s) => s,
-        },
-        None => status::INVALID_ARGUMENT,
-    })
-}
-
 /// The box behind `area` and its volume, if it is valid and not larger than
 /// [`abi::limits::MAX_BOX_VOLUME`].
 fn block_box(area: *const abi::BlockBox) -> Option<(BlockBox, usize)> {
@@ -1256,55 +1174,6 @@ fn block_box(area: *const abi::BlockBox) -> Option<(BlockBox, usize)> {
         max: [max.x, max.y, max.z],
     };
     Some((area, usize::try_from(volume).ok()?))
-}
-
-unsafe extern "C" fn blocks_get(
-    raw: *mut abi::Context,
-    world: u32,
-    area: *const abi::BlockBox,
-    out: *mut u32,
-    cap: usize,
-) -> Status {
-    on_world(raw, world, |w| {
-        let Some((area, volume)) = block_box(area) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if out.is_null() || cap < volume {
-            return status::INVALID_ARGUMENT;
-        }
-        // SAFETY: the plugin passes `cap` writable entries.
-        let out = unsafe { std::slice::from_raw_parts_mut(out, volume) };
-        w.blocks(area, out);
-        status::OK
-    })
-}
-
-unsafe extern "C" fn blocks_set(
-    raw: *mut abi::Context,
-    world: u32,
-    area: *const abi::BlockBox,
-    states: *const u32,
-    len: usize,
-    mode: u32,
-    changed: *mut usize,
-) -> Status {
-    on_world(raw, world, |w| {
-        let Some((area, volume)) = block_box(area) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let Some(mode) = SetMode::from_abi(mode) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if states.is_null() || len != volume || changed.is_null() {
-            return status::INVALID_ARGUMENT;
-        }
-        // SAFETY: the plugin passes `len` readable entries.
-        let states = unsafe { std::slice::from_raw_parts(states, len) };
-        match w.set_blocks(area, states, mode) {
-            Ok(n) => write(changed, n),
-            Err(s) => s,
-        }
-    })
 }
 
 unsafe extern "C" fn player_position(
@@ -2533,73 +2402,6 @@ unsafe extern "C" fn access_get(
     })
 }
 
-unsafe extern "C" fn world_time(id: abi::PluginId, world: u32, out: *mut i64) -> Status {
-    with(id, |inner, _| match server!(inner).world_time(world) {
-        Some(time) => write(out, time),
-        None => status::NOT_FOUND,
-    })
-}
-
-unsafe extern "C" fn world_set_time(id: abi::PluginId, world: u32, time: i64) -> Status {
-    with(id, |inner, _| {
-        done(server!(inner).set_world_time(world, time))
-    })
-}
-
-unsafe extern "C" fn world_set_weather(id: abi::PluginId, kind: u32, duration: i32) -> Status {
-    with(id, |inner, _| {
-        if kind > abi::weather::THUNDER || duration < -1 {
-            return status::INVALID_ARGUMENT;
-        }
-        done(server!(inner).set_weather(0, kind, duration))
-    })
-}
-
-unsafe extern "C" fn world_weather(
-    id: abi::PluginId,
-    world: u32,
-    out: *mut abi::WeatherInfo,
-) -> Status {
-    with(id, |inner, _| match server!(inner).weather(world) {
-        Some(w) => write(
-            out,
-            abi::WeatherInfo {
-                size: abi::size_of::<abi::WeatherInfo>(),
-                weather: w.weather,
-                rain_time: w.rain_time,
-                thunder_time: w.thunder_time,
-                clear_time: w.clear_time,
-            },
-        ),
-        None => status::NOT_FOUND,
-    })
-}
-
-unsafe extern "C" fn game_rule_get(
-    id: abi::PluginId,
-    name: abi::Str,
-    out: *mut abi::StrBuf,
-) -> Status {
-    with(id, |inner, _| {
-        let Ok(name) = arg(name) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match server!(inner).game_rule(name) {
-            Some(value) => write_str(out, &value),
-            None => status::NOT_FOUND,
-        }
-    })
-}
-
-unsafe extern "C" fn game_rule_set(id: abi::PluginId, name: abi::Str, value: abi::Str) -> Status {
-    with(id, |inner, _| {
-        let (Ok(name), Ok(value)) = (arg(name), arg(value)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        done(server!(inner).set_game_rule(name, value))
-    })
-}
-
 /// Runs `f` on the owned world of a context call (host panics turned into an error).
 fn on_world(
     raw: *mut abi::Context,
@@ -2715,39 +2517,6 @@ unsafe extern "C" fn entity_type(
 /// Whether a position is finite and inside the world's coordinate limits.
 fn valid_pos(p: [f64; 3]) -> bool {
     p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
-}
-
-unsafe extern "C" fn world_spawn(
-    raw: *mut abi::Context,
-    world: u32,
-    out: *mut abi::Location,
-) -> Status {
-    on_world(raw, world, |w| match w.spawn() {
-        Ok(l) => write(out, to_abi_location(l)),
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn chunk_load(raw: *mut abi::Context, world: u32, x: i32, z: i32) -> Status {
-    on_world(raw, world, |w| done(w.load_chunk(x, z)))
-}
-
-unsafe extern "C" fn world_set_spawn(
-    raw: *mut abi::Context,
-    world: u32,
-    to: *const abi::Location,
-) -> Status {
-    on_world(raw, world, |w| {
-        // SAFETY: the plugin passes a valid record or null.
-        let Some(to) = (unsafe { to.as_ref() }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let pos = [to.pos.x, to.pos.y, to.pos.z];
-        if !valid_pos(pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.set_spawn(pos, to.yaw, to.pitch))
-    })
 }
 
 unsafe extern "C" fn entity_teleport(
@@ -3072,68 +2841,6 @@ unsafe extern "C" fn registry_tag(
     })
 }
 
-/// Captures of `chunk_capture` by handle (and the last handle given out), until
-/// `chunk_capture_nbt` completes them.
-type Captures = (
-    u64,
-    std::collections::HashMap<u64, Box<dyn crate::ChunkCaptured>>,
-);
-static CAPTURES: std::sync::Mutex<Option<Captures>> = std::sync::Mutex::new(None);
-/// Captures a plugin may hold at once: a plugin that never completes its captures cannot grow
-/// the host's memory without bound.
-const MAX_CAPTURES: usize = 1 << 16;
-
-/// `chunk_capture` (ABI 1.25): a chunk captured on its world's owner for another thread.
-unsafe extern "C" fn chunk_capture(
-    raw: *mut abi::Context,
-    world: u32,
-    x: i32,
-    z: i32,
-    out: *mut u64,
-) -> Status {
-    if !valid_chunk(x, z) {
-        return status::INVALID_ARGUMENT;
-    }
-    on_world(raw, world, |w| match w.chunk_capture(x, z) {
-        Ok(capture) => {
-            let mut captures = CAPTURES.lock().unwrap_or_else(PoisonError::into_inner);
-            let (next, map) = captures.get_or_insert_with(Default::default);
-            if map.len() >= MAX_CAPTURES {
-                return status::ERROR;
-            }
-            *next = next.wrapping_add(1).max(1);
-            let handle = *next;
-            map.insert(handle, capture);
-            drop(captures);
-            write(out, handle)
-        }
-        Err(s) => s,
-    })
-}
-
-/// `chunk_capture_nbt` (ABI 1.25): completes a capture into chunk NBT (any thread but an owner).
-unsafe extern "C" fn chunk_capture_nbt(
-    id: abi::PluginId,
-    handle: u64,
-    sink: *const abi::ByteSink,
-) -> Status {
-    with(id, |_, _| {
-        let capture = CAPTURES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_mut()
-            .and_then(|(_, map)| map.remove(&handle));
-        let Some(capture) = capture else {
-            return status::NOT_FOUND;
-        };
-        match capture.nbt() {
-            Ok(Some(bytes)) => write_sink(sink, &bytes),
-            Ok(None) => status::NOT_FOUND,
-            Err(s) => s,
-        }
-    })
-}
-
 /// `registry_entry` (ABI 1.24): the JSON of a data-driven registry entry.
 unsafe extern "C" fn registry_entry(
     id: abi::PluginId,
@@ -3385,34 +3092,6 @@ unsafe extern "C" fn entity_item_set(
             return status::INVALID_ARGUMENT;
         };
         done(w.set_item(entity.to_u128(), slot, &item))
-    })
-}
-
-fn block_pos(p: abi::BlockPos) -> [i32; 3] {
-    [p.x, p.y, p.z]
-}
-
-unsafe extern "C" fn block_entity_nbt(
-    raw: *mut abi::Context,
-    world: u32,
-    pos: abi::BlockPos,
-    sink: *const abi::ByteSink,
-) -> Status {
-    on_world(raw, world, |w| match w.block_entity_nbt(block_pos(pos)) {
-        Ok(c) => write_snbt(sink, c),
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn block_entity_merge(
-    raw: *mut abi::Context,
-    world: u32,
-    pos: abi::BlockPos,
-    nbt: abi::Str,
-) -> Status {
-    on_world(raw, world, |w| match snbt(nbt) {
-        Ok(nbt) => done(w.merge_block_entity_nbt(block_pos(pos), &nbt)),
-        Err(s) => s,
     })
 }
 

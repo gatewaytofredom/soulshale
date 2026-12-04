@@ -4,37 +4,10 @@
 
 use soulshale_abi::{self as abi, Status, status};
 
+use super::worlds::{on_v2_world, v1_status, v1_write};
 use super::{on_world, with, write, write_str};
 use crate::packets::Transactions;
-
-/// A box as `[min x, min y, min z, max x, max y, max z]` if it is finite, ordered and at most
-/// [`abi::query_limits::MAX_EXTENT`] long on every side.
-fn area(b: abi::Aabb) -> Option<[f64; 6]> {
-    let a = [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
-    let max = f64::from(abi::query_limits::MAX_EXTENT);
-    let valid = a.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
-        && (0..3).all(|i| a[i] <= a[i + 3] && a[i + 3] - a[i] <= max);
-    valid.then_some(a)
-}
-
-fn aabb(b: [f64; 6]) -> abi::Aabb {
-    abi::Aabb {
-        min: abi::Vec3 {
-            x: b[0],
-            y: b[1],
-            z: b[2],
-        },
-        max: abi::Vec3 {
-            x: b[3],
-            y: b[4],
-            z: b[5],
-        },
-    }
-}
-
-fn border(flags: u32) -> Option<bool> {
-    (flags & !abi::collide_flag::BORDER == 0).then_some(flags & abi::collide_flag::BORDER != 0)
-}
+use crate::v2;
 
 /// `collision_boxes` (ABI 1.28).
 pub(crate) unsafe extern "C" fn collision_boxes(
@@ -46,22 +19,22 @@ pub(crate) unsafe extern "C" fn collision_boxes(
     cap: usize,
     count: *mut usize,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let (Some(query), Some(border)) = (area(query), border(flags)) else {
-            return status::INVALID_ARGUMENT;
-        };
+    on_v2_world(raw, world, |w, h| {
         if count.is_null() || (out.is_null() && cap > 0) {
             return status::INVALID_ARGUMENT;
         }
-        let mut boxes = Vec::new();
-        if let Err(s) = w.collision_boxes(query, border, &mut boxes) {
-            return s;
+        let mut found = 0;
+        let listed = v2::WorldsRead::collision_boxes(w, h, query, flags, &mut |b| {
+            if found < cap {
+                // SAFETY: the plugin passes room for `cap` records.
+                unsafe { out.add(found).write(*b) };
+            }
+            found += 1;
+        });
+        match listed {
+            Ok(()) => write(count, found),
+            Err(e) => v1_status(&e),
         }
-        for (i, b) in boxes.iter().take(cap).enumerate() {
-            // SAFETY: the plugin passes room for `cap` records.
-            unsafe { out.add(i).write(aabb(*b)) };
-        }
-        write(count, boxes.len())
     })
 }
 
@@ -73,14 +46,8 @@ pub(crate) unsafe extern "C" fn box_check(
     flags: u32,
     out: *mut u32,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let (Some(query), Some(border)) = (area(query), border(flags)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match w.box_check(query, border) {
-            Ok(hit) => write(out, hit),
-            Err(s) => s,
-        }
+    on_v2_world(raw, world, |w, h| {
+        v1_write(out, v2::WorldsRead::box_check(w, h, query, flags))
     })
 }
 
@@ -91,35 +58,27 @@ pub(crate) unsafe extern "C" fn collide_move(
     query: *const abi::MoveQuery,
     out: *mut abi::MoveResult,
 ) -> Status {
-    on_world(raw, world, |w| {
+    on_v2_world(raw, world, |w, h| {
         // SAFETY: the plugin passes a valid record or null.
         let Some(q) = (unsafe { query.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
-        let max = f64::from(abi::query_limits::MAX_EXTENT);
-        let movement = [q.movement.x, q.movement.y, q.movement.z];
-        if (q.size as usize) < size_of::<abi::MoveQuery>()
-            || q.flags & !abi::move_flag::ON_GROUND != 0
-            || !movement.iter().all(|v| v.is_finite() && v.abs() <= max)
-            || !(q.step_height.is_finite() && (0.0..=10.0).contains(&q.step_height))
-        {
+        if (q.size as usize) < size_of::<abi::MoveQuery>() {
             return status::INVALID_ARGUMENT;
         }
-        let Some(bounds) = area(q.bounds) else {
-            return status::INVALID_ARGUMENT;
+        let query = abi::v2::worlds::MoveQuery {
+            size: v2::table_size::<abi::v2::worlds::MoveQuery>(),
+            flags: q.flags,
+            bounds: q.bounds,
+            movement: q.movement,
+            step_height: q.step_height,
         };
-        let on_ground = q.flags & abi::move_flag::ON_GROUND != 0;
-        match w.collide_move(bounds, movement, q.step_height, on_ground) {
-            Ok(([x, y, z], flags)) => write(
-                out,
-                abi::MoveResult {
-                    size: abi::size_of::<abi::MoveResult>(),
-                    flags,
-                    movement: abi::Vec3 { x, y, z },
-                },
-            ),
-            Err(s) => s,
-        }
+        let moved = v2::WorldsRead::collide_move(w, h, &query).map(|m| abi::MoveResult {
+            size: abi::size_of::<abi::MoveResult>(),
+            flags: m.flags,
+            movement: m.movement,
+        });
+        v1_write(out, moved)
     })
 }
 

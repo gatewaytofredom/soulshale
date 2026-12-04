@@ -5,10 +5,9 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc;
 
 use soulshale_abi::{self as abi, Status, status};
-use soulshale_nbt::Tag;
 
 use super::{guard, with_owned, write_sink};
-use crate::{ChunkRead, ChunkWrite, Inner, SectionRead, SectionWrite, SendPtr, WorldAccess};
+use crate::{Inner, SendPtr, WorldAccess, v2};
 
 /// Blocks of a section.
 const VOLUME: usize = 4096;
@@ -16,10 +15,6 @@ const VOLUME: usize = 4096;
 const BIOMES: usize = 64;
 /// The most sections one call covers (a world is at most 4064 blocks high).
 const MAX_SECTIONS: u32 = 254;
-/// The most block entity NBT bytes a write takes.
-const MAX_BLOCK_ENTITY_BYTES: usize = 1 << 26;
-/// The list of block entities in the NBT of a read or write.
-const BLOCK_ENTITIES: &str = "block_entities";
 
 /// `chunk_read` (ABI 1.26).
 pub(crate) unsafe extern "C" fn chunk_read(
@@ -140,128 +135,117 @@ fn sections(data: &mut abi::ChunkData) -> impl Iterator<Item = &mut abi::ChunkSe
     })
 }
 
-fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<Vec<u8>>) {
-    let mut read = ChunkRead {
-        x: data.x,
-        z: data.z,
-        load: data.flags & abi::batch_flag::LOAD != 0,
-        sections: Vec::with_capacity(data.section_count as usize),
-        block_entities: (!data.block_entities_out.is_null()).then(Vec::new),
-    };
-    let mut records = Vec::with_capacity(data.section_count as usize);
-    for section in sections(data) {
-        if section.palette.is_null() || section.indices.is_null() {
-            return (status::INVALID_ARGUMENT, None);
+/// Collects bytes into the `Vec<u8>` behind `state`.
+unsafe extern "C" fn collect(state: *mut std::ffi::c_void, bytes: abi::Bytes) {
+    // SAFETY: `state` is the vector of the running call; the bytes are valid for the call.
+    unsafe {
+        let out = &mut *state.cast::<Vec<u8>>();
+        if bytes.len > 0 && !bytes.ptr.is_null() {
+            out.extend_from_slice(std::slice::from_raw_parts(bytes.ptr, bytes.len));
         }
-        // SAFETY: the plugin provides room for 4096 states and indices and 64 biomes.
-        let (palette, indices, biomes) = unsafe {
-            (
-                std::slice::from_raw_parts_mut(section.palette, VOLUME),
-                std::slice::from_raw_parts_mut(section.indices, VOLUME),
-                (!section.biomes.is_null())
-                    .then(|| std::slice::from_raw_parts_mut(section.biomes, BIOMES)),
-            )
-        };
-        read.sections.push(SectionRead {
-            y: section.y,
-            palette,
-            palette_len: 0,
-            indices,
-            biomes,
-        });
-        records.push(std::ptr::from_mut(section));
-    }
-    if let Err(s) = w.read_chunk(&mut read) {
-        return (s, None);
-    }
-    for (record, section) in records.into_iter().zip(&read.sections) {
-        // SAFETY: the records above; their slices are no longer used.
-        unsafe { (*record).palette_len = section.palette_len };
-    }
-    let Some(list) = read.block_entities else {
-        return (status::OK, None);
-    };
-    let mut root = soulshale_nbt::Compound::new();
-    root.insert(
-        BLOCK_ENTITIES,
-        Tag::List(soulshale_nbt::List(
-            list.into_iter().map(Tag::Compound).collect(),
-        )),
-    );
-    let mut out = Vec::new();
-    match soulshale_nbt::write::write_named("", &root, &mut out) {
-        Ok(()) => (status::OK, Some(out)),
-        Err(_) => (status::ERROR, None),
     }
 }
 
-fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
-    let mut write = ChunkWrite {
-        x: data.x,
-        z: data.z,
-        load: data.flags & abi::batch_flag::LOAD != 0,
-        update: data.flags & abi::batch_flag::UPDATE != 0,
-        sections: Vec::with_capacity(data.section_count as usize),
-        block_entities: Vec::new(),
-    };
+/// `n` entries at `ptr`, none for a null pointer.
+fn items<T>(ptr: *mut T, n: usize) -> abi::v2::ItemsMut<T> {
+    abi::v2::ItemsMut {
+        ptr,
+        len: if ptr.is_null() { 0 } else { n },
+    }
+}
+
+/// The ABI 2 record of a v1 batch: the same sections (palettes of 4096 entries in reads,
+/// `palette_len` entries in writes) and the block entities into `collected`.
+fn v2_record(
+    data: &mut abi::ChunkData,
+    reading: bool,
+    sink: *const abi::ByteSink,
+) -> Result<
+    (
+        abi::v2::chunks::ChunkData,
+        Vec<abi::v2::chunks::ChunkSection>,
+    ),
+    Status,
+> {
+    let mut list = Vec::with_capacity(data.section_count as usize);
     for section in sections(data) {
-        let len = section.palette_len as usize;
-        if len > VOLUME || (len > 0 && section.palette.is_null()) {
-            return status::INVALID_ARGUMENT;
-        }
-        // SAFETY: the plugin passes `palette_len` states, 4096 indices and 64 biomes.
-        let (palette, indices, biomes) = unsafe {
-            (
-                if len == 0 {
-                    &[][..]
-                } else {
-                    std::slice::from_raw_parts(section.palette, len)
-                },
-                (!section.indices.is_null())
-                    .then(|| std::slice::from_raw_parts(section.indices, VOLUME)),
-                (!section.biomes.is_null())
-                    .then(|| std::slice::from_raw_parts(section.biomes, BIOMES)),
-            )
+        let len = if reading {
+            VOLUME
+        } else {
+            section.palette_len as usize
         };
-        if indices.is_some_and(|i| i.iter().any(|&i| usize::from(i) >= len)) {
-            return status::INVALID_ARGUMENT;
+        if (reading && section.indices.is_null())
+            || len > VOLUME
+            || (len > 0 && section.palette.is_null())
+        {
+            return Err(status::INVALID_ARGUMENT);
         }
-        write.sections.push(SectionWrite {
+        list.push(abi::v2::chunks::ChunkSection {
+            size: v2::table_size::<abi::v2::chunks::ChunkSection>(),
             y: section.y,
-            palette,
-            indices,
-            biomes,
+            palette: items(section.palette, len),
+            palette_len: 0,
+            indices: items(section.indices, VOLUME),
+            biomes: items(section.biomes, BIOMES),
         });
     }
-    let bytes = data.block_entities_in;
-    if bytes.len > MAX_BLOCK_ENTITY_BYTES || (bytes.len > 0 && bytes.ptr.is_null()) {
-        return status::INVALID_ARGUMENT;
+    let record = abi::v2::chunks::ChunkData {
+        size: v2::table_size::<abi::v2::chunks::ChunkData>(),
+        x: data.x,
+        z: data.z,
+        flags: data.flags,
+        sections: abi::v2::ItemsMut {
+            ptr: list.as_mut_ptr(),
+            len: list.len(),
+        },
+        block_entities_out: sink,
+        block_entities_in: data.block_entities_in,
+        changed: 0,
+    };
+    Ok((record, list))
+}
+
+fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<Vec<u8>>) {
+    let mut collected = Vec::new();
+    let sink = abi::ByteSink {
+        size: abi::size_of::<abi::ByteSink>(),
+        state: std::ptr::from_mut(&mut collected).cast(),
+        write: collect,
+    };
+    let wanted = !data.block_entities_out.is_null();
+    let sink_ptr = if wanted {
+        std::ptr::from_ref(&sink)
+    } else {
+        std::ptr::null()
+    };
+    let (mut record, mut list) = match v2_record(data, true, sink_ptr) {
+        Ok(r) => r,
+        Err(s) => return (s, None),
+    };
+    let world = w.v2();
+    let handle = world.handle();
+    if let Err(e) = v2::ChunksWrite::read(world, handle, &mut record) {
+        return (super::worlds::v1_status(&e), None);
     }
-    if bytes.len > 0 {
-        // SAFETY: the plugin passes `len` readable bytes, valid for the call.
-        let mut input = unsafe { std::slice::from_raw_parts(bytes.ptr, bytes.len) };
-        let mut budget = soulshale_nbt::Budget::file();
-        let Ok(mut root) = soulshale_nbt::read::read_named(&mut input, &mut budget) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match root.remove(BLOCK_ENTITIES) {
-            Some(Tag::List(list)) => {
-                for tag in list.0 {
-                    let Tag::Compound(c) = tag else {
-                        return status::INVALID_ARGUMENT;
-                    };
-                    write.block_entities.push(c);
-                }
-            }
-            None => {}
-            Some(_) => return status::INVALID_ARGUMENT,
-        }
+    list.truncate(record.sections.len);
+    for (section, written) in sections(data).zip(&list) {
+        section.palette_len = written.palette_len;
     }
-    match w.write_chunk(&write) {
-        Ok(changed) => {
-            data.changed = changed;
+    (status::OK, wanted.then_some(collected))
+}
+
+fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
+    let (mut record, _list) = match v2_record(data, false, std::ptr::null()) {
+        Ok(r) => r,
+        Err(s) => return s,
+    };
+    let world = w.v2();
+    let handle = world.handle();
+    match v2::ChunksWrite::write(world, handle, &mut record) {
+        Ok(()) => {
+            data.changed = record.changed;
             status::OK
         }
-        Err(s) => s,
+        Err(e) => super::worlds::v1_status(&e),
     }
 }

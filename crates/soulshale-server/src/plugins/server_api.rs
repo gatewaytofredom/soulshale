@@ -1,13 +1,11 @@
-//! The server-wide side of the plugin API: scoreboard, boss bars, access lists, world time,
-//! weather and game rules. Each change works like the Vanilla command that does the same
-//! (`/scoreboard`, `/team`, `/bossbar`, `/op`, `/whitelist`, `/ban`, `/time`, `/weather`,
-//! `/gamerule`) without its feedback.
+//! The server-wide side of the plugin API: scoreboard, boss bars and access lists. Each change
+//! works like the Vanilla command that does the same (`/scoreboard`, `/team`, `/bossbar`, `/op`,
+//! `/whitelist`, `/ban`) without its feedback.
 
 use soulshale_abi::{access_list, bossbar_prop, display_slot, status};
 use soulshale_game::scoreboard::{
     COLOR_NAMES, CollisionRule, CriteriaKind, Objective, Team, Visibility,
 };
-use soulshale_game::survival::rules::{Rule, RuleType};
 use soulshale_plugin_host::{AccessOp, BossBarOp, ScoreReply, ScoreboardOp};
 use soulshale_protocol::text::Component;
 
@@ -372,82 +370,4 @@ pub(super) fn access(global: &Global, op: AccessOp<'_>) -> Result<bool> {
         _ => {}
     }
     Ok(changed)
-}
-
-/// The default clock of a world (`getDefaultClock`).
-fn world_clock(global: &Global, world: u32) -> Option<usize> {
-    global
-        .dimensions
-        .default_clock(crate::world::WorldId(u16::try_from(world).ok()?))
-}
-
-/// The total ticks of a world's default clock; 0 for a world whose dimension type has none
-/// (`Level.getDefaultClockTime`: the Nether, the End).
-pub(super) fn world_time(global: &Global, world: u32) -> Option<i64> {
-    global
-        .dimensions
-        .name(crate::world::WorldId(u16::try_from(world).ok()?))?;
-    let Some(clock) = world_clock(global, world) else {
-        return Some(0);
-    };
-    Some(
-        global
-            .level
-            .clocks()
-            .clocks
-            .get(clock)
-            .map_or(0, |c| c.total_ticks),
-    )
-}
-
-/// `/time set` on a world's default clock.
-pub(super) fn set_world_time(global: &Global, world: u32, time: i64) -> Result<()> {
-    let clock = world_clock(global, world).ok_or(status::NOT_FOUND)?;
-    global.level.clocks().set_total_ticks(clock, time);
-    crate::commands::clock_changed(global, clock);
-    Ok(())
-}
-
-/// `/weather`.
-pub(super) fn set_weather(global: &Global, weather: u32, duration: i32) -> Result<()> {
-    use crate::commands::Weather;
-    let kind = match weather {
-        soulshale_abi::weather::CLEAR => Weather::Clear,
-        soulshale_abi::weather::RAIN => Weather::Rain,
-        soulshale_abi::weather::THUNDER => Weather::Thunder,
-        _ => return Err(status::INVALID_ARGUMENT),
-    };
-    crate::commands::set_weather(global, kind, (duration >= 0).then_some(duration));
-    Ok(())
-}
-
-/// A game rule by its name, with or without the `minecraft:` namespace.
-fn rule(name: &str) -> Option<Rule> {
-    Rule::by_name(name.strip_prefix("minecraft:").unwrap_or(name))
-}
-
-/// `/gamerule <rule>`.
-pub(super) fn game_rule(global: &Global, name: &str) -> Option<String> {
-    let rule = rule(name)?;
-    Some(rule.serialize(global.level.rules().get(rule)))
-}
-
-/// `/gamerule <rule> <value>`.
-pub(super) fn set_game_rule(global: &Global, name: &str, value: &str) -> Result<()> {
-    let rule = rule(name).ok_or(status::NOT_FOUND)?;
-    let value = match rule.info().kind {
-        RuleType::Bool => match value {
-            "true" => 1,
-            "false" => 0,
-            _ => return Err(status::INVALID_ARGUMENT),
-        },
-        RuleType::Int { min, max } => value
-            .parse::<i32>()
-            .ok()
-            .filter(|v| (min..=max).contains(v))
-            .ok_or(status::INVALID_ARGUMENT)?,
-    };
-    global.level.rules_mut().set(rule, value);
-    crate::commands::on_game_rule_changed(global, rule, value);
-    Ok(())
 }
