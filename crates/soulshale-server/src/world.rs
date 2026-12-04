@@ -409,15 +409,16 @@ impl ServerWorld {
     /// (they see what others keep loaded).
     fn update_player_tickets(&mut self, spectators_generate_chunks: bool) {
         let chunks = &mut self.level.chunks;
+        // Full chunks reach this far around the tickets.
+        let radius = i32::from(FULL_LEVEL.saturating_sub(chunks.player_ticket_level()));
         for (id, player) in self.level.entities.players.iter() {
             // `ChunkMap.move`: the tickets stay where the player entered the world or the
             // server took its last client move (`updatePlayerStatus`, `move`).
-            let view = player.chunk_view;
-            let moved = self.load_rates.allows(
+            let to = self.load_rates.target(
                 id,
                 self.player_tickets.get(&id).copied(),
-                view.center,
-                view.view_distance,
+                player.chunk_view.center,
+                radius,
                 player.connection.movement.chunk_move,
             );
             place_player_tickets(
@@ -427,7 +428,7 @@ impl ServerWorld {
                 id,
                 player,
                 spectators_generate_chunks,
-                moved,
+                to,
             );
         }
         // Moving views order the chunk work ahead of them first.
@@ -498,7 +499,7 @@ impl ServerWorld {
             id,
             player,
             spectators_generate_chunks,
-            true,
+            Some(player.chunk_view.center),
         );
     }
 

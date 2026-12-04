@@ -9,8 +9,8 @@ use soulshale_world::chunks::{Chunks, TicketId};
 use soulshale_world::entity::EntityId;
 
 /// One player's step of [`super::ServerWorld::update_player_tickets`]: its load and simulation
-/// tickets at its view centre, moved there only when `moved` (`ChunkMap.move`) or when it has
-/// none yet.
+/// tickets at its view centre, moved to `to` (`ChunkMap.move`); `None` leaves them where they
+/// are, unless the player has none yet.
 pub(super) fn place_player_tickets(
     chunks: &mut Chunks,
     centers: &mut FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
@@ -18,7 +18,7 @@ pub(super) fn place_player_tickets(
     id: EntityId,
     player: &soulshale_game::player::PlayerData,
     spectators_generate_chunks: bool,
-    moved: bool,
+    to: Option<ChunkPos>,
 ) {
     // `ChunkMap.removeEntity` → `updatePlayerStatus(false)`: a dead player removed at the end
     // of `tickDeath` holds no tickets until it respawns.
@@ -31,9 +31,13 @@ pub(super) fn place_player_tickets(
         }
         return;
     }
-    let center = player.chunk_view.center;
     let old = player_tickets.get(&id).copied();
-    if old == Some(center) || old.is_some() && !moved {
+    let center = match (to, old) {
+        (Some(center), _) => center,
+        (None, None) => player.chunk_view.center,
+        (None, Some(_)) => return,
+    };
+    if old == Some(center) {
         return;
     }
     player_tickets.insert(id, center);
@@ -114,55 +118,62 @@ impl LoadRates {
         }
     }
 
-    /// Once per tick and player with tickets at `old`: whether its tickets move to the centre
-    /// of its view now. `moved`: the server took a client move this tick (Vanilla moves the
-    /// tickets only then). Without a limit, `moved`. A first ticket, a jump beyond the view
-    /// and a ticket that already is at the centre are not limited; a ticket held back follows
-    /// without waiting for the next client move.
-    pub(super) fn allows(
+    /// Once per tick and player with tickets at `old`: where its tickets move now (`None`:
+    /// they stay). `moved`: the server took a client move this tick (Vanilla moves the tickets
+    /// to the view centre only then). With a limit, tickets behind the centre step one chunk
+    /// towards it once the chunks entering the full area (`radius` around the tickets) fit into
+    /// the budget, without waiting for the next client move; a first ticket and a jump beyond
+    /// the area are not limited.
+    pub(super) fn target(
         &mut self,
         id: EntityId,
         old: Option<ChunkPos>,
         center: ChunkPos,
-        view_distance: i32,
+        radius: i32,
         moved: bool,
-    ) -> bool {
+    ) -> Option<ChunkPos> {
+        let unlimited = moved.then_some(center);
         let Some(rate) = self.rate else {
-            return moved;
+            return unlimited;
         };
         let entry = self.budgets.entry(id).or_insert((rate, false));
         entry.0 = (entry.0 + rate / 20.0).min(rate);
         let Some(old) = old else {
-            return moved;
+            return unlimited;
         };
         if old == center || !moved && !entry.1 {
             entry.1 = false;
-            return moved;
+            return unlimited;
         }
-        let side = i64::from(view_distance.max(0)) * 2 + 1;
-        let dx = i64::from(old.x.abs_diff(center.x));
-        let dz = i64::from(old.z.abs_diff(center.z));
-        if dx >= side || dz >= side {
+        let side = i64::from(radius.max(0)) * 2 + 1;
+        let dx = i64::from(center.x) - i64::from(old.x);
+        let dz = i64::from(center.z) - i64::from(old.z);
+        if dx.abs() >= side || dz.abs() >= side {
             entry.1 = false;
-            return true;
+            return Some(center);
         }
-        // The chunks of the new square that the old one did not hold.
-        let entering = side * side - (side - dx) * (side - dz);
+        // One chunk towards the centre: the chunks of the new square the old one did not hold.
+        let (sx, sz) = (dx.signum(), dz.signum());
+        let entering = side * side - (side - sx.abs()) * (side - sz.abs());
         #[allow(
             clippy::cast_precision_loss,
-            reason = "at most (2 * 32 + 1)² = 4225 chunks, exact in f32"
+            reason = "at most 3 * (2 * 34 + 1) chunks, exact in f32"
         )]
         let cost = entering as f32;
-        // A rate below one row of chunks moves the tickets once its budget is full and pays
-        // the rest off later, so the long-run rate holds.
-        if entry.0 >= cost.min(rate) {
-            entry.0 -= cost;
-            entry.1 = false;
-            true
-        } else {
+        // A rate below one row of chunks steps once its budget is full and pays the rest off
+        // later, so the long-run rate holds.
+        if entry.0 < cost.min(rate) {
             entry.1 = true;
-            false
+            return None;
         }
+        entry.0 -= cost;
+        #[allow(clippy::cast_possible_truncation, reason = "signum is -1, 0 or 1")]
+        let next = ChunkPos::new(
+            old.x.saturating_add(sx as i32),
+            old.z.saturating_add(sz as i32),
+        );
+        entry.1 = next != center;
+        Some(next)
     }
 
     /// Forgets the players that are gone.

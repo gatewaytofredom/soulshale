@@ -649,9 +649,9 @@ rules! {
                 paper = DisabledOr::Value(75), performance = DisabledOr::Value(75);
             /// Most chunks per second a moving player's view may newly load or generate, like
             /// Paper's `player-max-chunk-load-rate`: the player's load and simulation tickets
-            /// follow it to the next chunk only once the chunks entering its view fit into the
-            /// rate (up to one second of it kept); a joining or teleported player loads at
-            /// once. Deviation: a player flying faster than the limit carries waits at the edge
+            /// follow it one chunk at a time, each step once the chunks entering its loaded
+            /// area fit into the rate (up to one second of it kept); a joining or teleported
+            /// player loads at once. Deviation: a player flying faster than the limit carries waits at the edge
             /// of its loaded chunks, and the chunks behind it stay loaded and ticking a moment
             /// longer. "disabled" = Vanilla.
             max_load_rate: DisabledOr<u16> = "player-max-load-rate", Performance,
