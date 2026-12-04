@@ -300,18 +300,6 @@ const HEADER: &str = "//! Generated from the ABI's definition of the events by `
 fn render() -> Vec<(String, String)> {
     let kinds = kinds();
     let mut files = Vec::new();
-    let mut out = String::from(HEADER);
-    out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
-    for (name, record, docs) in &kinds {
-        doc(&mut out, "", docs);
-        let marker = camel(name);
-        let _ = writeln!(out, "#[derive(Debug)]\npub enum {marker} {{}}\n");
-        let _ = writeln!(
-            out,
-            "impl EventKind for {marker} {{\n    const KIND: u32 = abi::events::event::{name};\n    type Event<'a> = {record}<'a>;\n}}\n"
-        );
-    }
-    files.push(("kinds.rs".to_owned(), finish(out)));
     let value = |name: &str| {
         LAYOUT
             .consts
@@ -319,6 +307,25 @@ fn render() -> Vec<(String, String)> {
             .find(|c| c.name == format!("event::{name}"))
             .map_or(0, |c| c.value)
     };
+    // The markers in two files (at most 1500 lines each): the player and entity areas, then
+    // the vehicle, block, inventory and world areas.
+    for (file, low) in [("kinds.rs", true), ("kinds_world.rs", false)] {
+        let mut out = String::from(HEADER);
+        out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi::v2 as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
+        for (name, record, docs) in kinds
+            .iter()
+            .filter(|(name, _, _)| (value(name) >> 8 <= 3) == low)
+        {
+            doc(&mut out, "", docs);
+            let marker = camel(name);
+            let _ = writeln!(out, "#[derive(Debug)]\npub enum {marker} {{}}\n");
+            let _ = writeln!(
+                out,
+                "impl EventKind for {marker} {{\n    const KIND: u32 = abi::events::event::{name};\n    type Event<'a> = {record}<'a>;\n}}\n"
+            );
+        }
+        files.push((file.to_owned(), finish(out)));
+    }
     let mut by_file: Vec<(&str, Vec<String>)> = [
         "player",
         "player_v2",
