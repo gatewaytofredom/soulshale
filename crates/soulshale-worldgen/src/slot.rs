@@ -56,6 +56,15 @@ struct TerrainSlot {
     build: Option<Build>,
     current: Mutex<Option<Arc<TerrainGenerator>>>,
     memo: Mutex<TerrainMemo>,
+    /// Where the memo is kept across starts ([`SharedTerrain::persist_memo`]).
+    memo_file: Mutex<Option<MemoFile>>,
+}
+
+/// The file a memo is kept in, the key of the generator, and whether the file holds the rings.
+struct MemoFile {
+    path: std::path::PathBuf,
+    key: u64,
+    current: bool,
 }
 
 impl std::fmt::Debug for SharedTerrain {
@@ -74,6 +83,7 @@ impl From<TerrainGenerator> for SharedTerrain {
             build: None,
             current: Mutex::new(Some(Arc::new(generator))),
             memo: Mutex::default(),
+            memo_file: Mutex::default(),
         }))
     }
 }
@@ -89,6 +99,7 @@ impl SharedTerrain {
             build: Some(Box::new(build)),
             current: Mutex::new(Some(Arc::new(generator))),
             memo: Mutex::default(),
+            memo_file: Mutex::default(),
         })))
     }
 
@@ -105,6 +116,7 @@ impl SharedTerrain {
             build: Some(Box::new(build)),
             current: Mutex::new(None),
             memo: Mutex::default(),
+            memo_file: Mutex::default(),
         }))
     }
 
@@ -135,6 +147,59 @@ impl SharedTerrain {
         generator.restore(&self.0.memo.lock().unwrap_or_else(PoisonError::into_inner));
         *current = Some(Arc::clone(&generator));
         generator
+    }
+
+    /// Keeps what the generator searched for (stronghold rings, spawn origin) in `path` across
+    /// starts, for the generator identified by `key` (it must change with anything that changes
+    /// the searches' results: seed, packs, dimension, this code). Takes the file's memo over now
+    /// if it was written for `key`, so the next start searches for nothing.
+    pub fn persist_memo(&self, path: std::path::PathBuf, key: u64) {
+        let loaded = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| TerrainMemo::decode(&bytes, key));
+        let current = loaded.as_ref().is_some_and(TerrainMemo::has_rings);
+        if let Some(memo) = loaded {
+            if let Some(generator) = self.current() {
+                generator.restore(&memo);
+            }
+            *self.0.memo.lock().unwrap_or_else(PoisonError::into_inner) = memo;
+        }
+        *self
+            .0
+            .memo_file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(MemoFile { path, key, current });
+    }
+
+    /// Writes the memo of `generator` to the file of [`Self::persist_memo`] if it has ring
+    /// positions the file does not hold yet.
+    fn save_memo(&self, generator: &TerrainGenerator) {
+        let mut file = self
+            .0
+            .memo_file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Some(file) = file.as_mut().filter(|f| !f.current) else {
+            return;
+        };
+        let memo = generator.memo();
+        if !memo.has_rings() {
+            return;
+        }
+        file.current = true;
+        let temp = file.path.with_extension("tmp");
+        let written = file
+            .path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&temp, memo.encode(file.key)))
+            .and_then(|()| std::fs::rename(&temp, &file.path));
+        if let Err(e) = written {
+            log::debug!(
+                "cannot keep the generator memo in {}: {e}",
+                file.path.display()
+            );
+        }
     }
 
     /// The generator if it is in memory (without building it).
@@ -610,6 +675,7 @@ impl ChunkGenerator for VanillaChunkGenerator {
         let terrain = self.terrain.get();
         if self.structures {
             terrain.prepare_structures();
+            self.terrain.save_memo(&terrain);
         }
     }
 

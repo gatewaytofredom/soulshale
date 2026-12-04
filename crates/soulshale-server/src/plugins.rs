@@ -36,6 +36,7 @@ mod blocks;
 mod bossbars;
 mod bukkit_setup;
 mod chunk_batch;
+mod chunk_requests;
 mod chunk_state;
 mod chunks;
 mod commands;
@@ -52,6 +53,7 @@ mod network;
 mod npcs;
 mod owners;
 mod physics;
+mod player_events;
 mod player_props;
 mod players;
 mod populators;
@@ -63,8 +65,12 @@ mod world_effects;
 mod worlds;
 
 pub(crate) use bedrock_forms::BedrockForms;
+pub(crate) use chunk_requests::tick_chunk_runtime;
 pub(crate) use chunk_state::PluginTickets;
 pub(crate) use items::Stacks;
+pub(crate) use player_events::{
+    game_mode_change, login, new_component, player_kick, player_message, plugin_game_mode,
+};
 pub(crate) use populators::with_populators;
 
 /// Priority of plugin background jobs in the compute pool (after urgent world work).
@@ -138,7 +144,7 @@ pub(crate) fn parse_state(text: &str) -> Option<BlockState> {
     Some(state)
 }
 
-fn component(text: Text<'_>) -> Component {
+pub(super) fn component(text: Text<'_>) -> Component {
     match text {
         Text::Plain(s) => Component::text(s),
         Text::Json(s) => match serde_json::from_str::<serde_json::Value>(s) {
@@ -246,132 +252,6 @@ impl Services {
     /// The connection of an online player.
     fn connection(&self, player: u128) -> Option<crate::player_list::Receiver> {
         self.global.upgrade()?.players.connection(Uuid(player))
-    }
-}
-
-/// A join or leave message after the plugins: `fire` gets it as JSON and returns a plugin's
-/// replacement; an empty replacement shows none.
-pub(crate) fn player_message(
-    global: &Global,
-    message: Component,
-    fire: impl FnOnce(&str) -> Option<NewText>,
-) -> Option<Component> {
-    let wanted = global.plugins.wants(soulshale_abi::event::PLAYER_JOIN)
-        || global.plugins.wants(soulshale_abi::event::PLAYER_LEAVE);
-    if !wanted {
-        return Some(message);
-    }
-    match fire(&message.to_json_string()) {
-        None => Some(message),
-        Some(text) if is_empty(&text) => None,
-        Some(text) => Some(new_component(&text)),
-    }
-}
-
-/// Whether a plugin's replacement text is empty (shows nothing).
-fn is_empty(text: &NewText) -> bool {
-    match text {
-        NewText::Plain(s) => s.is_empty(),
-        NewText::Json(s) => matches!(s.trim(), "" | "\"\""),
-    }
-}
-
-/// A plugin's replacement text as a component.
-pub(crate) fn new_component(text: &NewText) -> Component {
-    match text {
-        NewText::Plain(s) => component(Text::Plain(s)),
-        NewText::Json(s) => component(Text::Json(s)),
-    }
-}
-
-/// Bukkit's `PlayerKickEvent` for a kick the server decided (`/kick`, a plugin, idling,
-/// spam; not protocol errors and shutdown) of `player` in `world`: `None` when a plugin
-/// cancelled it, else the reason, maybe replaced.
-pub(crate) fn player_kick(
-    host: &PluginHost,
-    world: u32,
-    player: u128,
-    reason: Component,
-) -> Option<Component> {
-    if !host.wants(soulshale_abi::event::PLAYER_KICK) {
-        return Some(reason);
-    }
-    let text = reason.to_json_string();
-    let mut event = soulshale_plugin_host::GameEvent {
-        kind: soulshale_abi::event::PLAYER_KICK,
-        world,
-        entity: player,
-        entity_type: "minecraft:player",
-        text: &text,
-        ..soulshale_plugin_host::GameEvent::default()
-    };
-    host.game_event(None, &mut event);
-    if event.cancelled {
-        return None;
-    }
-    Some(event.text_out.map_or(reason, |t| new_component(&t)))
-}
-
-/// The game mode as plugins number it.
-pub(crate) fn plugin_game_mode(mode: soulshale_config::GameMode) -> u32 {
-    use soulshale_abi::game_mode;
-    match mode {
-        soulshale_config::GameMode::Survival => game_mode::SURVIVAL,
-        soulshale_config::GameMode::Creative => game_mode::CREATIVE,
-        soulshale_config::GameMode::Adventure => game_mode::ADVENTURE,
-        soulshale_config::GameMode::Spectator => game_mode::SPECTATOR,
-    }
-}
-
-/// Asks the plugins whether a player's game mode may change; `true` when nobody objects.
-pub(crate) fn game_mode_change(
-    global: &Global,
-    world: u32,
-    player: u128,
-    from: soulshale_config::GameMode,
-    to: soulshale_config::GameMode,
-) -> bool {
-    !global
-        .plugins
-        .wants(soulshale_abi::event::PLAYER_GAME_MODE_CHANGE)
-        || global.plugins.game_mode_change(
-            world,
-            player,
-            plugin_game_mode(from),
-            plugin_game_mode(to),
-        )
-}
-
-/// The plugins' say on a login the server refused with `refusal` (or let in): the refusal
-/// that stands, `None` to let the player in.
-pub(crate) fn login(
-    global: &Global,
-    player: u128,
-    name: &str,
-    address: &str,
-    reason: u32,
-    refusal: Option<Component>,
-) -> Option<Component> {
-    let message = refusal
-        .as_ref()
-        .map(Component::to_json_string)
-        .unwrap_or_default();
-    let Some(outcome) = global
-        .plugins
-        .player_login(player, name, address, reason, &message)
-    else {
-        return refusal;
-    };
-    if !outcome.refused {
-        return None;
-    }
-    match outcome.message {
-        Some(text) => Some(new_component(&text)),
-        None => {
-            Some(refusal.unwrap_or_else(|| {
-                Component::translatable("multiplayer.disconnect.generic", vec![])
-            }))
-        }
     }
 }
 
@@ -861,7 +741,7 @@ impl GameHooks for Hooks<'_> {
         };
         death.keep_inventory = outcome.keep_inventory;
         if let Some(text) = outcome.message {
-            death.message = (!is_empty(&text)).then(|| new_component(&text));
+            death.message = (!player_events::is_empty(&text)).then(|| new_component(&text));
         }
     }
 

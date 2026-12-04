@@ -97,6 +97,8 @@ pub(super) fn force_load(w: &mut PluginWorld<'_>, x: i32, z: i32, on: bool) -> R
 #[derive(Debug, Default)]
 pub(crate) struct PluginTickets {
     chunks: FxHashMap<ChunkPos, (Vec<Box<str>>, TicketId, TicketId)>,
+    /// The plugins' asynchronous chunk requests.
+    pub(crate) requests: super::chunk_requests::ChunkRequests,
 }
 
 impl PluginTickets {
@@ -140,6 +142,7 @@ impl PluginTickets {
         for pos in held {
             self.set(chunks, plugin, pos, false);
         }
+        self.requests.drop_plugin(chunks, plugin);
     }
 }
 
@@ -151,6 +154,10 @@ pub(super) fn chunk_ticket(
     z: i32,
     add: bool,
 ) -> Result<()> {
+    if add {
+        w.1.plugin_chunk_work
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut tickets = std::mem::take(&mut w.0.plugin_tickets);
     tickets.set(w.0.chunks_mut(), plugin, ChunkPos::new(x, z), add);
     w.0.plugin_tickets = tickets;

@@ -19,6 +19,15 @@ pub trait ServerHost: v2::Server {
     fn is_operator(&self, player: u128) -> bool;
     /// The index of an online player's world (task owners that follow a player).
     fn player_world(&self, player: u128) -> Option<u32>;
+    /// Queues a plugin's chunk request to its world (`soulshale.chunks` 2.1 `request`); the
+    /// world reports it with `token` to [`crate::PluginHost::chunk_requests_done`] once it
+    /// ended.
+    fn request_chunk(
+        &self,
+        _request: crate::ChunkRequest<'_>,
+    ) -> Result<(), soulshale_abi::Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
 }
 
 impl dyn ServerHost {

@@ -2,6 +2,7 @@
 
 use super::Server;
 use crate::world::ServerWorld;
+use std::sync::atomic::Ordering;
 
 /// Ticks after an empty server released its memory until what that freed (also in jobs that
 /// were still running) is handed back to the system.
@@ -15,6 +16,20 @@ pub(super) const START_RELEASE_TICKS: u64 = 40;
 const HINT_HOLD_TICKS: u64 = 5 * 60 * 20;
 
 impl Server {
+    /// Counts the ticks the server is empty, towards `pause-when-empty-seconds`. Plugins'
+    /// chunk work (pregeneration) counts as activity; without plugins it never is.
+    pub(super) fn count_empty_tick(&mut self) {
+        let plugin_work = self.global.plugin_chunk_work.swap(false, Ordering::Relaxed);
+        if self.global.players.count() == 0
+            && !self.global.tick_rate().is_sprinting()
+            && !plugin_work
+        {
+            self.empty_ticks += 1;
+        } else {
+            self.empty_ticks = 0;
+        }
+    }
+
     /// `performance.memory.release-when-empty`: after that time without players (and again
     /// every such interval while the server stays empty; the first time soon after the start
     /// if nobody joined) the worlds free what they can build again, and a little later the
@@ -59,3 +74,7 @@ impl Server {
         self.generators_released = true;
     }
 }
+
+#[cfg(test)]
+#[path = "pause_tests.rs"]
+mod pause_tests;

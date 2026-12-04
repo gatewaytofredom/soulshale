@@ -148,6 +148,7 @@ typedef struct SsMoveResult SsMoveResult;
 typedef struct SsLight SsLight;
 typedef struct SsChunkSection SsChunkSection;
 typedef struct SsChunkData SsChunkData;
+typedef struct SsChunkRequestSpec SsChunkRequestSpec;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
 typedef struct SsRecipeChoice SsRecipeChoice;
@@ -4312,6 +4313,30 @@ struct SsChunkData {
 };
 
 /**
+ * What runs when a chunk `request` ended.
+ */
+struct SsChunkRequestSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Runs once on the owner of the chunk when the request ended, while the chunk is
+     * held loaded: `state` tells whether it is loaded (not when it was never generated
+     * and the request did not generate it, or it could not be read).
+     */
+    SsTaskFn run;
+    /**
+     * Frees `user` after `run`, or when the request is dropped with its plugin.
+     */
+    SsDropFn drop;
+    /**
+     * Passed to `run` and `drop`.
+     */
+    void *user;
+};
+
+/**
  * A stack in a slot of a menu.
  */
 struct SsSlotItem {
@@ -5926,7 +5951,7 @@ struct SsBlocks {
  */
 #define SS_CHUNKS_NAME "soulshale.chunks"
 #define SS_CHUNKS_MAJOR 2
-#define SS_CHUNKS_MINOR 0
+#define SS_CHUNKS_MINOR 1
 struct SsChunks {
     uint32_t size;
     uint16_t major;
@@ -5986,6 +6011,14 @@ struct SsChunks {
      * `write` from a thread that runs no plugin callback, as `read_queued`.
      */
     SsStatus (*write_queued)(SsPluginId plugin, SsWorldHandle world, SsChunkData *data);
+    /**
+     * Loads a chunk without waiting, from any thread (2.1): the world loads it, or
+     * generates it with `chunk_request_flag::GENERATE`, in its parallel chunk pipeline
+     * like the chunks of its players, and `spec.run` runs on the chunk's owner once the
+     * request ended. Writes the request's id. `status::INVALID_ARGUMENT` outside the
+     * world's coordinate limits; when refused, `spec.drop` does not run.
+     */
+    SsStatus (*request)(SsPluginId plugin, SsWorldHandle world, int32_t x, int32_t z, uint32_t flags, const SsChunkRequestSpec *spec, uint64_t *out);
 };
 
 /**
@@ -7218,6 +7251,11 @@ struct SsBedrock {
  */
 #define SS_BATCH_FLAG_LOAD 1u
 #define SS_BATCH_FLAG_UPDATE 2u
+
+/**
+ * Options of `request`.
+ */
+#define SS_CHUNK_REQUEST_FLAG_GENERATE 1u
 
 /**
  * Recipe types, as the recipe files name them.

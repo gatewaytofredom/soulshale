@@ -12,6 +12,8 @@ publish = false
 
 [dependencies]
 bumpalo.workspace = true
+# Thread priority (`thread`).
+libc.workspace = true
 md5.workspace = true
 rustc-hash.workspace = true
 

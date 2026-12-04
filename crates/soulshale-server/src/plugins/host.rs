@@ -29,6 +29,17 @@ impl ServerHost for Services {
         }
     }
 
+    fn request_chunk(
+        &self,
+        r: soulshale_plugin_host::ChunkRequest<'_>,
+    ) -> Result<(), soulshale_abi::Status> {
+        let global = self
+            .global
+            .upgrade()
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
+        super::chunk_requests::queue(&global, r.world, r.plugin, (r.x, r.z), r.generate, r.token)
+    }
+
     fn is_operator(&self, player: u128) -> bool {
         self.global
             .upgrade()
