@@ -336,3 +336,26 @@ fn haproxy_ping_passthrough_duplicate_login_and_shutdown() {
     handle.stop();
     thread.join().unwrap();
 }
+
+/// Ping pass-through to a server that is down shows the proxy's own server list answer (#472).
+#[test]
+fn ping_passthrough_falls_back_when_the_server_is_down() {
+    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let down = unused.local_addr().unwrap();
+    drop(unused);
+    let config = ProxyConfig::parse(&format!(
+        "bind = \"127.0.0.1:0\"\nonline-mode = false\nmotd = \"Own motd\"\n\
+         ping-passthrough = \"all\"\ntry = [\"a\"]\n[servers]\na = \"{down}\"\n"
+    ))
+    .unwrap();
+    let proxy = Proxy::start(config).unwrap();
+    let stream = TcpStream::connect(proxy.local_addr()).unwrap();
+    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+    let mut client = TestClient::new(stream);
+    client
+        .handshake("localhost", proxy.local_addr().port(), Intent::Status)
+        .unwrap();
+    let status: serde_json::Value = serde_json::from_str(&client.status().unwrap()).unwrap();
+    assert_eq!(status["description"], "Own motd");
+    proxy.shutdown();
+}

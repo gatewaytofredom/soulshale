@@ -160,7 +160,7 @@ pub struct ProxyConfig {
     pub favicon: Option<String>,
     /// Player info forwarding to backends. Default modern.
     pub forwarding: Forwarding,
-    /// Answer the BungeeCord plugin message channel. Default true.
+    /// Answer the `BungeeCord` plugin message channel. Default true.
     pub bungee_channel: bool,
     /// Accept transferred players. Default false.
     pub accepts_transfers: bool,
@@ -192,11 +192,11 @@ pub struct ProxyConfig {
     pub bedrock: Bedrock,
     /// Older client versions accepted (`older-versions`). Default all supported.
     pub multiversion: soulshale_multiversion::Accepted,
-    /// The BungeeGuard token (the forwarding secret) for `bungeeguard` forwarding.
+    /// The `BungeeGuard` token (the forwarding secret) for `bungeeguard` forwarding.
     pub bungeeguard_token: Option<Token>,
     /// Server list pass-through. Default disabled.
     pub ping_passthrough: PingPassthrough,
-    /// Read the HAProxy PROXY protocol header. Default false.
+    /// Read the `HAProxy` PROXY protocol header. Default false.
     pub haproxy_protocol: bool,
     /// Disconnect the old connection of a player who logs in again. Default false.
     pub kick_existing_players: bool,
@@ -204,7 +204,7 @@ pub struct ProxyConfig {
     pub prevent_client_proxy_connections: bool,
     /// Fall back when a server is lost without a kick. Default true.
     pub failover_on_unexpected_disconnect: bool,
-    /// GameSpy4 query.
+    /// `GameSpy4` query.
     pub query: Query,
 }
 
@@ -229,7 +229,7 @@ pub enum PingPassthrough {
     All,
 }
 
-/// The GameSpy4 query listener (`[query]`).
+/// The `GameSpy4` query listener (`[query]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query {
     /// Run it. Default false.
@@ -271,9 +271,9 @@ impl Query {
 pub enum Forwarding {
     /// Velocity modern forwarding, signed with the secret.
     Modern,
-    /// BungeeCord forwarding: address, UUID and properties in the handshake host.
+    /// `BungeeCord` forwarding: address, UUID and properties in the handshake host.
     Legacy,
-    /// BungeeCord forwarding with a `bungeeguard-token` property (the secret).
+    /// `BungeeCord` forwarding with a `bungeeguard-token` property (the secret).
     BungeeGuard,
     /// Nothing: offline-mode backends.
     None,
