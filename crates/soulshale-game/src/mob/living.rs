@@ -192,7 +192,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         if !t.exists() {
             return;
         }
-        let eye_in_water = t.mob_ref().fluids.eye_in_water;
+        let (eye_in_water, max_air) = (t.mob_ref().fluids.eye_in_water, t.ents.max_air(t.id, 300));
         let bubble = {
             let p = t.pos();
             t.env
@@ -221,17 +221,17 @@ fn base_tick(t: &mut Tick<'_, '_>) {
                     let source = DamageSource::of(t.env.types.drown);
                     hurt_self(t, source, 2.0);
                 }
-            } else if t.mob_ref().air < 300 && t.mob_ref().effects.refills_air() {
+            } else if t.mob_ref().air < max_air && t.mob_ref().effects.refills_air() {
                 let m = t.mob();
-                m.air = (m.air + 4).min(300);
+                m.air = (m.air + 4).min(max_air);
             }
             if t.exists() {
                 let id = t.id;
                 crate::riding::dismount_underwater(t.ents, t.env, id);
             }
-        } else if t.mob_ref().air < 300 {
+        } else if t.mob_ref().air < max_air {
             let m = t.mob();
-            m.air = (m.air + 4).min(300);
+            m.air = (m.air + 4).min(max_air);
         }
         if !t.exists() {
             return;
@@ -2911,9 +2911,7 @@ fn push_entities(t: &mut Tick<'_, '_>) {
                     && p.game_mode != soulshale_config::GameMode::Spectator
             })
     });
-    if let Some(teams) = &t.cx.team_push {
-        retain_team_pushable(t.ents, teams, id, &mut ids);
-    }
+    pushable::retain(t.ents, t.cx.team_push.as_ref(), id, &mut ids);
     if ids.is_empty() {
         t.cx.ids = ids;
         return;
@@ -3112,22 +3110,6 @@ pub fn player_ai_step_end(
     cx.ids = ids;
 }
 
-/// `EntitySelector.pushableBy(id)`, the team part: keeps the entities whose and `id`'s team
-/// collision rules allow a push.
-pub fn retain_team_pushable(
-    ents: &super::Entities,
-    teams: &crate::scoreboard::TeamPush,
-    id: EntityId,
-    ids: &mut Vec<EntityId>,
-) {
-    let team = |e: EntityId| {
-        let uuid = ents.store.get(e).map_or(0, |e| e.uuid());
-        teams.team(ents.player(e).map(|p| p.profile.name.as_str()), uuid)
-    };
-    let own = team(id);
-    ids.retain(|&o| crate::scoreboard::TeamPush::may_push(own, team(o)));
-}
-
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed
 /// by the mobs, minecarts and players in its box.
 pub fn player_push_entities(
@@ -3159,9 +3141,7 @@ pub fn player_push_entities(
                     && p.game_mode != soulshale_config::GameMode::Spectator
             })
     });
-    if let Some(teams) = teams {
-        retain_team_pushable(ents, teams, player, &mut ids);
-    }
+    pushable::retain(ents, teams, player, &mut ids);
     for other in ids {
         if ents.minecart(other).is_some() {
             crate::minecart::push_by(ents, other, player);
@@ -3216,6 +3196,10 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
         m.no_action_time += 1;
         m.seen.clear();
         m.unseen.clear();
+    }
+    // Paper's `Mob.aware`: an unaware mob thinks nothing, only its physics run.
+    if !t.ents.aware(t.id) {
+        return;
     }
     let id_based = t.mob_ref().tick_count + t.core().network_id().0;
     let full = id_based % 2 == 0 || t.mob_ref().tick_count <= 1;
@@ -3359,6 +3343,7 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     can_see
 }
 
+mod pushable;
 mod sun_burn;
 #[cfg(test)]
 mod tests;

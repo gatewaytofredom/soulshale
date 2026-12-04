@@ -5936,7 +5936,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 4
+#define SS_ENTITIES_MINOR 5
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -7663,6 +7663,10 @@ struct SsRaids {
 #define SS_PROP_SHIVERING 48u
 #define SS_PROP_CHARGING 49u
 #define SS_PROP_ANGER_END 50u
+#define SS_PROP_COLLIDABLE 51u
+#define SS_PROP_AWARE 52u
+#define SS_PROP_INCENDIARY 53u
+#define SS_PROP_MAX_AIR 54u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u
@@ -7702,6 +7706,7 @@ struct SsRaids {
 #define SS_ENTITY_ACTION_VILLAGER_WAKE_UP 9u
 #define SS_ENTITY_ACTION_VILLAGER_SLEEP 10u
 #define SS_ENTITY_ACTION_VILLAGER_ZOMBIFY 11u
+#define SS_ENTITY_ACTION_COLLIDABLE_EXEMPT 12u
 
 /**
  * Flags of `EffectSpec::flags`.

@@ -56,6 +56,7 @@ mod mob_props;
 mod network;
 mod npcs;
 mod owners;
+mod paper_props;
 mod physics;
 mod player_events;
 mod player_props;

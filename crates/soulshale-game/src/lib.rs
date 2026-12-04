@@ -44,6 +44,7 @@ pub mod menu;
 pub mod minecart;
 pub mod mob;
 pub mod npc;
+pub mod paper_entity;
 pub mod player;
 pub mod poi;
 pub mod portal;

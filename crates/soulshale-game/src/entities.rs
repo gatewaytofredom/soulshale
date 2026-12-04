@@ -180,6 +180,9 @@ pub struct Entities {
     /// The keys Paper, Spigot and Bukkit add to saved entities ([`foreign_entity_key`]) of the
     /// entities loaded with any: kept as they are and saved again.
     foreign: std::collections::HashMap<EntityId, soulshale_nbt::Compound>,
+    /// The Paper state of the entities a plugin changed ([`Entities::paper`]); empty in a world
+    /// without any.
+    pub(crate) paper: FxHashMap<EntityId, crate::paper_entity::PaperState>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,
@@ -808,6 +811,7 @@ impl Entities {
         if data.is_empty() {
             self.foreign.remove(&id);
         } else if self.store.contains(id) {
+            self.load_paper(id, &data);
             self.foreign.insert(id, data);
         }
     }
@@ -1004,6 +1008,9 @@ impl Entities {
         if !self.foreign.is_empty() {
             self.foreign.remove(&id);
         }
+        if !self.paper.is_empty() {
+            self.paper.remove(&id);
+        }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);
@@ -1041,6 +1048,9 @@ impl Entities {
         self.persistent.remove(&id);
         if !self.foreign.is_empty() {
             self.foreign.remove(&id);
+        }
+        if !self.paper.is_empty() {
+            self.paper.remove(&id);
         }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {

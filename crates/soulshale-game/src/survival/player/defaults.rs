@@ -16,6 +16,7 @@ impl Default for Survival {
             absorption: 0.0,
             food: FoodData::default(),
             air: MAX_AIR,
+            max_air: None,
             fire_ticks: 0,
             fall_distance: 0.0,
             hurt_time: 0,

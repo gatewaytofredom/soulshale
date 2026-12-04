@@ -131,6 +131,19 @@ decl! {
             /// Since 2.4. The game time a neutral mob's anger ends (`anger_end_time`; -1 or a
             /// time not after the world's game time: not angry).
             ANGER_END = 50,
+            /// Since 2.5. Whether a living entity collides (Paper's `LivingEntity.collides`): 0, it
+            /// neither pushes nor is pushed. Not saved, as on Paper.
+            COLLIDABLE = 51,
+            /// Since 2.5. Whether a mob is aware (Paper's `Mob.aware`): 0, it runs no AI (goals,
+            /// brain, navigation), only physics. Saved as Paper's `Bukkit.Aware`.
+            AWARE = 52,
+            /// Since 2.5. Whether a fireball's or primed TNT's explosion (a small fireball's hit)
+            /// sets fire (`Explosive.isIncendiary`): 0 or 1; -1 (also to set) leaves it to
+            /// Vanilla (`mobGriefing` for fireballs, no fire for TNT). Not saved, as on Paper.
+            INCENDIARY = 53,
+            /// Since 2.5. A living entity's maximum air in ticks (`getMaxAirSupply`, 300 for most
+            /// types): the cap its air refills to. Saved as Paper's `Bukkit.MaxAirSupply`.
+            MAX_AIR = 54,
             /// Players: food level, 0 to 20.
             PLAYER_FOOD = 64,
             /// Players: saturation, 0 to the food level.
@@ -217,6 +230,10 @@ decl! {
             /// (`convertVillagerToZombieVillager`, on any difficulty). Writes the UUID of the
             /// zombie villager; [`status::ERROR`] when a plugin cancelled the conversion.
             VILLAGER_ZOMBIFY = 11,
+            /// Since 2.5. A living entity collides with the entity `target` against its
+            /// [`prop::COLLIDABLE`] (Paper's `collidableExemptions`, not saved): `arg` 1 adds
+            /// `target`, 0 removes it, 2 removes all. Writes whether anything changed.
+            COLLIDABLE_EXEMPT = 12,
         }
         /// Flags of [`EffectSpec::flags`].
         pub mod effect_flag: u32 {
@@ -335,7 +352,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 4), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 5), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

@@ -142,7 +142,9 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_SLEEPING_IGNORED
         | prop::PLAYER_TIME_FIXED
         | prop::VISIBLE_BY_DEFAULT
-        | prop::READY_TO_SHEAR => value_tag::BOOL,
+        | prop::READY_TO_SHEAR
+        | prop::COLLIDABLE
+        | prop::AWARE => value_tag::BOOL,
         prop::FIRE_TICKS
         | prop::FREEZE_TICKS
         | prop::AIR
@@ -163,7 +165,9 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_GAME_MODE
         | prop::PLAYER_SELECTED_SLOT
         | prop::PLAYER_TIME
-        | prop::PLAYER_WEATHER => value_tag::INT,
+        | prop::PLAYER_WEATHER
+        | prop::INCENDIARY
+        | prop::MAX_AIR => value_tag::INT,
         _ => value_tag::FLOAT,
     }
 }
@@ -609,6 +613,11 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn act(&mut self, entity: Uuid, spec: &ActionSpec) -> Result<Value> {
+        if (spec.size as usize) >= size_of::<ActionSpec>()
+            && spec.action == soulshale_abi::v2::entities::entity_action::COLLIDABLE_EXEMPT
+        {
+            return super::paper_props::exempt(self, entity.to_u128(), spec).map_err(err);
+        }
         entity_actions::act(self, entity.to_u128(), spec).map_err(err)
     }
 
