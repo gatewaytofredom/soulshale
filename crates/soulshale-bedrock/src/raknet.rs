@@ -69,8 +69,12 @@ pub struct Limits {
     pub max_split_parts: u32,
     /// Split messages being reassembled at the same time.
     pub max_concurrent_splits: usize,
-    /// Out-of-order frames buffered per peer.
+    /// Out-of-order frames buffered per peer; also how far an order index may run ahead.
     pub max_out_of_order: usize,
+    /// Bytes of out-of-order frames and unfinished split messages buffered per peer.
+    pub max_buffered: usize,
+    /// Datagrams accepted from one peer per second; more are dropped.
+    pub max_datagrams_per_second: u32,
     /// Distance a reliable index may run ahead of the oldest missing one.
     pub reliable_window: u32,
     /// Bytes queued for sending before the peer counts as unable to keep up.
@@ -84,6 +88,8 @@ impl Default for Limits {
             max_split_parts: 8192,
             max_concurrent_splits: 8,
             max_out_of_order: 1024,
+            max_buffered: 8 << 20,
+            max_datagrams_per_second: 2000,
             reliable_window: 8192,
             max_send_queue: 32 << 20,
         }
@@ -261,6 +267,10 @@ pub struct RakConn {
     sequence_highest: [u32; 32],
     out_of_order: FxHashMap<(u8, u32), Vec<u8>>,
     splits: FxHashMap<u16, Split>,
+    /// Bytes held in `out_of_order` and `splits`.
+    buffered: usize,
+    /// Start of the current one-second window and the datagrams received in it.
+    datagrams: (Instant, u32),
     // Sending.
     next_datagram: u32,
     next_reliable: u32,
@@ -291,6 +301,8 @@ impl RakConn {
             sequence_highest: [0; 32],
             out_of_order: FxHashMap::default(),
             splits: FxHashMap::default(),
+            buffered: 0,
+            datagrams: (now, 0),
             next_datagram: 0,
             next_reliable: 0,
             next_order: 0,
@@ -332,30 +344,35 @@ impl RakConn {
         if flags & FLAG_VALID == 0 {
             return Ok(out);
         }
+        if now.saturating_duration_since(self.datagrams.0) >= Duration::from_secs(1) {
+            self.datagrams = (now, 0);
+        }
+        self.datagrams.1 = self.datagrams.1.saturating_add(1);
+        if self.datagrams.1 > self.limits.max_datagrams_per_second {
+            return Ok(out);
+        }
         self.last_receive = now;
         let mut r = Reader::new(data.get(1..).unwrap_or_default());
         if flags & FLAG_ACK != 0 {
-            let mut acked = Vec::new();
-            read_ranges(&mut r, &mut acked)?;
-            for seq in acked {
-                if let Some(f) = self.in_flight.remove(&seq) {
-                    self.release(&f.frames);
-                    let sample = now.saturating_duration_since(f.sent);
-                    self.srtt = (self.srtt.saturating_mul(7).saturating_add(sample))
-                        .checked_div(8)
-                        .unwrap_or(self.srtt);
-                }
+            let ranges = read_ranges(&mut r, self.next_datagram)?;
+            for (_, f) in self.take_in_flight(&ranges) {
+                self.release(&f.frames);
+                let sample = now.saturating_duration_since(f.sent);
+                self.srtt = (self.srtt.saturating_mul(7).saturating_add(sample))
+                    .checked_div(8)
+                    .unwrap_or(self.srtt);
             }
             return Ok(out);
         }
         if flags & FLAG_NAK != 0 {
-            let mut lost = Vec::new();
-            read_ranges(&mut r, &mut lost)?;
-            for seq in lost {
-                if let Some(f) = self.in_flight.remove(&seq) {
-                    for frame in f.frames.into_iter().rev() {
-                        self.queue.push_front(frame);
-                    }
+            let ranges = read_ranges(&mut r, self.next_datagram)?;
+            let mut lost = self.take_in_flight(&ranges);
+            // Oldest first in the queue.
+            let next = self.next_datagram;
+            lost.sort_unstable_by_key(|&(s, _)| std::cmp::Reverse(diff24(s, next)));
+            for (_, f) in lost {
+                for frame in f.frames.into_iter().rev() {
+                    self.queue.push_front(frame);
                 }
             }
             return Ok(out);
@@ -366,6 +383,43 @@ impl RakConn {
             self.read_frame(&mut r, &mut out, now)?;
         }
         Ok(out)
+    }
+
+    /// Removes the datagrams in flight that `ranges` (from [`read_ranges`]) name. The work is
+    /// the smaller of the ranges' size and the datagrams in flight: wide ranges are never
+    /// expanded.
+    fn take_in_flight(&mut self, ranges: &[(u32, u32)]) -> Vec<(u32, InFlight)> {
+        let next = self.next_datagram;
+        let covered = ranges.iter().fold(0usize, |n, &(lo, hi)| {
+            n.saturating_add(usize::try_from(hi.saturating_sub(lo)).unwrap_or(usize::MAX))
+                .saturating_add(1)
+        });
+        let mut taken = Vec::new();
+        if covered <= self.in_flight.len() {
+            for &(lo, hi) in ranges {
+                for back in lo..=hi {
+                    let seq = next.wrapping_sub(back) & U24_MASK;
+                    if let Some(f) = self.in_flight.remove(&seq) {
+                        taken.push((seq, f));
+                    }
+                }
+            }
+            return taken;
+        }
+        let named = |seq: &u32| {
+            let back = diff24(next, *seq);
+            let i = ranges.partition_point(|&(lo, _)| lo <= back);
+            i.checked_sub(1)
+                .and_then(|i| ranges.get(i))
+                .is_some_and(|&(_, hi)| back <= hi)
+        };
+        let seqs: Vec<u32> = self.in_flight.keys().copied().filter(named).collect();
+        for seq in seqs {
+            if let Some(f) = self.in_flight.remove(&seq) {
+                taken.push((seq, f));
+            }
+        }
+        taken
     }
 
     fn track_datagram(&mut self, seq: u32) {
@@ -529,6 +583,10 @@ impl RakConn {
         if split.bytes > self.limits.max_message {
             return Err(RakError::Limit("split message size"));
         }
+        self.buffered = self.buffered.saturating_add(body.len());
+        if self.buffered > self.limits.max_buffered {
+            return Err(RakError::Limit("buffered bytes"));
+        }
         *slot = Some(body.to_vec());
         split.received = split.received.saturating_add(1);
         if split.received < count {
@@ -537,6 +595,7 @@ impl RakConn {
         let Some(split) = self.splits.remove(&id) else {
             return Ok(None);
         };
+        self.buffered = self.buffered.saturating_sub(split.bytes);
         let mut whole = Vec::with_capacity(split.bytes);
         for part in split.parts.into_iter().flatten() {
             whole.extend_from_slice(&part);
@@ -584,15 +643,24 @@ impl RakConn {
             return Ok(());
         }
         if ahead > 0 {
-            if self.out_of_order.len() >= self.limits.max_out_of_order {
+            let too_far =
+                usize::try_from(ahead).unwrap_or(usize::MAX) > self.limits.max_out_of_order;
+            if too_far || self.out_of_order.len() >= self.limits.max_out_of_order {
                 return Err(RakError::Limit("out-of-order frames"));
             }
-            self.out_of_order.insert((channel, order_index), body);
+            self.buffered = self.buffered.saturating_add(body.len());
+            if self.buffered > self.limits.max_buffered {
+                return Err(RakError::Limit("buffered bytes"));
+            }
+            if let Some(old) = self.out_of_order.insert((channel, order_index), body) {
+                self.buffered = self.buffered.saturating_sub(old.len());
+            }
             return Ok(());
         }
         self.handle_message(body, out, now)?;
         let mut next = next24(expected);
         while let Some(body) = self.out_of_order.remove(&(channel, next)) {
+            self.buffered = self.buffered.saturating_sub(body.len());
             self.handle_message(body, out, now)?;
             next = next24(next);
         }
@@ -806,23 +874,35 @@ impl RakConn {
     }
 }
 
-fn read_ranges(r: &mut Reader<'_>, out: &mut Vec<u32>) -> std::result::Result<(), RakError> {
+/// The ranges of an ACK or NAK as distances back from `next` (the next datagram number to
+/// send), inclusive, sorted and merged. Only datagrams already sent are kept; nothing is
+/// expanded, so a datagram costs the same whatever its ranges span.
+fn read_ranges(r: &mut Reader<'_>, next: u32) -> std::result::Result<Vec<(u32, u32)>, RakError> {
     let count = u16::from_be_bytes(r.array()?);
+    let mut ranges = Vec::new();
     for _ in 0..count {
         let single = r.bool()?;
         let start = read_u24(r)?;
         let end = if single { start } else { read_u24(r)? };
         let span = diff24(end, start);
-        if span >= 8192 || out.len() > 65536 {
+        if span >= 8192 {
             return Err(RakError::Limit("acknowledgement ranges"));
         }
-        let mut seq = start;
-        for _ in 0..=span {
-            out.push(seq);
-            seq = next24(seq);
+        let oldest = diff24(next, start);
+        if oldest == 0 || oldest >= U24 / 2 {
+            continue;
+        }
+        ranges.push((oldest.saturating_sub(span).max(1), oldest));
+    }
+    ranges.sort_unstable();
+    let mut merged: Vec<(u32, u32)> = Vec::with_capacity(ranges.len());
+    for (lo, hi) in ranges {
+        match merged.last_mut() {
+            Some(last) if lo <= last.1.saturating_add(1) => last.1 = last.1.max(hi),
+            _ => merged.push((lo, hi)),
         }
     }
-    Ok(())
+    Ok(merged)
 }
 
 fn write_ranges(
@@ -988,6 +1068,10 @@ pub fn incompatible(guid: i64) -> Vec<u8> {
 
 /// `unconnected_pong` with the server list text.
 pub fn pong(ping: &[u8], guid: i64, text: &str) -> Option<Vec<u8>> {
+    // id, time, magic and the client's GUID: anything shorter or without the magic is no ping.
+    if ping.len() < 33 || ping.get(9..25)? != MAGIC {
+        return None;
+    }
     let time: [u8; 8] = ping.get(1..9)?.try_into().ok()?;
     let mut out = vec![id::UNCONNECTED_PONG];
     out.extend_from_slice(&time);
@@ -1000,14 +1084,14 @@ pub fn pong(ping: &[u8], guid: i64, text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Connection counts per IP for the admission limit (SEC-18).
+/// Connection counts per IP (an IPv6 address by its /64) for the admission limit (SEC-18).
 #[derive(Debug, Default)]
 pub struct PerIp(FxHashMap<IpAddr, u32>);
 
 impl PerIp {
     /// Adds a connection if `ip` has fewer than `max`.
     pub fn admit(&mut self, ip: IpAddr, max: u32) -> bool {
-        let n = self.0.entry(ip).or_insert(0);
+        let n = self.0.entry(soulshale_net::ip_key(ip)).or_insert(0);
         if *n >= max {
             return false;
         }
@@ -1017,12 +1101,62 @@ impl PerIp {
 
     /// Removes a connection of `ip`.
     pub fn release(&mut self, ip: IpAddr) {
+        let ip = soulshale_net::ip_key(ip);
         if let Some(n) = self.0.get_mut(&ip) {
             *n = n.saturating_sub(1);
             if *n == 0 {
                 self.0.remove(&ip);
             }
         }
+    }
+}
+
+/// Requests per network (IPv4 /24, IPv6 /64) in fixed windows: limits what spoofed sources can
+/// make the server send to one network, and how fast one network can open connections.
+#[derive(Debug)]
+pub struct PerNetwork {
+    start: Instant,
+    window: Duration,
+    max: u32,
+    counts: FxHashMap<IpAddr, u32>,
+}
+
+impl PerNetwork {
+    /// Networks tracked in one window; requests from further networks are refused.
+    const MAX_NETWORKS: usize = 65_536;
+
+    /// At most `max` requests per network and `window`.
+    pub fn new(window: Duration, max: u32, now: Instant) -> Self {
+        Self {
+            start: now,
+            window,
+            max,
+            counts: FxHashMap::default(),
+        }
+    }
+
+    /// Counts a request from `ip`; `false` when its network used up the window.
+    pub fn allow(&mut self, ip: IpAddr, now: Instant) -> bool {
+        if now.saturating_duration_since(self.start) >= self.window {
+            self.start = now;
+            self.counts.clear();
+        }
+        let key = match soulshale_net::ip_key(ip) {
+            IpAddr::V4(v4) => {
+                let [a, b, c, _] = v4.octets();
+                IpAddr::from([a, b, c, 0])
+            }
+            v6 @ IpAddr::V6(_) => v6,
+        };
+        if self.counts.len() >= Self::MAX_NETWORKS && !self.counts.contains_key(&key) {
+            return false;
+        }
+        let n = self.counts.entry(key).or_insert(0);
+        if *n >= self.max {
+            return false;
+        }
+        *n = n.saturating_add(1);
+        true
     }
 }
 

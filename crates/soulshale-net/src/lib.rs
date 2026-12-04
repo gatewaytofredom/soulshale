@@ -29,7 +29,7 @@ pub use config::{IdleHook, NetConfig, RateLimit, ResourcePackInfo};
 pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
 pub use conn::rand_bytes;
 pub use connections::{ConnectionError, Connections};
-pub use limits::{ConnectionGuard, ConnectionLimiter};
+pub use limits::{ConnectionGuard, ConnectionLimiter, ip_key};
 pub use outbound::Outbound;
 pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
 pub use soulshale_protocol::{Inbound, SharedPacket};

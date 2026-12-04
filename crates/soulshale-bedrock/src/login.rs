@@ -143,7 +143,10 @@ impl TokenKeys {
         let config = get(&format!("{ISSUER}/.well-known/openid-configuration"))?;
         let uri = field(&config, "jwks_uri")
             .as_str()
-            .filter(|u| u.starts_with(ISSUER))
+            .filter(|u| {
+                u.strip_prefix(ISSUER)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
             .ok_or("no jwks_uri")?
             .to_owned();
         Ok(self.set_from_jwks(&get(&uri)?))
@@ -223,9 +226,10 @@ impl Jwt<'_> {
     }
 
     fn check_time(&self, now: u64) -> Result<(), LoginError> {
-        if let Some(exp) = field(&self.claims, "exp").as_u64()
-            && now > exp.saturating_add(LEEWAY)
-        {
+        let Some(exp) = field(&self.claims, "exp").as_u64() else {
+            return err("token without expiry");
+        };
+        if now > exp.saturating_add(LEEWAY) {
             return err("token expired");
         }
         if let Some(nbf) = field(&self.claims, "nbf").as_u64()
@@ -374,7 +378,8 @@ fn verify_chain(chain: &[&str], now: u64) -> Result<Identity, LoginError> {
         if let Some(next) = field(&jwt.claims, "identityPublicKey").as_str() {
             key = parse_key(next)?;
         }
-        if field(&jwt.claims, "extraData").is_object() {
+        // The identity comes from the last link only (the one Mojang's chain vouches for).
+        if i.saturating_add(1) == chain.len() {
             extra = field(&jwt.claims, "extraData").clone();
         }
     }
@@ -393,22 +398,59 @@ fn verify_chain(chain: &[&str], now: u64) -> Result<Identity, LoginError> {
     })
 }
 
+/// Longest Java name.
+const MAX_NAME: usize = 16;
+/// Starts the identity suffix of shortened or cleaned names; never kept from a gamertag.
+const SUFFIX_MARK: char = '-';
+
+/// Checks the prefix of Bedrock players' Java names: 1 to 8 printable ASCII characters, at
+/// least one of them impossible in a Java account name (`[A-Za-z0-9_]`), so Bedrock names never
+/// collide with Java names.
+pub fn check_name_prefix(prefix: &str) -> Result<(), String> {
+    let printable = prefix.chars().all(|c| ('!'..='~').contains(&c));
+    let marked = prefix
+        .chars()
+        .any(|c| !(c.is_ascii_alphanumeric() || c == '_'));
+    if (1..=8).contains(&prefix.len()) && printable && marked {
+        Ok(())
+    } else {
+        Err(format!(
+            "the Bedrock name prefix {prefix:?} must be 1 to 8 printable ASCII characters with at least one that Java names cannot contain (not a letter, digit or '_'), e.g. \".\""
+        ))
+    }
+}
+
 /// The Java profile of a Bedrock player: UUID `00000000-0000-0000-<XUID as 64 bits>` like
-/// Floodgate, name = prefix + gamertag (spaces as `_`, at most 16 characters).
+/// Floodgate, name = prefix + gamertag (spaces as `_`, at most 16 characters). A gamertag that
+/// had to be shortened or lost characters gets a suffix from the XUID (`-` and 4 hex digits),
+/// so different players never end up with the same name.
 pub fn java_profile(identity: &Identity, prefix: &str) -> (u128, String) {
+    let tag: Vec<char> = identity
+        .gamertag
+        .chars()
+        .map(|c| if c == ' ' { '_' } else { c })
+        .collect();
+    let kept = |c: &char| ('!'..='~').contains(c) && *c != SUFFIX_MARK;
+    let clean: Vec<char> = tag.iter().copied().filter(kept).collect();
     let mut name: String = prefix
         .chars()
-        .chain(
-            identity
-                .gamertag
-                .chars()
-                .map(|c| if c == ' ' { '_' } else { c }),
-        )
         .filter(|c| ('!'..='~').contains(c))
-        .take(16)
+        .chain(clean.iter().copied())
         .collect();
-    if name.is_empty() {
-        name.push_str("BedrockPlayer");
+    if clean.is_empty() || clean.len() != tag.len() || name.len() > MAX_NAME {
+        let source = if identity.xuid.is_empty() {
+            &identity.gamertag
+        } else {
+            &identity.xuid
+        };
+        let digest: [u8; 32] = Sha256::digest(source.as_bytes()).into();
+        let [a, b, ..] = digest;
+        let suffix = format!("{SUFFIX_MARK}{a:02x}{b:02x}");
+        name = name
+            .chars()
+            .take(MAX_NAME.saturating_sub(suffix.len()))
+            .collect();
+        name.push_str(&suffix);
     }
     let uuid = match identity.xuid.parse::<u64>() {
         Ok(xuid) if identity.authenticated => u128::from(xuid),
@@ -584,6 +626,45 @@ mod tests {
         };
         let (uuid, name) = java_profile(&id, ".");
         assert_eq!(uuid, 2_535_428_119_340_356);
-        assert_eq!(name, ".A_Very_Long_Gam");
+        assert_eq!(name.len(), 16);
+        assert!(name.starts_with(".A_Very_Lon-"), "{name}");
+    }
+
+    #[test]
+    fn shortened_or_cleaned_names_stay_apart() {
+        let secret = <p384::SecretKey as Generate>::generate();
+        let id = |xuid: &str, gamertag: &str| Identity {
+            xuid: xuid.into(),
+            gamertag: gamertag.into(),
+            authenticated: true,
+            client_key: secret.public_key(),
+        };
+        let name = |xuid, tag| java_profile(&id(xuid, tag), ".").1;
+        // Same name after shortening, or after dropping characters, but other players.
+        assert_ne!(name("1", "LongGamertagOne1"), name("2", "LongGamertagOne2"));
+        assert_ne!(name("1", "Ab\u{e9}"), name("2", "Ab\u{f6}"));
+        assert_ne!(name("1", ""), name("2", ""));
+        // A gamertag cannot imitate a suffix.
+        let suffixed = name("1", "Ab\u{e9}");
+        assert_ne!(name("2", suffixed.trim_start_matches('.')), suffixed);
+        // Short clean names stay as they are.
+        assert_eq!(name("1", "Steve"), ".Steve");
+    }
+
+    #[test]
+    fn name_prefixes_must_set_bedrock_names_apart() {
+        assert!(check_name_prefix(".").is_ok());
+        assert!(check_name_prefix("*be").is_ok());
+        for bad in ["", "BE_", "abc", "toolongprefix.", ". ", "\u{e9}"] {
+            assert!(check_name_prefix(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn tokens_need_an_expiry() {
+        let secret = <p384::SecretKey as Generate>::generate();
+        let token = sign_jwt(&secret, &serde_json::json!({ "xid": "1", "xname": "A" }));
+        let jwt = parse_jwt(&token).unwrap();
+        assert!(jwt.check_time(now_secs()).is_err());
     }
 }
