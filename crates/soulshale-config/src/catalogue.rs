@@ -614,13 +614,25 @@ rules! {
             /// tick), carries all ready chunks around the spawn (as Vanilla sends to an
             /// in-process client), and while no batch is unacknowledged a tick's chunks go out
             /// as several small batches, so the client's chunks-per-tick estimate settles
-            /// sooner. The chunks per tick stay within the client's request. Deviation: the
-            /// client gets chunks earlier than from Vanilla, so a block changed meanwhile
-            /// arrives as a block update instead of inside the chunk (same world). `false`
-            /// (the `vanilla` and `technical` profiles) sends Vanilla's one batch per tick, 9
-            /// chunks first, from the tick after the join.
+            /// sooner. The chunks per tick stay within the client's request. A chunk goes out
+            /// once it is full, not once its neighbours are full and it ticks as in Vanilla:
+            /// sooner where generating or loading is the bottleneck, at the cost of light
+            /// updates following it. Deviation: the client gets chunks earlier than from
+            /// Vanilla, so a block or light changed meanwhile arrives as an update instead of
+            /// inside the chunk (same world). `false` (the `vanilla` and `technical` profiles)
+            /// sends Vanilla's one batch per tick, 9 chunks first, from the tick after the join,
+            /// each chunk once it ticks.
             fast_view_fill: bool = "fast-view-fill", Performance, vanilla = false,
                 paper = true, spigot = true, performance = true;
+            /// Chunks per tick a player gets at least while chunks are ready for it, whatever its
+            /// client asks for. The Vanilla client counts the time its chunks spend on the
+            /// network as its own work, so behind a slow link it asks for only about a seventh
+            /// of what the link carries and the view fills that much slower. The server still
+            /// sends no faster than the connection drains. A slow client gets up to this many
+            /// chunks per tick to process, as from Vanilla before its first answer. `0` (the
+            /// `vanilla` and `technical` profiles) sends only what the client asks for.
+            min_rate: u8 = "min-chunks-per-tick", Performance, range = [0, 64], vanilla = 0,
+                paper = 9, spigot = 9, performance = 9;
             /// Decorates neighbouring chunks in Vanilla's order (features of chunks that must
             /// become full by ticket level, then position), so trees and leaf litter at chunk
             /// borders come out as on a Vanilla server that generated the same chunks in the

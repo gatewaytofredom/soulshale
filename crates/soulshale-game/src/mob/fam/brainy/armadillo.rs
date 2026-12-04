@@ -322,10 +322,22 @@ pub fn hurt_sound(m: &MobData) -> &'static str {
     }
 }
 
-/// `brushOffScute` of an adult armadillo: the brush loot, the sound and the
-/// `entity_interact` game event.
-pub fn brush_off_scute(t: &mut Tick<'_, '_>) {
-    let items = super::gift_loot(t, "minecraft:brush/armadillo");
+/// `brushOffScute` of an adult armadillo: the brush loot (`entity_interact` with the brush
+/// and the brushing entity), the sound and the `entity_interact` game event.
+pub fn brush_off_scute(
+    t: &mut Tick<'_, '_>,
+    interacting: Option<soulshale_world::entity::EntityId>,
+    tool: &crate::item::ItemStack,
+) {
+    let items = super::interaction_loot(
+        t.level,
+        t.ents,
+        t.env.types,
+        t.env.random,
+        t.id,
+        "minecraft:brush/armadillo",
+        &super::InteractionParams::Interact { tool, interacting },
+    );
     for i in items {
         crate::mob::equipment::spawn_at_location(t, i, 0.0);
     }
@@ -340,6 +352,7 @@ pub fn dispense_brush(
     env: &mut crate::mob::Env<'_>,
     cx: &mut crate::mob::MobContext,
     id: soulshale_world::entity::EntityId,
+    brush: &crate::item::ItemStack,
 ) -> bool {
     if ents
         .mob(id)
@@ -354,7 +367,7 @@ pub fn dispense_brush(
         cx,
         id,
     };
-    brush_off_scute(&mut t);
+    brush_off_scute(&mut t, None, brush);
     true
 }
 
@@ -373,7 +386,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             cx: &mut *ix.cx,
             id: target,
         };
-        brush_off_scute(&mut t);
+        brush_off_scute(&mut t, Some(ix.player), ix.stack);
         crate::mob::animal::hurt_held_pub(ix, 16);
         return Interaction::Success;
     }

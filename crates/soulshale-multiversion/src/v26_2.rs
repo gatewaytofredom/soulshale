@@ -46,6 +46,7 @@ pub(crate) fn open(deep: bool) -> (Box<dyn ClientboundStep>, Box<dyn Serverbound
             rot: [0.0; 2],
             interacted: false,
             accepted: false,
+            positioned: false,
         }),
     )
 }
@@ -1032,6 +1033,8 @@ struct Serverbound {
     interacted: bool,
     /// The last packet confirmed a teleport.
     accepted: bool,
+    /// A position arrived since the client's last tick end.
+    positioned: bool,
 }
 
 impl ServerboundStep for Serverbound {
@@ -1040,7 +1043,7 @@ impl ServerboundStep for Serverbound {
         state: State,
         body: &[u8],
         out: &mut Vec<u8>,
-        _extra: &mut Vec<Vec<u8>>,
+        extra: &mut Vec<Vec<u8>>,
     ) -> Result<bool> {
         let Some(table) = packets(state, false) else {
             out.extend_from_slice(body);
@@ -1065,7 +1068,19 @@ impl ServerboundStep for Serverbound {
             State::Configuration if id == ocs::SELECT_KNOWN_PACKS => {
                 common::known_packs(&mut r, out, g::PROTOCOL, g::NEXT_PROTOCOL)?;
             }
-            State::Play => return self.play(id, &mut r, out),
+            State::Play => {
+                let keep = self.play(id, &mut r, out)?;
+                if keep && matches!(id, ops::MOVE_PLAYER_POS | ops::MOVE_PLAYER_POS_ROT) {
+                    // 26.3 disconnects a second position before the tick end. Clients that
+                    // skip tick ends (bots, some proxies) get one in front of the position.
+                    if self.positioned {
+                        extra.push(std::mem::take(out));
+                        write_varint(out, nps::CLIENT_TICK_END);
+                    }
+                    self.positioned = true;
+                }
+                return Ok(keep);
+            }
             _ => out.extend_from_slice(r.take_rest()),
         }
         Ok(true)
@@ -1082,7 +1097,10 @@ impl Serverbound {
             return Ok(false);
         }
         match id {
-            ops::CLIENT_TICK_END => self.interacted = false,
+            ops::CLIENT_TICK_END => {
+                self.interacted = false;
+                self.positioned = false;
+            }
             ops::USE_ITEM | ops::USE_ITEM_ON => self.interacted = true,
             ops::INTERACT => {
                 // Entity id, then the action: 1 is an attack (its swing is a punch).

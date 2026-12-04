@@ -45,23 +45,16 @@ pub const MAX_AIR: i32 = 300;
 const FIRE_IMMUNE_TICKS: i32 = 20;
 /// `Attributes.SAFE_FALL_DISTANCE`.
 const SAFE_FALL_DISTANCE: f64 = 3.0;
-/// Player eye height when standing (`Player.STANDING_EYE_HEIGHT`) and the other poses.
-pub fn eye_height(height: f32) -> f64 {
-    // `EntityDimensions.eyeHeight` of the player's poses: 1.62 standing, 1.27 crouching,
-    // 0.4 swimming/gliding, 0.2 sleeping/dying.
-    let eye: f32 = if height >= 1.8 {
-        1.62
-    } else if height >= 1.5 {
-        1.27
-    } else if height >= 0.6 {
-        0.4
-    } else {
-        0.2
-    };
-    f64::from(eye)
+/// `getEyeHeight()` of the player in `pose` with its `minecraft:scale`.
+fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
+    let scale = crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers);
+    crate::player::eye_height(pose, scale)
 }
 
 /// Entity event ids (`EntityEvent`).
+mod freeze;
+use freeze::{player_can_freeze, tick_freezing};
+
 pub mod entity_event {
     pub const DEATH: i8 = 3;
     pub const POOF: i8 = 60;
@@ -383,6 +376,8 @@ pub struct Survival {
     /// `getTicksFrozen` and `isInPowderSnow`.
     pub ticks_frozen: i32,
     pub in_powder_snow: bool,
+    /// The `ticks_frozen` clients last saw (`DATA_TICKS_FROZEN`).
+    pub synced_ticks_frozen: i32,
     /// `lastHurtMob` with the tick it was hit (`lastHurtMobTimestamp`).
     pub last_hurt_mob: Option<(soulshale_world::entity::EntityId, i32)>,
     /// `swingState`: the ticks of the running swing and its duration.
@@ -534,6 +529,7 @@ impl Default for Survival {
             pending_teleports: Vec::new(),
             ticks_frozen: 0,
             in_powder_snow: false,
+            synced_ticks_frozen: 0,
             last_hurt_mob: None,
             spawn_extra_particles_on_fall: false,
             swing: None,
@@ -2782,7 +2778,8 @@ pub fn base_tick_after_portal(
     if alive {
         let pos = entity.as_ref().pos();
         let dims = entity.as_ref().dims();
-        let eye = Vec3::new(pos.x, pos.y + eye_height(dims.height), pos.z);
+        let eye = pos.y + player_eye(entity.as_ref().pose(), player);
+        let eye = Vec3::new(pos.x, eye, pos.z);
         if !spectator && blocks::is_in_wall(env.blocks, env.facts, eye, dims.width) {
             let source = DamageSource::of(env.types.in_wall);
             hurt(entity, player, env, source, 1.0);
@@ -2904,9 +2901,12 @@ pub fn do_tick_ai(
     let spectator = player.game_mode == GameMode::Spectator;
     let mut result = result;
     {
-        // `aiStep`: Slow Falling and Levitation reset the fall distance.
+        // `Player.aiStep`: flying (not riding) resets the fall distance; Slow Falling and
+        // Levitation do too (`LivingEntity.aiStep`).
         let s = &mut player.survival;
-        if s.effects.has(crate::effect::MobEffect::SLOW_FALLING)
+        let riding = entity.as_ref().flags().contains(EntityFlags::PASSENGER);
+        if (s.flying && !riding)
+            || s.effects.has(crate::effect::MobEffect::SLOW_FALLING)
             || s.effects.has(crate::effect::MobEffect::LEVITATION)
         {
             reset_fall_distance(player);
@@ -3068,6 +3068,11 @@ pub fn do_tick_end(
     }
     player.survival.cooldowns.tick(sink.as_ref());
     player.survival.sync(sink.as_ref());
+    // `DATA_TICKS_FROZEN`: the client's frost slowdown and overlay follow it.
+    if player.survival.ticks_frozen != player.survival.synced_ticks_frozen {
+        player.survival.synced_ticks_frozen = player.survival.ticks_frozen;
+        entity.mark_data_dirty();
+    }
     result
 }
 
@@ -3076,7 +3081,7 @@ pub fn do_tick_end(
 fn update_fluids(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
     let e = entity.as_ref();
     let pos = e.pos();
-    let eye = Vec3::new(pos.x, pos.y + eye_height(e.dims().height), pos.z);
+    let eye = Vec3::new(pos.x, pos.y + player_eye(e.pose(), player), pos.z);
     let contact = blocks::fluid_contact(env.blocks, env.facts, e.aabb(), eye);
     let was_in_water = player.survival.fluids.in_water();
     player.survival.fluids = contact;
@@ -3423,6 +3428,27 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     if (inside.cobweb || inside.berry_bush.is_some() || feet_in_snow) && !player.survival.flying {
         crate::advancements::tracking::reset_fall_distance(player);
     }
+    if let Some(snow) = inside.powder_snow.filter(|_| feet_in_snow) {
+        // `PowderSnowBlock.entityInside`: the snowflakes of a player whose client reports a
+        // horizontal movement (`getKnownMovement`), with the level random.
+        let moved = player.connection.movement.known_movement;
+        if (moved.x != 0.0 || moved.z != 0.0) && env.random.next_boolean() {
+            let r = &mut *env.random;
+            let vx = f64::from((r.next_float() * 2.0 - 1.0) * 0.083_333_336);
+            let vz = f64::from((r.next_float() * 2.0 - 1.0) * 0.083_333_336);
+            let packet = crate::level::particles::packet(
+                crate::level::particles::simple("minecraft:snowflake"),
+                Vec3::new(pos.x, f64::from(snow.y + 1), pos.z),
+                0,
+                Vec3::new(vx, f64::from(0.05_f32), vz),
+                1.0,
+            );
+            player
+                .survival
+                .world_actions
+                .push(crate::mob::WorldAction::Particles(Box::new(packet)));
+        }
+    }
     // The `entityInside` effects that act at once.
     if inside.cactus {
         let source = DamageSource::of(env.types.cactus);
@@ -3554,49 +3580,6 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let s = &mut player.survival;
     if s.fire_ticks <= 0 && !ignited {
         s.fire_ticks = -FIRE_IMMUNE_TICKS;
-    }
-}
-
-/// `LivingEntity.canFreeze` of a player: not a spectator, no leather armor.
-fn player_can_freeze(player: &PlayerData) -> bool {
-    use crate::item::EquipmentSlot;
-    use soulshale_data::item::ids;
-    if player.game_mode == GameMode::Spectator {
-        return false;
-    }
-    let leather = [
-        ids::LEATHER_BOOTS,
-        ids::LEATHER_LEGGINGS,
-        ids::LEATHER_CHESTPLATE,
-        ids::LEATHER_HELMET,
-        ids::LEATHER_HORSE_ARMOR,
-    ];
-    ![
-        EquipmentSlot::Feet,
-        EquipmentSlot::Legs,
-        EquipmentSlot::Chest,
-        EquipmentSlot::Head,
-        EquipmentSlot::Body,
-    ]
-    .into_iter()
-    .any(|slot| {
-        let id = crate::item::item_id(player.inventory.equipment(slot));
-        crate::entity_tags::item_in_tag(id.0, "minecraft:freeze_immune_wearables")
-            .unwrap_or_else(|| leather.contains(&id))
-    })
-}
-
-/// `LivingEntity.aiStep`'s freezing: thawing outside powder snow and the freeze damage every
-/// two seconds once fully frozen (the speed penalty is the client's).
-fn tick_freezing(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
-    let freezes = player_can_freeze(player);
-    let s = &mut player.survival;
-    if !s.in_powder_snow || !freezes {
-        s.ticks_frozen = (s.ticks_frozen - 2).max(0);
-    }
-    if s.tick_count % 40 == 0 && s.ticks_frozen >= crate::mob::living::TICKS_TO_FREEZE && freezes {
-        let source = DamageSource::of(env.types.freeze);
-        hurt(entity, player, env, source, 1.0);
     }
 }
 

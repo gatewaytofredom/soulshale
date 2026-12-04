@@ -156,6 +156,9 @@ pub struct PlayerChunks {
     still_ticks: u32,
     /// `performance.chunks.fast-view-fill`.
     fast_fill: bool,
+    /// `performance.chunks.min-chunks-per-tick`: the least chunks per tick, whatever the
+    /// client's estimate.
+    min_rate: f32,
     /// Chunks sent since the last light broadcast whose packet held a light change not
     /// broadcast yet, with its [`ChunkSource::light_stamp`].
     sent_light: Vec<(ChunkPos, u64)>,
@@ -178,16 +181,22 @@ impl PlayerChunks {
             motion: (0, 0),
             still_ticks: 0,
             fast_fill: false,
+            min_rate: 0.0,
             sent_light: Vec::new(),
         }
     }
 
-    /// Turns the fast view fill on or off (`performance.chunks.fast-view-fill`): a first
+    /// The pacing beyond Vanilla. `fast_fill` (`performance.chunks.fast-view-fill`): a first
     /// batch with the ready chunks around the centre, then a tick's chunks in several small
-    /// batches while none is unacknowledged. The chunks per tick stay within the client's
-    /// request; only the framing changes, so its batch-size estimate settles sooner.
-    pub fn set_fast_fill(&mut self, on: bool) {
-        self.fast_fill = on;
+    /// batches while none is unacknowledged; only the framing changes, so the client's
+    /// batch-size estimate settles sooner. `min_rate` (`performance.chunks.min-chunks-per-tick`):
+    /// each tick the player gets at least that many chunks (as far as ready), even when its
+    /// client asks for fewer: the Vanilla client takes the time its chunks spend on a slow link
+    /// for its own work and asks for a fraction of what the link carries. A congested
+    /// connection still gets nothing until it drained.
+    pub fn set_pacing(&mut self, fast_fill: bool, min_rate: u8) {
+        self.fast_fill = fast_fill;
+        self.min_rate = f32::from(min_rate);
     }
 
     /// Whether the player is an in-process client (test bots).
@@ -325,15 +334,16 @@ impl PlayerChunks {
     /// the pending chunks that are ready, nearest to the [`focus`](Self::focus) (the centre
     /// while standing) first; Vanilla takes the nearest pending ones and sends those that are
     /// ready, so a batch stays small while the nearest still generate. With
-    /// [`set_fast_fill`](Self::set_fast_fill) the first batch and the framing differ.
+    /// [`set_pacing`](Self::set_pacing) the first batch and the framing differ.
     pub fn send_next_chunks(&mut self, source: &dyn ChunkSource, sink: &dyn PacketSink) {
         self.still_ticks = self.still_ticks.saturating_add(1);
         // A congested connection gets its chunks once it drained, the nearest then.
         if self.unacknowledged_batches >= self.max_unacknowledged_batches || sink.is_congested() {
             return;
         }
-        let max_batch_size = self.desired_chunks_per_tick.max(1.0);
-        self.batch_quota = (self.batch_quota + self.desired_chunks_per_tick).min(max_batch_size);
+        let rate = self.desired_chunks_per_tick.max(self.min_rate);
+        let max_batch_size = rate.max(1.0);
+        self.batch_quota = (self.batch_quota + rate).min(max_batch_size);
         self.send_batch(source, sink);
     }
 
