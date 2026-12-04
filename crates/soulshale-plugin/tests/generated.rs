@@ -222,7 +222,7 @@ fn field(out: &mut String, f: &FieldLayout) {
             );
         }
         t if t.starts_with("ItemsMut<") => {
-            let inner = abi_ty(&t["ItemsMut<".len()..t.len() - 1]);
+            let inner = element_ty(&t["ItemsMut<".len()..t.len() - 1]);
             let _ = writeln!(
                 out,
                 "    pub fn {name}(&mut self) -> &mut [{inner}] {{\n        // SAFETY: the host's list is valid during the handler and only this view uses it.\n        unsafe {{ crate::event::slice_mut(self.raw.{name}) }}\n    }}\n"

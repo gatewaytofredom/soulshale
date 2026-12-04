@@ -809,7 +809,7 @@ impl<'a> EnchantPrepareEvent<'a> {
     }
 
     ///  The three offers; changeable in place.
-    pub fn offers(&mut self) -> &mut [abi::EnchantOffer] {
+    pub fn offers(&mut self) -> &mut [abi::events::EnchantOffer] {
         // SAFETY: the host's list is valid during the handler and only this view uses it.
         unsafe { crate::event::slice_mut(self.raw.offers) }
     }
