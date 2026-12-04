@@ -701,13 +701,15 @@ pub struct Moved {
     pub applied: bool,
 }
 
-/// `Entity.collide` + `move` for an entity of `half_width` and `height` without step-up.
+/// `Entity.collide` + `move` for an entity of `half_width` and `height` without step-up;
+/// `solid` are the boxes of the entities it collides with (`getEntityCollisions`).
 pub fn move_with_collisions(
     pos: Vec3,
     half_width: f64,
     height: f64,
     movement: Vec3,
     block: &dyn crate::mob::physics::Blocks,
+    solid: &[Aabb],
 ) -> Moved {
     let b = Aabb::new(
         pos.x - half_width,
@@ -722,7 +724,7 @@ pub fn move_with_collisions(
             const { std::cell::RefCell::new(Vec::new()) };
     }
     let moved = COLLIDERS.with_borrow_mut(|colliders| {
-        crate::mob::physics::collide_in_context(
+        crate::mob::physics::collide_with_entities(
             block,
             b,
             movement,
@@ -732,6 +734,7 @@ pub fn move_with_collisions(
             false,
             crate::mob::physics::SnowCollision::None,
             true,
+            solid,
         )
     });
     let (x, y, z) = (moved.x, moved.y, moved.z);
@@ -887,6 +890,26 @@ fn check_supporting_block(
     data.ground_no_blocks = found.is_none();
 }
 
+/// The boxes of the entities the item entity `id` may collide with in its next move, into
+/// `out` (empty in a world without boats, shulkers or happy ghasts).
+pub fn solid_boxes(ents: &crate::entities::Entities, id: EntityId, out: &mut Vec<Aabb>) {
+    out.clear();
+    if let Some(e) = ents.store.get(id) {
+        let area = solid_area(e.pos(), e.velocity());
+        crate::block::piston::solid_entity_boxes(ents, id, area, out);
+    }
+}
+
+/// The area around an item entity at `pos` with `velocity` that holds every box its next move
+/// can collide with (more boxes than `getEntityCollisions` finds do not change the move).
+pub fn solid_area(pos: Vec3, velocity: Vec3) -> Aabb {
+    body_at(pos).inflate(
+        velocity.x.abs() + 1.0,
+        velocity.y.abs() + 1.0,
+        velocity.z.abs() + 1.0,
+    )
+}
+
 /// The bounding box of an item entity at `pos`.
 fn body_at(pos: Vec3) -> Aabb {
     Aabb::new(
@@ -901,9 +924,16 @@ fn body_at(pos: Vec3) -> Aabb {
 
 /// `ItemEntity.tick` without merging (the caller merges with the returned rate): the fluids
 /// (`fluids` of a bounding box), fire and lava (into `burn`), the movement and the lifetime.
+/// `solid` holds the boxes of the entities near it that it collides with
+/// ([`solid_area`]).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Vanilla method's inputs, passed as plain values"
+)]
 pub fn tick(
     data: &mut ItemData,
     input: TickInput,
+    solid: &[Aabb],
     block: &dyn crate::mob::physics::Blocks,
     fluids: &dyn Fn(Aabb) -> Fluids,
     fire: &FireWorld<'_>,
@@ -965,7 +995,13 @@ pub fn tick(
         // `applyGravity`: `add(0, -0.04, 0)`, which turns Java's -0.0 into 0.0.
         v = Vec3::new(v.x + 0.0, v.y - 0.04, v.z + 0.0);
     }
-    let no_physics = collides(&body.inflate(-1.0e-7, -1.0e-7, -1.0e-7), block, scratch);
+    // `!noCollision(this, box.deflate(1.0E-7))`: blocks, then the entities it collides with
+    // (`getEntityCollisions` tests the box inflated by 1.0E-7 again).
+    let inner = body.inflate(-1.0e-7, -1.0e-7, -1.0e-7);
+    let no_physics = collides(&inner, block, scratch) || {
+        let test = inner.inflate(1.0e-7, 1.0e-7, 1.0e-7);
+        solid.iter().any(|s| s.intersects(&test))
+    };
     if no_physics {
         v = move_towards_closest_space(old, (body.min_y + body.max_y) / 2.0, v, block, &mut || {
             data.next_float()
@@ -997,7 +1033,7 @@ pub fn tick(
                 data.stuck = Vec3::ZERO;
                 v = Vec3::ZERO;
             }
-            let moved = move_with_collisions(old, half, height, delta, block);
+            let moved = move_with_collisions(old, half, height, delta, block, solid);
             // `Entity.move` records its way; without one the item is walked where it is.
             data.last_movement = Some(if moved.applied {
                 crate::survival::inside::Movement {

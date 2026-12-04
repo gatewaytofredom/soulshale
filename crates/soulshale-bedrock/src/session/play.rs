@@ -64,7 +64,8 @@ impl Session {
         w.sequence
     }
 
-    pub(super) fn dig(&mut self, action: DigAction, pos: [i32; 3], face: i32) {
+    /// Sends a Java dig and returns its sequence.
+    pub(super) fn dig(&mut self, action: DigAction, pos: [i32; 3], face: i32) -> i32 {
         let sequence = self.next_sequence();
         self.java_send(&psb::PlayerActionPacket {
             action,
@@ -72,6 +73,13 @@ impl Session {
             direction: u8::try_from(face.clamp(0, 5)).unwrap_or(0),
             sequence,
         });
+        sequence
+    }
+
+    /// A dig after which the client shows the block at `pos` broken.
+    fn dig_breaking(&mut self, action: DigAction, pos: [i32; 3], face: i32) {
+        let sequence = self.dig(action, pos, face);
+        self.predictions.predicted(pos, sequence);
     }
 
     // ---- Bedrock -> Java ----------------------------------------------------------------
@@ -116,7 +124,11 @@ impl Session {
                     if let Some(w) = &mut self.world {
                         w.breaking = Some(a.pos);
                     }
-                    self.dig(DigAction::StartDestroyBlock, a.pos, a.face);
+                    if creative {
+                        self.dig_breaking(DigAction::StartDestroyBlock, a.pos, a.face);
+                    } else {
+                        self.dig(DigAction::StartDestroyBlock, a.pos, a.face);
+                    }
                 }
                 action::CONTINUE_DESTROY_BLOCK | action::CRACK_BREAK => {
                     if breaking != Some(a.pos) && !creative {
@@ -144,10 +156,10 @@ impl Session {
                     if creative {
                         // Creative breaks on the start already; only a new block needs one.
                         if breaking != Some(a.pos) {
-                            self.dig(DigAction::StartDestroyBlock, a.pos, a.face);
+                            self.dig_breaking(DigAction::StartDestroyBlock, a.pos, a.face);
                         }
                     } else {
-                        self.dig(DigAction::StopDestroyBlock, a.pos, a.face);
+                        self.dig_breaking(DigAction::StopDestroyBlock, a.pos, a.face);
                     }
                 }
                 _ => {}
@@ -164,7 +176,11 @@ impl Session {
                 face,
                 hotbar,
                 click,
+                block,
             } => {
+                if action == 2 {
+                    self.predictions.reported(pos, block);
+                }
                 if let Ok(h) = u8::try_from(hotbar) {
                     self.select_hotbar(h);
                 }
@@ -220,7 +236,7 @@ impl Session {
                             .as_ref()
                             .is_some_and(|w| w.game_mode == GameMode::Creative);
                         if creative {
-                            self.dig(DigAction::StartDestroyBlock, pos, face);
+                            self.dig_breaking(DigAction::StartDestroyBlock, pos, face);
                         }
                     }
                     _ => {}
@@ -1783,6 +1799,7 @@ impl Session {
     ) {
         self.clear_heads();
         self.pistons.clear();
+        self.predictions.clear();
         self.combat_world_reset();
         let Some(w) = &mut self.world else {
             return;

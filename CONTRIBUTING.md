@@ -39,9 +39,35 @@ scripts/quick-check.sh
 ```
 
 It runs what CI checks first: `cargo fmt`, the generated-file checks (`cargo xtask codegen
---check`, `egg --check`, `golden check`), `cargo clippy --workspace --all-targets --all-features
--- -D warnings` and the quick tier of the parity scenarios. `cargo deny check` checks the
+--check`, `egg --check`, `golden check`), clippy with the clean-code ratchet (`cargo xtask
+lints`, below) and the quick tier of the parity scenarios. `cargo deny check` checks the
 licences and advisories of dependencies.
+
+## Clean code
+
+A server must keep running, and the code must stay easy to follow. These rules are checked
+automatically:
+
+- **No crash points.** No `unwrap()`, `expect()`, `panic!`, `todo!` or `unimplemented!` in code
+  that player input, data packs, world data, the network or plugins can reach: return or handle
+  the error. Elsewhere only with `#[allow(clippy::expect_used, reason = "...")]` whose reason
+  proves the invariant. Tests (unit tests, integration tests, benches, examples) and build
+  scripts are exempt.
+- **Every `allow` names its reason**: `#[allow(clippy::too_many_arguments, reason = "...")]`.
+  Prefer the real fix.
+- **Clippy pedantic** is on for the whole workspace. The few lints that are only noise here are
+  switched off once, with their reason, in `[workspace.lints.clippy]` of `Cargo.toml`; never
+  switch lints off for a whole crate.
+- **Small units**: source files at most 1500 lines, functions at most 150 lines. Split along a
+  clear seam (a submodule per concern) instead of growing a file.
+
+`cargo xtask lints` runs clippy over the workspace and compares every warning with the committed
+baseline `lint-baseline.toml`: the existing debt per file and lint, and the length of each file
+over 1500 lines. That debt may only shrink. A warning or a file length beyond the baseline fails
+the check (the output shows the warnings of the file and lint concerned). After a clean-up, lower
+the baseline with `cargo xtask lints --update` and commit `lint-baseline.toml`. `--update` lets
+warnings move between the files of one crate (when you split a file) but refuses to raise the
+debt of a crate or to let a file grow; never raise the baseline by hand.
 
 ## Guidelines
 

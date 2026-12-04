@@ -1545,7 +1545,20 @@ pub(crate) fn mob_name(m: &super::MobData) -> Component {
     if let Some(name) = m.custom_name.as_deref().and_then(nbt_name) {
         return name;
     }
-    Component::translatable(m.kind.translation_key(), vec![])
+    Component::translatable(type_name_key(m), vec![])
+}
+
+/// The translation key of `getTypeName`: a villager's profession, else the type's.
+pub fn type_name_key(m: &super::MobData) -> String {
+    super::fam::village::villager::type_name_key(m)
+        .unwrap_or_else(|| m.kind.translation_key().to_owned())
+}
+
+/// [`type_name_key`] of a mob whose type name is not its type's (villagers), for the command
+/// layer.
+pub fn own_type_name_key(ents: &Entities, id: EntityId) -> Option<String> {
+    ents.mob(id)
+        .and_then(super::fam::village::villager::type_name_key)
 }
 
 /// `Entity.getCustomName` of any entity: a mob's, a decoration's, a boat's or a minecart's.

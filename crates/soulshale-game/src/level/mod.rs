@@ -200,6 +200,33 @@ pub struct LevelSettings {
     pub respawn_anchor_works: bool,
     /// The dimension, e.g. `minecraft:overworld`.
     pub dimension: String,
+    /// Spawn protection of this world (set by the server every tick).
+    pub spawn_protection: SpawnProtection,
+}
+
+/// `isUnderSpawnProtection` of a world: the square around the world spawn that players other
+/// than operators may not change.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpawnProtection {
+    /// Centre x, centre z and radius in blocks; `None` when it is off in this world.
+    pub area: Option<(i32, i32, i32)>,
+    /// The operators among the world's players (exempt).
+    pub operators: Vec<EntityId>,
+}
+
+impl SpawnProtection {
+    /// Whether `player` may not change the block at `pos`.
+    pub fn protects(&self, player: EntityId, pos: BlockPos) -> bool {
+        let Some((x, z, radius)) = self.area else {
+            return false;
+        };
+        if self.operators.contains(&player) {
+            return false;
+        }
+        let dx = pos.x.saturating_sub(x).saturating_abs();
+        let dz = pos.z.saturating_sub(z).saturating_abs();
+        dx.max(dz) <= radius
+    }
 }
 
 impl Default for LevelSettings {
@@ -244,6 +271,7 @@ impl Default for LevelSettings {
             mob_griefing: true,
             universal_anger: false,
             projectiles_can_break_blocks: true,
+            spawn_protection: SpawnProtection::default(),
             block_explosion_drop_decay: true,
             mob_explosion_drop_decay: true,
             players_sleeping_percentage: 100,
@@ -1249,6 +1277,15 @@ impl Level {
     #[inline]
     pub fn is_loaded(&self, pos: BlockPos) -> bool {
         self.chunks.is_accessible(pos.chunk())
+    }
+
+    /// `ServerLevel.mayInteract(player, pos)`: outside the spawn protection (unless an operator)
+    /// and inside the world border.
+    pub fn may_interact(&self, player: EntityId, pos: BlockPos) -> bool {
+        !self.settings.spawn_protection.protects(player, pos)
+            && self
+                .border
+                .is_within_bounds(f64::from(pos.x), f64::from(pos.z))
     }
 
     /// `getBrightness(LightLayer.SKY / BLOCK, pos)` as `(sky, block)`.

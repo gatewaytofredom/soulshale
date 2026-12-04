@@ -2340,14 +2340,18 @@ impl ScenarioWorld for GameWorld {
             } = &mut self.level;
             set.set(runtime, pos, forced);
         }
-        for _ in 0..SETTLE_LIMIT {
+        for round in 0..SETTLE_LIMIT {
             // The chunk system and the entity manager only: no game tick. The recorder's
             // `drainEveryTask` runs `prepareTickingChunk` too: chunks that became ticking
-            // post-process their generation before the next tick (#396).
+            // post-process their generation before the next tick (#396). Its rounds run
+            // `ServerChunkCache.tick`, which purges the `unknown` tickets each time, and it
+            // needs at least two (the unloads or loads finish after the first), so the tickets
+            // of the reads before are gone afterwards (#432).
+            self.level.chunks.purge_stale_tickets();
             self.level.tick_chunk_runtime();
             self.level.tick_entity_manager();
             self.level.post_process();
-            if self.settled() {
+            if round > 0 && self.settled() {
                 return Ok(());
             }
         }

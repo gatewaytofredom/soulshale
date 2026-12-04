@@ -42,12 +42,13 @@ pub(crate) use world16_api::PluginTickets;
 /// Priority of plugin background jobs in the compute pool (after urgent world work).
 const BACKGROUND_PRIORITY: u32 = 1 << 20;
 
-/// Loads the plugins of `dir/plugins` with the `plugins.*` settings.
+/// Loads the plugins of `dir/plugins` with the `plugins.*` settings; fails when a plugin
+/// crashed the server at the last run and `plugins.skip-crashed` is off.
 pub(crate) fn load(
     dir: &std::path::Path,
     config: &Config,
     pack: &crate::net::VanillaPack,
-) -> PluginHost {
+) -> Result<PluginHost, String> {
     let rules = &config.server.plugins;
     if rules.enabled {
         bukkit_setup::prepare(&dir.join("plugins"), &config.server.bukkit);
@@ -56,7 +57,7 @@ pub(crate) fn load(
         &dir.join("plugins"),
         Settings {
             enabled: rules.enabled,
-            safe_mode_after_crash: rules.safe_mode_after_crash,
+            skip_crashed: rules.skip_crashed,
             development: rules.development,
             pins: rules.pins.clone(),
             data_version: soulshale_data::version::DATA_VERSION,

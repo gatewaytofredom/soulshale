@@ -397,13 +397,14 @@ fn example_plugin_runs_through_the_abi() {
         &dir.join("plugins"),
         Settings {
             enabled: true,
-            safe_mode_after_crash: true,
+            skip_crashed: true,
             development: true,
             pins: String::new(),
             data_version: 1,
             server_jar: None,
         },
-    );
+    )
+    .expect("plugins load");
     assert_eq!(host.plugins(), ["hello"]);
     let server = Arc::new(FakeServer::default());
     host.set_server(Arc::clone(&server) as Arc<dyn ServerAccess>);

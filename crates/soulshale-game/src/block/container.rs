@@ -1122,6 +1122,14 @@ impl ContainerRef {
             self.set_changed(level);
             return;
         }
+        if let ContainerRef::Entity(_) = self {
+            // `ContainerEntity.removeChestVehicleItem`: chest minecarts and boats, hopper
+            // minecarts.
+            if let Some(s) = self.get_mut(level, slot) {
+                s.shrink(1);
+            }
+            return;
+        }
         let Some((p, i)) = self.locate(level, slot) else {
             return;
         };

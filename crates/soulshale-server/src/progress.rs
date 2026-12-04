@@ -888,12 +888,8 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         let level = self.world.level;
         let world = global.dimensions.world(self.world.dimension)?;
         let dimension_type = global.dimensions.kind(world).unwrap_or_default();
-        let facts = global.dimensions.facts(world);
         // `EnvironmentAttributeSystem` of the level, as `loot_cmd::with_context` reads it.
-        let can_have_weather = level.settings.has_sky_light
-            && !facts.is_some_and(|f| f.has_ceiling)
-            && global.dimensions.name(world) != Some("minecraft:the_end");
-        let weather = can_have_weather.then(|| {
+        let weather = global.dimensions.can_have_weather(world).then(|| {
             let w = level.weather();
             (w.rain(), w.thunder())
         });

@@ -134,6 +134,18 @@ impl IntProvider {
         }
     }
 
+    /// [`Self::get`] at the block `pos` of `level`, read by the interacting entity `source`.
+    pub fn get_at<R: RandomSource>(
+        &self,
+        level: &Level,
+        pos: BlockPos,
+        source: Option<EntityId>,
+        state: BlockState,
+        random: &mut R,
+    ) -> i32 {
+        self.get(Some(&ProviderSite { level, pos, source }), state, random)
+    }
+
     /// `getInt(context)` with the context's block state and random, at `site` (the origin,
     /// the interacting entity and the level that conditions of the full engine read).
     pub fn get<R: RandomSource>(
@@ -361,7 +373,7 @@ pub fn empty(
 }
 
 /// Where a provider of a block is read: the level, the block and the interacting entity.
-#[allow(missing_debug_implementations)]
+#[allow(missing_debug_implementations, reason = "Level has no Debug")]
 pub struct ProviderSite<'a> {
     pub level: &'a Level,
     pub pos: BlockPos,

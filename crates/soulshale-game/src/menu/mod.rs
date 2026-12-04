@@ -183,8 +183,18 @@ pub trait MenuSlots {
     fn max_stack(&self, slot: usize, stack: &ItemStack) -> i32 {
         self.slot_max(slot).min(item::max_stack_size(stack))
     }
-    /// `Slot.remove(amount)` (`Container.removeItem`).
+    /// The slot is in a `ResultContainer`, which always hands out its whole stack.
+    fn result_container(&self, _slot: usize) -> bool {
+        false
+    }
+    /// `Slot.remove(amount)` (`Container.removeItem`; `ResultContainer.removeItem` takes the
+    /// whole stack).
     fn remove(&mut self, slot: usize, amount: i32) -> ItemStack {
+        let amount = if self.result_container(slot) {
+            i32::MAX
+        } else {
+            amount
+        };
         let taken = self
             .item_mut(slot)
             .map(|s| s.split(amount))

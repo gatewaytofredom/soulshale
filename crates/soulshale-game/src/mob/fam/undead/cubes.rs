@@ -250,6 +250,11 @@ fn cs(m: &MobData) -> Option<&CubeState> {
     }
 }
 
+/// `getSize` of the cube mobs (`AbstractCubeMob`); `None` for other kinds.
+pub fn cube_size(m: &MobData) -> Option<i32> {
+    matches!(m.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube).then(|| size(m))
+}
+
 /// `getSize`.
 pub fn size(m: &MobData) -> i32 {
     cs(m).map_or(1, |c| c.size)

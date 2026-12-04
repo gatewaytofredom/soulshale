@@ -1152,12 +1152,12 @@ impl EnvironmentAttributes {
             .collect();
         let mut positional = 0u64;
         for map in biomes.values() {
-            for (a, _) in map.iter() {
+            for (a, _) in map {
                 positional |= float_bit(*a);
             }
         }
         for map in discrete_biomes.values() {
-            for (a, _) in map.iter() {
+            for (a, _) in map {
                 positional |= discrete_bit(*a);
             }
         }
@@ -1170,10 +1170,10 @@ impl EnvironmentAttributes {
             time_based |= float_attribute(name).map_or(0, float_bit);
         }
         for t in &compiled {
-            for (a, _) in t.tracks.iter() {
+            for (a, _) in &t.tracks {
                 time_based |= float_bit(*a);
             }
-            for (a, _) in t.discrete.iter() {
+            for (a, _) in &t.discrete {
                 time_based |= discrete_bit(*a);
             }
         }

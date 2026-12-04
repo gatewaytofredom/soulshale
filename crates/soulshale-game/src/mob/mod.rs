@@ -670,7 +670,7 @@ impl Environment {
     pub fn set_attributes(&mut self, inputs: &crate::level::attributes::LevelEnvironment) {
         use crate::environment::attr;
         let (raining, thundering) = inputs.weather.map_or((false, false), |(rain, thunder)| {
-            (rain > 0.2, thunder > 0.9)
+            (f64::from(rain) > 0.2, f64::from(thunder) > 0.9)
         });
         self.raining = raining;
         self.thundering = thundering;
@@ -1287,9 +1287,6 @@ pub fn eye_height(mob: &MobData) -> f64 {
 }
 
 fn unscaled_eye_height(mob: &MobData) -> f64 {
-    if let Some(eye) = fam::undead::zombies::baby_eye_height(mob) {
-        return f64::from(eye);
-    }
     if let Some(eye) = fam::mount::camel::eye_height(mob) {
         return f64::from(eye);
     }

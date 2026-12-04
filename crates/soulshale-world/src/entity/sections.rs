@@ -212,12 +212,41 @@ pub struct SectionIndex {
     /// The players by region of [`REGION`] sections on X and Z, in no order: who is near a
     /// position without walking the sections around it.
     player_regions: FxHashMap<(i32, i32), Vec<EntityId>>,
+    /// Entities per type in all sections, and the types with any: a typed query for types
+    /// the world has none of costs nothing.
+    totals: Vec<u32>,
+    present: KindSet,
 }
 
 /// Sections per player region on X and Z, as a shift (8 sections, 128 blocks).
 const REGION: i32 = 3;
 
 impl SectionIndex {
+    /// Whether any section holds an entity of a type in `kinds`.
+    #[inline]
+    pub(super) fn any_of(&self, kinds: &KindSet) -> bool {
+        kinds.meets(&self.present)
+    }
+
+    fn count(&mut self, kind: EntityTypeId, added: bool) {
+        let k = usize::from(kind.0);
+        if self.totals.len() <= k {
+            self.totals.resize(k + 1, 0);
+        }
+        let n = &mut self.totals[k];
+        if added {
+            *n += 1;
+            if *n == 1 {
+                self.present.insert(kind);
+            }
+        } else {
+            *n = n.saturating_sub(1);
+            if *n == 0 && k < 256 {
+                self.present.bits[k >> 6] &= !(1 << (k & 63));
+            }
+        }
+    }
+
     /// Gives back the room of emptied sections and regions.
     pub fn shrink_to_fit(&mut self) {
         self.sections.shrink_to_fit();
@@ -254,6 +283,7 @@ impl SectionIndex {
             }
             EntityClass::Other => entry.others.push(id),
         }
+        self.count(kind, true);
     }
 
     pub(super) fn remove(&mut self, section: SectionPos, class: EntityClass, id: EntityId) {
@@ -261,10 +291,11 @@ impl SectionIndex {
         let Some(entry) = self.sections.get_mut(&key) else {
             return;
         };
+        let mut removed = None;
         if let Some(index) = entry.all.iter().position(|&e| e == id) {
             entry.all.remove(index);
             entry.boxes.remove(index);
-            entry.kinds.remove(index);
+            removed = Some(entry.kinds.remove(index));
             entry.present = KindSet::default();
             for &kind in &entry.kinds {
                 entry.present.insert(kind);
@@ -296,6 +327,9 @@ impl SectionIndex {
                     self.columns.remove(&column);
                 }
             }
+        }
+        if let Some(kind) = removed {
+            self.count(kind, false);
         }
     }
 

@@ -26,6 +26,24 @@ pub struct EntityTypeInfo {
     pub track_deltas: bool,
     /// Default attribute base values: (attribute id, base value).
     pub attributes: &'static [(u16, f64)],
+    /// The passenger points of the type's dimensions (`EntityAttachment.PASSENGER`; the
+    /// fallback is the top of the box).
+    pub passenger_attachments: &'static [[f64; 3]],
+    /// The vehicle point (`EntityAttachment.VEHICLE`, the feet unless set).
+    pub vehicle_attachment: [f64; 3],
+    /// `BABY_DIMENSIONS` of the type's class, when it has its own (else a baby is the type's
+    /// dimensions at the age scale).
+    pub baby: Option<BabyDimensions>,
+}
+
+/// Own dimensions of a baby (`BABY_DIMENSIONS`) with their attachment points.
+#[derive(Debug)]
+pub struct BabyDimensions {
+    pub width: f32,
+    pub height: f32,
+    pub eye_height: f32,
+    pub passenger_attachments: &'static [[f64; 3]],
+    pub vehicle_attachment: [f64; 3],
 }
 
 /// An attribute (registry id of `minecraft:attribute`) with its default.

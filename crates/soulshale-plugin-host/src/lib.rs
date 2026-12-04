@@ -1318,8 +1318,9 @@ pub struct PluginEntry {
 pub struct Settings {
     /// Load plugins at all.
     pub enabled: bool,
-    /// Skip a plugin that crashed the server at the last run (same build).
-    pub safe_mode_after_crash: bool,
+    /// Start without a plugin that crashed the server at the last run (same build) instead of
+    /// refusing to start.
+    pub skip_crashed: bool,
     /// Development mode: `soulshale plugin reload <id>` loads a new build at runtime.
     pub development: bool,
     /// Pinned SHA-256 hashes: `id=hex,id=hex`.
@@ -1791,39 +1792,47 @@ impl PluginHost {
 
     /// Discovers, validates and loads the plugins in `dir` (normally `plugins/`), in
     /// dependency order, and calls their `load`. Failures are logged; the plugin is skipped.
-    pub fn load(dir: &Path, settings: Settings) -> PluginHost {
+    ///
+    /// Fails without loading any plugin when a plugin crashed the server at the last run (same
+    /// build) and [`Settings::skip_crashed`] is off; the error names the plugins.
+    pub fn load(dir: &Path, settings: Settings) -> Result<PluginHost, String> {
         let enabled = settings.enabled;
         let host = Self::new(dir.to_owned(), settings);
         if !enabled {
-            return host;
+            return Ok(host);
         }
         if let Err(e) = std::fs::create_dir_all(dir) {
             log::error!("Cannot create {}: {e}", dir.display());
-            return host;
+            return Ok(host);
         }
         let packages = loader::order(loader::discover(dir));
         if packages.is_empty() {
-            return host;
+            return Ok(host);
         }
         crash::install(dir);
-        let crashed = crash::read_crashed(dir);
-        let mut still_crashed = Vec::new();
+        let crashed: Vec<(String, String)> = crash::read_crashed(dir)
+            .into_iter()
+            .filter(|(id, sha)| {
+                packages
+                    .iter()
+                    .any(|p| p.manifest.id == *id && p.sha256 == *sha)
+            })
+            .collect();
+        if !crashed.is_empty() && !host.inner.settings.skip_crashed {
+            let ids: Vec<&str> = crashed.iter().map(|(id, _)| id.as_str()).collect();
+            return Err(crash::refusal(dir, &ids));
+        }
         let pins = parse_pins(&host.inner.settings.pins);
         for package in packages {
             let id = package.manifest.id.clone();
-            if let Some((_, sha)) = crashed.iter().find(|(i, _)| *i == id) {
-                if *sha == package.sha256 && host.inner.settings.safe_mode_after_crash {
-                    log::warn!(
-                        "Safe mode: plugin {id} crashed the server at the last run and is skipped \
-                         until its library changes or plugins/{} is removed",
-                        crash::CRASH_FILE
-                    );
-                    still_crashed.push((id, sha.clone()));
-                    continue;
-                }
-                if *sha == package.sha256 {
-                    log::warn!("Plugin {id} crashed the server at the last run");
-                }
+            if crashed.iter().any(|(i, _)| *i == id) {
+                log::warn!(
+                    "Skipping plugin {id}: it crashed the server at the last run \
+                     (plugins.skip-crashed = true). It is skipped until its library changes or \
+                     {} is removed",
+                    dir.join(crash::CRASH_FILE).display()
+                );
+                continue;
             }
             if let Some(pin) = pins.get(id.as_str())
                 && !pin.eq_ignore_ascii_case(&package.sha256)
@@ -1839,8 +1848,8 @@ impl PluginHost {
                 log::error!("Skipping plugin {id}: {e}");
             }
         }
-        crash::write_crashed(dir, &still_crashed);
-        host
+        crash::write_crashed(dir, &crashed);
+        Ok(host)
     }
 
     /// Loads one package and calls its `load`; the plugin's registrations are kept.

@@ -355,11 +355,13 @@ rules! {
         plugins: PluginRules = "plugins" {
             /// Load the plugins in `plugins/`.
             enabled: bool = "enabled", Setting, restart = true, vanilla = true;
-            /// After a crash inside a plugin's code (a fatal signal or a watchdog kill), skip
-            /// that plugin at the next starts until its library changes or `plugins/.crashed`
-            /// is removed, so a supervisor (Docker, systemd) brings the server back.
-            safe_mode_after_crash: bool = "safe-mode-after-crash", Setting, restart = true,
-                vanilla = true;
+            /// A crash inside a plugin's code (a fatal signal or a watchdog kill) is recorded in
+            /// `plugins/.crashed`. By default the server then refuses to start and names the
+            /// plugin, until its library changes, it is removed or `plugins/.crashed` is
+            /// deleted. `true` starts without that plugin instead (for example so a supervisor
+            /// such as Docker or systemd brings the server back), which leaves the server
+            /// running without what the plugin protects, such as anti-cheat or region checks.
+            skip_crashed: bool = "skip-crashed", Setting, restart = true, vanilla = false;
             /// Development: the console command `soulshale plugin reload <id>` loads a new
             /// build of a plugin at runtime and moves its state. Old builds stay in memory.
             /// Not for production servers.

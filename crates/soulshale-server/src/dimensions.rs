@@ -224,6 +224,15 @@ impl Dimensions {
         self.name(world).unwrap_or("minecraft:overworld")
     }
 
+    /// `Level.canHaveWeather`: the dimension type has sky light and no ceiling, and the world
+    /// is not the End. All such worlds share the server's weather timers and each of them
+    /// advances them once per tick.
+    pub fn can_have_weather(&self, world: WorldId) -> bool {
+        self.get(world).is_some_and(|d| {
+            d.facts.has_sky_light && !d.facts.has_ceiling && d.id != "minecraft:the_end"
+        })
+    }
+
     /// The key of a world's dimension type.
     pub fn kind(&self, world: WorldId) -> Option<&str> {
         self.get(world).map(|d| d.kind.as_str())

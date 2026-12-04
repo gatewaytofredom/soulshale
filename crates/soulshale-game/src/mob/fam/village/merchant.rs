@@ -668,15 +668,8 @@ fn title(m: &MobData) -> soulshale_protocol::text::Component {
     {
         return soulshale_protocol::text::Component::from_nbt(&name);
     }
-    let key = if m.kind == Kind::Villager {
-        let profession = soulshale_data::registry::VILLAGER_PROFESSION
-            .name(state(m).villager.profession)
-            .unwrap_or("minecraft:none");
-        let path = profession.strip_prefix("minecraft:").unwrap_or(profession);
-        format!("entity.minecraft.villager.{path}")
-    } else {
-        m.kind.translation_key().to_owned()
-    };
+    let key =
+        super::villager::type_name_key(m).unwrap_or_else(|| m.kind.translation_key().to_owned());
     soulshale_protocol::text::Component::translatable(key, Vec::new())
 }
 

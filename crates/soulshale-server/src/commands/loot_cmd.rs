@@ -83,11 +83,7 @@ pub(crate) fn with_context<R>(
     });
     let world = env.world;
     let dimension_type = global.dimensions.kind(world).unwrap_or_default();
-    let facts = global.dimensions.facts(world);
-    let can_have_weather = level.settings.has_sky_light
-        && !facts.is_some_and(|f| f.has_ceiling)
-        && global.dimensions.name(world) != Some("minecraft:the_end");
-    let weather = can_have_weather.then(|| {
+    let weather = global.dimensions.can_have_weather(world).then(|| {
         let w = level.weather();
         (w.rain(), w.thunder())
     });

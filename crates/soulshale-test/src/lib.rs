@@ -20,6 +20,13 @@
 //! Goldens are recorded on the pinned Vanilla jar by `cargo xtask golden regen`; intended
 //! differences are accepted with `cargo xtask golden bless <scenario>`.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test harness: a broken scenario or golden must stop the test run loudly"
+)]
+
 pub mod client_view;
 pub mod fluid_fuzz;
 pub mod fuzz;

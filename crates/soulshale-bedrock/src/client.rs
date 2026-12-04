@@ -308,6 +308,23 @@ pub fn auth_input_with_blocks(
     bp::write_auth_input(i, v, actions)
 }
 
+/// Encodes `player_auth_input` with block actions and the item interaction of a break: the
+/// block at `pos` the client sees (`block`, a Bedrock runtime id) is broken.
+pub fn auth_input_breaking(
+    i: &AuthInput,
+    v: &Version,
+    actions: &[(i32, [i32; 3], i32)],
+    pos: [i32; 3],
+    block: u32,
+) -> Vec<u8> {
+    bp::write_auth_input_with(i, v, actions, Some((2, pos, 1, 0, [0.5; 3], block)))
+}
+
+/// Bedrock runtime id of a Java block state.
+pub fn block_runtime_id(v: &Version, java_state: u16) -> u32 {
+    u32::from(v.palette.blocks().entry(u32::from(java_state)) & !crate::data::WATERLOGGED)
+}
+
 /// Encodes `inventory_transaction`: use the held item on a block face.
 pub fn use_item_on(v: &Version, pos: [i32; 3], face: u8, hotbar: i32, click: [f32; 3]) -> Vec<u8> {
     let mut out = Vec::new();
@@ -321,20 +338,7 @@ pub fn use_item_on(v: &Version, pos: [i32; 3], face: u8, hotbar: i32, click: [f3
         out.push(1);
     }
     io::write_varu32(&mut out, 0); // no actions
-    io::write_vari32(&mut out, 0); // click block
-    out.push(1); // trigger: player input
-    io::write_block_pos(&mut out, pos);
-    out.push(face);
-    io::write_vari32(&mut out, hotbar);
-    if !v.before_26_50() {
-        out.push(0); // main hand
-    }
-    out.extend_from_slice(&[0; 8]); // held item (not checked)
-    io::write_vec3(&mut out, [0.0; 3]);
-    io::write_vec3(&mut out, click);
-    io::write_varu32(&mut out, 0);
-    out.push(0);
-    out.push(0);
+    bp::write_use_item(&mut out, v, (0, pos, face, hotbar, click, 0));
     out
 }
 

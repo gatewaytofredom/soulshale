@@ -252,6 +252,12 @@ fn collides(level: &Level, b: &Aabb) -> bool {
         .with_borrow_mut(|scratch| crate::item_entity::collides_in_context(b, None, level, scratch))
 }
 
+/// `!level.noCollision(box)`: a block or an entity that can be collided with
+/// (`EntitySelector.CAN_BE_COLLIDED_WITH`: shulkers, boats) touches `b`.
+fn collides_any(level: &Level, id: EntityId, b: &Aabb) -> bool {
+    collides(level, b) || !crate::block::falling::solid_boxes(level, id, *b, Vec3::ZERO).is_empty()
+}
+
 /// The constructor's `unstuckIfPossible(size)` of an orb made inside a block: its centre
 /// moves to the nearest point where its box is free (`CollisionGetter.findFreePosition`),
 /// within half its size. Done before the orb's first tick: the spawn paths have no block
@@ -422,7 +428,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     {
         v = pushed;
     }
-    let colliding = collides(level, &aabb);
+    let colliding = collides_any(level, id, &aabb);
     if contact.eye_in_water {
         // `setUnderwaterMovement` (float constants).
         let drag = f64::from(0.99_f32);
@@ -453,7 +459,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     let mut needs_sync = false;
     if following.is_none() && colliding {
         let next = aabb.offset(v.x, v.y, v.z);
-        if collides(level, &next) {
+        if collides_any(level, id, &next) {
             let mut r = LegacyRandom::from_state(data.random_state);
             v = crate::item_entity::move_towards_closest_space(
                 pos,
@@ -480,7 +486,8 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     } else {
         v
     };
-    let movement = crate::block::falling::collide(&level.view(), aabb, delta);
+    let solid = crate::block::falling::solid_boxes(level, id, aabb, delta);
+    let movement = crate::block::falling::collide(&level.view(), aabb, delta, &solid);
     // `Entity.move` keeps the position when the collision left almost nothing of the motion.
     let moved = movement.length_sqr();
     let new_pos = if moved > 1.0e-7 || delta.length_sqr() - moved < 1.0e-7 {

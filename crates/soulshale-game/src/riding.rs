@@ -23,10 +23,13 @@ fn vehicle_attachment(ents: &Entities, passenger: EntityId, vehicle_width: f32) 
     if let Some(p) = ents.player(passenger) {
         let scale = crate::effect::attribute_map::scale_of(&p.survival.effects.modifiers);
         #[allow(clippy::cast_possible_truncation)]
+        let y = soulshale_data::entity::ids::PLAYER
+            .info()
+            .vehicle_attachment[1];
         return if scale == 1.0 {
-            0.6
+            y
         } else {
-            0.6 * f64::from(scale as f32)
+            y * f64::from(scale as f32)
         };
     }
     let Some(m) = ents.mob(passenger) else {
@@ -57,106 +60,145 @@ fn vehicle_attachment(ents: &Entities, passenger: EntityId, vehicle_width: f32) 
     }
 }
 
+/// The y of the vehicle point of a mob's dimensions (`EntityAttachment.VEHICLE`, extracted):
+/// a baby's own `BABY_DIMENSIONS`, else the type's at the age scale.
 fn unscaled_vehicle_attachment(m: &crate::mob::MobData) -> f64 {
-    // `EntityType.Builder.ridingOffset(offset)`: the vehicle attachment is `-offset`.
-    let offset = match m.kind {
-        // `Zombie.BABY_DIMENSIONS` attaches at 0.1875 (husks, drowned, zombie villagers and
-        // zombified piglins share it).
-        Kind::Zombie
-        | Kind::Husk
-        | Kind::Drowned
-        | Kind::ZombieVillager
-        | Kind::ZombifiedPiglin
-            if m.baby =>
-        {
-            return f64::from(0.1875_f32);
-        }
-        Kind::Zombie
-        | Kind::Husk
-        | Kind::Drowned
-        | Kind::ZombieVillager
-        | Kind::ZombifiedPiglin
-        | Kind::Skeleton
-        | Kind::Stray
-        | Kind::Bogged
-        | Kind::Parched
-        | Kind::Piglin
-        | Kind::PiglinBrute => -0.7_f32,
-        Kind::Evoker | Kind::Illusioner | Kind::Pillager | Kind::Vindicator => -0.6,
-        Kind::WitherSkeleton => -0.875,
-        Kind::Giant => -3.75,
-        Kind::Phantom => -0.125,
-        Kind::Allay | Kind::Vex => 0.04,
-        Kind::Ghast | Kind::HappyGhast => 0.5,
-        _ => 0.0,
+    let info = m.kind.type_id().info();
+    match (&info.baby, m.baby) {
+        (Some(b), true) => b.vehicle_attachment[1],
+        (None, true) => info.vehicle_attachment[1] * f64::from(age_scale(m)),
+        _ => info.vehicle_attachment[1],
+    }
+}
+
+/// `getAgeScale` (of the kinds without own `BABY_DIMENSIONS` and of camels).
+fn age_scale(m: &crate::mob::MobData) -> f32 {
+    match m.kind {
+        _ if !m.baby => 1.0,
+        Kind::Camel | Kind::CamelHusk => 0.6,
+        _ => 0.5,
+    }
+}
+
+/// The passenger point `index` of a mob's dimensions (`dimensions.attachments()`, clamped like
+/// `getClamped`), unrotated: the extracted points of a baby's own `BABY_DIMENSIONS`, else the
+/// type's at the age scale, then at the `minecraft:scale` attribute. `height` is the box height
+/// now: a fallback point (the top of the box) follows a box that changes with the mob's state.
+pub(crate) fn mob_passenger_point(m: &crate::mob::MobData, index: usize, height: f32) -> Vec3 {
+    let info = m.kind.type_id().info();
+    let attr = crate::effect::attribute_map::scale_of(&m.effects.modifiers);
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "Vanilla computes this value as a float"
+    )]
+    let attr = f64::from(attr as f32);
+    // `AbstractChestedHorse.babyDimensions`: one point at the adult's height plus 1/32, 5/16
+    // behind, at half size.
+    if m.baby && matches!(m.kind, Kind::Donkey | Kind::Mule) {
+        let p = Vec3::new(0.0, f64::from(info.height + 0.031_25), -0.3125) * 0.5;
+        return p * attr;
+    }
+    let (list, factor, box_height) = match (&info.baby, m.baby) {
+        (Some(b), true) => (b.passenger_attachments, 1.0, b.height),
+        (None, true) => (
+            info.passenger_attachments,
+            f64::from(age_scale(m)),
+            info.height,
+        ),
+        _ => (info.passenger_attachments, 1.0, info.height),
     };
-    -f64::from(offset)
+    let Some(p) = list.get(index.min(list.len().saturating_sub(1))) else {
+        return Vec3::new(0.0, f64::from(height), 0.0);
+    };
+    if list.len() == 1 && p[0] == 0.0 && p[2] == 0.0 && p[1] == f64::from(box_height) {
+        return Vec3::new(0.0, f64::from(height), 0.0);
+    }
+    let p = Vec3::new(p[0], p[1], p[2]);
+    let p = if factor == 1.0 { p } else { p * factor };
+    if attr == 1.0 { p } else { p * attr }
 }
 
-/// The z of a living vehicle's passenger attachment (`passengerAttachments(new Vec3(0, y,
-/// z))`), before the baby scale.
-fn mob_passenger_z(kind: Kind) -> f64 {
-    match kind {
-        Kind::Llama | Kind::TraderLlama => -0.3,
-        Kind::Fox | Kind::Frog | Kind::Turtle => -0.25,
-        Kind::Chicken => -0.1,
-        Kind::Ravager | Kind::Wolf => -0.0625,
-        _ => 0.0,
+/// `Vec3.yRot(-yRot * PI / 180)` of an attachment point (`EntityAttachments.transformPoint`).
+fn turn_point(p: Vec3, y_rot: f32) -> Vec3 {
+    if p.x == 0.0 && p.z == 0.0 {
+        return p;
     }
+    let angle = f64::from(-y_rot * (std::f32::consts::PI / 180.0));
+    let cos = f64::from(soulshale_base::math::cos(angle));
+    let sin = f64::from(soulshale_base::math::sin(angle));
+    Vec3::new(p.x * cos + p.z * sin, p.y, p.z * cos - p.x * sin)
 }
 
-/// `getPassengerAttachmentPoint` of a living vehicle (`passengerAttachments`), scaled for
-/// babies.
-pub(crate) fn mob_passenger_height(kind: Kind, height: f32) -> f64 {
-    match kind {
-        Kind::Pig => f64::from(0.868_75_f32),
-        Kind::Zombie => f64::from(2.0125_f32),
-        Kind::Spider => f64::from(0.765_f32),
-        Kind::Cow => f64::from(1.368_75_f32),
-        Kind::Sheep => f64::from(1.2375_f32),
-        Kind::Chicken => 0.7,
-        Kind::Enderman => f64::from(2.806_25_f32),
-        Kind::Horse => f64::from(1.443_75_f32),
-        Kind::Donkey => f64::from(1.1125_f32),
-        Kind::Mule => f64::from(1.2125_f32),
-        Kind::SkeletonHorse | Kind::ZombieHorse => f64::from(1.318_75_f32),
-        Kind::Llama | Kind::TraderLlama => 1.37,
-        Kind::Wolf => 0.818_75,
-        Kind::Cat => f64::from(0.5125_f32),
-        Kind::Ocelot => f64::from(0.6375_f32),
-        Kind::Parrot => f64::from(0.4625_f32),
-        Kind::Fox => 0.6375,
-        // `getBodyAnchorAnimationYOffset` of a standing camel: its height less 0.375.
-        Kind::Camel | Kind::CamelHusk => f64::from(height) - 0.375,
-        Kind::HappyGhast => 4.0,
-        Kind::Nautilus | Kind::ZombieNautilus => f64::from(1.1375_f32),
-        Kind::Drowned | Kind::Piglin | Kind::PiglinBrute => f64::from(2.0125_f32),
-        Kind::Husk => f64::from(2.075_f32),
-        Kind::ZombieVillager => f64::from(2.125_f32),
-        Kind::ZombifiedPiglin
-        | Kind::Evoker
-        | Kind::Illusioner
-        | Kind::Pillager
-        | Kind::Vindicator => 2.0,
-        Kind::Witch => f64::from(2.2625_f32),
-        // `passengerAttachments(new Vec3(...))`: a double.
-        Kind::Ravager => 2.2625,
-        Kind::ElderGuardian => f64::from(2.350_625_f32),
-        Kind::Guardian => f64::from(0.975_f32),
-        Kind::Endermite | Kind::Silverfish => f64::from(0.2375_f32),
-        Kind::EnderDragon => 3.0,
-        Kind::Frog => 0.375,
-        Kind::Ghast => f64::from(4.0625_f32),
-        Kind::Goat => f64::from(1.1125_f32),
-        Kind::Hoglin | Kind::Zoglin => f64::from(1.493_75_f32),
-        Kind::Mooshroom => f64::from(1.368_75_f32),
-        Kind::Phantom => f64::from(0.3375_f32),
-        Kind::Sniffer => f64::from(2.093_75_f32),
-        Kind::Turtle => 0.55625,
-        Kind::Vex => f64::from(0.7375_f32),
-        Kind::Warden => f64::from(3.15_f32),
-        _ => f64::from(height),
+/// `Camel.getPassengerAttachmentPoint`: the front seat (the driver) half a block ahead, a
+/// second rider 0.7 behind (animals 0.2 further ahead), at the body anchor's height.
+fn camel_passenger_point(
+    m: &crate::mob::MobData,
+    index: usize,
+    count: usize,
+    animal: bool,
+    height: f32,
+    scale: f32,
+    now: i64,
+) -> Vec3 {
+    use crate::mob::fam::mount::camel;
+    let driver = index == 0;
+    let mut offset = 0.5_f32;
+    // `getBodyAnchorAnimationYOffset(driver, 0, dimensions, scale)`.
+    let mut base = f64::from(height) - if m.baby { 0.093_75 } else { 0.375 };
+    let sitting_difference = scale * 1.43;
+    let vertical_drop = sitting_difference - scale * 0.2;
+    let bottom = sitting_difference - vertical_drop;
+    let transition = camel::in_pose_transition(m, now);
+    let sitting = camel::is_sitting(m);
+    if transition {
+        let (duration, half, flex_offset) = match (sitting, driver) {
+            (true, true) => (40.0_f32, 28.0_f32, 0.5_f32),
+            (true, false) => (40.0, 28.0, 0.1),
+            (false, true) => (52.0, 24.0, 0.6),
+            (false, false) => (52.0, 32.0, 0.35),
+        };
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "Vanilla casts the pose time to float as well"
+        )]
+        let time = (camel::pose_time(m, now) as f32).clamp(0.0, duration);
+        let first = time < half;
+        let part = if first {
+            time / half
+        } else {
+            (time - half) / (duration - half)
+        };
+        let flex = sitting_difference - flex_offset * vertical_drop;
+        let lerp = |a: f32, b: f32| a + part * (b - a);
+        base += f64::from(if sitting {
+            if first {
+                lerp(sitting_difference, flex)
+            } else {
+                lerp(flex, bottom)
+            }
+        } else if first {
+            lerp(bottom - sitting_difference, bottom - flex)
+        } else {
+            lerp(bottom - flex, 0.0)
+        });
     }
+    if sitting && !transition {
+        base += f64::from(bottom);
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "Vanilla computes this value as a float"
+    )]
+    let y = f64::from(base as f32);
+    if count > 1 {
+        if !driver {
+            offset = -0.7;
+        }
+        if animal {
+            offset += 0.2;
+        }
+    }
+    Vec3::new(0.0, y, f64::from(offset * scale))
 }
 
 /// Sends `set_passengers` of `vehicle` to the players that see it.
@@ -987,6 +1029,7 @@ fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId
     let height = v.dims().height;
     let v_width = v.dims().width;
     let count = list.len();
+    let now = ents.game_time;
     // `AbstractHorse.positionRider`: living passengers turn their body with the horse.
     let horse_body_rot = ents
         .mob(vehicle)
@@ -1004,36 +1047,28 @@ fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId
         } else if ents.minecart(vehicle).is_some() {
             Vec3::new(0.0, crate::minecart::passenger_height(ents, p), 0.0)
         } else if let Some(m) = ents.mob(vehicle) {
-            let scale = if m.baby { 0.5 } else { 1.0 };
-            // The `minecraft:scale` attribute: the dimensions carry it already, the fixed
-            // attachments are scaled with it.
+            // `getScale() * getAgeScale()`.
             let attr = crate::effect::attribute_map::scale_of(&m.effects.modifiers);
-            let h = mob_passenger_height(m.kind, height);
             #[allow(clippy::cast_possible_truncation)]
-            let base = if attr == 1.0 || h != mob_passenger_height(m.kind, height + 1.0) {
-                Vec3::new(0.0, h * scale, 0.0)
-            } else {
-                Vec3::new(0.0, h * f64::from(scale as f32 * attr as f32), 0.0)
-            };
-            // The passenger point's z (behind the centre for llamas, wolves, ravagers, ...),
-            // turned with the vehicle (`EntityAttachments.getClamped`: `yRot(-yRot)`).
-            let z = mob_passenger_z(m.kind) * scale;
-            let behind = if z == 0.0 {
-                Vec3::ZERO
-            } else {
-                let angle = -y_rot * (std::f32::consts::PI / 180.0);
+            let scale = attr as f32 * age_scale(m);
+            if matches!(m.kind, Kind::Camel | Kind::CamelHusk) {
+                let animal = ents.store.get(p).is_some_and(|e| is_animal(e.kind()));
+                let point = camel_passenger_point(m, i, count, animal, height, scale, now);
+                turn_point(point, y_rot)
+            } else if let Some(size) = crate::mob::fam::undead::cubes::cube_size(m) {
+                // `AbstractCubeMob.getPassengerAttachmentPoint`.
                 Vec3::new(
-                    z * f64::from(soulshale_base::math::sin(f64::from(angle))),
                     0.0,
-                    z * f64::from(soulshale_base::math::cos(f64::from(angle))),
+                    f64::from(height) - 0.015_625 * f64::from(size) * f64::from(scale),
+                    0.0,
                 )
-            };
-            if crate::mob::fam::companion::is_horse(m.kind) {
-                #[allow(clippy::cast_possible_truncation)]
-                let s = scale as f32;
-                base + behind + crate::mob::fam::companion::horse::rearing_offset(m, y_rot, s)
             } else {
-                base + behind
+                let base = turn_point(mob_passenger_point(m, i, height), y_rot);
+                if crate::mob::fam::companion::is_horse(m.kind) {
+                    base + crate::mob::fam::companion::horse::rearing_offset(m, y_rot, scale)
+                } else {
+                    base
+                }
             }
         } else {
             Vec3::new(0.0, f64::from(height), 0.0)

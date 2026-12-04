@@ -578,7 +578,10 @@ impl Session {
         if let Some(actor) =
             crate::blockentity::translate(pos, state, Some(&nbt), self.version.palette)
         {
-            self.send(id::BLOCK_ACTOR_DATA, &bp::block_actor_data(pos, &actor));
+            let body = bp::block_actor_data(pos, &actor);
+            self.send(id::BLOCK_ACTOR_DATA, &body);
+            self.predictions
+                .remember_actor(crate::chunk::Actor { pos, state, body });
         }
     }
 

@@ -690,6 +690,12 @@ impl MenuSlots for ContainerView<'_> {
         {
             return self.merchant_remove(i, amount);
         }
+        // `ResultContainer.removeItem`: the whole stack, whatever the amount.
+        let amount = if self.result_container(slot) {
+            i32::MAX
+        } else {
+            amount
+        };
         let taken = self
             .item_mut(slot)
             .map(|s| s.split(amount))
@@ -1055,7 +1061,22 @@ impl MenuSlots for ContainerView<'_> {
         !((self.menu.kind == MenuKind::Crafting && slot == 0)
             || self.menu.kind == MenuKind::Merchant
             || (self.menu.kind == MenuKind::Stonecutter && slot == 1)
-            || (self.menu.kind == MenuKind::CartographyTable && slot == 2))
+            || (self.menu.kind == MenuKind::CartographyTable && slot == 2)
+            || (self.menu.kind == MenuKind::Smithing && slot == 3))
+    }
+
+    fn result_container(&self, slot: usize) -> bool {
+        // `ResultContainer`: the crafting table, the stonecutter, the grindstone, the
+        // cartography table, the anvil and the smithing table (the loom's output is a
+        // `SimpleContainer`).
+        let Some(Source::Container(i)) = self.menu.source(slot) else {
+            return false;
+        };
+        match self.menu.kind {
+            MenuKind::Crafting => i == 0,
+            MenuKind::Loom => false,
+            kind => super::workstation::result_slot(kind) == Some(i),
+        }
     }
 
     fn inventory(&mut self) -> &mut PlayerInventory {

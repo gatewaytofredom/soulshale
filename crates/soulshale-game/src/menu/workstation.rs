@@ -142,7 +142,7 @@ fn hover_name(stack: &ItemStack) -> String {
     let decode = |bytes: &[u8]| {
         Component::decode_limited(&mut Reader::new(bytes), 2_097_152)
             .ok()
-            .map(|c| c.to_string_in(&crate::player::play::translate))
+            .map(|c| c.to_string_in(&crate::player::language::translate))
     };
     if let Some(name) = stack.component(components::CUSTOM_NAME).and_then(decode) {
         return name;

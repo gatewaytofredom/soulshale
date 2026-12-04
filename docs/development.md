@@ -39,7 +39,7 @@ conflicts:
 | Command | What |
 |---|---|
 | `cargo fmt --all` | Format. |
-| `cargo clippy --workspace --all-targets -- -D warnings` | Lints; CI fails on any warning. |
+| `cargo xtask lints` | Clippy with the clean-code ratchet: CI fails on any warning beyond `lint-baseline.toml` (see CONTRIBUTING.md). |
 | `cargo nextest run` | Tests (`.config/nextest.toml`; no fail-fast). |
 | `cargo nextest run --run-ignored all` | Including the bulk tests that CI runs nightly. |
 | `cargo test --doc` | Doc tests (nextest does not run them). |
@@ -508,7 +508,7 @@ or "Windows SDK Signing Tools for Desktop Apps" in the Visual Studio Installer).
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and pull request: format, clippy, cargo-deny, the
+`.github/workflows/ci.yml` runs on every push and pull request: format, clippy (`cargo xtask lints`), cargo-deny, the
 doc tests with the codegen, egg and golden checks, and the tests in four jobs, all in parallel
 with Rust and toolchain caches written by `dev`. The tests are split by crate: the world
 generation goldens (`-p soulshale-worldgen`), the game and world crates (`-p soulshale-game -p

@@ -100,7 +100,8 @@ impl Level {
         let p = BlockPos::containing(pos.x, pos.y, pos.z);
         let id = self.noise_biome(p);
         let climate_name = self.climate().map(|c| c.biomes.get(id).name.as_str());
-        let name = climate_name.or_else(|| crate::mob::spawn::biome_name(id));
+        let name =
+            climate_name.or_else(|| Some(&*crate::mob::spawn::INSTALLED.get()?.biome(id)?.name));
         crate::player::play::with_game_data(|data| {
             let data = data?;
             Some(

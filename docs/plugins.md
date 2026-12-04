@@ -177,8 +177,13 @@ and transactions around knockback.
   `soulshale plugin reload <id>` loads a new build at runtime. The old build stays in memory;
   `Plugin::save_state` and `restore_state` move the state across. Not for production servers.
 - **Crash safety:** a crash inside a plugin's code (a fatal signal or a watchdog kill) is
-  written to `plugins/.crashed`, and the plugin is skipped at the next starts until its library
-  changes or that file is removed (`plugins.safe-mode-after-crash`).
+  logged with the plugin's name and written to `plugins/.crashed`. At the next start the server
+  refuses to start and names the plugin, so it never runs without, for example, its anti-cheat
+  or region protection. Update or fix the plugin (a changed library is loaded again), remove it,
+  or delete `plugins/.crashed` to try it again. To start without the crashed plugin instead (for
+  example so Docker or systemd brings the server back on its own), set
+  `plugins.skip-crashed = true`: the plugin is then skipped until its library changes or that
+  file is removed.
 - **Pinning:** `plugins.pins = "id=sha256,..."` refuses libraries with another hash.
 - Plugins are trusted code with the server's rights; install only plugins you trust.
 

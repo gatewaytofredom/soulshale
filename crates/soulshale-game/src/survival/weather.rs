@@ -161,14 +161,14 @@ impl LevelWeather {
         self.thunder_level * self.rain_level
     }
 
-    /// `isRaining`.
+    /// `isRaining`. Vanilla compares with the double `0.2`, which the float `0.2` exceeds.
     pub fn is_raining(&self) -> bool {
-        self.rain_level > 0.2
+        f64::from(self.rain()) > 0.2
     }
 
-    /// `isThundering`.
+    /// `isThundering` (compared with the double `0.9`, like Vanilla).
     pub fn is_thundering(&self) -> bool {
-        self.thunder() > 0.9
+        f64::from(self.thunder()) > 0.9
     }
 
     /// `advanceWeatherCycle`: advances the shared timers (when `advance` is set) and this
