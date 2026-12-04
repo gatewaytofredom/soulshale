@@ -1154,7 +1154,7 @@ impl Connection {
                     },
                 );
             }
-            ServerboundPlay::CustomPayload(p) if p.channel.namespace() != "minecraft" => {
+            ServerboundPlay::CustomPayload(p) if p.channel.is_plugin_channel() => {
                 self.admin(AdminRequest::PluginMessage {
                     channel: p.channel.as_str().to_owned(),
                     data: p.data.0,
@@ -1304,7 +1304,7 @@ impl Connection {
         let Some(level) = level.level_mut() else {
             return;
         };
-        if actor.game_mode == soulshale_config::GameMode::Spectator {
+        if actor.game_mode == soulshale_config::GameMode::Spectator || actor.dead {
             crate::menu::container::with_view(inventory, level, actor.pos, None, None, |view| {
                 crate::menu::send_all(view, sink);
             });
@@ -1714,7 +1714,7 @@ impl Connection {
             return;
         }
         let sink = self.sink.as_ref();
-        if play.actor.game_mode == soulshale_config::GameMode::Spectator {
+        if play.actor.game_mode == soulshale_config::GameMode::Spectator || play.actor.dead {
             play.inventory.send_all(sink);
             return;
         }

@@ -254,7 +254,11 @@ fn calculate_state(
                 continue;
             };
             let current = level.block(test);
-            if current.is(ids::TRIPWIRE) || current.is(ids::TRIPWIRE_HOOK) {
+            // A hook that took the place of a string gets the string back over it, so the
+            // string is duplicated; the `string-duplication` rule (D1) keeps that Vanilla's.
+            let over_hook =
+                current.is(ids::TRIPWIRE_HOOK) && level.settings.exploits.string_duplication;
+            if current.is(ids::TRIPWIRE) || over_hook {
                 level.set_block_and_update(test, wire.set_flag("attached", attached));
             }
         }

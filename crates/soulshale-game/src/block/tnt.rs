@@ -221,18 +221,26 @@ pub fn insecure_uuid() -> u128 {
 }
 
 /// The state a piston moves for a pushed block (`PistonBaseBlock.moveBlocks` puts the state it
-/// read before the move into the moving block entity). With the `tnt-duplication` rule off, TNT
-/// that was primed while the structure moved (its position no longer holds TNT) moves as air,
-/// so the moving piston does not bring back a copy of it.
+/// read before the move into the moving block entity, even when the block is gone by then).
+/// With the `tnt-duplication`, `carpet-duplication` or `rail-duplication` rule off, a TNT,
+/// carpet or rail block that left its position while the structure moved (primed, or popped
+/// off because its support became a moving piston) moves as air, so the moving piston does not
+/// bring back a copy of it.
 ///
 /// `cached` is the state read before the move (`toPushShapes.get(i)`), `current` the state read
 /// at the same position in the move loop.
 pub fn piston_moved_state(level: &Level, cached: BlockState, current: BlockState) -> BlockState {
-    if level.settings.exploits.tnt_duplication || !cached.is(ids::TNT) || current.is(ids::TNT) {
-        cached
-    } else {
-        BlockState::AIR
+    if cached.block() == current.block() {
+        return cached;
     }
+    let exploits = &level.settings.exploits;
+    let allowed = match class_of_block(cached.block()) {
+        _ if cached.is(ids::TNT) => exploits.tnt_duplication,
+        Class::Carpet | Class::MossyCarpet => exploits.carpet_duplication,
+        Class::Rail | Class::PoweredRail | Class::DetectorRail => exploits.rail_duplication,
+        _ => true,
+    };
+    if allowed { cached } else { BlockState::AIR }
 }
 
 /// `PrimedTnt.tick`.

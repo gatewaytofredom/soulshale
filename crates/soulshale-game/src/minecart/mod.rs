@@ -712,8 +712,31 @@ pub fn hurt(
     if destroy {
         destroy_minecart(ents, env, cx, id, &source);
     } else if creative {
+        // `discard` → `remove(DISCARDED)`: a container minecart drops its contents.
+        let pos = ents.store.get(id).map(|e| e.pos());
+        let taken = ents
+            .minecart_mut(id)
+            .map(|m| (std::mem::take(&mut m.items), m.loot_table.take()));
         crate::riding::eject_passengers(ents, env, id);
         discard(cx, id);
+        if let (Some(pos), Some((items, loot))) = (pos, taken)
+            && !items.is_empty()
+        {
+            match loot {
+                Some((table, seed)) => {
+                    cx.actions
+                        .push(WorldAction::DestroyLootVehicle(Box::new(LootVehicleDrop {
+                            pos,
+                            table,
+                            seed,
+                            slots: items.len(),
+                            drop: None,
+                            entity_drops: false,
+                        })));
+                }
+                None => drop_contents(env, pos, &items),
+            }
+        }
     }
     true
 }

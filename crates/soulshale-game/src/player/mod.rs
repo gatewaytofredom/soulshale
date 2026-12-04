@@ -161,6 +161,22 @@ impl sink::PacketSink for NoSink {
 }
 
 impl PlayerData {
+    /// `restoreFrom` after a death, with `keep_rule` the `keepInventory` game rule (a plugin's
+    /// choice at death wins, spectators always keep). Without keeping, the new player starts
+    /// empty (no `transferInventoryXpAndScore`), also of what reached the inventory on the
+    /// death screen.
+    pub fn restore_after_death(&mut self, keep_rule: bool) {
+        let keep = self.survival.keep_inventory_override.unwrap_or(keep_rule)
+            || self.game_mode == GameMode::Spectator;
+        if !keep {
+            let inventory = &mut self.inventory;
+            inventory.items.fill(crate::item::ItemStack::EMPTY);
+            inventory.armor.fill(crate::item::ItemStack::EMPTY);
+            inventory.offhand = crate::item::ItemStack::EMPTY;
+        }
+        self.survival = self.survival.respawned(keep);
+    }
+
     /// The data of no player, to hold a player's row while its own data is out (see
     /// [`crate::survival::player::PlayerLend`]); nobody reads it.
     pub fn placeholder() -> PlayerData {
