@@ -41,6 +41,17 @@ pub trait LiveLevel {
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>);
 }
 
+/// The chunks beyond the region a features step may still read: Vanilla's step requires the
+/// chunks up to [`FAR_RADIUS`] away at `structure_starts` and reads their blocks as they are,
+/// e.g. a structure piece whose processors look at the whole piece (#607).
+pub trait FarBlocks {
+    /// The block at `pos` (in a chunk outside the region), `None` if that chunk is not there.
+    fn far_block(&self, pos: BlockPos) -> Option<BlockState>;
+}
+
+/// How far (chessboard distance in chunks) a features step reads ([`FarBlocks`]).
+pub const FAR_RADIUS: i32 = 8;
+
 /// The chunks around a centre chunk during the features stage, with Vanilla's
 /// `WorldGenRegion` semantics: reads anywhere in the region, writes within the write radius,
 /// `VOID_AIR` outside the build height.
@@ -67,6 +78,8 @@ pub struct WorldGenRegion<'a> {
     live: Option<Box<dyn LiveLevel + 'a>>,
     /// Scratch list of the live world's changes.
     live_changes: Vec<(BlockPos, BlockState)>,
+    /// The chunks up to [`FAR_RADIUS`] away, for reads.
+    far: Option<&'a dyn FarBlocks>,
 }
 
 impl<'a> WorldGenRegion<'a> {
@@ -105,7 +118,13 @@ impl<'a> WorldGenRegion<'a> {
             journal: None,
             live: None,
             live_changes: Vec::new(),
+            far: None,
         }
+    }
+
+    /// Lets block and height reads beyond the region go to `far` (see [`FarBlocks`]).
+    pub fn set_far_blocks(&mut self, far: Option<&'a dyn FarBlocks>) {
+        self.far = far;
     }
 
     /// Records every following successful `setBlock` (`/place` replays them on a live world).
@@ -221,6 +240,15 @@ impl<'a> WorldGenRegion<'a> {
 
     #[inline]
     fn index(&self, chunk_x: i32, chunk_z: i32) -> usize {
+        match self.slot(chunk_x, chunk_z) {
+            Some(index) => index,
+            None => self.unavailable(chunk_x, chunk_z),
+        }
+    }
+
+    /// The index of chunk `(chunk_x, chunk_z)` in [`Self::chunks`], `None` outside the region.
+    #[inline]
+    fn slot(&self, chunk_x: i32, chunk_z: i32) -> Option<usize> {
         let side = (2 * self.radius + 1) as u32;
         let column = chunk_x
             .wrapping_sub(self.center.x)
@@ -228,10 +256,38 @@ impl<'a> WorldGenRegion<'a> {
         let row = chunk_z
             .wrapping_sub(self.center.z)
             .wrapping_add(self.radius) as u32;
-        if column >= side || row >= side {
-            self.unavailable(chunk_x, chunk_z);
+        (column < side && row < side).then(|| (row * side + column) as usize)
+    }
+
+    /// A block of a chunk outside the region ([`FarBlocks`]); like Vanilla, the request fails
+    /// beyond [`FAR_RADIUS`] or without the chunk.
+    #[cold]
+    #[inline(never)]
+    fn far_block(&self, pos: BlockPos) -> BlockState {
+        let (chunk_x, chunk_z) = (pos.x >> 4, pos.z >> 4);
+        let distance = (chunk_x - self.center.x)
+            .abs()
+            .max((chunk_z - self.center.z).abs());
+        match self.far.filter(|_| distance <= FAR_RADIUS) {
+            Some(far) => far
+                .far_block(pos)
+                .unwrap_or_else(|| self.unavailable(chunk_x, chunk_z)),
+            None => self.unavailable(chunk_x, chunk_z),
         }
-        (row * side + column) as usize
+    }
+
+    /// `getHeight(type, x, z)` of a chunk outside the region: what `ProtoChunk.getHeight` primes
+    /// from the blocks.
+    #[cold]
+    #[inline(never)]
+    fn far_height(&self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
+        (self.min_y..=self.max_y())
+            .rev()
+            .find(|&y| {
+                let state = self.far_block(BlockPos::new(x, y, z));
+                kind.matches(soulshale_chunk::facts::block_flags(state.0))
+            })
+            .map_or(self.min_y, |y| y + 1)
     }
 
     #[cold]
@@ -285,7 +341,10 @@ impl<'a> WorldGenRegion<'a> {
     /// `getBlockState(pos)`.
     #[inline]
     pub fn block(&self, pos: BlockPos) -> BlockState {
-        self.chunk(pos).block_or_void(pos.x, pos.y, pos.z)
+        match self.slot(pos.x >> 4, pos.z >> 4) {
+            Some(index) => self.chunks[index].block_or_void(pos.x, pos.y, pos.z),
+            None => self.far_block(pos),
+        }
     }
 
     /// `getFluidState(pos)`.
@@ -308,9 +367,12 @@ impl<'a> WorldGenRegion<'a> {
 
     /// `getHeight(type, x, z)`: the first free Y above the highest matching block.
     pub fn height_at(&self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
-        self.chunk(BlockPos::new(x, 0, z))
-            .heightmap(kind, (x & 15) as usize, (z & 15) as usize)
-            + 1
+        match self.slot(x >> 4, z >> 4) {
+            Some(index) => {
+                self.chunks[index].heightmap(kind, (x & 15) as usize, (z & 15) as usize) + 1
+            }
+            None => self.far_height(kind, x, z),
+        }
     }
 
     /// `getHeightmapPos(type, pos)`.

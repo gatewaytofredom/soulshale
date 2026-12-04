@@ -879,7 +879,17 @@ impl FeatureSet {
         let mut indices: Vec<i32> = Vec::new();
         let generation_steps = DECORATION_STEPS.max(self.steps.len());
         for step in 0..generation_steps {
-            structures(level, &mut random, decoration_seed, step);
+            let placed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                structures(level, &mut random, decoration_seed, step);
+            }));
+            if let Err(payload) = placed {
+                log::error!(
+                    "Structure pieces of decoration step {step} failed in chunk {}, {}; the chunk goes on without them: {}",
+                    center.x,
+                    center.z,
+                    panic_message(payload.as_ref())
+                );
+            }
             if !features {
                 continue;
             }
@@ -904,8 +914,35 @@ impl FeatureSet {
                     env: &self.env,
                     random: &mut random,
                 };
-                place_placed(&mut ctx, id, origin, Some(id));
+                // Vanilla stops the server when a feature fails (a data pack feature reaching
+                // outside the region, #607); here the chunk goes on without that feature.
+                let placed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    place_placed(&mut ctx, id, origin, Some(id));
+                }));
+                if let Err(payload) = placed {
+                    log::error!(
+                        "Feature {} failed in chunk {}, {}; the chunk goes on without it: {}",
+                        self.env
+                            .registry
+                            .placed(id)
+                            .name
+                            .as_deref()
+                            .unwrap_or("(inline)"),
+                        center.x,
+                        center.z,
+                        panic_message(payload.as_ref())
+                    );
+                }
             }
         }
     }
+}
+
+/// The message of a caught panic.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_owned())
 }
