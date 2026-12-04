@@ -105,6 +105,10 @@ impl EntityFlags {
     /// players (a happy ghast's still timeout starting): the tracker sends the absolute
     /// position and moves its base there.
     pub const POSITION_SYNC: EntityFlags = EntityFlags(1 << 21);
+    /// A player in spectator mode: only spectators track it (`ServerPlayer.broadcastToPlayer`).
+    pub const SPECTATOR: EntityFlags = EntityFlags(1 << 22);
+    /// A spectator whose camera is another entity: no one tracks it.
+    pub const CAMERA_ELSEWHERE: EntityFlags = EntityFlags(1 << 23);
 
     /// Shared flag `FLAG_ONFIRE`.
     pub const ON_FIRE: EntityFlags = EntityFlags(1 << 8);

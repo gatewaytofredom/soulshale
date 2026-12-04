@@ -171,6 +171,11 @@ impl ActiveEffects {
         std::mem::take(&mut self.dirty)
     }
 
+    /// `updateEffectVisibility`: the synched effect data is refreshed with the next sync.
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
     fn add_modifiers(&mut self, instance: &EffectInstance) {
         let factor = f64::from(instance.amplifier()) + 1.0;
         for t in instance.effect.info().modifiers {

@@ -19,8 +19,9 @@
 //! - `abilities <flags> <flying speed> <walking speed>`, `held <slot>`, `slot <slot> <item>
 //!   <count>` (`inv:<i>` of `set_player_inventory`, `<container>:<i>` of the container
 //!   packets), `attr <attribute> <value>` (the player's own attributes from
-//!   `update_attributes`: the value the client computes from base and modifiers, 4 decimals):
-//!   the state after the tick where it changed.
+//!   `update_attributes`: the value the client computes from base and modifiers, 4 decimals,
+//!   once it differs from the type's default; `attr <type> <attribute> <value>` for another
+//!   entity's, both with `client_attributes`): the state after the tick where it changed.
 //! - `<packet> <body hex>`: the scoreboard and team packets as sent (`set_objective`,
 //!   `set_display_objective`, `set_score`, `reset_score`, `set_player_team`);
 //!   `map_item_data <bytes> <hash>`: a map update by its size and FNV-1a hash of its body.
@@ -466,9 +467,17 @@ impl ClientView {
             Ok(f64::from_be_bytes(b.try_into().map_err(|_| "f64")?))
         };
         let entity = r.varint().map_err(e)?;
-        if Some(entity) != self.own_id {
-            return Ok(());
-        }
+        // An attribute counts once it differs from the type's default the client starts with
+        // (Vanilla flushes the defaults dirty since creation with the first entity data);
+        // another entity's as `<type> <attribute>`.
+        let (kind, other) = if Some(entity) == self.own_id {
+            ("minecraft:player".to_owned(), false)
+        } else {
+            let Some(kind) = self.entities.get(&entity) else {
+                return Ok(());
+            };
+            (kind.clone(), true)
+        };
         let count = r.varint().map_err(e)?;
         for _ in 0..count {
             let id = r.varint().map_err(e)?;
@@ -502,7 +511,22 @@ impl ClientView {
                 .ok()
                 .and_then(|i| soulshale_data::entity::ATTRIBUTES.get(i))
                 .map_or_else(|| format!("?{id}"), |a| a.name.to_owned());
-            self.attributes.insert(name, format!("{:.4}", result + 0.0));
+            let key = if other {
+                format!("{kind} {name}")
+            } else {
+                name
+            };
+            let default = soulshale_data::registry::ENTITY_TYPE
+                .id(&kind)
+                .zip(u8::try_from(id).ok())
+                .map(|(t, a)| {
+                    soulshale_game::effect::attribute::Attribute(a)
+                        .base_of(soulshale_data::entity::EntityTypeId(t))
+                });
+            if list.is_empty() && default == Some(base) && !self.attributes.contains_key(&key) {
+                continue;
+            }
+            self.attributes.insert(key, format!("{:.4}", result + 0.0));
         }
         Ok(())
     }
