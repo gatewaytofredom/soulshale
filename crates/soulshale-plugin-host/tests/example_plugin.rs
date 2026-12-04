@@ -168,6 +168,7 @@ fn example_plugin_runs_through_the_abi() {
             skip_crashed: true,
             development: true,
             pins: String::new(),
+            skip: Vec::new(),
             data_version: 1,
             server_jar: None,
         },
