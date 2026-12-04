@@ -59,7 +59,7 @@
 "crates/soulshale-server/src/commands/items.rs" = 2142
 "crates/soulshale-server/src/mobs.rs" = 2391
 "crates/soulshale-server/src/players.rs" = 2318
-"crates/soulshale-server/src/plugins.rs" = 2302
+"crates/soulshale-server/src/plugins.rs" = 2267
 "crates/soulshale-server/src/server.rs" = 3311
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1799

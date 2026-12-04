@@ -600,9 +600,9 @@ fn attribute_of(entities: &Entities, id: EntityId, name: &str) -> Result<Attribu
 }
 
 /// `/attribute ... base get` and `/attribute ... get`.
-pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<(f64, f64)> {
+pub(super) fn attribute(w: &impl ReadWorld, entity: u128, name: &str) -> Result<(f64, f64)> {
     use soulshale_game::effect::attribute_map as map;
-    let entities = w.0.entities();
+    let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
     let base = map::base(entities, id, a).map_err(|_| status::INVALID_ARGUMENT)?;
@@ -611,9 +611,9 @@ pub(super) fn attribute(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result
 }
 
 /// `AttributeInstance.getModifiers` as the JSON of `entity_attribute_modifiers`.
-pub(super) fn attribute_modifiers(w: &PluginWorld<'_>, entity: u128, name: &str) -> Result<String> {
+pub(super) fn attribute_modifiers(w: &impl ReadWorld, entity: u128, name: &str) -> Result<String> {
     use soulshale_game::effect::attribute_map as map;
-    let entities = w.0.entities();
+    let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
     let list: Vec<serde_json::Value> = map::modifiers_of(entities, id, a)
