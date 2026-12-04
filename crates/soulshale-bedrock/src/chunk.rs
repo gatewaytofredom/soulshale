@@ -487,7 +487,15 @@ pub fn translate(
 /// A translated chunk: the `level_chunk` body, its block actors and its player heads.
 /// The Bedrock chunk, its block actors, its player heads and the Java blocks in front of its
 /// pistons (the blocks they may move).
-pub type ChunkOut = (Vec<u8>, Vec<Vec<u8>>, Vec<Head>, Vec<([i32; 3], u32)>);
+pub type ChunkOut = (Vec<u8>, Vec<Actor>, Vec<Head>, Vec<([i32; 3], u32)>);
+
+/// A block actor of a chunk: position, Java state and the `block_actor_data` body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Actor {
+    pub pos: [i32; 3],
+    pub state: u32,
+    pub body: Vec<u8>,
+}
 
 /// A player head with a skin in a chunk: position, Java state and the `textures` value of its
 /// profile.
@@ -507,7 +515,7 @@ fn block_entities(
     sections: &[Container],
     v: &Version,
     heads: &mut Vec<Head>,
-) -> Vec<Vec<u8>> {
+) -> Vec<Actor> {
     let mut out = Vec::new();
     let Ok(n) = java_varint(r) else {
         return out;
@@ -558,7 +566,11 @@ fn block_entities(
             });
         }
         if let Some(nbt) = crate::blockentity::translate(pos, state, compound, v.palette) {
-            out.push(crate::packets::block_actor_data(pos, &nbt));
+            out.push(Actor {
+                pos,
+                state,
+                body: crate::packets::block_actor_data(pos, &nbt),
+            });
         }
     }
     out
@@ -623,7 +635,7 @@ fn near_pistons(
 /// Block actor data of the potted plants (Java pots have no block entity; Bedrock keeps the
 /// plant in one). Only sections whose palette holds a potted plant are scanned.
 fn flower_pots(
-    out: &mut Vec<Vec<u8>>,
+    out: &mut Vec<Actor>,
     cx: i32,
     cz: i32,
     min_section: i32,
@@ -652,7 +664,11 @@ fn flower_pots(
                 cz.wrapping_mul(16).wrapping_add((i >> 4) & 15),
             ];
             if let Some(nbt) = crate::blockentity::translate(pos, state, None, v.palette) {
-                out.push(crate::packets::block_actor_data(pos, &nbt));
+                out.push(Actor {
+                    pos,
+                    state,
+                    body: crate::packets::block_actor_data(pos, &nbt),
+                });
             }
         }
     }

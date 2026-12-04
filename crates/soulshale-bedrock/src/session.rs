@@ -13,6 +13,7 @@ mod hud;
 mod inventory;
 mod piston;
 mod play;
+mod predict;
 mod scoreboard;
 mod trade;
 mod utility;
@@ -390,6 +391,8 @@ pub(crate) struct Session {
     toasts: hud::Toasts,
     border: hud::Border,
     pistons: piston::Pistons,
+    /// Blocks the client predicted broken and the block actors sent.
+    predictions: predict::Predictions,
     /// Player heads shown as entities with their skins.
     heads: heads::Heads,
     next_head: u64,
@@ -499,6 +502,7 @@ impl Session {
             toasts: hud::Toasts::default(),
             border: hud::Border::default(),
             pistons: piston::Pistons::default(),
+            predictions: predict::Predictions::default(),
             records: FxHashMap::default(),
             probes: Vec::new(),
             taking_book: false,
@@ -1480,7 +1484,10 @@ impl Session {
                 self.send(id::CHUNK_RADIUS_UPDATED, &bp::chunk_radius_updated(radius));
                 self.publish_chunks();
             }
-            ClientboundPlay::BlockChangedAck(a) => self.offhand_ack(a.sequence),
+            ClientboundPlay::BlockChangedAck(a) => {
+                self.predictions_ack(a.sequence);
+                self.offhand_ack(a.sequence);
+            }
             ClientboundPlay::PlayerLookAt(l) => self.java_look_at(&l),
             ClientboundPlay::Disconnect(d) => {
                 self.kick(&reason_text(&d.reason, &self.shared.config.language))
@@ -1685,6 +1692,7 @@ impl Session {
     }
 
     fn block_update(&mut self, pos: [i32; 3], java_state: u32) {
+        self.predictions.block_sent(pos);
         if self.piston_block_update(pos, java_state) {
             return;
         }
@@ -1726,12 +1734,24 @@ impl Session {
             }
             self.recent_blocks.insert(pos, java_state);
         }
-        if crate::blockentity::from_state(java_state)
-            && !self.piston_animating(pos)
+        if self.piston_animating(pos) {
+            return;
+        }
+        // The block actor last sent keeps what only its block entity data had (a sign's text).
+        if let Some(body) = self.predictions.actor(pos, java_state) {
+            let body = body.to_vec();
+            self.send(id::BLOCK_ACTOR_DATA, &body);
+        } else if crate::blockentity::from_state(java_state)
             && let Some(nbt) =
                 crate::blockentity::translate(pos, java_state, None, self.version.palette)
         {
-            self.send(id::BLOCK_ACTOR_DATA, &bp::block_actor_data(pos, &nbt));
+            let body = bp::block_actor_data(pos, &nbt);
+            self.send(id::BLOCK_ACTOR_DATA, &body);
+            self.predictions.remember_actor(chunk::Actor {
+                pos,
+                state: java_state,
+                body,
+            });
         }
     }
 
@@ -2046,13 +2066,14 @@ impl Session {
                 for h in &heads {
                     self.head_found(h.pos, h.state, &h.textures);
                 }
-                for actor in &actors {
-                    if let Some(pos) = lectern_with_book(actor)
+                for actor in actors {
+                    if let Some(pos) = lectern_with_book(&actor.body)
                         && let Some(w) = &mut self.world
                     {
                         w.lecterns.insert(pos);
                     }
-                    self.send(id::BLOCK_ACTOR_DATA, actor);
+                    self.send(id::BLOCK_ACTOR_DATA, &actor.body);
+                    self.predictions.remember_actor(actor);
                 }
             }
             Err(e) => log::debug!("Cannot translate chunk {x} {z} for {}: {e}", self.name),
