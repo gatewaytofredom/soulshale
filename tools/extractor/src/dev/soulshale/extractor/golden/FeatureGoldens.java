@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -227,6 +228,11 @@ public final class FeatureGoldens {
   static ResourceManager resources;
   static PalettedContainerFactory factory;
   static StructureTemplateManager templates;
+  /**
+   * The dimensions ({@code LevelStem}s) of the data packs when world packs are loaded (system
+   * property {@code soulshale.datapacks}, a {@code datapacks} folder); {@code null} without.
+   */
+  static Registry<net.minecraft.world.level.dimension.LevelStem> stems;
   private static final Map<String, World> WORLDS = new HashMap<>();
 
   /** A dimension with a seed: generator, random state and the fake server level. */
@@ -247,7 +253,10 @@ public final class FeatureGoldens {
       // Without a settings key: a data pack dimension's generator (system property
       // `soulshale.inline.dimension`, a JSON file) decoded like a `LevelStem`'s, with inline
       // noise settings and biome source.
-      NoiseBasedChunkGenerator inline = dimension.settings() != null ? null
+      // A data pack's dimension (`soulshale.datapacks`) takes the place of the built-in one.
+      NoiseBasedChunkGenerator inline = stem(dimension.name()) instanceof net.minecraft.world.level.dimension.LevelStem s
+          && s.generator() instanceof NoiseBasedChunkGenerator g ? g
+          : dimension.settings() != null ? null
           : (NoiseBasedChunkGenerator) ChunkGenerator.CODEC.parse(
               net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, lookup),
               com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
@@ -274,6 +283,34 @@ public final class FeatureGoldens {
     }
   }
 
+  /** The data packs' {@code LevelStem} of a sweep dimension, if world packs are loaded and define it. */
+  static net.minecraft.world.level.dimension.LevelStem stem(String dimension) {
+    if (stems == null) {
+      return null;
+    }
+    String id = switch (dimension) {
+      case "minecraft:nether" -> "minecraft:the_nether";
+      case "minecraft:end" -> "minecraft:the_end";
+      default -> dimension;
+    };
+    return stems.getValue(Identifier.parse(id));
+  }
+
+  /**
+   * {@code dimension} with world packs loaded: the dimension type of the packs' stem (else its
+   * own), with that type's height from the packs.
+   */
+  static Dimension withPacks(Dimension dimension) {
+    if (stems == null) {
+      return dimension;
+    }
+    net.minecraft.world.level.dimension.LevelStem stem = stem(dimension.name());
+    ResourceKey<DimensionType> type = stem != null ? stem.type().unwrapKey().orElseThrow() : dimension.type();
+    DimensionType value = lookup.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(type).value();
+    return new Dimension(dimension.name(), dimension.settings(), type, value.minY(), value.height(),
+        dimension.sampleYs());
+  }
+
   static World world(Dimension dimension, long seed) throws Exception {
     String key = dimension.name() + "/" + seed;
     World world = WORLDS.get(key);
@@ -290,9 +327,23 @@ public final class FeatureGoldens {
       return;
     }
     BlockTags.bind();
-    resources = new MultiPackResourceManager(
-        PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource().fullResources()));
-    registryAccess = loadRegistries(resources);
+    String packDir = System.getProperty("soulshale.datapacks");
+    if (packDir == null) {
+      resources = new MultiPackResourceManager(
+          PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource().fullResources()));
+    } else {
+      // Like a new world's `MinecraftServer.configurePackRepository`: Vanilla, then every pack of
+      // the folder in the repository's (sorted) order.
+      net.minecraft.server.packs.repository.PackRepository repository = ServerPacksSource.createPackRepository(
+          Path.of(packDir), new net.minecraft.world.level.validation.DirectoryValidator(path -> true));
+      repository.reload();
+      List<String> ids = new ArrayList<>(List.of("vanilla"));
+      repository.getAvailableIds().stream().filter(id -> id.startsWith("file/")).forEach(ids::add);
+      repository.setSelected(ids);
+      System.out.println("world sweep: data packs " + repository.getSelectedIds());
+      resources = new MultiPackResourceManager(PackType.SERVER_DATA, repository.openAllSelected());
+    }
+    registryAccess = loadRegistries(resources, packDir != null);
     lookup = registryAccess;
     factory = ChunkGoldens.containerFactory(lookup);
     templates = templateManager(resources);
@@ -1384,7 +1435,7 @@ public final class FeatureGoldens {
    * are construction placeholders that throw when a feature iterates them (for example the
    * {@code random_block} provider of the coral features).
    */
-  private static RegistryAccess loadRegistries(ResourceManager resources) {
+  private static RegistryAccess loadRegistries(ResourceManager resources, boolean dimensions) {
     LayeredRegistryAccess<RegistryLayer> layers = RegistryLayer.createRegistryAccess();
     List<Registry.PendingTags<?>> staticTags =
         TagLoader.loadTagsForExistingRegistries(resources, layers.getLayer(RegistryLayer.STATIC));
@@ -1393,6 +1444,12 @@ public final class FeatureGoldens {
     RegistryAccess.Frozen world =
         RegistryDataLoader.load(resources, contextLookups, RegistryDataLoader.WORLD_REGISTRIES, Runnable::run).join();
     staticTags.forEach(Registry.PendingTags::apply);
+    if (dimensions) {
+      List<HolderLookup.RegistryLookup<?>> dimensionContext =
+          Stream.concat(contextLookups.stream(), world.listRegistries()).toList();
+      stems = RegistryDataLoader.load(resources, dimensionContext, RegistryDataLoader.DIMENSION_REGISTRIES,
+          Runnable::run).join().lookupOrThrow(Registries.LEVEL_STEM);
+    }
     return new RegistryAccess.ImmutableRegistryAccess(Stream.concat(context.registries(), world.registries())).freeze();
   }
 

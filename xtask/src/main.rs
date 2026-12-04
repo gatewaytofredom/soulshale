@@ -20,6 +20,7 @@
 //! cargo xtask parity coverage --trend [FILE]
 //! cargo xtask roundtrip [--legs a,b] [--jobs N] [--release] [--compare-only]
 //! cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
+//! cargo xtask worldgen packs [--sets a,b] [--world-seed N] [--size N] [--area X,Z,N]... [--keep]
 //! cargo xtask light sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
 //! cargo xtask dev [--release] [-- <server args>]
 //! cargo xtask deploy [--host <host>] [--port <port>] [--release]
@@ -222,6 +223,14 @@ pub const USAGE: &str = "usage:
       blocks, biomes, heightmaps, ticks, structure starts and references and block entities.
       Writes target/worldgen-sweep/summary.md (--keep keeps the Vanilla areas in vanilla/).
       Runs nightly on soulshale-test2.
+  cargo xtask worldgen packs [--sets a,b] [--world-seed N] [--size N] [--area X,Z,N]... [--keep]
+      The worldgen sweep with popular worldgen data packs (sets vanilla, terralith, tectonic,
+      terralith+tectonic, incendium, nullscape, structory; --sets picks some): the newest pack
+      versions for the pinned Minecraft version are downloaded from Modrinth at run time
+      (cached, never committed) and loaded on both sides like a new world's packs; seed 514 by
+      default, the size×size chunks around the origin (default 8) and a far area of half the
+      size (or the --area values). Writes target/worldgen-packs/<set>/summary.md and an
+      overview with differing areas and chunks/s per set in target/worldgen-packs/summary.md.
   cargo xtask light sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
       Light against Vanilla (#237), with the seeds, kinds and areas of the worldgen sweep
       (origin area default 6×6 chunks): Vanilla generates and lights each area in-process and
@@ -431,7 +440,10 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let against_vanilla = matches!(
         args.as_slice(),
-        ["golden", "regen" | "bless", ..] | ["parity", ..] | ["worldgen" | "light", "sweep", ..]
+        ["golden", "regen" | "bless", ..]
+            | ["parity", ..]
+            | ["worldgen" | "light", "sweep", ..]
+            | ["worldgen", "packs", ..]
     );
     if against_vanilla
         && let Err(e) = require_vanilla_profile(std::env::var("SOULSHALE_PROFILE").ok().as_deref())
@@ -464,6 +476,7 @@ fn main() -> ExitCode {
         ["parity", "coverage", rest @ ..] => coverage::run_coverage(&repo_root(), rest),
         ["roundtrip", rest @ ..] => roundtrip::run_roundtrip(&repo_root(), rest),
         ["worldgen", "sweep", rest @ ..] => worldgen::sweep(&repo_root(), rest),
+        ["worldgen", "packs", rest @ ..] => worldgen::packs(&repo_root(), rest),
         ["light", "sweep", rest @ ..] => worldgen::light_sweep(&repo_root(), rest),
         ["dev", rest @ ..] => devenv::dev(&repo_root(), rest),
         ["deploy", rest @ ..] => devenv::deploy(&repo_root(), rest),

@@ -3107,9 +3107,6 @@
 "clippy::return_self_not_must_use" = 2
 "clippy::similar_names" = 2
 
-[lints."crates/soulshale-worldgen/src/template/mod.rs"]
-"clippy::doc_markdown" = 1
-
 [lints."crates/soulshale-worldgen/src/template/processor.rs"]
 "clippy::cast_possible_truncation" = 2
 "clippy::cast_possible_wrap" = 2
@@ -3127,7 +3124,6 @@
 "clippy::cast_possible_truncation" = 5
 "clippy::cast_possible_wrap" = 3
 "clippy::cast_sign_loss" = 4
-"clippy::doc_markdown" = 1
 "clippy::items_after_statements" = 1
 "clippy::manual_midpoint" = 1
 "clippy::similar_names" = 1
@@ -3405,4 +3401,3 @@
 "clippy::cast_possible_wrap" = 1
 "clippy::doc_markdown" = 1
 "clippy::semicolon_if_nothing_returned" = 3
-"clippy::too_many_lines" = 1

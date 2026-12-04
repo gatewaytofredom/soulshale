@@ -166,6 +166,8 @@ pub struct FeatureRegistry {
     placed: Vec<PlacedFeature>,
     /// Named placed features by registry name.
     placed_ids: FxHashMap<String, PlacedFeatureId>,
+    /// Inline placed features of jigsaw `feature_pool_element`s by their JSON text (#501).
+    pool_placed: FxHashMap<String, PlacedFeatureId>,
 }
 
 impl FeatureRegistry {
@@ -192,6 +194,11 @@ impl FeatureRegistry {
     /// A named placed feature by registry name (namespace optional).
     pub fn placed_id(&self, name: &str) -> Option<PlacedFeatureId> {
         self.placed_ids.get(&qualify(name)).copied()
+    }
+
+    /// The inline placed feature `json` of a template pool's `feature_pool_element` (#501).
+    pub fn pool_placed_id(&self, json: &Value) -> Option<PlacedFeatureId> {
+        self.pool_placed.get(&json.to_string()).copied()
     }
 }
 
@@ -339,6 +346,32 @@ impl<'a> FeatureParser<'a> {
         }
         let placed = self.parse_placed(json, None)?;
         Ok(self.push_placed(placed))
+    }
+
+    /// Parses the inline placed features of the `feature_pool_element`s in a template pool's
+    /// JSON (nested lists included) into the registry.
+    fn pool_placed(&mut self, json: &Value) -> Result<(), Error> {
+        match json {
+            Value::Object(map) => {
+                let feature_element = map
+                    .get("element_type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| qualify(t) == "minecraft:feature_pool_element");
+                if let (true, Some(inline @ Value::Object(_))) =
+                    (feature_element, map.get("feature"))
+                {
+                    let key = inline.to_string();
+                    if !self.registry.pool_placed.contains_key(&key) {
+                        let id = self.placed(inline)?;
+                        self.registry.pool_placed.insert(key, id);
+                    }
+                    return Ok(());
+                }
+                map.values().try_for_each(|v| self.pool_placed(v))
+            }
+            Value::Array(items) => items.iter().try_for_each(|v| self.pool_placed(v)),
+            _ => Ok(()),
+        }
     }
 
     fn push_placed(&mut self, placed: PlacedFeature) -> PlacedFeatureId {
@@ -747,6 +780,17 @@ impl FeatureSet {
         if let Some(placed) = packs.registry("minecraft:worldgen/placed_feature") {
             for entry in placed.entries() {
                 parser.placed(&Value::String(entry.id.clone()))?;
+            }
+        }
+        // Inline placed features of jigsaw feature elements (#501), parsed while the registry
+        // is open; the structures find them by their JSON.
+        if let Some(pools) = packs.registry("minecraft:worldgen/template_pool") {
+            for entry in pools.entries() {
+                let json: Value = serde_json::from_str(entry.json.get())
+                    .map_err(|e| Error::new(format!("template pool {}: {e}", entry.id)))?;
+                parser
+                    .pool_placed(&json)
+                    .map_err(|e| Error::new(format!("template pool {}: {e}", entry.id)))?;
             }
         }
         let registry = parser.finish();

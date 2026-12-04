@@ -485,8 +485,8 @@ fn read_block_state(tag: &Compound) -> BlockState {
 }
 
 impl StructureTemplate {
-    /// `load(blockLookup, tag)`: a template from its (data fixed) NBT. Vanilla upgrades older
-    /// data versions with DataFixerUpper first; the Vanilla pack ships current versions only.
+    /// `load(blockLookup, tag)`: a template from its (data fixed) NBT; [`Self::from_gzip`]
+    /// upgrades older data versions first.
     pub fn load(tag: &Compound) -> Self {
         Self::load_filtered(tag, false)
     }
@@ -705,9 +705,15 @@ impl StructureTemplate {
 
     fn from_gzip_filtered(bytes: &[u8], outline: bool) -> Result<Self, Error> {
         let data = gunzip(bytes)?;
-        let mut budget = soulshale_nbt::Budget::file();
-        let tag = soulshale_nbt::read::read_named(&mut data.as_slice(), &mut budget)
+        // `NbtAccounter.unlimitedHeap()`: big data pack templates exceed the file default.
+        let mut budget = soulshale_nbt::Budget::new(u64::MAX, 512);
+        let mut tag = soulshale_nbt::read::read_named(&mut data.as_slice(), &mut budget)
             .map_err(|e| Error::new(format!("invalid structure NBT: {e}")))?;
+        // `readStructure`: templates of older versions (data packs) are upgraded first.
+        let version = tag.get("DataVersion").and_then(Tag::as_i64).unwrap_or(500);
+        if soulshale_storage::datafix::is_old(version) {
+            soulshale_storage::datafix::upgrade_structure_template(&mut tag);
+        }
         Ok(Self::load_filtered(&tag, outline))
     }
 
