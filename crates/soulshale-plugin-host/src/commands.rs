@@ -378,8 +378,8 @@ fn argument_type(node: &Node) -> ArgumentType {
 
 impl PluginHost {
     /// Adds the plugins' command trees to `dispatcher`; `key` maps a plugin command number to
-    /// the dispatcher's command key. A top-level name that already exists (a Vanilla command or
-    /// an earlier plugin) is not replaced.
+    /// the dispatcher's command key. A plugin's top-level name replaces a Vanilla command of
+    /// that name (renamed to `minecraft:<name>`), not an earlier plugin's.
     pub fn register_commands<C: Copy>(
         &self,
         dispatcher: &mut Dispatcher<C>,
@@ -456,11 +456,21 @@ impl PluginHost {
                 .child(Dispatcher::<C>::ROOT, &root.name)
                 .is_some()
             {
-                log::warn!(
-                    "[{id}] The command /{} already exists; the plugin's one is skipped",
-                    root.name
-                );
-                continue;
+                // Like Paper's command map: a plugin's command takes the label of a Vanilla
+                // one, which stays reachable as `minecraft:<label>`; an earlier plugin's
+                // command is kept.
+                let plugins_own = trees
+                    .iter()
+                    .take(index)
+                    .any(|t| t.nodes.first().is_some_and(|r| r.name == root.name));
+                let namespaced = format!("minecraft:{}", root.name);
+                if plugins_own || !dispatcher.rename_command(&root.name, &namespaced) {
+                    log::debug!(
+                        "[{id}] The command /{} already exists; the plugin's one is skipped",
+                        root.name
+                    );
+                    continue;
+                }
             }
             let tree_index = u32::try_from(index).unwrap_or(0);
             dispatcher.register(build(tree, 0, tree_index, key));
@@ -957,6 +967,32 @@ mod tests {
         assert_eq!(
             next.parse_command("dup x", &Op).map(|p| p.command).ok(),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn a_plugin_command_takes_the_label_of_a_vanilla_one() {
+        let host = PluginHost::empty();
+        push(&host, "tp", false);
+        let mut dispatcher = Dispatcher::<u32>::new();
+        dispatcher.register(
+            literal("tp")
+                .then(argument("word", ArgumentType::String(StringKind::SingleWord)).executes(99)),
+        );
+        host.register_commands(&mut dispatcher, |n| n);
+        assert_eq!(
+            dispatcher
+                .parse_command("tp x", &Op)
+                .map(|p| p.command)
+                .ok(),
+            Some(1)
+        );
+        assert_eq!(
+            dispatcher
+                .parse_command("minecraft:tp x", &Op)
+                .map(|p| p.command)
+                .ok(),
+            Some(99)
         );
     }
 }
