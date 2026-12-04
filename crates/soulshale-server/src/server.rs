@@ -370,7 +370,8 @@ impl ServerBuilder {
         phases.lap("config");
 
         // Plugins load first: they register commands, events and slot providers.
-        let plugins = crate::plugins::load(&dir, &config, &self.vanilla_pack);
+        let plugins =
+            crate::plugins::load(&dir, &config, &self.vanilla_pack).map_err(StartError::Plugins)?;
         phases.lap("plugins");
         let parallel = config.server.tick.parallel_dimensions;
         // One worker per core at a lower OS priority: the tick threads take a core whenever they
@@ -2916,6 +2917,8 @@ pub enum StartError {
     Slot(SlotError),
     /// The EULA is not accepted in `eula.txt` (its full path).
     Eula(PathBuf),
+    /// A plugin crashed the server at the last run (the message names it).
+    Plugins(String),
 }
 
 impl StartError {
@@ -2935,6 +2938,7 @@ impl fmt::Display for StartError {
                 path.display()
             ),
             StartError::Slot(e) => e.fmt(f),
+            StartError::Plugins(e) => f.write_str(e),
             // The first sentences are Vanilla's: panels such as Pterodactyl detect them.
             StartError::Eula(file) => write!(
                 f,
