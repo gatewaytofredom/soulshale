@@ -10,10 +10,9 @@
 use soulshale_game::entities::PERSISTENT_DATA;
 use std::sync::{Arc, Mutex};
 
-use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::slot_map::SlotKey;
-use soulshale_base::{ChunkPos, Vec3};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::{GameMode, WorldRules};
 use soulshale_game::advancements::PlayerAdvancements;
 use soulshale_game::entities::Entities;
@@ -21,8 +20,7 @@ use soulshale_game::inventory::{Drop, PlayerInventory};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::player::chat::ChatInbox;
-use soulshale_game::player::encode::EQUIPMENT_SLOTS;
-use soulshale_game::player::encode::encode_update;
+use soulshale_game::player::encode::{EQUIPMENT_SLOTS, encode_update};
 use soulshale_game::player::join::{self, LevelInfo};
 use soulshale_game::player::play::{Actor, PlayContext, Swing, throw_item};
 use soulshale_game::player::{
@@ -47,13 +45,11 @@ use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose, Rotation};
 use soulshale_world::tracking::{EntityTracker, TrackerOutput};
 
 use crate::blocks::{LevelEffects, WorldLevel};
-
-use pearls::PEARLS_TAG;
-
 use crate::compute::Compute;
 use crate::global::Global;
 pub(crate) use crate::net_sink::NetSink;
 use crate::player_list::Uuid;
+use pearls::PEARLS_TAG;
 
 mod connection_tick;
 
