@@ -295,7 +295,7 @@ impl ServerWorld {
         }
         let mut packets = ChunkPackets::default();
         packets.set_anti_xray(&rules.anti_xray, &dimension);
-        packets.set_recompression(rules.chunks.packet_recompression);
+        packets.set_rules(&rules.chunks);
         let rule_simulation_distance =
             u8::try_from(level.chunks.settings().simulation_distance).unwrap_or(10);
         let rule_view_distance = u8::try_from(level.chunks.settings().view_distance).unwrap_or(10);
@@ -758,7 +758,7 @@ impl ServerWorld {
                 &self
                     .packets
                     .source(&self.level.chunks, &self.level.block_entities),
-                self.rules.chunks.fast_view_fill,
+                (self.rules.chunks.fast_view_fill, self.rules.chunks.min_rate),
             );
         }
     }
@@ -864,8 +864,7 @@ impl ServerWorld {
         self.mobs.set_rules(&rules);
         self.packets
             .set_anti_xray(&rules.anti_xray, &self.dimension);
-        self.packets
-            .set_recompression(rules.chunks.packet_recompression);
+        self.packets.set_rules(&rules.chunks);
         self.rules = rules;
     }
 
