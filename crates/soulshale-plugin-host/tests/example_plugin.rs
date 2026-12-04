@@ -1,4 +1,4 @@
-//! Builds the example plugin (`examples/hello-plugin`) as a real `cdylib` and runs it through
+//! Builds the 1.x test plugin (`crates/soulshale-plugin-host/tests/v1/hello`) as a real `cdylib` and runs it through
 //! the C ABI: validation and `load`, its command in a Brigadier tree with suggestions, the join
 //! event with persistent data and the action bar, login, interaction and death events, a
 //! periodic background task, the `chunk-generator` slot and a development reload that keeps its
@@ -22,9 +22,8 @@ use soulshale_command::Dispatcher;
 use soulshale_data::block::BlockId;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_plugin_host::{
-    Arg, ArgValue, BlockBox, BossBarOp, GameEvent, InteractTarget, Location, Menu, NewText,
-    Particles, PluginGoal, PluginHost, ScoreReply, ScoreboardOp, Sender, ServerAccess, SetMode,
-    Settings, Sound, Text, WorldAccess, loader,
+    Arg, ArgValue, GameEvent, InteractTarget, NewText, PluginGoal, PluginHost, Sender, ServerHost,
+    Settings, loader,
 };
 
 const PLAYER: u128 = 0x069a_79f4_44e9_4726_a5be_fca9_0e38_aaf5;
@@ -53,117 +52,28 @@ impl FakeServer {
     }
 }
 
-impl ServerAccess for FakeServer {
-    fn item_set_component(
-        &self,
-        item: &Compound,
-        component: &str,
-        value: Option<&Tag>,
-    ) -> Result<Compound, i32> {
-        let mut item = item.clone();
-        let mut components = match item.remove("components") {
-            Some(Tag::Compound(c)) => c,
-            _ => Compound::new(),
-        };
-        match value {
-            Some(v) => {
-                components.insert(component.to_owned(), v.clone());
-            }
-            None => {
-                components.remove(component);
-            }
-        }
-        item.insert("components".to_owned(), Tag::Compound(components));
-        Ok(item)
-    }
-    fn play_sound(&self, _: u128, sound: &Sound<'_>) -> bool {
-        self.record(format!("sound {}", sound.sound));
-        true
-    }
-    fn spawn_particle(&self, _: u128, particles: &Particles<'_>) -> Result<(), i32> {
-        self.record(format!(
-            "particle {} {}",
-            particles.particle, particles.count
-        ));
-        Ok(())
-    }
-    fn send_plugin_message(&self, _: u128, channel: &str, data: &[u8]) -> bool {
-        self.record(format!(
-            "message {channel} {}",
-            String::from_utf8_lossy(data)
-        ));
-        true
-    }
-    fn scoreboard(&self, op: ScoreboardOp<'_>) -> Result<ScoreReply, i32> {
-        self.record(format!("scoreboard {op:?}"));
-        match op {
-            ScoreboardOp::GetScore { .. } => Err(soulshale_abi::status::NOT_FOUND),
-            _ => Ok(ScoreReply::Done),
-        }
-    }
-    fn boss_bar(&self, op: BossBarOp<'_>) -> Result<(), i32> {
-        self.record(format!("bossbar {op:?}"));
-        Ok(())
-    }
-    fn set_motd(&self, motd: Text<'_>) -> bool {
-        self.record(format!("motd {motd:?}"));
-        true
-    }
-    fn online_players(&self) -> Vec<u128> {
-        self.online_calls.fetch_add(1, Ordering::Relaxed);
-        vec![PLAYER]
-    }
-    fn send_action_bar(&self, _: u128, text: Text<'_>) -> bool {
-        let (Text::Plain(s) | Text::Json(s)) = text;
-        self.action_bars.lock().unwrap().push(s.to_owned());
-        true
-    }
-    fn player_name(&self, player: u128) -> Option<String> {
-        (player == PLAYER).then(|| "Alex".to_owned())
-    }
+impl ServerHost for FakeServer {
     fn player_world(&self, player: u128) -> Option<u32> {
         (player == PLAYER).then_some(0)
     }
-    fn send_message(&self, player: u128, text: Text<'_>) -> bool {
-        let text = match text {
-            Text::Plain(s) | Text::Json(s) => s.to_owned(),
-        };
-        self.messages.lock().unwrap().push((player, text));
-        true
-    }
-    fn kick(&self, _: u128, _: Text<'_>) -> bool {
-        true
-    }
-    fn set_tab_list(&self, _: u128, _: Text<'_>, _: Text<'_>) -> bool {
-        true
-    }
-    fn broadcast(&self, _: Text<'_>) {}
+
     fn is_operator(&self, _: u128) -> bool {
         false
     }
-    fn world_name(&self, world: u32) -> Option<String> {
-        ["minecraft:overworld", "minecraft:the_nether"]
-            .get(world as usize)
-            .map(|s| (*s).to_owned())
-    }
-    fn block_state_id(&self, state: &str) -> Option<u32> {
-        let name = state.split('[').next()?;
-        Some(u32::from(BlockId::by_name(name)?.default_state().0))
-    }
-    fn block_state_name(&self, state: u32) -> Option<String> {
-        let state = soulshale_data::block::BlockState(u16::try_from(state).ok()?);
-        state.is_valid().then(|| state.block().name().to_owned())
-    }
-    fn rule(&self, _: &str) -> Option<String> {
-        None
-    }
-    fn run_command(&self, _: &str) {}
+
     fn spawn_background(&self, job: Box<dyn FnOnce() + Send>) {
         job();
     }
+
     fn shutdown(&self, reason: &str) {
         panic!("unexpected shutdown: {reason}");
     }
+
+    fn run_on_world(&self, _: u32, _: soulshale_plugin_host::WorldTask) -> bool {
+        false
+    }
+
+    fn plugin_disabled(&self, _: &str) {}
 }
 
 /// A world holding the player's persistent data, recording what plugins change.
@@ -173,144 +83,6 @@ struct FakeWorld {
     changes: Vec<String>,
     goals: Vec<PluginGoal>,
     menu_items: String,
-}
-
-impl WorldAccess for FakeWorld {
-    fn set_entity_name(&mut self, entity: u128, name: Option<Text<'_>>) -> Result<(), i32> {
-        self.changes.push(format!(
-            "name {entity} {:?}",
-            name.map(|n| n.as_str().to_owned())
-        ));
-        Ok(())
-    }
-    fn attribute_modifier(
-        &mut self,
-        entity: u128,
-        attribute: &str,
-        id: &str,
-        change: Option<(f64, u32)>,
-    ) -> Result<(), i32> {
-        self.changes
-            .push(format!("modifier {entity} {attribute} {id} {change:?}"));
-        Ok(())
-    }
-    fn add_goal(&mut self, entity: u128, goal: PluginGoal) -> Result<u64, i32> {
-        self.changes.push(format!(
-            "goal {entity} priority={} flags={}",
-            goal.priority(),
-            goal.flags()
-        ));
-        self.goals.push(goal);
-        Ok(self.goals.len() as u64)
-    }
-    fn open_menu(&mut self, player: u128, menu: &Menu<'_>) -> Result<u32, i32> {
-        assert_eq!(player, PLAYER);
-        self.changes.push(format!("menu {}", menu.menu_type));
-        self.menu_items = menu.items.to_owned();
-        Ok(3)
-    }
-    fn close_menu(&mut self, _: u128) -> Result<(), i32> {
-        self.changes.push("close menu".to_owned());
-        Ok(())
-    }
-    fn raytrace(
-        &self,
-        from: [f64; 3],
-        to: [f64; 3],
-        flags: u32,
-        ignore: Option<u128>,
-    ) -> Result<soulshale_abi::RayHit, i32> {
-        assert_eq!(ignore, Some(PLAYER));
-        assert!(flags & soulshale_abi::raytrace_flag::BLOCKS != 0);
-        assert!((to[2] - from[2] - 50.0).abs() < 1e-9, "{from:?} {to:?}");
-        Ok(soulshale_abi::RayHit {
-            size: 0,
-            kind: soulshale_abi::ray_hit::BLOCK,
-            pos: soulshale_abi::Vec3 {
-                x: 1.0,
-                y: 65.0,
-                z: 9.0,
-            },
-            block: soulshale_abi::BlockPos { x: 1, y: 65, z: 9 },
-            face: 2,
-            entity: soulshale_abi::Uuid::NIL,
-        })
-    }
-    fn id(&self) -> u32 {
-        0
-    }
-    fn block(&self, pos: [i32; 3]) -> Option<String> {
-        (pos == [1, 65, 9]).then(|| "minecraft:oak_log[axis=y]".to_owned())
-    }
-    fn set_block(&mut self, _: [i32; 3], _: &str) -> Result<(), i32> {
-        Ok(())
-    }
-    fn player_position(&self, player: u128) -> Option<[f64; 3]> {
-        (player == PLAYER).then_some([1.0, 64.0, 2.0])
-    }
-    fn entity_location(&self, entity: u128) -> Result<Location, i32> {
-        if entity != PLAYER {
-            return Err(soulshale_abi::status::NOT_FOUND);
-        }
-        Ok(Location {
-            world: 0,
-            pos: [1.0, 64.0, 2.0],
-            yaw: 0.0,
-            pitch: 0.0,
-        })
-    }
-    fn player_set(&mut self, _: u128, prop: u32, value: f64) -> Result<(), i32> {
-        self.changes.push(format!("prop {prop} {value}"));
-        Ok(())
-    }
-    fn add_effect(
-        &mut self,
-        _: u128,
-        effect: &str,
-        duration: i32,
-        _: i32,
-        _: u32,
-    ) -> Result<(), i32> {
-        self.changes.push(format!("effect {effect} {duration}"));
-        Ok(())
-    }
-    fn give_item(&mut self, _: u128, item: &Compound) -> Result<(), i32> {
-        self.changes.push(format!(
-            "give {}",
-            soulshale_nbt::snbt::to_string(&Tag::Compound(item.clone()))
-        ));
-        Ok(())
-    }
-    fn spawn_entity(&mut self, kind: &str, pos: [f64; 3], nbt: &Compound) -> Result<u128, i32> {
-        let glowing = nbt.get("Glowing").is_some();
-        self.changes
-            .push(format!("spawn {kind} {pos:?} glowing={glowing}"));
-        Ok(42)
-    }
-    fn has_entity(&self, entity: u128) -> bool {
-        entity == PLAYER
-    }
-    fn block_id(&self, _: [i32; 3]) -> Option<u32> {
-        None
-    }
-    fn set_block_id(&mut self, _: [i32; 3], _: u32, _: SetMode) -> Result<bool, i32> {
-        Ok(false)
-    }
-    fn set_blocks(&mut self, _: BlockBox, _: &[u32], _: SetMode) -> Result<usize, i32> {
-        Ok(0)
-    }
-    fn entity_data(&self, entity: u128) -> Result<Option<&Compound>, i32> {
-        if entity != PLAYER {
-            return Err(soulshale_abi::status::NOT_FOUND);
-        }
-        Ok((!self.data.is_empty()).then_some(&self.data))
-    }
-    fn entity_data_mut(&mut self, entity: u128) -> Result<&mut Compound, i32> {
-        if entity != PLAYER {
-            return Err(soulshale_abi::status::NOT_FOUND);
-        }
-        Ok(&mut self.data)
-    }
 }
 
 fn root() -> PathBuf {
@@ -325,20 +97,14 @@ fn build_example() -> PathBuf {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root())
-        .args([
-            "build",
-            "-q",
-            "-p",
-            "soulshale-example-hello",
-            "--target-dir",
-        ])
+        .args(["build", "-q", "-p", "soulshale-v1-hello", "--target-dir"])
         .arg(&target)
         .status()
         .expect("run cargo");
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("soulshale_example_hello"))
+        .join(loader::library_file("soulshale_v1_hello"))
 }
 
 fn world(dimension: &str) -> WorldInfo {
@@ -382,15 +148,17 @@ fn example_plugin_runs_through_the_abi() {
     let package = dir.join("plugins/hello");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::copy(
-        root().join("examples/hello-plugin/plugin.toml"),
+        root().join("crates/soulshale-plugin-host/tests/v1/hello/plugin.toml"),
         package.join("plugin.toml"),
     )
     .unwrap();
     std::fs::copy(&library, package.join(library.file_name().unwrap())).unwrap();
-    let config = std::fs::read_to_string(root().join("examples/hello-plugin/config.toml"))
-        .unwrap()
-        .replace("enabled = false", "enabled = true")
-        .replace("refuse = \"\"", "refuse = \"Herobrine\"");
+    let config = std::fs::read_to_string(
+        root().join("crates/soulshale-plugin-host/tests/v1/hello/config.toml"),
+    )
+    .unwrap()
+    .replace("enabled = false", "enabled = true")
+    .replace("refuse = \"\"", "refuse = \"Herobrine\"");
     std::fs::write(package.join("config.toml"), config).unwrap();
 
     let host = PluginHost::load(
@@ -407,7 +175,7 @@ fn example_plugin_runs_through_the_abi() {
     .expect("plugins load");
     assert_eq!(host.plugins(), ["hello"]);
     let server = Arc::new(FakeServer::default());
-    host.set_server(Arc::clone(&server) as Arc<dyn ServerAccess>);
+    host.set_server(Arc::clone(&server) as Arc<dyn ServerHost>);
 
     let mut dispatcher = Dispatcher::<u32>::new();
     host.register_commands(&mut dispatcher, |n| n);
@@ -584,8 +352,8 @@ fn example_plugin_runs_through_the_abi() {
         Some(1)
     );
     host.run_world_tasks(&mut overworld, 0);
-    let food = soulshale_abi::player_prop::FOOD;
-    let saturation = soulshale_abi::player_prop::SATURATION;
+    let food = soulshale_abi::v2::entities::prop::PLAYER_FOOD;
+    let saturation = soulshale_abi::v2::entities::prop::PLAYER_SATURATION;
     assert_eq!(
         overworld.changes,
         [
@@ -605,10 +373,13 @@ fn example_plugin_runs_through_the_abi() {
     );
     // The pig's goal walks it home once it is more than four blocks away.
     let goal = &overworld.goals[0];
-    let mut mob = soulshale_abi::GoalMob {
-        size: soulshale_abi::size_of::<soulshale_abi::GoalMob>(),
+    let mut mob = soulshale_abi::v2::ai::GoalMob {
+        size: soulshale_abi::size_of::<soulshale_abi::v2::ai::GoalMob>(),
         mob: soulshale_abi::Uuid::from_u128(42),
-        world: 0,
+        world: soulshale_abi::v2::WorldHandle {
+            index: 0,
+            generation: 0,
+        },
         pos: soulshale_abi::Vec3 {
             x: 4.5,
             y: 65.0,
@@ -871,3 +642,6 @@ fn example_plugin_runs_through_the_abi() {
     assert!(saved.contains("greetings = 3"), "{saved}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[path = "fakes/example.rs"]
+mod fakes;

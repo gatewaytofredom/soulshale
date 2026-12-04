@@ -1,6 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/*", "tools/loadbot", "tools/microbench", "xtask"]
+members = [
+    "crates/*",
+    "crates/soulshale-plugin-host/tests/v1/*",
+    "crates/soulshale-plugin-host/tests/v2/*",
+    "examples/*",
+    "tools/loadbot",
+    "tools/microbench",
+    "tools/packet-bench",
+    "xtask",
+]
+# A plugin in C, built with a C compiler.
+exclude = ["examples/c-plugin"]
 default-members = ["crates/*"]
 
 [workspace.package]
@@ -30,7 +41,8 @@ soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.7" 
 soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.7" }
 soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.7" }
 soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.7" }
-soulshale-plugin = { path = "crates/soulshale-plugin", version = "0.1.0-beta.7" }
+soulshale-plugin = { path = "crates/soulshale-plugin", version = "2.0.0" }
+soulshale-plugin-v1 = { path = "crates/soulshale-plugin-v1" }
 soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.7" }
 soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.7" }
 soulshale-proxy = { path = "crates/soulshale-proxy", version = "0.1.0-beta.7" }
@@ -41,6 +53,7 @@ soulshale-world = { path = "crates/soulshale-world", version = "0.1.0-beta.7" }
 soulshale-worldgen = { path = "crates/soulshale-worldgen", version = "0.1.0-beta.7" }
 
 # External crates.
+arc-swap = "1.7"
 bumpalo = { version = "3.20", features = ["collections"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 libc = "0.2"

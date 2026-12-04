@@ -1,0 +1,323 @@
+//! Worlds: [`World`] for what any thread may do, [`WorldMut`] on the world's owner (blocks,
+//! entities, explosions, ray traces, chunks).
+
+use soulshale_abi::v2::blocks::Light;
+use soulshale_abi::v2::chunks::chunk_state;
+use soulshale_abi::v2::entities::{EntityInfo, SpawnSpec};
+use soulshale_abi::v2::worlds::{
+    BorderInfo, ExplosionSpec, RayHit, RaySpec, WeatherInfo, WorldCreate, WorldInfo,
+};
+use soulshale_abi::v2::{self as abi, Aabb, BlockBox, BlockPos, Location, Uuid, Vec3, WorldHandle};
+
+use crate::ctx::Ctx;
+use crate::error::Result;
+use crate::key::Key;
+use crate::raw;
+
+/// A loaded world, usable from any thread. A handle of an unloaded world answers `NotFound`.
+#[derive(Clone, Copy, Debug)]
+pub struct World(pub WorldHandle);
+
+impl PartialEq for World {
+    fn eq(&self, other: &World) -> bool {
+        (self.0.index, self.0.generation) == (other.0.index, other.0.generation)
+    }
+}
+
+impl Eq for World {}
+
+impl std::hash::Hash for World {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (self.0.index, self.0.generation).hash(state);
+    }
+}
+
+impl World {
+    /// Every loaded world.
+    pub fn all() -> Result<Vec<World>> {
+        Ok(raw::values(raw::worlds::list)?
+            .into_iter()
+            .map(World)
+            .collect())
+    }
+
+    /// The loaded world with a name (`world`, `world_nether`, an extra world's folder).
+    pub fn find(name: &str) -> Result<World> {
+        raw::worlds::find(name).map(World)
+    }
+
+    /// Creates or loads an extra world (`environment` from [`abi::worlds::environment`]);
+    /// it is ready in the next tick.
+    pub fn create(
+        name: &str,
+        environment: u32,
+        generator: &str,
+        seed: Option<i64>,
+    ) -> Result<World> {
+        let spec = WorldCreate {
+            size: soulshale_abi::size_of::<WorldCreate>(),
+            name: abi::Str::new(name),
+            environment,
+            generator: abi::Str::new(generator),
+            seed: seed.unwrap_or(0),
+            flags: if seed.is_some() {
+                abi::worlds::world_create_flag::SEED
+            } else {
+                0
+            },
+        };
+        raw::worlds::create(&spec).map(World)
+    }
+
+    /// Its dimension, folder, seed and height.
+    pub fn info(&self, f: impl FnOnce(&WorldInfo)) -> Result<()> {
+        let mut f = Some(f);
+        raw::worlds::info(self.0, &mut |info| {
+            if let Some(f) = f.take() {
+                f(info);
+            }
+        })
+    }
+
+    /// Unloads an extra world.
+    pub fn unload(&self, save: bool) -> Result<()> {
+        raw::worlds::unload(self.0, save)
+    }
+
+    /// Its time of day in ticks.
+    pub fn time(&self) -> Result<i64> {
+        raw::worlds::time(self.0)
+    }
+
+    /// Sets its time of day.
+    pub fn set_time(&self, time: i64) -> Result<()> {
+        raw::worlds::set_time(self.0, time)
+    }
+
+    /// Its weather.
+    pub fn weather(&self) -> Result<WeatherInfo> {
+        raw::worlds::weather(self.0)
+    }
+
+    /// Sets its weather ([`abi::worlds::weather`]) for a duration (0: random).
+    pub fn set_weather(&self, weather: u32, duration_ticks: i32) -> Result<()> {
+        raw::worlds::set_weather(self.0, weather, duration_ticks)
+    }
+
+    /// A game rule as text.
+    pub fn game_rule(&self, rule: &str) -> Result<String> {
+        raw::worlds::game_rule(self.0, rule)
+    }
+
+    /// Sets a game rule.
+    pub fn set_game_rule(&self, rule: &str, value: &str) -> Result<()> {
+        raw::worlds::set_game_rule(self.0, rule, value)
+    }
+}
+
+/// A block state as a number of this server run (`blocks.parse_state`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BlockState(pub abi::BlockState);
+
+impl BlockState {
+    /// No state (outside loaded chunks).
+    pub const NONE: BlockState = BlockState(abi::block_state::NONE);
+
+    /// The state of a text: `minecraft:oak_log[axis=y]`; `stone` is its default state.
+    pub fn parse(text: &str) -> Result<BlockState> {
+        raw::blocks::parse_state(text).map(BlockState)
+    }
+
+    /// The state as text.
+    pub fn text(self) -> Result<String> {
+        raw::blocks::state_text(self.0)
+    }
+
+    /// Its block type.
+    pub fn kind(self) -> Result<Key> {
+        raw::blocks::state_type(self.0).map(Key::from_raw)
+    }
+}
+
+/// A world on the owner of the context.
+#[derive(Clone, Copy, Debug)]
+pub struct WorldMut<'c> {
+    ctx: &'c Ctx<'c>,
+    world: WorldHandle,
+}
+
+impl<'c> WorldMut<'c> {
+    pub(crate) fn new(ctx: &'c Ctx<'c>, world: WorldHandle) -> Self {
+        WorldMut { ctx, world }
+    }
+
+    /// The world for calls from any thread.
+    pub fn world(&self) -> World {
+        World(self.world)
+    }
+
+    /// The block state at a position ([`BlockState::NONE`] outside loaded chunks).
+    pub fn block(&self, pos: BlockPos) -> Result<BlockState> {
+        raw::blocks::get(self.ctx, self.world, pos).map(BlockState)
+    }
+
+    /// Sets a block with Vanilla's updates; whether it changed.
+    pub fn set_block(&self, pos: BlockPos, state: BlockState) -> Result<bool> {
+        raw::blocks::set(
+            self.ctx,
+            self.world,
+            pos,
+            state.0,
+            abi::blocks::set_mode::UPDATE,
+        )
+    }
+
+    /// Sets a block without physics (no updates of neighbours).
+    pub fn set_block_quietly(&self, pos: BlockPos, state: BlockState) -> Result<bool> {
+        raw::blocks::set(
+            self.ctx,
+            self.world,
+            pos,
+            state.0,
+            abi::blocks::set_mode::NO_PHYSICS,
+        )
+    }
+
+    /// The states of a box, x fastest, then z, then y.
+    pub fn blocks(&self, area: BlockBox) -> Result<Vec<abi::BlockState>> {
+        let volume = area_volume(area);
+        let mut out = vec![abi::block_state::NONE; volume];
+        raw::blocks::get_box(self.ctx, self.world, area, &mut out)?;
+        Ok(out)
+    }
+
+    /// Sets the states of a box (order as [`WorldMut::blocks`]); how many changed.
+    pub fn set_blocks(&self, area: BlockBox, states: &[abi::BlockState]) -> Result<u64> {
+        raw::blocks::set_box(
+            self.ctx,
+            self.world,
+            area,
+            states,
+            abi::blocks::set_mode::UPDATE,
+        )
+    }
+
+    /// A block entity's data as SNBT.
+    pub fn block_entity(&self, pos: BlockPos) -> Result<String> {
+        raw::blocks::entity_nbt(self.ctx, self.world, pos)
+    }
+
+    /// Merges SNBT into a block entity's data.
+    pub fn merge_block_entity(&self, pos: BlockPos, snbt: &str) -> Result<()> {
+        raw::blocks::merge_entity_nbt(self.ctx, self.world, pos, snbt)
+    }
+
+    /// The biome at a position.
+    pub fn biome(&self, pos: BlockPos) -> Result<Key> {
+        raw::blocks::biome(self.ctx, self.world, pos).map(Key::from_raw)
+    }
+
+    /// Sets the biome of a box.
+    pub fn set_biome(&self, area: BlockBox, biome: Key) -> Result<()> {
+        raw::blocks::set_biome(self.ctx, self.world, area, biome.raw())
+    }
+
+    /// The light at a position.
+    pub fn light(&self, pos: BlockPos) -> Result<Light> {
+        raw::blocks::light(self.ctx, self.world, pos)
+    }
+
+    /// Spawns an entity of a type with optional SNBT; its UUID.
+    pub fn spawn(&self, kind: Key, at: Vec3, yaw: f32, pitch: f32, nbt: &str) -> Result<Uuid> {
+        let spec = SpawnSpec {
+            size: soulshale_abi::size_of::<SpawnSpec>(),
+            kind: kind.raw(),
+            pos: at,
+            yaw,
+            pitch,
+            nbt: abi::Str::new(nbt),
+        };
+        raw::entities::spawn(self.ctx, self.world, &spec)
+    }
+
+    /// Entities within a radius (`kind` [`Key::NONE`] for every type).
+    pub fn entities_near(&self, center: Vec3, radius: f64, kind: Key) -> Result<Vec<Uuid>> {
+        raw::values(|out| {
+            raw::entities::near(self.ctx, self.world, center, radius, kind.raw(), out)
+        })
+    }
+
+    /// Entities in a box, with their position, rotation and type.
+    pub fn entities_in(&self, area: Aabb, kind: Key) -> Result<Vec<EntityInfo>> {
+        raw::values(|out| raw::entities::in_box(self.ctx, self.world, area, kind.raw(), out))
+    }
+
+    /// Its spawn point.
+    pub fn spawn_point(&self) -> Result<Location> {
+        raw::worlds::spawn(self.ctx, self.world)
+    }
+
+    /// Sets its spawn point.
+    pub fn set_spawn_point(&self, to: &Location) -> Result<()> {
+        raw::worlds::set_spawn(self.ctx, self.world, to)
+    }
+
+    /// Its border.
+    pub fn border(&self) -> Result<BorderInfo> {
+        raw::worlds::border(self.ctx, self.world)
+    }
+
+    /// Changes its border.
+    pub fn set_border(&self, border: &BorderInfo) -> Result<()> {
+        raw::worlds::set_border(self.ctx, self.world, border)
+    }
+
+    /// An explosion (`flags` from [`abi::worlds::explode_flag`]).
+    pub fn explode(&self, center: Vec3, radius: f32, flags: u32, source: Uuid) -> Result<()> {
+        let spec = ExplosionSpec {
+            size: soulshale_abi::size_of::<ExplosionSpec>(),
+            center,
+            radius,
+            flags,
+            source,
+        };
+        raw::worlds::explode(self.ctx, self.world, &spec)
+    }
+
+    /// A ray trace (`flags` from [`abi::worlds::raytrace_flag`]).
+    pub fn raytrace(&self, from: Vec3, to: Vec3, flags: u32, ignore: Uuid) -> Result<RayHit> {
+        let spec = RaySpec {
+            size: soulshale_abi::size_of::<RaySpec>(),
+            from,
+            to,
+            flags,
+            ignore,
+        };
+        raw::worlds::raytrace(self.ctx, self.world, &spec)
+    }
+
+    /// Whether a chunk is loaded (and how far: [`abi::chunks::chunk_state`]).
+    pub fn chunk_state(&self, x: i32, z: i32) -> Result<u32> {
+        raw::chunks::state(self.ctx, self.world, x, z)
+    }
+
+    /// Whether a chunk is loaded.
+    pub fn is_chunk_loaded(&self, x: i32, z: i32) -> Result<bool> {
+        Ok(self.chunk_state(x, z)? != chunk_state::UNLOADED)
+    }
+
+    /// Loads (or generates) a chunk now, on this owner.
+    pub fn load_chunk(&self, x: i32, z: i32) -> Result<()> {
+        raw::chunks::load(self.ctx, self.world, x, z)
+    }
+
+    /// Keeps a chunk loaded or lets it go.
+    pub fn set_force_loaded(&self, x: i32, z: i32, loaded: bool) -> Result<()> {
+        raw::chunks::set_force_loaded(self.ctx, self.world, x, z, loaded)
+    }
+}
+
+fn area_volume(area: BlockBox) -> usize {
+    let side = |a: i32, b: i32| usize::try_from(i64::from(b) - i64::from(a) + 1).unwrap_or(0);
+    side(area.min.x, area.max.x) * side(area.min.y, area.max.y) * side(area.min.z, area.max.z)
+}

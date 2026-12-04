@@ -3048,7 +3048,7 @@ declare -A motd=([30001]="Soulshale test: own worldgen" [30002]="Soulshale test:
 # 30101: replay viewer).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
-native_examples=(hello-plugin packet-plugin)
+native_examples=(hello packets)
 build=/opt/soulshale-build
 state=/var/lib/soulshale-autodeploy
 plugins_cur=$state/plugins-$plugin_port

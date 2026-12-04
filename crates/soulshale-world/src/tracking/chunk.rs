@@ -117,6 +117,8 @@ struct ViewerState {
     present: bool,
     /// The update in which it was queued in `moved`.
     queued: u32,
+    /// [`EntityFlags::VIEW_FILTERED`] at this update.
+    filtered: bool,
 }
 
 /// A set of entity indices as a bit set: one bit per index instead of a hashed entity id, so
@@ -299,6 +301,7 @@ impl ChunkTracker {
                         viewing: SlotSet::default(),
                         present: false,
                         queued: self.stamp.wrapping_sub(1),
+                        filtered: false,
                     };
                     let slot = match self.free_viewers.pop() {
                         Some(slot) => {
@@ -326,6 +329,7 @@ impl ChunkTracker {
             };
             state.row = u32::try_from(row).unwrap_or(u32::MAX);
             state.pos = core.pos[row];
+            state.filtered = core.flags[row].contains(EntityFlags::VIEW_FILTERED);
             // `ChunkMap.tick`: a player that changed sections is checked against every entity
             // again (so is one whose view changed); chunks sent to it alone pair nothing.
             let section = core.section[row];
@@ -968,6 +972,8 @@ impl Pairing<'_, '_> {
 
 /// What the visibility checks of one entity read.
 struct Target {
+    /// Its row in the store at this update.
+    row: usize,
     kind: EntityTypeId,
     pos: Vec3,
     /// Tracking range in blocks.
@@ -981,6 +987,7 @@ impl Target {
     fn new(input: &TrackerInput<'_>, settings: &TrackerSettings, row: usize) -> Target {
         let core = input.entities.columns();
         Target {
+            row,
             kind: core.kind[row],
             pos: core.pos[row],
             range: f64::from(settings.range(core.kind[row])),
@@ -1002,6 +1009,7 @@ fn is_visible(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState) -
         .max((target.chunk.z - view.view_center.z).abs());
     target.range > 0.0
         && broadcasts_to(input, target, viewer)
+        && shown_to(input, target, viewer)
         && distance <= target.range * target.range
         && view.sees_chunk(target.chunk)
         && (ring < view.sent_radius || !(input.chunk_pending)(viewer.entity, target.chunk))
@@ -1023,6 +1031,20 @@ fn broadcasts_to(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState
         .get(viewer.row as usize)
         .is_some_and(|f| f.contains(EntityFlags::SPECTATOR));
     if spectating { !elsewhere } else { !spectator }
+}
+
+/// `Player.canSee` of plugins: the entity's default, unless the viewer was told otherwise.
+/// Costs a flag test while no plugin hides anything.
+#[inline]
+fn shown_to(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState) -> bool {
+    let by_default = !target.flags.contains(EntityFlags::HIDDEN_BY_DEFAULT);
+    if !viewer.filtered {
+        return by_default;
+    }
+    let Some(&uuid) = input.entities.columns().uuid.get(target.row) else {
+        return by_default;
+    };
+    (input.shown)(viewer.entity, uuid).unwrap_or(by_default)
 }
 
 /// Lazily stored viewer lists of one entity for one tick.

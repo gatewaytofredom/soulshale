@@ -8,9 +8,11 @@ use soulshale_world::tracking::Viewer;
 use super::ServerWorld;
 
 impl ServerWorld {
-    /// Fills this tick's viewers and the players that moved to another chunk, and updates the
-    /// players' spectator flags the tracker reads.
+    /// Fills this tick's viewers and the players that moved to another chunk (anew), and
+    /// updates the players' spectator flags the tracker reads.
     pub(super) fn collect_viewers(&mut self) {
+        self.viewers.clear();
+        self.moved_viewers.clear();
         let ents = &mut self.level.entities;
         for (entity, player) in ents.players.iter_mut() {
             // What `ServerPlayer.broadcastToPlayer` reads of the player.
@@ -20,6 +22,10 @@ impl ServerWorld {
                 e.set_flags(
                     EntityFlags::CAMERA_ELSEWHERE,
                     spectator && player.connection.camera.is_some(),
+                );
+                e.set_flags(
+                    EntityFlags::VIEW_FILTERED,
+                    !player.connection.chunks.entity_overrides.is_empty(),
                 );
             }
             let view_center = player.chunk_view.center;
@@ -33,5 +39,21 @@ impl ServerWorld {
                 self.moved_viewers.push(entity);
             }
         }
+    }
+
+    /// [`soulshale_world::tracking::TrackerInput::shown`]: whether a plugin told the player to
+    /// see the entity with this UUID (`Player.showEntity` / `hideEntity`).
+    pub(super) fn shown(
+        entities: &soulshale_game::entities::Entities,
+        viewer: soulshale_world::entity::EntityId,
+        uuid: u128,
+    ) -> Option<bool> {
+        let player = entities.player(viewer)?;
+        player
+            .connection
+            .chunks
+            .entity_overrides
+            .get(&uuid)
+            .copied()
     }
 }

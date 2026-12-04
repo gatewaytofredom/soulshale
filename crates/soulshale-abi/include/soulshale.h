@@ -4942,7 +4942,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 0
+#define SS_PLAYERS_MINOR 1
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -5047,6 +5047,13 @@ struct SsPlayers {
      * `/advancement only`.
      */
     SsStatus (*set_advancement)(SsContext *ctx, SsUuid player, SsStr advancement, SsStr criterion, SsBool granted);
+    /**
+     * Since 2.1. Hides an entity from the player (non-zero) or shows it again
+     * (`Player.hideEntity` / `showEntity`), in any world, also one whose
+     * `super::entities::prop::VISIBLE_BY_DEFAULT` is off. Kept with the player while it
+     * is online; the entity leaves or enters the player's view with the next tick.
+     */
+    SsStatus (*set_entity_hidden)(SsContext *ctx, SsUuid player, SsUuid entity, SsBool hidden);
 };
 
 /**
@@ -5207,7 +5214,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 0
+#define SS_ENTITIES_MINOR 1
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -5339,6 +5346,13 @@ struct SsEntities {
      * The players the entity is shown to.
      */
     SsStatus (*viewers)(SsContext *ctx, SsUuid entity, const SsListSink_Uuid *out);
+    /**
+     * Since 2.1. Gives a living entity an attribute its type does not have
+     * (`Attributable.registerAttribute`) at the attribute's default; writes true, also
+     * when it has the attribute already. `status::INVALID_ARGUMENT` for a key that is no
+     * attribute.
+     */
+    SsStatus (*register_attribute)(SsContext *ctx, SsUuid entity, SsKey attribute, SsBool *out);
 };
 
 /**
@@ -6634,6 +6648,9 @@ struct SsBedrock {
 #define SS_PROP_ITEM_USE_START 36u
 #define SS_PROP_ITEM_USE_END 37u
 #define SS_PROP_NO_DAMAGE_TICKS 38u
+#define SS_PROP_LAST_DAMAGE 39u
+#define SS_PROP_MAX_NO_DAMAGE_TICKS 40u
+#define SS_PROP_VISIBLE_BY_DEFAULT 41u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u

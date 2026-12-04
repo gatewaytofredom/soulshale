@@ -30,6 +30,9 @@ pub struct Global {
     pub handle: OnceLock<ServerHandle>,
     /// The Bedrock frontend's forms and players; set once it runs.
     pub(crate) bedrock: OnceLock<soulshale_bedrock::Forms>,
+    /// The open connections by number (plugins talk to a connection in any state); set once
+    /// the network runs.
+    pub(crate) connections: OnceLock<soulshale_net::Connections>,
     /// The command tree; replaced (append-only) when plugins add commands after the start.
     pub(crate) commands: std::sync::RwLock<Arc<crate::commands::CommandDispatcher>>,
     /// `online-mode`.
@@ -72,6 +75,8 @@ pub struct Global {
     pub(crate) force_game_mode: bool,
     /// The plugins.
     pub(crate) plugins: soulshale_plugin_host::PluginHost,
+    /// The item stacks plugins hold (`soulshale.items`).
+    pub(crate) item_stacks: Arc<crate::plugins::Stacks>,
     /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
     /// server does not pause while plugins pregenerate, and a paused one resumes.
     pub(crate) plugin_chunk_work: std::sync::atomic::AtomicBool,

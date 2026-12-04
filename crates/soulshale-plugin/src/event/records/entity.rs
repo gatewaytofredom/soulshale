@@ -1,0 +1,1018 @@
+//! Generated from the ABI's definition of the events by `tests/generated.rs`: do not edit.
+
+#![allow(clippy::doc_markdown, reason = "the documentation is the definition's")]
+#![allow(clippy::elidable_lifetime_names, reason = "generated uniformly for records with and without borrowed fields")]
+
+use soulshale_abi::v2 as abi;
+
+use crate::event::Event;
+
+///  `ENTITY_DAMAGE`.
+///
+/// The record of [`EntityDamage`](super::super::EntityDamage).
+#[derive(Debug)]
+pub struct EntityDamageEvent<'a> {
+    raw: &'a mut abi::events::EntityDamageEvent,
+}
+
+impl<'a> Event<'a> for EntityDamageEvent<'a> {
+    type Raw = abi::events::EntityDamageEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntityDamageEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntityDamageEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntityDamageEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The damage type.
+    pub fn damage_type(&self) -> abi::Key {
+        self.raw.damage_type
+    }
+
+    ///  The damage after armour-independent scaling; changeable.
+    pub fn amount(&self) -> f32 {
+        self.raw.amount
+    }
+
+    /// Changes `amount`.
+    pub fn set_amount(&mut self, value: f32) {
+        self.raw.amount = value;
+    }
+
+    ///  The entity responsible (the shooter of a projectile; `Uuid::NIL` for none).
+    pub fn attacker(&self) -> abi::Uuid {
+        self.raw.attacker
+    }
+
+    ///  The entity that hit directly (the projectile; `Uuid::NIL` for none).
+    pub fn direct(&self) -> abi::Uuid {
+        self.raw.direct
+    }
+}
+
+///  `ENTITY_DEATH`.
+///
+/// The record of [`EntityDeath`](super::super::EntityDeath).
+#[derive(Debug)]
+pub struct EntityDeathEvent<'a> {
+    raw: &'a mut abi::events::EntityDeathEvent,
+}
+
+impl<'a> Event<'a> for EntityDeathEvent<'a> {
+    type Raw = abi::events::EntityDeathEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntityDeathEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntityDeathEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntityDeathEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The damage type that killed it.
+    pub fn damage_type(&self) -> abi::Key {
+        self.raw.damage_type
+    }
+
+    ///  The entity responsible (`Uuid::NIL` for none).
+    pub fn killer(&self) -> abi::Uuid {
+        self.raw.killer
+    }
+}
+
+///  `ENTITY_SPAWN`.
+///
+/// The record of [`EntitySpawn`](super::super::EntitySpawn).
+#[derive(Debug)]
+pub struct EntitySpawnEvent<'a> {
+    raw: &'a mut abi::events::EntitySpawnEvent,
+}
+
+impl<'a> Event<'a> for EntitySpawnEvent<'a> {
+    type Raw = abi::events::EntitySpawnEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntitySpawnEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntitySpawnEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntitySpawnEvent {
+        self.raw
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  One of `spawn_reason`.
+    pub fn reason(&self) -> u32 {
+        self.raw.reason
+    }
+
+    ///  Where.
+    pub fn at(&self) -> abi::Location {
+        self.raw.at
+    }
+
+    ///  The parent or spawner entity, `Uuid::NIL` for none.
+    pub fn parent(&self) -> abi::Uuid {
+        self.raw.parent
+    }
+}
+
+///  `ENTITY_DROPS`.
+///
+/// The record of [`EntityDrops`](super::super::EntityDrops).
+#[derive(Debug)]
+pub struct EntityDropsEvent<'a> {
+    raw: &'a mut abi::events::EntityDropsEvent,
+}
+
+impl<'a> Event<'a> for EntityDropsEvent<'a> {
+    type Raw = abi::events::EntityDropsEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntityDropsEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntityDropsEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntityDropsEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The killer (`Uuid::NIL` for none).
+    pub fn killer(&self) -> abi::Uuid {
+        self.raw.killer
+    }
+
+    ///  The damage type.
+    pub fn damage_type(&self) -> abi::Key {
+        self.raw.damage_type
+    }
+
+    ///  The drops (a player's: its inventory).
+    pub fn drops(&self) -> Vec<crate::event::ItemRef<'a>> {
+        // SAFETY: the host's list is valid during the handler.
+        unsafe { crate::event::slice(self.raw.drops) }.iter().map(|&h| crate::event::ItemRef::new(h)).collect()
+    }
+
+    ///  Replaces the drops (none for no drops).
+    pub fn set_drops(&mut self, items: &[abi::ItemStack]) {
+        crate::event::set_items(self.raw.drops_out, items);
+    }
+
+    ///  The experience; changeable.
+    pub fn experience(&self) -> i32 {
+        self.raw.experience
+    }
+
+    /// Changes `experience`.
+    pub fn set_experience(&mut self, value: i32) {
+        self.raw.experience = value;
+    }
+}
+
+///  `ENTITY_TARGET`.
+///
+/// The record of [`EntityTarget`](super::super::EntityTarget).
+#[derive(Debug)]
+pub struct EntityTargetEvent<'a> {
+    raw: &'a mut abi::events::EntityTargetEvent,
+}
+
+impl<'a> Event<'a> for EntityTargetEvent<'a> {
+    type Raw = abi::events::EntityTargetEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntityTargetEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntityTargetEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntityTargetEvent {
+        self.raw
+    }
+
+    ///  The mob.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  The new target, `Uuid::NIL` when it forgets it.
+    pub fn target(&self) -> abi::Uuid {
+        self.raw.target
+    }
+
+    ///  One of `target_reason`.
+    pub fn reason(&self) -> u32 {
+        self.raw.reason
+    }
+}
+
+///  `ENTITY_EXPLODE`.
+///
+/// The record of [`EntityExplode`](super::super::EntityExplode).
+#[derive(Debug)]
+pub struct ExplodeEvent<'a> {
+    raw: &'a mut abi::events::ExplodeEvent,
+}
+
+impl<'a> Event<'a> for ExplodeEvent<'a> {
+    type Raw = abi::events::ExplodeEvent;
+
+    fn wrap(raw: &'a mut abi::events::ExplodeEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> ExplodeEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::ExplodeEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  Its source entity, `Uuid::NIL` for a block.
+    pub fn source(&self) -> abi::Uuid {
+        self.raw.source
+    }
+
+    ///  The block that exploded (a bed or respawn anchor), when the source is no entity.
+    pub fn source_pos(&self) -> abi::BlockPos {
+        self.raw.source_pos
+    }
+
+    ///  That block's state, `block_state::NONE` for an entity source.
+    pub fn source_state(&self) -> abi::BlockState {
+        self.raw.source_state
+    }
+
+    ///  The centre.
+    pub fn center(&self) -> abi::Vec3 {
+        self.raw.center
+    }
+
+    ///  The radius; changeable.
+    pub fn radius(&self) -> f32 {
+        self.raw.radius
+    }
+
+    /// Changes `radius`.
+    pub fn set_radius(&mut self, value: f32) {
+        self.raw.radius = value;
+    }
+
+    ///  Flags from `worlds::explode_flag`; changeable.
+    pub fn flags(&self) -> u32 {
+        self.raw.flags
+    }
+
+    /// Changes `flags`.
+    pub fn set_flags(&mut self, value: u32) {
+        self.raw.flags = value;
+    }
+
+    ///  The blocks (not air) it would blow up.
+    pub fn blocks(&self) -> &'a [abi::BlockPos] {
+        // SAFETY: the host's list is valid during the handler.
+        unsafe { crate::event::slice(self.raw.blocks) }
+    }
+
+    ///  One byte per entry of `blocks`, 1 at the start: a handler sets an entry to 0 to
+    ///  keep that block.
+    pub fn destroy(&mut self) -> &mut [u8] {
+        // SAFETY: the host's list is valid during the handler and only this view uses it.
+        unsafe { crate::event::slice_mut(self.raw.destroy) }
+    }
+}
+
+///  `ENTITY_PICKUP_ITEM`.
+///
+/// The record of [`EntityPickupItem`](super::super::EntityPickupItem).
+#[derive(Debug)]
+pub struct PickupEvent<'a> {
+    raw: &'a mut abi::events::PickupEvent,
+}
+
+impl<'a> Event<'a> for PickupEvent<'a> {
+    type Raw = abi::events::PickupEvent;
+
+    fn wrap(raw: &'a mut abi::events::PickupEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PickupEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PickupEvent {
+        self.raw
+    }
+
+    ///  The entity that picks up (a player or a mob).
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  The item, arrow or trident entity.
+    pub fn item_entity(&self) -> abi::Uuid {
+        self.raw.item_entity
+    }
+
+    ///  The stack.
+    pub fn item(&self) -> crate::event::ItemRef<'a> {
+        crate::event::ItemRef::new(self.raw.item)
+    }
+
+    ///  How many it takes.
+    pub fn count(&self) -> u32 {
+        self.raw.count
+    }
+}
+
+///  `ENTITY_TAME`.
+///
+/// The record of [`EntityTame`](super::super::EntityTame).
+#[derive(Debug)]
+pub struct TameEvent<'a> {
+    raw: &'a mut abi::events::TameEvent,
+}
+
+impl<'a> Event<'a> for TameEvent<'a> {
+    type Raw = abi::events::TameEvent;
+
+    fn wrap(raw: &'a mut abi::events::TameEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> TameEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::TameEvent {
+        self.raw
+    }
+
+    ///  The animal.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  The new owner.
+    pub fn owner(&self) -> abi::Uuid {
+        self.raw.owner
+    }
+}
+
+///  `ENTITY_BREED`.
+///
+/// The record of [`EntityBreed`](super::super::EntityBreed).
+#[derive(Debug)]
+pub struct BreedEvent<'a> {
+    raw: &'a mut abi::events::BreedEvent,
+}
+
+impl<'a> Event<'a> for BreedEvent<'a> {
+    type Raw = abi::events::BreedEvent;
+
+    fn wrap(raw: &'a mut abi::events::BreedEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> BreedEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::BreedEvent {
+        self.raw
+    }
+
+    ///  The child (not yet added).
+    pub fn child(&self) -> abi::Uuid {
+        self.raw.child
+    }
+
+    ///  One parent.
+    pub fn mother(&self) -> abi::Uuid {
+        self.raw.mother
+    }
+
+    ///  The other parent.
+    pub fn father(&self) -> abi::Uuid {
+        self.raw.father
+    }
+
+    ///  The player who bred them (`Uuid::NIL` for none).
+    pub fn breeder(&self) -> abi::Uuid {
+        self.raw.breeder
+    }
+
+    ///  The experience; changeable.
+    pub fn experience(&self) -> i32 {
+        self.raw.experience
+    }
+
+    /// Changes `experience`.
+    pub fn set_experience(&mut self, value: i32) {
+        self.raw.experience = value;
+    }
+}
+
+///  `ENTITY_PORTAL`.
+///
+/// The record of [`EntityPortal`](super::super::EntityPortal).
+#[derive(Debug)]
+pub struct PortalEvent<'a> {
+    raw: &'a mut abi::events::PortalEvent,
+}
+
+impl<'a> Event<'a> for PortalEvent<'a> {
+    type Raw = abi::events::PortalEvent;
+
+    fn wrap(raw: &'a mut abi::events::PortalEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PortalEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PortalEvent {
+        self.raw
+    }
+
+    ///  The entity (players too).
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  One of `portal_kind`.
+    pub fn portal(&self) -> u32 {
+        self.raw.portal
+    }
+
+    ///  Where it is.
+    pub fn from(&self) -> abi::Location {
+        self.raw.from
+    }
+
+    ///  The destination; changeable, also its world.
+    pub fn to(&self) -> abi::Location {
+        self.raw.to
+    }
+
+    /// Changes `to`.
+    pub fn set_to(&mut self, value: abi::Location) {
+        self.raw.to = value;
+    }
+}
+
+///  `ENTITY_TRANSFORM`.
+///
+/// The record of [`EntityTransform`](super::super::EntityTransform).
+#[derive(Debug)]
+pub struct TransformEvent<'a> {
+    raw: &'a mut abi::events::TransformEvent,
+}
+
+impl<'a> Event<'a> for TransformEvent<'a> {
+    type Raw = abi::events::TransformEvent;
+
+    fn wrap(raw: &'a mut abi::events::TransformEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> TransformEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::TransformEvent {
+        self.raw
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The new entity.
+    pub fn new_entity(&self) -> abi::Uuid {
+        self.raw.new_entity
+    }
+
+    ///  The new type.
+    pub fn new_kind(&self) -> abi::Key {
+        self.raw.new_kind
+    }
+
+    ///  One of `transform_reason`.
+    pub fn reason(&self) -> u32 {
+        self.raw.reason
+    }
+}
+
+///  `ENTITY_RESURRECT`.
+///
+/// The record of [`EntityResurrect`](super::super::EntityResurrect).
+#[derive(Debug)]
+pub struct EntityEvent<'a> {
+    raw: &'a mut abi::events::EntityEvent,
+}
+
+impl<'a> Event<'a> for EntityEvent<'a> {
+    type Raw = abi::events::EntityEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntityEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntityEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntityEvent {
+        self.raw
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+}
+
+///  `SHEEP_DYE_WOOL`.
+///
+/// The record of [`SheepDyeWool`](super::super::SheepDyeWool).
+#[derive(Debug)]
+pub struct SheepDyeEvent<'a> {
+    raw: &'a mut abi::events::SheepDyeEvent,
+}
+
+impl<'a> Event<'a> for SheepDyeEvent<'a> {
+    type Raw = abi::events::SheepDyeEvent;
+
+    fn wrap(raw: &'a mut abi::events::SheepDyeEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> SheepDyeEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::SheepDyeEvent {
+        self.raw
+    }
+
+    ///  The sheep.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  The player.
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The dye colour, e.g. `lime`.
+    pub fn color(&self) -> &'a str {
+        // SAFETY: the host's strings are valid during the handler.
+        unsafe { crate::text::str(self.raw.color) }
+    }
+}
+
+///  `ENTITY_DROP_ITEM`.
+///
+/// The record of [`EntityDropItem`](super::super::EntityDropItem).
+#[derive(Debug)]
+pub struct EntityDropItemEvent<'a> {
+    raw: &'a mut abi::events::EntityDropItemEvent,
+}
+
+impl<'a> Event<'a> for EntityDropItemEvent<'a> {
+    type Raw = abi::events::EntityDropItemEvent;
+
+    fn wrap(raw: &'a mut abi::events::EntityDropItemEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> EntityDropItemEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::EntityDropItemEvent {
+        self.raw
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The item type.
+    pub fn item(&self) -> abi::Key {
+        self.raw.item
+    }
+}
+
+///  `ENTITY_ATTRIBUTE_CHANGE` (not for the transient modifiers of effects and
+///  equipment).
+///
+/// The record of [`EntityAttributeChange`](super::super::EntityAttributeChange).
+#[derive(Debug)]
+pub struct AttributeChangeEvent<'a> {
+    raw: &'a mut abi::events::AttributeChangeEvent,
+}
+
+impl<'a> Event<'a> for AttributeChangeEvent<'a> {
+    type Raw = abi::events::AttributeChangeEvent;
+
+    fn wrap(raw: &'a mut abi::events::AttributeChangeEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> AttributeChangeEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::AttributeChangeEvent {
+        self.raw
+    }
+
+    ///  The entity.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The attribute.
+    pub fn attribute(&self) -> abi::Key {
+        self.raw.attribute
+    }
+
+    ///  One of `attribute_change`.
+    pub fn change(&self) -> u32 {
+        self.raw.change
+    }
+
+    ///  The modifier id (empty for the base value).
+    pub fn modifier(&self) -> &'a str {
+        // SAFETY: the host's strings are valid during the handler.
+        unsafe { crate::text::str(self.raw.modifier) }
+    }
+
+    ///  The new base value or the modifier's amount.
+    pub fn amount(&self) -> f64 {
+        self.raw.amount
+    }
+
+    ///  The modifier's operation (`entities::attribute_op`).
+    pub fn operation(&self) -> u32 {
+        self.raw.operation
+    }
+}
+
+///  `PROJECTILE_LAUNCH`.
+///
+/// The record of [`ProjectileLaunch`](super::super::ProjectileLaunch).
+#[derive(Debug)]
+pub struct ProjectileLaunchEvent<'a> {
+    raw: &'a mut abi::events::ProjectileLaunchEvent,
+}
+
+impl<'a> Event<'a> for ProjectileLaunchEvent<'a> {
+    type Raw = abi::events::ProjectileLaunchEvent;
+
+    fn wrap(raw: &'a mut abi::events::ProjectileLaunchEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> ProjectileLaunchEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::ProjectileLaunchEvent {
+        self.raw
+    }
+
+    ///  The projectile.
+    pub fn projectile(&self) -> abi::Uuid {
+        self.raw.projectile
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  Its shooter (`Uuid::NIL` for none).
+    pub fn shooter(&self) -> abi::Uuid {
+        self.raw.shooter
+    }
+}
+
+///  `PROJECTILE_HIT`.
+///
+/// The record of [`ProjectileHit`](super::super::ProjectileHit).
+#[derive(Debug)]
+pub struct ProjectileHitEvent<'a> {
+    raw: &'a mut abi::events::ProjectileHitEvent,
+}
+
+impl<'a> Event<'a> for ProjectileHitEvent<'a> {
+    type Raw = abi::events::ProjectileHitEvent;
+
+    fn wrap(raw: &'a mut abi::events::ProjectileHitEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> ProjectileHitEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::ProjectileHitEvent {
+        self.raw
+    }
+
+    ///  The projectile.
+    pub fn projectile(&self) -> abi::Uuid {
+        self.raw.projectile
+    }
+
+    ///  Its shooter (`Uuid::NIL` for none).
+    pub fn shooter(&self) -> abi::Uuid {
+        self.raw.shooter
+    }
+
+    ///  The entity hit (`Uuid::NIL` for a block).
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  The block hit.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  Its state (`block_state::NONE` for an entity hit).
+    pub fn state(&self) -> abi::BlockState {
+        self.raw.state
+    }
+
+    ///  The face hit, one of `face`.
+    pub fn face(&self) -> u32 {
+        self.raw.face
+    }
+}
+
+///  `VEHICLE_ENTER` and `VEHICLE_EXIT`.
+///
+/// The record of [`VehicleEnter`](super::super::VehicleEnter), [`VehicleExit`](super::super::VehicleExit).
+#[derive(Debug)]
+pub struct VehicleEvent<'a> {
+    raw: &'a mut abi::events::VehicleEvent,
+}
+
+impl<'a> Event<'a> for VehicleEvent<'a> {
+    type Raw = abi::events::VehicleEvent;
+
+    fn wrap(raw: &'a mut abi::events::VehicleEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> VehicleEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::VehicleEvent {
+        self.raw
+    }
+
+    ///  The passenger.
+    pub fn passenger(&self) -> abi::Uuid {
+        self.raw.passenger
+    }
+
+    ///  The vehicle.
+    pub fn vehicle(&self) -> abi::Uuid {
+        self.raw.vehicle
+    }
+}

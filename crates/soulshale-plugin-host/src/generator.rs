@@ -1025,3 +1025,12 @@ impl PluginPopulator {
         s == status::OK
     }
 }
+
+/// Whether `name` can name a generator: 1 to 64 letters, digits, `_`, `-` and `.`.
+pub(crate) fn valid_generator_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}

@@ -1,0 +1,67 @@
+//! Which world owns what, for the owner checks of ABI 2.
+
+use soulshale_abi::v2::WorldHandle;
+use soulshale_plugin_host::v2::{Owned, Subject};
+
+use super::{LevelView, PluginWorld, ReadWorld};
+use crate::global::Global;
+
+/// Whether a world (its handle, its entities) owns `subject`: today a world owns its blocks
+/// and entities; a handle of an earlier load of the world is not its own.
+fn owns(world: &impl ReadWorld, handle: WorldHandle, subject: &Subject) -> bool {
+    match *subject {
+        Subject::World(h) | Subject::Block(h, _) => {
+            h.index == handle.index && h.generation == handle.generation
+        }
+        Subject::Entity(uuid) => world
+            .entities()
+            .is_ok_and(|e| e.store.by_uuid(uuid.to_u128()).is_some()),
+    }
+}
+
+/// The current handle of the world with index `index`; `None` for no such world.
+pub(super) fn handle_of(global: &Global, index: u32) -> Option<WorldHandle> {
+    let id = crate::world::WorldId(u16::try_from(index).ok()?);
+    Some(WorldHandle {
+        index,
+        generation: global.dimensions.generation(id)?,
+    })
+}
+
+/// The world of a handle when it is current (its world was not unloaded since).
+pub(super) fn world_of(global: &Global, handle: WorldHandle) -> Option<crate::world::WorldId> {
+    let id = crate::world::WorldId(u16::try_from(handle.index).ok()?);
+    (global.dimensions.generation(id)? == handle.generation).then_some(id)
+}
+
+impl Owned for PluginWorld<'_> {
+    fn handle(&self) -> WorldHandle {
+        handle_of(self.1, self.world_id()).unwrap_or(WorldHandle {
+            index: self.world_id(),
+            generation: 0,
+        })
+    }
+
+    fn owns(&self, subject: &Subject) -> bool {
+        owns(self, self.handle(), subject)
+    }
+}
+
+impl Owned for LevelView<'_> {
+    fn handle(&self) -> WorldHandle {
+        WorldHandle {
+            index: self.world_id(),
+            generation: self.generation,
+        }
+    }
+
+    fn owns(&self, subject: &Subject) -> bool {
+        owns(self, self.handle(), subject)
+    }
+}
+
+impl soulshale_plugin_host::v2::WorldHandles for super::Services {
+    fn current_handle(&self, index: u32) -> Option<WorldHandle> {
+        handle_of(&*self.global.upgrade()?, index)
+    }
+}

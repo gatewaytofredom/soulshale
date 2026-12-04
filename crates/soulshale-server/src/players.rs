@@ -1684,10 +1684,7 @@ impl WorldPlayers {
         }
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.
-        let world = global
-            .dimensions
-            .world(self.level.dimension.as_str())
-            .map_or(0, |w| u32::from(w.0));
+        let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
         let message = join::left_message(crate::scoreboard::display_name(global, &name, uuid));
         // The player's persistent data stays writable for the event (saved with the player).
         let mut data = level
@@ -1696,9 +1693,9 @@ impl WorldPlayers {
             .map(std::mem::take)
             .unwrap_or_default();
         let message = crate::plugins::player_message(global, message, |json| {
-            let mut view =
-                crate::plugins::LevelView::new(soulshale_game::hooks::HookWorld::of(level), world)
-                    .with_leaving(uuid, &mut data);
+            let mut view = hooks
+                .view(soulshale_game::hooks::HookWorld::of(level))
+                .with_leaving(uuid, &mut data);
             global.plugins.player_leave(&mut view, uuid, &name, json)
         });
         if let Some(d) = level.entities.persistent_data_mut(id) {

@@ -373,29 +373,46 @@ pub fn order(packages: Vec<Package>) -> Vec<Package> {
     ordered
 }
 
-/// Checks the library's [`abi::PluginInfo`] against this host and the manifest (architecture
-/// 6.6, steps 3 and 4).
-pub fn validate(
-    info: &abi::PluginInfo,
-    manifest: &Manifest,
-    data_version: i32,
-) -> Result<(), String> {
-    if info.abi_major != abi::ABI_MAJOR || info.abi_minor > abi::ABI_MINOR {
+/// What a plugin library says it was built for (from its plugin info of either ABI).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Built {
+    /// The ABI version.
+    pub(crate) abi: (u16, u16),
+    /// [`abi::panic_strategy`].
+    pub(crate) panic_strategy: u32,
+    /// The target triple.
+    pub(crate) target: abi::Str,
+    /// The data version, 0 for any.
+    pub(crate) data_version: i32,
+}
+
+/// The newest minor this host has of an ABI major version.
+fn newest_minor(major: u16) -> Option<u16> {
+    match major {
+        abi::ABI_MAJOR => Some(abi::ABI_MINOR),
+        abi::v2::ABI_MAJOR => Some(abi::v2::ABI_MINOR),
+        _ => None,
+    }
+}
+
+/// Checks what a library was built for against this host and the manifest (architecture 6.6,
+/// steps 3 and 4).
+pub(crate) fn validate(info: &Built, manifest: &Manifest, data_version: i32) -> Result<(), String> {
+    let (major, minor) = info.abi;
+    if newest_minor(major).is_none_or(|newest| minor > newest) {
         return Err(format!(
-            "built for plugin API {}.{}, this server has {}.{}",
-            info.abi_major,
-            info.abi_minor,
+            "built for plugin API {major}.{minor}, this server has {}.{} and {}.{}",
             abi::ABI_MAJOR,
-            abi::ABI_MINOR
+            abi::ABI_MINOR,
+            abi::v2::ABI_MAJOR,
+            abi::v2::ABI_MINOR
         ));
     }
-    if manifest.api.0 != abi::ABI_MAJOR || manifest.api.1 > abi::ABI_MINOR {
+    let (asked_major, asked_minor) = manifest.api;
+    if asked_major != major || newest_minor(asked_major).is_none_or(|newest| asked_minor > newest) {
         return Err(format!(
-            "plugin.toml asks for plugin API {}.{}, this server has {}.{}",
-            manifest.api.0,
-            manifest.api.1,
-            abi::ABI_MAJOR,
-            abi::ABI_MINOR
+            "plugin.toml asks for plugin API {asked_major}.{asked_minor}, the library was built \
+             for {major}.{minor}"
         ));
     }
     if info.panic_strategy != abi::panic_strategy::UNWIND {
@@ -406,7 +423,7 @@ pub fn validate(
         );
     }
     // SAFETY: the plugin's strings are static.
-    let target = unsafe { crate::api::str(info.target) };
+    let target = unsafe { crate::context::str(info.target) };
     if target != TARGET {
         return Err(format!("built for {target}, this server runs on {TARGET}"));
     }

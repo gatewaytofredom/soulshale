@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 
 use soulshale_abi::{Status, status};
-use soulshale_plugin_host::{GlobalWorlds, WorldAccess, WorldCreator};
+use soulshale_plugin_host::{GlobalWorlds, WorldCreator};
 
 use super::{Server, ServerMsg, WorldMsg, Worlds};
 use crate::global::Global;
@@ -170,7 +170,7 @@ impl GlobalWorlds for LentWorlds<'_> {
     fn with_world(
         &mut self,
         world: u32,
-        f: &mut dyn FnMut(&mut dyn WorldAccess) -> Status,
+        f: &mut dyn FnMut(&mut dyn soulshale_plugin_host::v2::World) -> Status,
     ) -> Status {
         let Ok(index) = usize::try_from(world) else {
             return status::NOT_FOUND;
@@ -192,5 +192,19 @@ impl GlobalWorlds for LentWorlds<'_> {
 
     fn open_world(&mut self, creator: &WorldCreator<'_>, create: bool) -> Result<u32, Status> {
         self.open_now(creator, create)
+    }
+
+    fn entity_world(&mut self, entity: u128) -> Option<u32> {
+        (0..self.global.dimensions.len()).find_map(|index| {
+            let world = u32::try_from(index).ok()?;
+            let mut found = false;
+            self.with_world(world, &mut |w| {
+                found = w.owns(&soulshale_plugin_host::v2::Subject::Entity(
+                    soulshale_abi::Uuid::from_u128(entity),
+                ));
+                status::OK
+            });
+            found.then_some(world)
+        })
     }
 }
