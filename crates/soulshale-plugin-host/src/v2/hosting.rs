@@ -27,7 +27,7 @@ impl HostingHost for HostCall<'_> {
         // SAFETY: the records are valid for the call; an ABI 2 record has the fields of its
         // ABI 1 version in the same places (`enabled` is a `Bool`, a `u32`).
         let entries = unsafe {
-            crate::api::copy_hosted(
+            crate::v1::lifecycle::copy_hosted(
                 plugins.as_ptr().cast::<soulshale_abi::HostedPlugin>(),
                 plugins.len(),
                 size_of::<HostedPlugin>(),

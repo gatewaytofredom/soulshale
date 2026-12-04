@@ -61,12 +61,12 @@ impl EventsHost for crate::v2::HostCall<'_> {
             .ok_or_else(|| crate::v2::Error::invalid("not a plugin event kind (events.kind_of)"))?;
         // SAFETY: checked against the contexts of this thread's running callbacks.
         let mut held = (!ctx.is_null())
-            .then(|| unsafe { crate::api::ctx(ctx) })
+            .then(|| unsafe { crate::context::ctx(ctx) })
             .map(|held| held.ok_or_else(crate::v2::Error::wrong_phase))
             .transpose()?;
         let world = held
             .as_mut()
-            .and_then(|c| crate::api::reborrow(&mut c.world));
+            .and_then(|c| crate::context::reborrow(&mut c.world));
         let source = (self.plugin.local, self.plugin.id());
         self.inner
             .fire_custom(index, source, data, world, false)

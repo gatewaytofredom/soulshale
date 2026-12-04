@@ -36,7 +36,7 @@ impl Entry {
     pub(crate) unsafe fn load(&self, plugin: abi::PluginId) -> Status {
         match self.load {
             // SAFETY: guaranteed by the caller; the host tables are static.
-            Load::V1(load) => unsafe { load(&crate::api::HOST_API, plugin) },
+            Load::V1(load) => unsafe { load(&crate::v1::HOST_API, plugin) },
             // SAFETY: as above.
             Load::V2(load) => unsafe { load(&crate::v2::root::ROOT, plugin) },
         }

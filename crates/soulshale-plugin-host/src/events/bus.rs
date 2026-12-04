@@ -15,7 +15,7 @@ use arc_swap::ArcSwap;
 use soulshale_abi::v2::events as e2;
 use soulshale_abi::{self as abi, Status, status};
 
-use crate::api::CallCtx;
+use crate::context::CallCtx;
 use crate::v2::events::convert::Conv;
 use crate::{Inner, Plugin, SendPtr};
 
@@ -508,7 +508,7 @@ impl Inner {
         if cancelled != 0 && subscriber.flags & abi::subscribe_flag::IGNORE_CANCELLED != 0 {
             return;
         }
-        let mut ctx = CallCtx::new(crate::api::reborrow(world), &plugin);
+        let mut ctx = CallCtx::new(crate::context::reborrow(world), &plugin);
         let nested = subscriber.flags & abi::subscribe_flag::NESTED != 0;
         plugin.call_event(kind, nested, || {
             // SAFETY: the plugin's handler and user data live as long as its library (the data

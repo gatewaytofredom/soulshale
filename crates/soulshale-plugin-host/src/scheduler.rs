@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use soulshale_abi::{self as abi, Status, status, v2};
 
-use crate::api::CallCtx;
+use crate::context::CallCtx;
 use crate::v2::{Error, Subject};
 use crate::{GlobalWorlds, Inner, Plugin, SendPtr};
 

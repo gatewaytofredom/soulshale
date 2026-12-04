@@ -14,7 +14,7 @@ use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument,
 
 use soulshale_abi::v2::commands as v2;
 
-use crate::api::{CallCtx, str_checked};
+use crate::context::{CallCtx, str_checked};
 use crate::v2::Error;
 use crate::{Inner, Plugin, PluginHost, SendPtr};
 

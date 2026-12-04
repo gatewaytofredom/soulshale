@@ -110,7 +110,7 @@ impl Inner {
         if !self.may_provide(plugin, &format!("generator {name}"))? {
             return Ok(());
         }
-        if !crate::api::valid_generator_name(name) {
+        if !crate::generator::valid_generator_name(name) {
             return Err(Error::invalid(format!("{name:?} is no generator name")));
         }
         self.check_data_version(plugin, &format!("generator {name}"), table.data_version)?;

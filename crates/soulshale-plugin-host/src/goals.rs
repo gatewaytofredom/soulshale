@@ -53,7 +53,8 @@ impl PluginGoal {
                 "the goal spec is too small or has unknown flags",
             ));
         }
-        let Some((_, plugin)) = crate::api::calling_plugin().and_then(crate::Inner::resolve) else {
+        let Some((_, plugin)) = crate::context::calling_plugin().and_then(crate::Inner::resolve)
+        else {
             drop_user();
             return Err(v2::Error::wrong_phase());
         };

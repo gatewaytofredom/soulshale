@@ -17,7 +17,7 @@ soulshale_abi::soulshale_worlds!(crate::v2::generate::host_interface {
     global WorldsGlobal, read WorldsRead, write WorldsWrite, host WorldsHost;
 });
 
-use crate::api::CallCtx;
+use crate::context::CallCtx;
 use crate::v2::{Error, HostCall, Result, world_handle};
 
 impl WorldsHost for HostCall<'_> {
@@ -30,7 +30,7 @@ impl WorldsHost for HostCall<'_> {
             seed: spec.seed,
             flags: spec.flags,
         };
-        let creator = crate::api::v18::creator(&raw const v1)
+        let creator = crate::v1::v18::creator(&raw const v1)
             .filter(|_| spec.size as usize >= size_of::<WorldCreate>())
             .ok_or_else(|| Error::invalid("invalid world spec"))?;
         let create = spec.flags & world_create_flag::EXISTING == 0;

@@ -39,7 +39,7 @@ fn queued(
     f: fn(&mut dyn crate::v2::World, WorldHandle, &mut ChunkData) -> crate::v2::Result<()>,
 ) -> crate::v2::Result<()> {
     let data = crate::SendPtr(std::ptr::from_mut(data).cast());
-    crate::api::batch::run_on_owner(
+    crate::v1::batch::run_on_owner(
         call.plugin.abi_id,
         std::ptr::null_mut(),
         world.index,

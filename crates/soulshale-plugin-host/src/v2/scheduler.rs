@@ -17,7 +17,7 @@ soulshale_abi::soulshale_scheduler!(crate::v2::generate::host_interface {
     global SchedulerGlobal, read SchedulerRead, write SchedulerWrite, host SchedulerHost;
 });
 
-use crate::api::CallCtx;
+use crate::context::CallCtx;
 use crate::scheduler::Request;
 use crate::v2::{Error, HostCall, Result};
 

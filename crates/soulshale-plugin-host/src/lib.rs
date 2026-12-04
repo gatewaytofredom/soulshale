@@ -19,8 +19,8 @@
 //! the handler allows nesting (to a limited depth),
 //! and a contained panic disables the plugin.
 
-mod api;
 mod commands;
+mod context;
 pub mod crash;
 mod entry;
 mod events;
@@ -28,8 +28,10 @@ mod generator;
 mod goals;
 pub mod loader;
 mod packets;
+mod permissions;
 mod scheduler;
 mod server;
+mod v1;
 pub mod v2;
 
 use std::collections::HashMap;
@@ -872,7 +874,7 @@ impl PluginHost {
             worlds.lend();
         }
         for plugin in plugins {
-            let mut ctx = api::CallCtx::lifecycle(worlds, &plugin);
+            let mut ctx = context::CallCtx::lifecycle(worlds, &plugin);
             let result = plugin.call("enable", || {
                 // SAFETY: validated entry; the context lives for the call.
                 unsafe { (plugin.info.enable)(ctx.as_raw()) }
@@ -902,7 +904,7 @@ impl PluginHost {
             if !plugin.enabled.load(Ordering::Acquire) {
                 continue;
             }
-            let mut ctx = api::CallCtx::new(None, plugin);
+            let mut ctx = context::CallCtx::new(None, plugin);
             log::info!("Disabling plugin {}", plugin.id());
             plugin.call("disable", || {
                 // SAFETY: validated entry; the context lives for the call.
@@ -954,13 +956,13 @@ impl PluginHost {
             let sink = abi::ByteSink {
                 size: abi::size_of::<abi::ByteSink>(),
                 state: std::ptr::from_mut(&mut state).cast(),
-                write: api::collect_bytes,
+                write: v1::collect_bytes,
             };
             // SAFETY: validated entry; the sink lives for the call.
             old.call("save_state", || unsafe { save(&sink) });
         }
         if old.enabled.load(Ordering::Acquire) {
-            let mut ctx = api::CallCtx::new(None, &old);
+            let mut ctx = context::CallCtx::new(None, &old);
             // SAFETY: validated entry; the context lives for the call.
             old.call("disable", || unsafe { (old.info.disable)(ctx.as_raw()) });
         }
@@ -1022,7 +1024,7 @@ impl PluginHost {
                 restore(abi::Bytes::new(&state))
             });
         }
-        let mut ctx = api::CallCtx::new(None, &new);
+        let mut ctx = context::CallCtx::new(None, &new);
         // SAFETY: validated entry; the context lives for the call.
         let enabled = new.call("enable", || unsafe { (new.info.enable)(ctx.as_raw()) });
         if enabled != status::OK {
@@ -1061,13 +1063,13 @@ impl PluginHost {
     /// Whether a player has a permission node: the permission provider decides; without one
     /// or when it does not decide, operators have every node.
     pub fn has_permission(&self, player: u128, node: &str, operator: bool) -> bool {
-        api::has_permission(&self.inner, player, node, operator)
+        permissions::has_permission(&self.inner, player, node, operator)
     }
 
     /// The permission provider's explicit answer for a node, else the default a plugin
     /// registered for it; `None` when nobody decides it (the caller's own default applies).
     pub fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool> {
-        api::permission_answer(&self.inner, player, node, operator)
+        permissions::permission_answer(&self.inner, player, node, operator)
     }
 }
 
@@ -1144,7 +1146,7 @@ mod tests {
     fn copy(records: &[abi::HostedPlugin]) -> Option<Vec<PluginEntry>> {
         // SAFETY: the records and their strings live for the call.
         unsafe {
-            api::copy_hosted(
+            v1::lifecycle::copy_hosted(
                 records.as_ptr(),
                 records.len(),
                 size_of::<abi::HostedPlugin>(),

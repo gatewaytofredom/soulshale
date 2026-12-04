@@ -55,7 +55,7 @@ pub(crate) fn run(f: impl FnOnce() -> Result<()>) -> Status {
 /// `s` points to `len` readable bytes or `len` is 0.
 pub unsafe fn str_arg<'a>(s: abi::Str) -> Result<&'a str> {
     // SAFETY: guaranteed by the caller.
-    unsafe { crate::api::str_checked(s) }.ok_or_else(|| Error::invalid("a string is not UTF-8"))
+    unsafe { crate::context::str_checked(s) }.ok_or_else(|| Error::invalid("a string is not UTF-8"))
 }
 
 /// A `Bytes` parameter.
@@ -404,7 +404,7 @@ macro_rules! host_method {
         $crate::v2::generate::method! { decl (&self) { $(#[$m])* fn $f $($rest)* } }
     };
     ({ $(#[$m:meta])* fn $f:ident ctx $($rest:tt)* }) => {
-        $crate::v2::generate::method! { decl (&self, ctx: &mut $crate::api::CallCtx<'_, '_>) { $(#[$m])* fn $f $($rest)* } }
+        $crate::v2::generate::method! { decl (&self, ctx: &mut $crate::context::CallCtx<'_, '_>) { $(#[$m])* fn $f $($rest)* } }
     };
 }
 

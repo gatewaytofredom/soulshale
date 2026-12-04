@@ -1,5 +1,10 @@
 //! The ABI 2 side of the example plugin test's fakes.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "test fakes: a failed conversion is a failed test"
+)]
+
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 

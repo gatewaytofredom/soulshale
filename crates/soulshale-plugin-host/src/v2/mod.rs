@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use soulshale_abi::v2::{self as abi, BlockPos, PluginId, Status, Uuid, WorldHandle, status};
 
-use crate::api::{CallCtx, ctx};
+use crate::context::{CallCtx, ctx};
 use crate::{Inner, Plugin};
 
 pub mod generate;

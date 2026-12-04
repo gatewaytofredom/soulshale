@@ -27,7 +27,7 @@ use soulshale_protocol::tap::{
 };
 use soulshale_protocol::{Direction, State};
 
-use crate::api::CallCtx;
+use crate::context::CallCtx;
 use crate::{Inner, PluginHost, SendPtr, crash};
 
 /// Listeners all plugins of a host may have at once.

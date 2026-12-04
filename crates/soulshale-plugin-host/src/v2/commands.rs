@@ -63,7 +63,7 @@ impl CommandsHost for HostCall<'_> {
         let server = self.inner.server().ok_or_else(Error::wrong_phase)?;
         let player = player.to_u128();
         let operator = server.is_operator(player);
-        Ok(crate::api::has_permission(
+        Ok(crate::permissions::has_permission(
             self.inner, player, node, operator,
         ))
     }
