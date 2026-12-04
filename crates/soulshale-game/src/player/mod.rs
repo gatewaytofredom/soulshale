@@ -311,6 +311,23 @@ pub fn with_player_hooks<R>(
     Some(f(player, hooks.as_deref().map(plain_hooks).zip(uuid)))
 }
 
+/// `containerMenu.broadcastChanges` of a player: sends the changed slots, then the inventory's
+/// container listener (`slotChanged`) checks `inventory_changed` at once and fires
+/// `INVENTORY_SLOT_CHANGE`.
+pub fn sync_inventory(
+    entities: &mut crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+) {
+    if let Some(p) = entities.player_mut(id) {
+        let sink = std::sync::Arc::clone(&p.connection.sink);
+        p.inventory.broadcast_changes(sink.as_ref());
+    }
+    let kinds = [soulshale_abi::v2::events::event::INVENTORY_SLOT_CHANGE];
+    with_player_hooks(entities, id, &kinds, |p, events| {
+        p.advancements.check_inventory(&p.inventory, events);
+    });
+}
+
 /// The hooks without the `Send` bound.
 fn plain_hooks(h: &(dyn crate::hooks::GameHooks + Send)) -> &dyn crate::hooks::GameHooks {
     h
