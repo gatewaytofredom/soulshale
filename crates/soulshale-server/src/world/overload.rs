@@ -1,6 +1,6 @@
 //! The overload regulator of a world (`performance.overload`): while the smoothed world tick
-//! is slower than `tick-millis`, the world sheds load one level at a time (rarer natural spawn
-//! rounds, no wake-ups of inactive mobs, a smaller path finding budget, a shorter simulation
+//! is slower than `tick-millis`, the world sheds load one level at a time (a slower chunk load
+//! rate of the players, rarer natural spawn rounds, no wake-ups of inactive mobs, a smaller path finding budget, a shorter simulation
 //! distance) and gives the levels back in reverse order once ticks are fast again.
 //!
 //! Each world has its own regulator (no shared state, tile-ready); without overload it costs
@@ -11,6 +11,8 @@ use soulshale_config::OverloadRules;
 /// One level of the regulator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
+    /// The players' chunk load rate divided by `n`.
+    LoadRate(u16),
     /// Natural spawn rounds `n` times rarer.
     SpawnInterval(u16),
     /// No wake-ups of inactive mobs.
@@ -24,6 +26,8 @@ enum Step {
 /// What the levels in force change; the default changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Relief {
+    /// Divisor of the players' chunk load rate.
+    pub(crate) load_rate_divisor: u16,
     /// Factor on the natural spawn intervals.
     pub(crate) spawn_interval_scale: u16,
     /// Inactive mobs are not woken up.
@@ -37,12 +41,22 @@ pub(crate) struct Relief {
 impl Default for Relief {
     fn default() -> Self {
         Relief {
+            load_rate_divisor: 1,
             spawn_interval_scale: 1,
             pause_wake_ups: false,
             path_budget_divisor: 1,
             simulation_distance: None,
         }
     }
+}
+
+/// What of a world the regulator can limit further only when it is limited already.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Limited {
+    /// The path finding budget (`performance.mobs.path-nodes-per-tick`).
+    pub(crate) paths: bool,
+    /// The players' chunk load rate (`performance.chunks.player-max-load-rate`).
+    pub(crate) loads: bool,
 }
 
 /// A level change of [`Regulator::update`].
@@ -66,16 +80,19 @@ pub(crate) struct Regulator {
 
 impl Regulator {
     /// The levels in their order for `rules`, with the world's own simulation distance and
-    /// whether its path finding budget is limited.
-    fn steps(rules: &OverloadRules, simulation_distance: u8, paths_limited: bool) -> Vec<Step> {
+    /// whether its path finding budget and the players' chunk load rate are limited.
+    fn steps(rules: &OverloadRules, simulation_distance: u8, limited: Limited) -> Vec<Step> {
         let mut steps = Vec::new();
+        if rules.load_rate_divisor > 1 && limited.loads {
+            steps.push(Step::LoadRate(rules.load_rate_divisor));
+        }
         if rules.spawn_interval_scale > 1 {
             steps.push(Step::SpawnInterval(rules.spawn_interval_scale));
         }
         if rules.pause_wake_ups {
             steps.push(Step::PauseWakeUps);
         }
-        if rules.path_budget_divisor > 1 && paths_limited {
+        if rules.path_budget_divisor > 1 && limited.paths {
             steps.push(Step::PathBudget(rules.path_budget_divisor));
         }
         if let Some(min) = rules.min_simulation_distance.get() {
@@ -95,11 +112,11 @@ impl Regulator {
         millis: f64,
         rules: &OverloadRules,
         simulation_distance: u8,
-        paths_limited: bool,
+        limited: Limited,
     ) -> Option<LevelChange> {
         self.since_change = self.since_change.saturating_add(1);
         let Some(limit) = rules.tick_millis.get() else {
-            return self.set(0, millis, rules, simulation_distance, paths_limited);
+            return self.set(0, millis, rules, simulation_distance, limited);
         };
         let limit = f64::from(limit);
         let step_ticks = u32::from(rules.step_seconds.max(1)) * 20;
@@ -107,26 +124,20 @@ impl Regulator {
             if self.since_change < step_ticks {
                 return None;
             }
-            let max = Self::steps(rules, simulation_distance, paths_limited).len();
+            let max = Self::steps(rules, simulation_distance, limited).len();
             return self.set(
                 (self.level + 1).min(max),
                 millis,
                 rules,
                 simulation_distance,
-                paths_limited,
+                limited,
             );
         }
         if self.level > 0
             && millis < limit * f64::from(rules.recover_percent) / 100.0
             && self.since_change >= step_ticks * 2
         {
-            return self.set(
-                self.level - 1,
-                millis,
-                rules,
-                simulation_distance,
-                paths_limited,
-            );
+            return self.set(self.level - 1, millis, rules, simulation_distance, limited);
         }
         None
     }
@@ -137,7 +148,7 @@ impl Regulator {
         millis: f64,
         rules: &OverloadRules,
         simulation_distance: u8,
-        paths_limited: bool,
+        limited: Limited,
     ) -> Option<LevelChange> {
         if level == self.level {
             return None;
@@ -146,11 +157,12 @@ impl Regulator {
         self.level = level;
         self.since_change = 0;
         let mut relief = Relief::default();
-        for step in Self::steps(rules, simulation_distance, paths_limited)
+        for step in Self::steps(rules, simulation_distance, limited)
             .into_iter()
             .take(level)
         {
             match step {
+                Step::LoadRate(n) => relief.load_rate_divisor = n,
                 Step::SpawnInterval(n) => relief.spawn_interval_scale = n,
                 Step::PauseWakeUps => relief.pause_wake_ups = true,
                 Step::PathBudget(n) => relief.path_budget_divisor = n,
@@ -168,6 +180,9 @@ impl Regulator {
     /// The text of a level change for the log.
     pub(crate) fn describe(relief: &Relief) -> String {
         let mut parts = Vec::new();
+        if relief.load_rate_divisor > 1 {
+            parts.push(format!("chunk load rate /{}", relief.load_rate_divisor));
+        }
         if relief.spawn_interval_scale > 1 {
             parts.push(format!(
                 "natural spawning {}x rarer",
@@ -245,6 +260,45 @@ impl MemoryRelief {
 }
 
 impl super::ServerWorld {
+    /// Applies a level change of the overload regulator: logs it, hands the relief to the
+    /// mobs and the chunk load rates, sets the simulation distance and tells the plugins (`WORLD_OVERLOAD`).
+    pub(super) fn apply_relief(&mut self, change: &LevelChange, global: &crate::global::Global) {
+        let what = Regulator::describe(&change.relief);
+        if change.to > change.from {
+            log::warn!(
+                "{} is overloaded ({:.1} ms per tick): overload level {}, {what} \
+                 (performance.overload)",
+                self.dimension,
+                change.millis,
+                change.to
+            );
+        } else {
+            log::info!(
+                "{}: overload level {} ({:.1} ms per tick), {what}",
+                self.dimension,
+                change.to,
+                change.millis
+            );
+        }
+        self.mobs.set_relief(change.relief);
+        self.load_rates.set_divisor(change.relief.load_rate_divisor);
+        self.set_simulation_distance(
+            change
+                .relief
+                .simulation_distance
+                .unwrap_or(self.rule_simulation_distance),
+        );
+        let mut ev = soulshale_game::hooks::Event {
+            key: self.dimension.clone(),
+            value: i64::try_from(change.to).unwrap_or(i64::MAX),
+            extra: i64::try_from(change.from).unwrap_or(i64::MAX),
+            amount: change.millis,
+            text: what,
+            ..soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_OVERLOAD)
+        };
+        crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
+    }
+
     /// The view and simulation distance of the world's settings (or the last a plugin set),
     /// before memory pressure and the regulator lower them.
     pub(crate) fn rule_distances(&self) -> (u8, u8) {
@@ -290,10 +344,14 @@ mod tests {
     fn steps_up_under_overload_and_back_with_hysteresis() {
         let rules = WorldRules::for_profile(Profile::Performance).overload;
         let mut r = Regulator::default();
+        let paths = Limited {
+            paths: true,
+            loads: false,
+        };
         let step = u32::from(rules.step_seconds) * 20;
         let mut changes = Vec::new();
         for _ in 0..step * 8 {
-            if let Some(c) = r.update(80.0, &rules, 8, true) {
+            if let Some(c) = r.update(80.0, &rules, 8, paths) {
                 changes.push(c);
             }
         }
@@ -306,11 +364,11 @@ mod tests {
         assert_eq!(last.simulation_distance, Some(5));
         // Between the thresholds nothing changes.
         for _ in 0..step * 4 {
-            assert_eq!(r.update(40.0, &rules, 8, true), None);
+            assert_eq!(r.update(40.0, &rules, 8, paths), None);
         }
         let mut level = 6;
         for _ in 0..step * 20 {
-            if let Some(c) = r.update(10.0, &rules, 8, true) {
+            if let Some(c) = r.update(10.0, &rules, 8, paths) {
                 assert_eq!(c.to, level - 1);
                 level = c.to;
             }
@@ -319,6 +377,6 @@ mod tests {
         // Off in the vanilla profile.
         let vanilla = WorldRules::for_profile(Profile::Vanilla).overload;
         assert!(vanilla.tick_millis.get().is_none());
-        assert_eq!(r.update(500.0, &vanilla, 8, true), None);
+        assert_eq!(r.update(500.0, &vanilla, 8, paths), None);
     }
 }

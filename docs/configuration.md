@@ -118,6 +118,13 @@ These apply to the whole server.
 | `cpu` | setting | yes | `0.0` | `0.0` | `0.0` | `0.0` | `0.0` | `0.0` | CPU cores the server may use. 0 = detect: the cgroup CPU quota (`cpu.max`, Docker `--cpus`, Pterodactyl's CPU limit) and the CPU affinity. Number from 0 to 1024. Environment: `SOULSHALE_PERFORMANCE__BUDGET__CPU`. |
 | `memory` | setting | yes | `0` | `0` | `0` | `0` | `0` | `0` | Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`), none without a container. Integer from 0 to 16777216. Environment: `SOULSHALE_PERFORMANCE__BUDGET__MEMORY`. |
 
+#### `[performance.hardware]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `auto-adapt` | performance | yes | `false` | `false` | `true` | `true` | `true` | `true` | Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical` profiles) keeps the profile's values; the log then only names the class. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__AUTO_ADAPT`. |
+| `class` | setting | yes | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | The hardware class: "auto" measures it at startup; "weak", "normal" or "strong" skip the measurement. Values: `"auto"`, `"weak"`, `"normal"`, `"strong"`. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__CLASS`. |
+
 #### `[performance.memory]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
@@ -521,6 +528,7 @@ view-distance = 8
 | `tick-millis` | performance |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `45` | `45` | Smoothed world tick time in milliseconds above which the regulator sheds load. Integer from 1 to 1000. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__TICK_MILLIS`. |
 | `recover-percent` | performance |  | `70` | `70` | `70` | `70` | `70` | `70` | Share of `tick-millis` in percent below which the regulator gives load back. Integer from 10 to 95. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__RECOVER_PERCENT`. |
 | `step-seconds` | performance |  | `5` | `5` | `5` | `5` | `5` | `5` | Seconds between two levels of the regulator. Integer from 1 to 600. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__STEP_SECONDS`. |
+| `load-rate-divisor` | performance |  | `2` | `2` | `2` | `2` | `2` | `2` | Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`, when limited) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__LOAD_RATE_DIVISOR`. |
 | `spawn-interval-scale` | performance |  | `4` | `4` | `4` | `4` | `4` | `4` | Factor on the natural spawn intervals under overload; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__SPAWN_INTERVAL_SCALE`. |
 | `pause-wake-ups` | performance |  | `true` | `true` | `true` | `true` | `true` | `true` | Under overload, inactive mobs are not woken up; false = no step. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__PAUSE_WAKE_UPS`. |
 | `path-budget-divisor` | performance |  | `2` | `2` | `2` | `2` | `2` | `2` | Divisor of the path finding budget under overload; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__PATH_BUDGET_DIVISOR`. |

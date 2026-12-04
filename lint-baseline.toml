@@ -56,7 +56,7 @@
 "crates/soulshale-server/src/server.rs" = 3109
 "crates/soulshale-server/src/server/replay.rs" = 2401
 "crates/soulshale-server/src/survival.rs" = 1677
-"crates/soulshale-server/src/world.rs" = 1916
+"crates/soulshale-server/src/world.rs" = 1881
 "crates/soulshale-server/src/world/travel.rs" = 2140
 "crates/soulshale-storage/src/datafix/item.rs" = 1773
 "crates/soulshale-storage/src/format.rs" = 2004
@@ -2204,9 +2204,6 @@
 "clippy::float_cmp" = 1
 "clippy::too_many_lines" = 1
 "clippy::unchecked_time_subtraction" = 1
-
-[lints."crates/soulshale-server/src/world/overload.rs"]
-"clippy::trivially_copy_pass_by_ref" = 1
 
 [lints."crates/soulshale-server/src/world/travel.rs"]
 "clippy::default_trait_access" = 1
