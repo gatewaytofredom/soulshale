@@ -795,11 +795,12 @@ mod slot {
 /// An item `HolderSet` (`Ingredient`): a tag name or a direct list of items.
 fn item_set(r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
     let n = r.varint()?;
-    let Some(n) = n.checked_sub(1) else {
+    // 0 is a tag name, n + 1 a list of n ids.
+    if n == 0 {
         write_varint(out, 0);
         return io::string(r, out);
-    };
-    let n = usize::try_from(n).map_err(|_| Error::NegativeLength)?;
+    }
+    let n = usize::try_from(n.saturating_sub(1)).map_err(|_| Error::NegativeLength)?;
     if n > 1 << 16 || n > r.remaining() {
         return Err(Error::Invalid("item set"));
     }
@@ -859,11 +860,12 @@ impl Clientbound {
             }
             slot::TAG => {
                 let n = r.varint()?;
-                let Some(n) = n.checked_sub(1) else {
+                // 0 is a tag name, n + 1 a list of n ids.
+                if n == 0 {
                     write_varint(out, slot::TAG);
                     return io::string(r, out);
-                };
-                let n = usize::try_from(n).map_err(|_| Error::NegativeLength)?;
+                }
+                let n = usize::try_from(n.saturating_sub(1)).map_err(|_| Error::NegativeLength)?;
                 if n > 1 << 16 || n > r.remaining() {
                     return Err(Error::Invalid("item set"));
                 }

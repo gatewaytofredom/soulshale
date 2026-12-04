@@ -15,7 +15,7 @@ pub const DEFAULT_TOML: &str = r#"# soulshale-proxy configuration.
 bind = "0.0.0.0:25577"
 # Authenticate players with Mojang's session server and encrypt (strongly recommended).
 online-mode = true
-# Server list text and the maximum player count shown there.
+# Server list text (& colour codes such as &a work) and the maximum player count shown there.
 motd = "A Soulshale proxy"
 max-players = 500
 # Server list icon: a 64x64 PNG file (relative to this folder); missing = no icon.
@@ -29,12 +29,31 @@ compression-level = 4
 trusted-link = true
 # I/O threads (0 = number of cores).
 io-threads = 0
+# Server list answers taken from the first server of the player's try order (forced host or
+# try): "disabled" (the proxy's own), "description" (the server's description, the proxy's
+# player count and icon) or "all" (the server's whole answer). Answers are kept for a second;
+# an unreachable server shows the proxy's own.
+ping-passthrough = "disabled"
+# Expect the HAProxy PROXY protocol (v1 or v2) on every connection, so players' real addresses
+# reach the proxy through a load balancer. Connections without the header are closed: only
+# turn this on behind such a load balancer.
+haproxy-protocol = false
+# A player who logs in while already online: true disconnects the old connection, false
+# refuses the new one.
+kick-existing-players = false
+# Ask the session server whether the player's client really connects from the address the
+# proxy sees (refuses players behind their own proxies or VPNs).
+prevent-client-proxy-connections = false
+# A server that is lost without kicking (crash, network): true moves its players to the next
+# server of the try order, false disconnects them. Players a server kicks always fall back.
+failover-on-unexpected-server-disconnect = true
 # How backends learn the player's identity and address: "modern" (Velocity modern forwarding,
 # signed with the secret; Paper: proxies.velocity, Soulshale: proxy.velocity-secret), "legacy"
 # (BungeeCord forwarding in the handshake, unsigned: Spigot with bungeecord: true, only behind a
-# firewall) or "none" (offline-mode backends see offline UUIDs).
+# firewall), "bungeeguard" (legacy with the forwarding secret as BungeeGuard token, for servers
+# with the BungeeGuard plugin) or "none" (offline-mode backends see offline UUIDs).
 player-info-forwarding = "modern"
-# File with the secret shared with the backends (Velocity modern forwarding). Created with a
+# File with the secret shared with the backends (modern forwarding, BungeeGuard token). Created with a
 # random secret if missing. The environment variable SOULSHALE_PROXY_SECRET overrides it.
 forwarding-secret-file = "forwarding.secret"
 # Answer backend plugins on the BungeeCord plugin message channel (Connect, PlayerCount,
@@ -88,7 +107,16 @@ connect-timeout = 5
 # "proxy reload" (console or command) reads this file again. It applies to new connections:
 # servers, try, forced hosts, permissions, motd, favicon, max players, forwarding, compression,
 # older versions and the login limits. bind, online-mode, io-threads, max-connections,
-# max-pending-per-ip, max-concurrent-auth and [bedrock] need a restart.
+# max-pending-per-ip, max-concurrent-auth, [query] and [bedrock] need a restart.
+
+# GameSpy4 query (UDP), as Vanilla's enable-query: server list sites and monitoring read the
+# MOTD, player count and names from it.
+[query]
+enabled = false
+# UDP address; the same port as bind is usual.
+bind = "0.0.0.0:25577"
+# The "map" field.
+map = "Soulshale"
 
 # Bedrock Edition players (soulshale-bedrock): a RakNet listener on UDP that translates Bedrock
 # clients into proxy connections. Backends get the Bedrock identity by forwarding.
@@ -164,6 +192,78 @@ pub struct ProxyConfig {
     pub bedrock: Bedrock,
     /// Older client versions accepted (`older-versions`). Default all supported.
     pub multiversion: soulshale_multiversion::Accepted,
+    /// The BungeeGuard token (the forwarding secret) for `bungeeguard` forwarding.
+    pub bungeeguard_token: Option<Token>,
+    /// Server list pass-through. Default disabled.
+    pub ping_passthrough: PingPassthrough,
+    /// Read the HAProxy PROXY protocol header. Default false.
+    pub haproxy_protocol: bool,
+    /// Disconnect the old connection of a player who logs in again. Default false.
+    pub kick_existing_players: bool,
+    /// Send the player's address to the session server. Default false.
+    pub prevent_client_proxy_connections: bool,
+    /// Fall back when a server is lost without a kick. Default true.
+    pub failover_on_unexpected_disconnect: bool,
+    /// GameSpy4 query.
+    pub query: Query,
+}
+
+/// A secret text that `Debug` does not print.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Token(pub std::sync::Arc<str>);
+
+impl std::fmt::Debug for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Token(..)")
+    }
+}
+
+/// What the server list shows of the backend (`ping-passthrough`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PingPassthrough {
+    /// The proxy's own answer.
+    Disabled,
+    /// The backend's description in the proxy's answer.
+    Description,
+    /// The backend's whole answer.
+    All,
+}
+
+/// The GameSpy4 query listener (`[query]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Query {
+    /// Run it. Default false.
+    pub enabled: bool,
+    /// UDP address. Default `0.0.0.0:25577`.
+    pub bind: SocketAddr,
+    /// The `map` field. Default "Soulshale".
+    pub map: String,
+}
+
+impl Default for Query {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            bind: SocketAddr::from(([0, 0, 0, 0], 25577)),
+            map: "Soulshale".to_owned(),
+        }
+    }
+}
+
+impl Query {
+    fn parse(t: &mut Table) -> Result<Self, String> {
+        let d = Self::default();
+        let bind = string(t, "bind", "0.0.0.0:25577")?;
+        let q = Self {
+            enabled: boolean(t, "enabled", d.enabled)?,
+            bind: bind
+                .parse()
+                .map_err(|_| format!("query.bind must be ip:port, got {bind:?}"))?,
+            map: string(t, "map", &d.map)?,
+        };
+        no_unknown(t, "query")?;
+        Ok(q)
+    }
 }
 
 /// How backends learn the player's identity (`player-info-forwarding`).
@@ -173,6 +273,8 @@ pub enum Forwarding {
     Modern,
     /// BungeeCord forwarding: address, UUID and properties in the handshake host.
     Legacy,
+    /// BungeeCord forwarding with a `bungeeguard-token` property (the secret).
+    BungeeGuard,
     /// Nothing: offline-mode backends.
     None,
 }
@@ -319,6 +421,13 @@ impl Default for ProxyConfig {
             },
             bedrock: Bedrock::default(),
             multiversion: soulshale_multiversion::Accepted::all(),
+            bungeeguard_token: None,
+            ping_passthrough: PingPassthrough::Disabled,
+            haproxy_protocol: false,
+            kick_existing_players: false,
+            prevent_client_proxy_connections: false,
+            failover_on_unexpected_disconnect: true,
+            query: Query::default(),
         }
     }
 }
@@ -451,6 +560,7 @@ impl ProxyConfig {
         };
         no_unknown(&l, "limits")?;
         let bedrock = Bedrock::parse(&mut table(&mut t, "bedrock")?)?;
+        let query = Query::parse(&mut table(&mut t, "query")?)?;
         let multiversion =
             soulshale_multiversion::Accepted::parse(&string(&mut t, "older-versions", "all")?)
                 .map_err(|e| format!("older-versions: {e}"))?;
@@ -465,13 +575,39 @@ impl ProxyConfig {
             forwarding: match string(&mut t, "player-info-forwarding", "modern")?.as_str() {
                 "modern" => Forwarding::Modern,
                 "legacy" => Forwarding::Legacy,
+                "bungeeguard" => Forwarding::BungeeGuard,
                 "none" => Forwarding::None,
                 other => {
                     return Err(format!(
-                        "player-info-forwarding must be modern, legacy or none, got {other:?}"
+                        "player-info-forwarding must be modern, legacy, bungeeguard or none, \
+                         got {other:?}"
                     ));
                 }
             },
+            ping_passthrough: match string(&mut t, "ping-passthrough", "disabled")?.as_str() {
+                "disabled" => PingPassthrough::Disabled,
+                "description" => PingPassthrough::Description,
+                "all" => PingPassthrough::All,
+                other => {
+                    return Err(format!(
+                        "ping-passthrough must be disabled, description or all, got {other:?}"
+                    ));
+                }
+            },
+            haproxy_protocol: boolean(&mut t, "haproxy-protocol", false)?,
+            kick_existing_players: boolean(&mut t, "kick-existing-players", false)?,
+            prevent_client_proxy_connections: boolean(
+                &mut t,
+                "prevent-client-proxy-connections",
+                false,
+            )?,
+            failover_on_unexpected_disconnect: boolean(
+                &mut t,
+                "failover-on-unexpected-server-disconnect",
+                true,
+            )?,
+            query,
+            bungeeguard_token: None,
             bungee_channel: boolean(&mut t, "bungee-plugin-channel", true)?,
             accepts_transfers: boolean(&mut t, "accepts-transfers", false)?,
             dir: None,
@@ -558,6 +694,7 @@ impl ProxyConfig {
             }
         };
         config.secret = soulshale_net::velocity::Secret::new(secret.as_bytes());
+        config.bungeeguard_token = Some(Token(secret.into()));
         if config.secret.is_none() {
             return Err("the forwarding secret is empty".to_owned());
         }
@@ -619,6 +756,18 @@ mod tests {
         assert!(c.permitted("server", "x", "y"));
         assert!(!c.permitted("send", "x", "y"));
         assert_eq!(c.forwarding, super::Forwarding::Modern);
+        assert_eq!(c.ping_passthrough, super::PingPassthrough::Disabled);
+        assert!(!c.haproxy_protocol && !c.kick_existing_players);
+        assert!(c.failover_on_unexpected_disconnect && !c.query.enabled);
         assert!(super::ProxyConfig::parse("tyop = 1").is_err());
+        let c = super::ProxyConfig::parse(
+            "player-info-forwarding = \"bungeeguard\"\nping-passthrough = \"all\"\n\
+             [servers]\nlobby = \"127.0.0.1:1\"\n[query]\nenabled = true\nbind = \"127.0.0.1:1\"\n",
+        )
+        .unwrap();
+        assert_eq!(c.forwarding, super::Forwarding::BungeeGuard);
+        assert_eq!(c.ping_passthrough, super::PingPassthrough::All);
+        assert!(c.query.enabled);
+        assert!(super::ProxyConfig::parse("ping-passthrough = \"mods\"").is_err());
     }
 }
