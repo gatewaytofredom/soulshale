@@ -130,18 +130,26 @@ impl PoolElement {
                 pools,
             )?),
             "minecraft:feature_pool_element" => {
-                let feature = field(json, "feature")?.as_str().ok_or_else(|| {
-                    Error::new("inline placed features in pools are not supported")
-                })?;
-                let id = parser
-                    .features()
-                    .env
-                    .registry
-                    .placed_id(feature)
-                    .ok_or_else(|| Error::new(format!("unknown placed feature {feature}")))?;
+                let feature = field(json, "feature")?;
+                let registry = &parser.features().env.registry;
+                // A registry id or an inline placed feature (#501), saved as given.
+                let (id, saved_feature) = match feature.as_str() {
+                    Some(name) => (
+                        registry
+                            .placed_id(name)
+                            .ok_or_else(|| Error::new(format!("unknown placed feature {name}")))?,
+                        Tag::String(qualify(name)),
+                    ),
+                    None => (
+                        registry.pool_placed_id(feature).ok_or_else(|| {
+                            Error::new("inline placed feature outside a registered template pool")
+                        })?,
+                        json_to_tag(feature),
+                    ),
+                };
                 Self::Feature(FeaturePoolElement {
                     feature: id,
-                    feature_name: qualify(feature),
+                    saved_feature,
                     projection: projection()?,
                     jigsaw: Jigsaw {
                         pos: BlockPos::ZERO,
@@ -218,7 +226,7 @@ impl PoolElement {
                 )
                 .with("projection", list.projection.name()),
             Self::Feature(feature) => element
-                .with("feature", feature.feature_name.as_str())
+                .with("feature", feature.saved_feature.clone())
                 .with("projection", feature.projection.name()),
             Self::Empty => element,
         }
@@ -543,9 +551,9 @@ impl SinglePoolElement {
 }
 
 /// A JSON value as NBT the way `JsonOps` → `NbtOps` converts it (whole numbers as ints or
-/// longs, others as doubles, booleans as bytes). Only used to write inline processor lists,
-/// which are all empty in the Vanilla data pack (a non-empty list would keep its JSON field
-/// order and number forms rather than the processor codecs' encoding).
+/// longs, others as doubles, booleans as bytes). Only used to write inline processor lists and
+/// placed features (a non-empty one keeps its JSON field order and number forms rather than the
+/// codecs' encoding).
 fn json_to_tag(json: &Value) -> Tag {
     match json {
         Value::Null => Tag::Compound(Compound::new()),
@@ -583,8 +591,8 @@ pub struct ListPoolElement {
 #[derive(Debug)]
 pub struct FeaturePoolElement {
     pub feature: PlacedFeatureId,
-    /// The placed feature's registry id.
-    pub feature_name: String,
+    /// The placed feature as saved: its registry id or its inline definition.
+    pub saved_feature: Tag,
     pub projection: Projection,
     /// The one jigsaw it exposes (front down, top south, rollable, no name, pool and target
     /// `minecraft:empty`), at the origin.

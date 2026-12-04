@@ -15,9 +15,11 @@
 //! starting from the same data version. Fixes of an object that read nested objects (empty item
 //! checks, item ids) accept them in every format they had since 1.20.
 //!
+//! Structure templates of data packs are upgraded from 1.16.1 on ([`upgrade_structure_template`];
+//! the fixes before 1.20 that only templates need are in `legacy`).
+//!
 //! Not covered here: `level.dat`, saved data (raids, scoreboard, tickets, map data), options,
-//! advancements, stats, structure templates and the file layout fixes of 26.1 (moved by
-//! [`crate::import`]).
+//! advancements, stats and the file layout fixes of 26.1 (moved by [`crate::import`]).
 
 #![allow(
     clippy::inconsistent_digit_grouping,
@@ -27,6 +29,7 @@
 mod block_entity;
 mod entity;
 mod item;
+mod legacy;
 mod tables;
 mod text;
 
@@ -99,13 +102,15 @@ impl Ctx {
 
 /// Every version key of a fix, in order. Each walker runs its own fixes of these keys.
 const STEPS: &[i32] = &[
-    3564_0, 3564_1, 3568_0, 3683_0, 3685_0, 3692_0, 3800_0, 3803_0, 3808_0, 3808_1, 3808_2, 3809_0,
-    3812_0, 3813_0, 3814_0, 3818_0, 3818_1, 3818_2, 3818_4, 3818_5, 3818_6, 3820_0, 3825_0, 3828_0,
-    3833_0, 3945_0, 4054_0, 4055_0, 4059_0, 4061_0, 4064_0, 4067_0, 4068_0, 4081_0, 4173_0, 4175_0,
-    4176_0, 4181_0, 4187_0, 4290_0, 4291_0, 4292_0, 4293_0, 4294_0, 4296_0, 4299_0, 4300_0, 4301_0,
-    4303_0, 4305_0, 4306_0, 4307_0, 4312_0, 4314_0, 4420_0, 4424_0, 4535_0, 4537_0, 4541_0, 4548_0,
-    4649_0, 4763_0, 4885_0, 4888_0, 4996_0, 4996_1, 4997_0, 5002_0, 5006_0, 5007_0, 5008_0, 5009_0,
-    5012_0, 5013_0, 5014_0, 5016_0,
+    2679_0, 2680_0, 2690_0, 2691_0, 2696_0, 2700_0, 2702_0, 2717_0, 2831_0, 3086_0, 3087_0, 3090_0,
+    3093_0, 3094_0, 3097_0, 3209_0, 3322_0, 3438_0, 3439_0, 3439_1, 3447_0, 3564_0, 3564_1, 3568_0,
+    3683_0, 3685_0, 3692_0, 3800_0, 3803_0, 3808_0, 3808_1, 3808_2, 3809_0, 3812_0, 3813_0, 3814_0,
+    3818_0, 3818_1, 3818_2, 3818_4, 3818_5, 3818_6, 3820_0, 3825_0, 3828_0, 3833_0, 3945_0, 4054_0,
+    4055_0, 4059_0, 4061_0, 4064_0, 4067_0, 4068_0, 4081_0, 4173_0, 4175_0, 4176_0, 4181_0, 4187_0,
+    4290_0, 4291_0, 4292_0, 4293_0, 4294_0, 4296_0, 4299_0, 4300_0, 4301_0, 4303_0, 4305_0, 4306_0,
+    4307_0, 4312_0, 4314_0, 4420_0, 4424_0, 4535_0, 4537_0, 4541_0, 4548_0, 4649_0, 4763_0, 4885_0,
+    4888_0, 4996_0, 4996_1, 4997_0, 5002_0, 5006_0, 5007_0, 5008_0, 5009_0, 5012_0, 5013_0, 5014_0,
+    5016_0,
 ];
 
 /// The steps that run for data of `cx`.
@@ -130,6 +135,37 @@ pub fn upgrade_entity_chunk(root: &mut Compound) {
 pub fn upgrade_chunk(root: &mut Compound, dimension: &str) {
     let cx = Ctx::new(data_version(root));
     block_entity::chunk(root, dimension, cx);
+    root.insert("DataVersion", DATA_VERSION);
+}
+
+/// Upgrades a structure template (`structure/**.nbt`, Vanilla's `STRUCTURE` type) saved by an
+/// older version in place, like `StructureTemplateManager.readStructure` (a missing
+/// `DataVersion` counts as 500): its palettes, block entities and entities. Fixes before 1.16.1
+/// (2567) are not ported.
+pub fn upgrade_structure_template(root: &mut Compound) {
+    let cx = Ctx::new(root.get("DataVersion").and_then(Tag::as_i64).unwrap_or(500));
+    if let Some(palette) = list_mut(root, "palette") {
+        block_states(palette, cx);
+    }
+    for palette in list_mut(root, "palettes").into_iter().flatten() {
+        if let Tag::List(List(states)) = palette {
+            block_states(states, cx);
+        }
+    }
+    for block in list_mut(root, "blocks").into_iter().flatten() {
+        if let Tag::Compound(block) = block
+            && let Some(nbt) = compound_mut(block, "nbt")
+        {
+            block_entity::block_entity(nbt, cx);
+        }
+    }
+    for entity in list_mut(root, "entities").into_iter().flatten() {
+        if let Tag::Compound(entity) = entity
+            && let Some(nbt) = entity.get_mut("nbt")
+        {
+            entity::entity_tree(nbt, cx);
+        }
+    }
     root.insert("DataVersion", DATA_VERSION);
 }
 
@@ -393,7 +429,7 @@ fn block_state(c: &mut Compound, cx: Ctx) {
                 rename(c, "Name", "id");
                 rename(c, "Properties", "properties");
             }
-            _ => {}
+            _ => legacy::block_state(c, key),
         }
     }
 }
@@ -413,7 +449,7 @@ fn block_name(name: &mut String, cx: Ctx) {
         let new = match key {
             3692_0 => (ns(name) == "minecraft:grass").then_some("minecraft:short_grass"),
             4541_0 => (ns(name) == "minecraft:chain").then_some("minecraft:iron_chain"),
-            _ => None,
+            _ => legacy::block_name(key, name),
         };
         if let Some(new) = new {
             new.clone_into(name);
