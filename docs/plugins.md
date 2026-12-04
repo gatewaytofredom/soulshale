@@ -217,6 +217,22 @@ The static Linux builds (release archives, Docker image) cannot load libraries. 
 must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
 or another build, the server starts without plugins and says why.
 
+### Packet-level plugins (ViaVersion, PacketEvents)
+
+Plugins that hook into the server's network the Paper way, with a Netty handler on the server
+channel (PacketEvents and plugins that shade it, ProtocolLib-style injectors) or with Paper's
+`ChannelInitializeListener` (ViaVersion), run in the layer's NMS mode, which starts when a plugin
+uses Netty or Minecraft's classes. While such a handler is registered, every new connection gets a
+Netty channel with Minecraft's pipeline in the layer, and each packet passes the plugins' handlers
+once, through the packet tap of the plugin ABI. Without such a plugin nothing is tapped.
+
+The handlers see every packet in the server's own protocol version. Clients of older versions
+that Soulshale translates itself (`multiversion.versions`, 1.20 and newer) reach them as clients of
+the server's version, handshake included, so ViaVersion and its add-ons leave them to Soulshale.
+ViaBackwards and ViaRewind load and run, but clients older than Soulshale's own range cannot join
+through them yet: when a plugin changes the protocol version of a client's handshake, the server
+keeps the client's real version and turns it away as usual.
+
 ## ABI versioning
 
 `ABI_MAJOR` changes only on a breaking change; `ABI_MINOR` grows when functions, events or
