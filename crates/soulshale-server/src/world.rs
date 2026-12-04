@@ -1658,7 +1658,17 @@ impl ServerWorld {
         self.viewers.clear();
         self.entity_updates.clear();
         self.moved_viewers.clear();
-        for (entity, player) in self.level.entities.players.iter_mut() {
+        let ents = &mut self.level.entities;
+        for (entity, player) in ents.players.iter_mut() {
+            // What `ServerPlayer.broadcastToPlayer` reads of the player.
+            if let Some(mut e) = ents.store.get_mut(entity) {
+                let spectator = player.game_mode == soulshale_config::GameMode::Spectator;
+                e.set_flags(soulshale_world::entity::EntityFlags::SPECTATOR, spectator);
+                e.set_flags(
+                    soulshale_world::entity::EntityFlags::CAMERA_ELSEWHERE,
+                    spectator && player.connection.camera.is_some(),
+                );
+            }
             let view_center = player.chunk_view.center;
             self.viewers.push(Viewer {
                 entity,
