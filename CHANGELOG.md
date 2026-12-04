@@ -37,7 +37,7 @@ Minecraft Java Edition 26.3.
 
 ### Server and plugins
 
-- Paper and Spigot plugins: the Bukkit layer 0.1.12, the first one on the new plugin API 2.0.
+- Paper and Spigot plugins: the Bukkit layer 0.1.13, the first one on the new plugin API 2.0.
   Many more plugins start and run without errors, among them plugins with menus and custom GUIs,
   recipes, advancements, the main scoreboard, Paper dialogs, maps, loot tables and raids, Paper's
   Brigadier command API, cooldowns, resource packs, tab list names and mob goals. Old plugins
