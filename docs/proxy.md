@@ -88,3 +88,85 @@ with `body = "{\"signal\":\"stop\"}"` as `stop`.
 
 Backends started on demand still need the forwarding secret like every other backend. The
 settings apply on `proxy reload`; a server that is starting or stopping finishes that first.
+
+## Personal worlds
+
+With `[worlds]`, every player can have a world of their own: a separate server that the proxy
+creates from a template folder the first time the player types `/world`, starts on demand when
+somebody joins it and stops again when it has been empty for a while. Owners invite friends;
+nobody else can join a world. Players arrive on the lobby (the try order) and go to their world
+with `/world`. As a world is a whole server, it has its own Nether and End, and the server's
+rules apply unchanged. A world that is not running costs nothing but disk space.
+
+It is off by default; nothing of it runs and `/world` and `/lobby` are passed on to the backend
+then.
+
+```toml
+[worlds]
+enabled = true
+# Folder with one folder per world (named after the owner's UUID), relative to the proxy folder.
+# The list of worlds and invites is kept in worlds.json there. Default "worlds".
+folder = "worlds"
+# Folder copied into a new world's folder: server configuration, eula.txt, icon. Symbolic links
+# are copied as links, so a large shared folder (Soulshale's data cache) is linked, not copied.
+# Empty = new worlds start in an empty folder. Default empty.
+template = "world-template"
+# Host the world servers listen on and the ports they get while they run. A world takes a free
+# port when it starts and gives it back after it stopped. Defaults "127.0.0.1", "26000-26099".
+host = "127.0.0.1"
+ports = "26000-26099"
+# Worlds running at once (also bounded by the number of ports). A player whose world cannot
+# start because all of them are taken is asked to try again later. Default 10.
+max-running = 10
+# Worlds in total; /world refuses to create more. Default 1000.
+max-worlds = 1000
+# Worlds nobody joined for this many days are deleted with their folder (0 = never). Default 0.
+delete-after-days = 0
+# Friends an owner may invite. Default 20.
+max-invites = 20
+# Server /lobby sends players to. Empty = the first server of try. Default empty.
+lobby = ""
+# Chat lines (& colour codes) shown each time a player arrives on the lobby. Empty = none.
+lobby-message = "&eWelcome! Type &a/world&e to play in a world of your own."
+
+# How a world is started and stopped, as for servers on demand (see above). start must be a
+# command; it runs in the world's folder, and output is relative to it.
+[worlds.on-demand]
+start = { command = "SOULSHALE_SERVER_IP=$SOULSHALE_WORLD_HOST SOULSHALE_SERVER_PORT=$SOULSHALE_WORLD_PORT SOULSHALE_DIFFICULTY=${SOULSHALE_WORLD_DIFFICULTY:-normal} exec /opt/soulshale/soulshale", output = "console.log" }
+stop = { input = "stop" }
+stop-after-idle = 300
+start-timeout = 120
+starting-message = "&7Starting {server}, please wait..."
+```
+
+The start command gets these environment variables besides `SOULSHALE_PROXY_SERVER`:
+
+| Variable | Value |
+|---|---|
+| `SOULSHALE_WORLD_ID` | The world's id (the owner's UUID without dashes), also its folder name |
+| `SOULSHALE_WORLD_OWNER`, `SOULSHALE_WORLD_OWNER_UUID` | The owner's name and UUID |
+| `SOULSHALE_WORLD_HOST`, `SOULSHALE_WORLD_PORT` | Where the server must listen |
+| `SOULSHALE_WORLD_DIFFICULTY` | The difficulty the owner chose with `/world difficulty`; unset if they did not |
+
+Soulshale reads `SOULSHALE_<KEY>` variables as overrides of `server.properties`, so the example
+start command above passes the port, address and difficulty straight to it. Other servers need
+a small script that writes them into their configuration. Like every backend, the template's
+server must accept the proxy's forwarding secret; it should listen only on `host`, so players
+reach worlds only through the proxy. With `stop = { input = "stop" }`, the worlds are children
+of the proxy: when the proxy shuts down it stops them first and waits for them to save.
+
+Commands (permissions `world` and `lobby`, everybody by default):
+
+| Command | What it does |
+|---|---|
+| `/world` | Go to your own world; the first time, it is created |
+| `/world invite <player>` | Allow a player to join your world; an online player gets a message with a join button |
+| `/world uninvite <player>` | Take the invite back; a player on your world goes to the lobby |
+| `/world join <player>` | Join the world of a player who invited you |
+| `/world list` | Your world (running or sleeping, difficulty, invited players) and the worlds you may join |
+| `/world difficulty <peaceful\|easy\|normal\|hard>` | Change your world's difficulty: at once if it runs (console command `difficulty`), and for every later start |
+| `/lobby` | Back to the lobby |
+
+Worlds are not servers of `[servers]`: `/server`, `glist` and the BungeeCord channel do not list
+or reach them. An invite is stored by name and bound to the player's UUID the first time they
+use it. `[worlds]` is read at start; changing it needs a restart.

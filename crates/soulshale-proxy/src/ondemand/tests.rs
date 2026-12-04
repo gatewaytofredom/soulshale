@@ -37,6 +37,10 @@ impl Ops for Fake {
         Box::pin(std::future::ready(Ok(())))
     }
 
+    fn console(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
     fn alive(&self, _: &str) -> BoxFuture<bool> {
         Box::pin(std::future::ready(self.up.load(Ordering::SeqCst)))
     }
@@ -47,6 +51,7 @@ fn settings() -> Arc<Settings> {
         command: "true".to_owned(),
         dir: None,
         output: None,
+        env: Vec::new(),
     };
     Arc::new(Settings {
         start: command.clone(),
@@ -72,6 +77,15 @@ fn setup(boot: Duration) -> (Arc<Fake>, Arc<OnDemand>, ProxyConfig) {
         .insert("s".to_owned(), "127.0.0.1:1".to_owned());
     config.on_demand.insert("s".to_owned(), settings());
     (fake, on_demand, config)
+}
+
+fn lookup(config: &ProxyConfig) -> impl Fn(&str) -> Option<(Arc<Settings>, String)> + '_ {
+    |name| {
+        Some((
+            Arc::clone(config.on_demand.get(name)?),
+            config.servers.get(name)?.clone(),
+        ))
+    }
 }
 
 async fn reach(on_demand: &OnDemand, state: State) {
@@ -138,10 +152,10 @@ async fn idle_server_stops_and_restarts_on_join() {
     on_demand.ensure("s", "127.0.0.1:1", &s).await.unwrap();
     let later = Instant::now() + Duration::from_secs(61);
     // Players on it: it keeps running, and the idle time starts again.
-    on_demand.tick(later, &config, |_| 1);
-    on_demand.tick(later + Duration::from_secs(30), &config, |_| 0);
+    on_demand.tick(later, lookup(&config), |_| 1);
+    on_demand.tick(later + Duration::from_secs(30), lookup(&config), |_| 0);
     assert_eq!(on_demand.state("s"), State::Running);
-    on_demand.tick(later + Duration::from_secs(61), &config, |_| 0);
+    on_demand.tick(later + Duration::from_secs(61), lookup(&config), |_| 0);
     assert_eq!(on_demand.state("s"), State::Stopping);
     // A join while it stops waits for the stop, then starts it again.
     assert_eq!(on_demand.ensure("s", "127.0.0.1:1", &s).await, Ok(false));
@@ -167,7 +181,11 @@ async fn lost_and_observed_servers() {
     s.stop_after_idle = Duration::ZERO;
     config.on_demand.insert("s".to_owned(), Arc::new(s));
     on_demand.observe("s", true);
-    on_demand.tick(Instant::now() + Duration::from_secs(3600), &config, |_| 0);
+    on_demand.tick(
+        Instant::now() + Duration::from_secs(3600),
+        lookup(&config),
+        |_| 0,
+    );
     reach(&on_demand, State::Running).await;
     assert_eq!(fake.stops.load(Ordering::SeqCst), 0);
 }

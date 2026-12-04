@@ -22,7 +22,7 @@ use tokio::sync::watch;
 
 use crate::Shared;
 use crate::backend::{self, Backend, Refusal};
-use crate::config::{Action, OnDemand as Settings, ProxyConfig};
+use crate::config::{Action, OnDemand as Settings};
 
 pub(crate) use action::System;
 
@@ -60,6 +60,8 @@ pub(crate) trait Ops: Send + Sync {
         start: bool,
         exited: Exited,
     ) -> BoxFuture<Result<(), String>>;
+    /// Writes `line` to the console of the process a `command` start launched for `name`.
+    fn console(&self, name: &str, line: &str) -> Result<(), String>;
     /// Whether the server at `address` answers a status ping.
     fn alive(&self, address: &str) -> BoxFuture<bool>;
 }
@@ -280,7 +282,7 @@ impl OnDemand {
     pub(crate) fn tick(
         self: &Arc<Self>,
         now: Instant,
-        config: &ProxyConfig,
+        lookup: impl Fn(&str) -> Option<(Arc<Settings>, String)>,
         players: impl Fn(&str) -> usize,
     ) {
         let servers: Vec<(Arc<str>, Arc<Server>)> = self
@@ -291,10 +293,7 @@ impl OnDemand {
             .map(|(n, s)| (Arc::clone(n), Arc::clone(s)))
             .collect();
         for (name, server) in servers {
-            let Some(settings) = config.on_demand.get(&*name) else {
-                continue;
-            };
-            let Some(address) = config.servers.get(&*name) else {
+            let Some((settings, address)) = lookup(&name) else {
                 continue;
             };
             if settings.stop.is_none()
@@ -318,7 +317,7 @@ impl OnDemand {
                     server,
                     name,
                     Arc::from(address.as_str()),
-                    Arc::clone(settings),
+                    settings,
                 ));
             }
         }
@@ -365,6 +364,40 @@ impl OnDemand {
         } else {
             server.touch(Instant::now());
             server.change(&[State::Stopping], State::Running);
+        }
+    }
+}
+
+impl OnDemand {
+    /// Writes `line` to the console of server `name` (a process a `command` start launched).
+    pub(crate) fn console(&self, name: &str, line: &str) -> Result<(), String> {
+        self.ops.console(name, line)
+    }
+
+    /// Stops every running server of `names` (on shutdown) and waits until they stopped, at
+    /// most their `stop-timeout`.
+    pub(crate) async fn stop_all(
+        self: &Arc<Self>,
+        names: Vec<String>,
+        lookup: impl Fn(&str) -> Option<(Arc<Settings>, String)>,
+    ) {
+        let mut tasks = Vec::new();
+        for name in names {
+            let Some((settings, address)) = lookup(&name) else {
+                continue;
+            };
+            let server = self.server(&name);
+            if settings.stop.is_some() && server.change(&[State::Running], State::Stopping) {
+                tasks.push(tokio::spawn(Arc::clone(self).stop(
+                    server,
+                    Arc::from(name.as_str()),
+                    Arc::from(address.as_str()),
+                    settings,
+                )));
+            }
+        }
+        for task in tasks {
+            let _ = task.await;
         }
     }
 }
@@ -425,11 +458,17 @@ pub(crate) fn watch_idle(shared: &Arc<Shared>) {
         // Servers that already run (from before a proxy restart) are stopped when idle, too.
         if let Some(shared) = weak.upgrade() {
             let config = shared.config();
-            for name in config.on_demand.keys() {
-                if let Some(address) = config.servers.get(name) {
-                    let alive = ping(address).await;
-                    shared.on_demand.observe(name, alive);
-                }
+            let mut known: Vec<(String, String)> = config
+                .on_demand
+                .keys()
+                .filter_map(|n| Some((n.clone(), config.servers.get(n)?.clone())))
+                .collect();
+            if let Some(worlds) = &shared.worlds {
+                known.extend(worlds.with_ports());
+            }
+            for (name, address) in known {
+                let alive = ping(&address).await;
+                shared.on_demand.observe(&name, alive);
             }
         }
         let mut tick = tokio::time::interval(IDLE_TICK);
@@ -438,19 +477,22 @@ pub(crate) fn watch_idle(shared: &Arc<Shared>) {
             let Some(shared) = weak.upgrade() else {
                 return;
             };
-            let config = shared.config();
             let mut counts: HashMap<Arc<str>, usize> = HashMap::new();
             if let Ok(players) = shared.players.lock() {
                 for server in players.values().filter_map(|p| p.server.as_ref()) {
-                    if config.on_demand.contains_key(&**server) {
-                        let n = counts.entry(Arc::clone(server)).or_insert(0);
-                        *n = n.saturating_add(1);
-                    }
+                    let n = counts.entry(Arc::clone(server)).or_insert(0);
+                    *n = n.saturating_add(1);
                 }
             }
-            shared.on_demand.tick(Instant::now(), &config, |name| {
-                counts.get(name).copied().unwrap_or(0)
-            });
+            let now = Instant::now();
+            if let Some(worlds) = &shared.worlds {
+                worlds.tick(&shared.on_demand, &counts, now);
+            }
+            shared.on_demand.tick(
+                now,
+                |name| shared.on_demand_target(name),
+                |name| counts.get(name).copied().unwrap_or(0),
+            );
         }
     });
 }

@@ -23,6 +23,7 @@ mod haproxy;
 mod link;
 mod ondemand;
 mod session;
+mod worlds;
 mod zlib;
 
 use std::collections::HashMap;
@@ -104,6 +105,8 @@ pub(crate) struct Shared {
     query: Option<Arc<soulshale_net::query::QueryPlayers>>,
     /// Servers started on demand.
     pub(crate) on_demand: Arc<ondemand::OnDemand>,
+    /// Personal worlds, when `[worlds]` is enabled.
+    pub(crate) worlds: Option<Arc<worlds::Worlds>>,
 }
 
 impl Shared {
@@ -143,6 +146,7 @@ impl Shared {
                 format!("{:?}", old.bedrock) != format!("{:?}", new.bedrock),
             ),
             ("query", old.query != new.query),
+            ("worlds", old.worlds != new.worlds),
         ];
         for (key, changed) in restart {
             if changed {
@@ -321,6 +325,15 @@ impl Shared {
         json
     }
 
+    /// The on-demand settings and address of server `name`: a configured server or a world.
+    pub(crate) fn on_demand_target(&self, name: &str) -> Option<(Arc<config::OnDemand>, String)> {
+        let config = self.config();
+        if let Some(settings) = config.on_demand.get(name) {
+            return Some((Arc::clone(settings), config.servers.get(name)?.clone()));
+        }
+        self.worlds.as_ref()?.idle_settings(name)
+    }
+
     /// Records the server a player is on.
     pub(crate) fn set_server(&self, id: Uuid, server: Option<Arc<str>>) {
         if let Ok(mut players) = self.players.lock()
@@ -429,6 +442,7 @@ impl Proxy {
             on_demand: Arc::new(ondemand::OnDemand::new(Arc::new(
                 ondemand::System::default(),
             ))),
+            worlds: open_worlds(&config)?,
             config: RwLock::new(Arc::new(config)),
         });
         shared.update_status(&HashMap::new());
@@ -443,7 +457,7 @@ impl Proxy {
         if let Some(names) = shared.query.clone() {
             start_query(&runtime, &shared, &config, names)?;
         }
-        if !config.on_demand.is_empty() {
+        if !config.on_demand.is_empty() || shared.worlds.is_some() {
             let _runtime = runtime.enter();
             ondemand::watch_idle(&shared);
         }
@@ -486,12 +500,33 @@ impl Proxy {
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
+        if let Some(worlds) = &self.shared.worlds {
+            // Worlds this proxy started save and stop before their processes lose it.
+            let shared = Arc::clone(&self.shared);
+            self.runtime.block_on(
+                self.shared
+                    .on_demand
+                    .stop_all(worlds.running(), |name| shared.on_demand_target(name)),
+            );
+            worlds.flush();
+        }
         if let Some(frontend) = self.bedrock {
             frontend.shutdown();
         }
         self.runtime
             .shutdown_timeout(std::time::Duration::from_secs(1));
     }
+}
+
+/// Loads the personal worlds if `[worlds]` is enabled.
+fn open_worlds(config: &ProxyConfig) -> std::io::Result<Option<Arc<worlds::Worlds>>> {
+    if !config.worlds.enabled {
+        return Ok(None);
+    }
+    let dir = config.dir.clone().unwrap_or_else(|| ".".into());
+    worlds::Worlds::open(&config.worlds, &dir)
+        .map(|w| Some(Arc::new(w)))
+        .map_err(std::io::Error::other)
 }
 
 /// Starts the `GameSpy4` query listener and keeps its player names current.
