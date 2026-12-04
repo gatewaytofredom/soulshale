@@ -971,6 +971,7 @@ struct Target {
     /// Tracking range in blocks.
     range: f64,
     chunk: ChunkPos,
+    flags: EntityFlags,
 }
 
 impl Target {
@@ -982,6 +983,7 @@ impl Target {
             pos: core.pos[row],
             range: f64::from(settings.range(core.kind[row])),
             chunk: core.section[row].chunk(),
+            flags: core.flags[row],
         }
     }
 }
@@ -997,9 +999,28 @@ fn is_visible(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState) -
         .abs()
         .max((target.chunk.z - view.view_center.z).abs());
     target.range > 0.0
+        && broadcasts_to(input, target, viewer)
         && distance <= target.range * target.range
         && view.sees_chunk(target.chunk)
         && (ring < view.sent_radius || !(input.chunk_pending)(viewer.entity, target.chunk))
+}
+
+/// `ServerPlayer.broadcastToPlayer`: a spectating viewer sees the players whose camera is
+/// their own, any other viewer only players that are not spectators.
+#[inline]
+fn broadcasts_to(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState) -> bool {
+    let spectator = target.flags.contains(EntityFlags::SPECTATOR);
+    let elsewhere = target.flags.contains(EntityFlags::CAMERA_ELSEWHERE);
+    if !spectator && !elsewhere {
+        return true;
+    }
+    let spectating = input
+        .entities
+        .columns()
+        .flags
+        .get(viewer.row as usize)
+        .is_some_and(|f| f.contains(EntityFlags::SPECTATOR));
+    if spectating { !elsewhere } else { !spectator }
 }
 
 /// Lazily stored viewer lists of one entity for one tick.

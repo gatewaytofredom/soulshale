@@ -959,14 +959,14 @@ fn prefetch_starts(level: &Level, chunk: &ProtoChunk, pos: ChunkPos, attempts: u
 /// `NaturalSpawner.createState`: the non-persistent mobs per category, globally and per
 /// player, and the charges of the mobs with a spawn cost.
 fn create_state(
-    level: &Level,
+    level: &mut Level,
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
 ) -> SpawnState {
     let mut state = SpawnState {
-        // `getNaturalSpawnChunkCount`: chunks within 8 of a player chunk.
-        spawnable_chunks: i32::try_from(spawner.nearby.chunk_count()).unwrap_or(i32::MAX),
+        // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]).
+        spawnable_chunks: spawner.nearby.spawn_chunk_count(level),
         counts: [0; 7],
         local: LocalCaps::default(),
     };

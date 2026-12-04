@@ -926,14 +926,16 @@ pub fn collides_with_anything_new(blocks: &dyn Blocks, old: &Aabb, new: &Aabb) -
                 {
                     continue;
                 }
+                // Bamboo and the like collide where their random offset moves them.
+                let (dx, dz) = collision_offset(state, x, z);
                 let (ox, oy, oz) = (f64::from(x), f64::from(y), f64::from(z));
                 let boxes = state.collision_shape().iter().map(|b| Aabb {
-                    min_x: ox + b[0],
+                    min_x: ox + (b[0] + dx),
                     min_y: oy + b[1],
-                    min_z: oz + b[2],
-                    max_x: ox + b[3],
+                    min_z: oz + (b[2] + dz),
+                    max_x: ox + (b[3] + dx),
                     max_y: oy + b[4],
-                    max_z: oz + b[5],
+                    max_z: oz + (b[5] + dz),
                 });
                 // The whole block shape counts: new when it touches `new` but not `old`.
                 let mut hits_new = false;

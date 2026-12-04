@@ -92,6 +92,8 @@ pub fn set_game_mode(
     player.game_mode = mode;
     // `updatePlayerAbilities`: creative keeps the flying state.
     player.survival.update_abilities(mode);
+    // `updateEffectVisibility`: spectators turn invisible, others back.
+    player.survival.effects.mark_dirty();
     let packet = abilities(&player.survival);
     let sink = player.connection.sink.as_ref();
     sink.send(&packet);

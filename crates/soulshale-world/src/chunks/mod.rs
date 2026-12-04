@@ -1252,6 +1252,13 @@ impl Chunks {
         }
     }
 
+    /// `DistanceManager.getNaturalSpawnChunkCount`: the chunks within 8 of a counted player's
+    /// chunk.
+    pub fn spawn_chunk_count(&mut self) -> usize {
+        self.spawn_counter.run_updates();
+        self.spawn_counter.iter().count()
+    }
+
     /// `DistanceManager.getSpawnCandidateChunks`: the chunks within 8 of a player's chunk, in
     /// the order of Vanilla's map (`Util.shuffle` of the spawning chunks starts from it).
     pub fn spawn_candidates(&mut self, out: &mut Vec<ChunkPos>) {

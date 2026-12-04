@@ -286,7 +286,10 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             write_varint(o, pose_id(pose));
         });
     }
-    let frozen = entities.mob(entity.id()).map_or(0, |m| m.ticks_frozen);
+    let frozen = match player {
+        Some(p) => p.survival.ticks_frozen,
+        None => entities.mob(entity.id()).map_or(0, |m| m.ticks_frozen),
+    };
     if all || frozen != 0 {
         item(&mut out, data_id::TICKS_FROZEN, serializer::INT, |o| {
             write_varint(o, frozen);
@@ -938,9 +941,11 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
                 .and_then(|v| crate::riding::passengers_packet(entities, v));
             let link = crate::mob::tame::link_pairing_packet(entities, message.entity);
             let attributes = match entities.mob(message.entity) {
-                Some(m) => entities.extra(message.entity).and_then(|x| {
-                    crate::effect::living::mob_pairing_attributes(id, m, &x.attributes)
-                }),
+                Some(m) => crate::effect::living::mob_pairing_attributes(
+                    id,
+                    m,
+                    entities.extra(message.entity).map(|x| &x.attributes),
+                ),
                 None => entities
                     .player(message.entity)
                     .and_then(|p| crate::effect::living::player_pairing_attributes(id, p)),

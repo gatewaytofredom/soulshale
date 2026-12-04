@@ -188,6 +188,17 @@ impl NearbyPlayers {
         self.chunks.len()
     }
 
+    /// `getNaturalSpawnChunkCount`: the chunks within 8 of a counted player's chunk of the
+    /// level's counter (spectators too with `spectators_generate_chunks`); a level without
+    /// the counter (tests) counts those of the players.
+    pub fn spawn_chunk_count(&self, level: &mut crate::level::Level) -> i32 {
+        let counted = match level.chunks.spawn_chunk_count() {
+            0 => self.chunk_count(),
+            n => n,
+        };
+        i32::try_from(counted).unwrap_or(i32::MAX)
+    }
+
     /// The chunks within [`RADIUS`] of a player's chunk, in no particular order.
     pub fn chunks(&self) -> impl Iterator<Item = ChunkPos> + '_ {
         self.chunks.keys().copied()
