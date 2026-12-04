@@ -10,10 +10,9 @@
 use soulshale_game::entities::PERSISTENT_DATA;
 use std::sync::{Arc, Mutex};
 
-use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::slot_map::SlotKey;
-use soulshale_base::{ChunkPos, Vec3};
+use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::{GameMode, WorldRules};
 use soulshale_game::advancements::PlayerAdvancements;
 use soulshale_game::entities::Entities;
@@ -22,8 +21,7 @@ use soulshale_game::inventory::{Drop, PlayerInventory};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::player::chat::ChatInbox;
-use soulshale_game::player::encode::EQUIPMENT_SLOTS;
-use soulshale_game::player::encode::encode_update;
+use soulshale_game::player::encode::{EQUIPMENT_SLOTS, encode_update};
 use soulshale_game::player::join::{self, LevelInfo};
 use soulshale_game::player::play::{Actor, PlayContext, Swing, throw_item};
 use soulshale_game::player::{
@@ -48,13 +46,11 @@ use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose, Rotation};
 use soulshale_world::tracking::{EntityTracker, TrackerOutput};
 
 use crate::blocks::{LevelEffects, WorldLevel};
-
-use pearls::PEARLS_TAG;
-
 use crate::compute::Compute;
 use crate::global::Global;
 pub(crate) use crate::net_sink::NetSink;
 use crate::player_list::Uuid;
+use pearls::PEARLS_TAG;
 
 mod arrival;
 mod connection_tick;
@@ -2116,27 +2112,4 @@ fn touch_orb(
 mod pearls;
 
 #[cfg(test)]
-mod gate_tests {
-    use soulshale_protocol::frame::encode_body;
-    use soulshale_protocol::packets::play::clientbound::Disconnect;
-    use soulshale_protocol::text::Component;
-
-    /// #199: before `login` a client has no level; a broadcast `set_time` that reached it there
-    /// ended in "Network Protocol Error". Only a kick passes the gate before `login`.
-    #[test]
-    fn only_disconnect_reaches_a_client_before_login() {
-        let kick = encode_body(&Disconnect {
-            reason: Component::text("bye"),
-        });
-        let chat = encode_body(
-            &soulshale_protocol::packets::play::clientbound::SystemChat {
-                content: Component::text("hi"),
-                overlay: false,
-            },
-        );
-        assert!(crate::net_sink::passes_gate(false, &kick));
-        assert!(!crate::net_sink::passes_gate(false, &chat));
-        assert!(crate::net_sink::passes_gate(true, &chat));
-        assert!(crate::net_sink::passes_gate(true, &kick));
-    }
-}
+mod gate_tests;
