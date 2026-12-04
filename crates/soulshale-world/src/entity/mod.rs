@@ -101,6 +101,10 @@ impl EntityFlags {
     /// With [`EntityFlags::MINECART_STEPS`]: steps were recorded that are not sent yet
     /// (`NewMinecartBehavior.lerpSteps` is not empty).
     pub const PENDING_STEPS: EntityFlags = EntityFlags(1 << 20);
+    /// `syncPacketPositionCodec` with `ClientboundEntityPositionSyncPacket` to the tracking
+    /// players (a happy ghast's still timeout starting): the tracker sends the absolute
+    /// position and moves its base there.
+    pub const POSITION_SYNC: EntityFlags = EntityFlags(1 << 21);
 
     /// Shared flag `FLAG_ONFIRE`.
     pub const ON_FIRE: EntityFlags = EntityFlags(1 << 8);
@@ -585,10 +589,14 @@ impl EntityStore {
         self.removed.clear();
     }
 
-    /// Clears the per-tick sync flags (`hasImpulse`, `hurtMarked`, dirty data) of all entities;
+    /// Clears the per-tick sync flags (`hasImpulse`, `hurtMarked`, dirty data, position sync) of
+    /// all entities;
     /// called after the tracker ran and the updates were encoded.
     pub fn clear_sync_flags(&mut self) {
-        let sync = EntityFlags::HAS_IMPULSE | EntityFlags::HURT_MARKED | EntityFlags::DATA_DIRTY;
+        let sync = EntityFlags::HAS_IMPULSE
+            | EntityFlags::HURT_MARKED
+            | EntityFlags::DATA_DIRTY
+            | EntityFlags::POSITION_SYNC;
         for flags in &mut self.core.flags {
             flags.set(sync, false);
         }
@@ -671,6 +679,12 @@ impl EntityStore {
             Subset::All
         };
         self.for_each_in_subset(aabb, subset, f);
+    }
+
+    /// Whether the store holds any entity of a type in `kinds` (a few bit tests).
+    #[inline]
+    pub fn has_any_of(&self, kinds: &KindSet) -> bool {
+        self.sections.any_of(kinds)
     }
 
     /// Like [`Self::for_each_in`] for the entities of the types in `kinds` (players too when

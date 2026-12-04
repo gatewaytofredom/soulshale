@@ -240,12 +240,19 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
     if g.still_timeout > 0 && tick_count > 60 {
         g.still_timeout -= 1;
     }
+    // `setServerStillTimeout`: the position sync packet when the timeout starts.
+    let starts = player_above && g.still_timeout <= 0;
     if player_above {
         g.still_timeout = 10;
     }
-    dirty |= was_still != (g.still_timeout > 0);
+    let now_still = g.still_timeout > 0;
+    dirty |= was_still != now_still;
     if dirty {
         t.core_mut().mark_data_dirty();
+    }
+    if starts {
+        t.core_mut()
+            .set_flags(soulshale_world::entity::EntityFlags::POSITION_SYNC, true);
     }
 }
 
@@ -364,10 +371,15 @@ fn set_still_timeout(
     let g = ghast_mut(m);
     let was = g.still_timeout > 0;
     g.still_timeout = f(g.still_timeout);
-    if was != (g.still_timeout > 0)
+    let now = g.still_timeout > 0;
+    if was != now
         && let Some(mut e) = ents.store.get_mut(id)
     {
         e.mark_data_dirty();
+        // `setServerStillTimeout`: the position sync packet when the timeout starts.
+        if now {
+            e.set_flags(soulshale_world::entity::EntityFlags::POSITION_SYNC, true);
+        }
     }
 }
 

@@ -661,22 +661,6 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut WitherGoal) {
 
 // --- Navigation and movement ----------------------------------------------------------------
 
-/// `getViewVector(0)` from the rotation.
-fn view_vector(t: &Tick<'_, '_>) -> Vec3 {
-    let rot = t.core().rot();
-    let x = f64::from(rot.x_rot) * std::f64::consts::PI / 180.0;
-    let y = -f64::from(rot.y_rot) * std::f64::consts::PI / 180.0;
-    let (ycos, ysin) = (
-        f64::from(soulshale_base::math::cos(y)),
-        f64::from(soulshale_base::math::sin(y)),
-    );
-    let (xcos, xsin) = (
-        f64::from(soulshale_base::math::cos(x)),
-        f64::from(soulshale_base::math::sin(x)),
-    );
-    Vec3::new(ysin * xcos, -xsin, ycos * xcos)
-}
-
 /// `RandomPos.generateRandomDirectionWithinRadians`.
 fn direction_within_radians(
     random: &mut LegacyRandom,
@@ -721,7 +705,9 @@ fn can_stand_on(level: &Level, pos: BlockPos) -> bool {
 
 /// `WaterAvoidingRandomFlyingGoal.getPosition`: `HoverRandomPos`, else `AirAndWaterRandomPos`.
 fn random_fly_position(t: &mut Tick<'_, '_>) -> Option<Vec3> {
-    let dir = view_vector(t);
+    // `getViewVector(0)`: the pitch and head yaw of the tick start (`xRotO`, `yHeadRotO`).
+    let rot = t.core().rot();
+    let dir = crate::mob::randompos::view_vector(rot.x_rot, rot.y_head_rot);
     let half_pi = f64::from(std::f32::consts::FRAC_PI_2);
     let p = t.pos();
     let level = t.level;

@@ -1336,9 +1336,6 @@ pub fn eye_height(mob: &MobData) -> f64 {
 }
 
 fn unscaled_eye_height(mob: &MobData) -> f64 {
-    if let Some(eye) = fam::undead::zombies::baby_eye_height(mob) {
-        return f64::from(eye);
-    }
     if let Some(eye) = fam::mount::camel::eye_height(mob) {
         return f64::from(eye);
     }

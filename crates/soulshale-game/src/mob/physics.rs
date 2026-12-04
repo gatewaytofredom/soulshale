@@ -795,12 +795,45 @@ pub fn collide_in_context(
     snow: SnowCollision,
     entity: bool,
 ) -> Vec3 {
+    collide_with_entities(
+        blocks,
+        aabb,
+        movement,
+        max_up_step,
+        on_ground,
+        scratch,
+        on_lava,
+        snow,
+        entity,
+        &[],
+    )
+}
+
+/// [`collide_in_context`] with the boxes of the entities the mover collides with
+/// (`getEntityCollisions`), in the movement and in the step up.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Vanilla method's inputs, passed as plain values"
+)]
+pub fn collide_with_entities(
+    blocks: &dyn Blocks,
+    aabb: Aabb,
+    movement: Vec3,
+    max_up_step: f32,
+    on_ground: bool,
+    scratch: &mut Vec<Collider>,
+    on_lava: bool,
+    snow: SnowCollision,
+    entity: bool,
+    solid: &[Aabb],
+) -> Vec3 {
     let lava_bottom = on_lava.then_some(aabb.min_y);
     let entity_bottom = entity.then_some(aabb.min_y);
     let step = if movement.length_sqr() == 0.0 {
         movement
     } else {
         scratch.clear();
+        scratch.extend(solid.iter().map(|&b| Collider::from(b)));
         let area = aabb.expand_towards(movement.x, movement.y, movement.z);
         colliders_for(blocks, &area, scratch, lava_bottom, snow, entity_bottom);
         if let Some(border) = blocks.border() {
@@ -823,6 +856,7 @@ pub fn collide_in_context(
             area = area.expand_towards(0.0, -1.0e-5, 0.0);
         }
         scratch.clear();
+        scratch.extend(solid.iter().map(|&b| Collider::from(b)));
         colliders_for(blocks, &area, scratch, lava_bottom, snow, entity_bottom);
         if let Some(border) = blocks.border() {
             border_boxes(border, &aabb, &area, scratch);

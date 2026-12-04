@@ -185,6 +185,7 @@ pub(crate) fn self_target(env: &Env<'_>, source: &CommandSource) -> Result<Targe
                     game_mode: soulshale_config::GameMode::Survival,
                     kind: own.kind,
                     custom: None,
+                    type_key: None,
                 })
             }),
     };

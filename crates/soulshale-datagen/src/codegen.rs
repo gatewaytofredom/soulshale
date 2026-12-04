@@ -839,7 +839,9 @@ fn entities(data: &Path) -> Result<String> {
         .map(|(i, a)| (a["name"].as_str().unwrap_or_default(), i))
         .collect();
     let mut o = String::from(HEADER);
-    o.push_str("\nuse crate::entity::{AttributeInfo, EntityTypeId, EntityTypeInfo};\n\n");
+    o.push_str(
+        "\nuse crate::entity::{AttributeInfo, BabyDimensions, EntityTypeId, EntityTypeInfo};\n\n",
+    );
     let _ = writeln!(
         o,
         "/// Attributes by id.\npub static ATTRIBUTES: [AttributeInfo; {}] = [",
@@ -873,7 +875,8 @@ fn entities(data: &Path) -> Result<String> {
             o,
             "    EntityTypeInfo {{ name: {:?}, category: {:?}, width: {}, height: {}, eye_height: {}, \
              fixed_size: {}, fire_immune: {}, summonable: {}, can_spawn_far_from_player: {}, \
-             tracking_range: {}, update_interval: {}, track_deltas: {}, attributes: &[{}] }},",
+             tracking_range: {}, update_interval: {}, track_deltas: {}, attributes: &[{}], \
+             passenger_attachments: {}, vehicle_attachment: {}, baby: {} }},",
             t["name"].as_str().unwrap_or_default(),
             t["category"].as_str().unwrap_or_default(),
             f32_of(&t["width"]),
@@ -886,7 +889,10 @@ fn entities(data: &Path) -> Result<String> {
             num(&t["tracking_range"])?,
             t["update_interval"].as_i64().ok_or("update_interval")?,
             t["track_deltas"].as_bool().unwrap_or(false),
-            base.join(", ")
+            base.join(", "),
+            points(&t["passenger_attachments"])?,
+            point(&t["vehicle_attachment"])?,
+            baby_dimensions(&t["baby"])?
         );
     }
     o.push_str("];\n\n/// Entity type ids by name.\npub mod ids {\n    use super::EntityTypeId;\n");
@@ -899,6 +905,41 @@ fn entities(data: &Path) -> Result<String> {
     }
     o.push_str("}\n");
     Ok(o)
+}
+
+/// An attachment point `[x, y, z]` (Java doubles).
+fn point(v: &Value) -> Result<String> {
+    let a = arr(v)?;
+    if a.len() != 3 {
+        return Err(format!("expected an attachment point, got {v}"));
+    }
+    Ok(format!(
+        "[{}, {}, {}]",
+        f64_of(&a[0]),
+        f64_of(&a[1]),
+        f64_of(&a[2])
+    ))
+}
+
+fn points(v: &Value) -> Result<String> {
+    let list = arr(v)?.iter().map(point).collect::<Result<Vec<_>>>()?;
+    Ok(format!("&[{}]", list.join(", ")))
+}
+
+/// `BABY_DIMENSIONS` of an entity type, when its class has its own.
+fn baby_dimensions(v: &Value) -> Result<String> {
+    if v.is_null() {
+        return Ok("None".to_owned());
+    }
+    Ok(format!(
+        "Some(BabyDimensions {{ width: {}, height: {}, eye_height: {}, passenger_attachments: {}, \
+         vehicle_attachment: {} }})",
+        f32_of(&v["width"]),
+        f32_of(&v["height"]),
+        f32_of(&v["eye_height"]),
+        points(&v["passenger_attachments"])?,
+        point(&v["vehicle_attachment"])?
+    ))
 }
 
 fn registries(regs: &Value) -> Result<String> {

@@ -486,9 +486,7 @@ pub(crate) fn kill(source: &CommandSource, env: &mut Env<'_>, victims: &[Target]
     let message = match victims {
         [one] => Component::translatable_args(
             "commands.kill.success.single",
-            vec![Arg::Component(Box::new(
-                soulshale_game::player::join::display_name(&one.name, one.uuid),
-            ))],
+            vec![Arg::Component(Box::new(one.display(global)))],
         ),
         _ => Component::translatable_args(
             "commands.kill.success.multiple",

@@ -45,6 +45,18 @@ pub fn profession_name(p: u16) -> &'static str {
     n.strip_prefix("minecraft:").unwrap_or(n)
 }
 
+/// `Villager.getTypeName`: the profession's name (`entity.<namespace>.villager.<path>`).
+pub fn type_name_key(m: &MobData) -> Option<String> {
+    if m.kind != Kind::Villager {
+        return None;
+    }
+    let n = soulshale_data::registry::VILLAGER_PROFESSION
+        .name(state(m).villager.profession)
+        .unwrap_or("minecraft:none");
+    let (namespace, path) = n.split_once(':').unwrap_or(("minecraft", n));
+    Some(format!("entity.{namespace}.villager.{path}"))
+}
+
 /// The job site of a working profession.
 fn job_poi(p: u16) -> Option<PoiType> {
     match p {
