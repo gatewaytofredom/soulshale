@@ -1724,6 +1724,7 @@ name = "soulshale-base"
 version = "0.1.0-beta.7"
 dependencies = [
  "bumpalo",
+ "libc",
  "md-5",
  "rustc-hash",
 ]

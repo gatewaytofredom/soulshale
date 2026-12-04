@@ -16,6 +16,7 @@ pub mod prefetch;
 pub mod random;
 pub mod scratch;
 pub mod slot_map;
+pub mod thread;
 pub mod vec3;
 
 pub use aabb::Aabb;

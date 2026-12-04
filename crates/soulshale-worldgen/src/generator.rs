@@ -1244,7 +1244,7 @@ impl TerrainGenerator {
             if let StructurePlacement::ConcentricRings { rings, .. } =
                 &self.structures.set(set).placement
             {
-                state.ring_positions_for(rings);
+                state.prepare_ring_positions(rings);
             }
         }
     }
