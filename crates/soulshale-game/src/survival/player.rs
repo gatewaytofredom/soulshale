@@ -61,8 +61,8 @@ mod defaults;
 mod freeze;
 use freeze::{player_can_freeze, tick_freezing};
 mod lend;
-use lend::lend_world;
-pub use lend::{LendSpares, PlayerLend, with_player};
+pub use lend::{LendSpares, PlayerLend, regain, with_player};
+use lend::{event_world, lend_world};
 mod body;
 use body::exhaustion_events;
 use body::hurt_armor;
@@ -1040,19 +1040,6 @@ pub fn heal(entity: &mut EntityMut<'_>, player: &mut PlayerData, amount: f32) {
         let health = s.health + amount;
         set_health(entity, s, health);
     }
-}
-
-/// Bukkit's `EntityRegainHealthEvent` of a ticking player (the world without it): the
-/// amount to heal, `None` when cancelled.
-pub fn regain(entity: &EntityMut<'_>, env: &Env<'_>, amount: f32, reason: u32) -> Option<f32> {
-    crate::hook_events::regain(
-        env.hooks,
-        env.hook_world,
-        entity.as_ref().uuid(),
-        "minecraft:player",
-        amount,
-        reason,
-    )
 }
 
 /// `causeFoodExhaustion` with Bukkit's reason (`gameplay_events::exhaustion_reason`).
@@ -2636,8 +2623,13 @@ pub fn do_tick_ai(
     if env.difficulty == Difficulty::Peaceful && env.rules.bool(Rule::NATURAL_HEALTH_REGENERATION) {
         if player.survival.tick_count % 20 == 0 {
             if player.survival.is_hurt()
-                && let Some(amount) =
-                    regain(entity, env, 1.0, crate::hook_events::regain_reason::REGEN)
+                && let Some(amount) = regain(
+                    entity,
+                    player,
+                    env,
+                    1.0,
+                    crate::hook_events::regain_reason::REGEN,
+                )
             {
                 heal(entity, player, amount);
             }
@@ -2749,6 +2741,7 @@ pub fn do_tick_end(
         FoodAction::Heal(amount) => {
             if let Some(amount) = regain(
                 entity,
+                player,
                 env,
                 amount,
                 crate::hook_events::regain_reason::SATIATED,
@@ -2769,13 +2762,10 @@ pub fn do_tick_end(
     if s.old_level != s.xp.level {
         let (old, new) = (s.old_level, s.xp.level);
         s.old_level = new;
-        crate::gameplay_events::level_change(
-            env.hooks,
-            env.hook_world,
-            entity.as_ref().uuid(),
-            old,
-            new,
-        );
+        let uuid = entity.as_ref().uuid();
+        event_world(env, entity, player, |hooks, world| {
+            crate::gameplay_events::level_change(hooks, world, uuid, old, new);
+        });
     }
     // `ServerPlayer.doTick`'s time statistics.
     let stats = &mut player.stats;

@@ -31,7 +31,8 @@ impl Default for LendSpares {
 }
 
 /// A world whose players tick one at a time with their entity and data borrowed
-/// ([`with_player`]). While a plugin listens to the damage, resurrect, death or drops events,
+/// ([`with_player`]). While a plugin listens to the damage, resurrect, death, drops, regain
+/// health, exhaustion or level change events,
 /// the ticking player's entity store and data are out of the entities during its tick and go
 /// back in while such an event fires, so the plugins see the whole world (the victim's
 /// vehicle, passengers and position, the killer). Without such a plugin nothing moves.
@@ -56,11 +57,15 @@ impl<'a> PlayerLend<'a> {
         spares: &'a mut Option<LendSpares>,
     ) -> Self {
         use soulshale_abi::event;
+        use soulshale_abi::v2::events::event as v2;
         let lending = [
             event::ENTITY_DAMAGE,
             event::ENTITY_RESURRECT,
             event::PLAYER_DEATH,
             event::ENTITY_DROPS,
+            v2::ENTITY_REGAIN_HEALTH,
+            v2::ENTITY_EXHAUSTION,
+            v2::PLAYER_LEVEL_CHANGE,
         ]
         .into_iter()
         .any(|kind| hooks.wants(kind));
@@ -156,4 +161,35 @@ pub(super) fn lend_world<R>(
     }
     entity.swap_store(&mut lend.entities.store);
     r
+}
+
+/// Runs `f` with the hooks and what plugins may read during an event of the ticking player:
+/// the whole world with the player while it is lent ([`lend_world`]), else
+/// [`Env::hook_world`].
+pub(super) fn event_world<R>(
+    env: &mut Env<'_>,
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    f: impl FnOnce(&dyn crate::hooks::GameHooks, crate::hooks::HookWorld<'_>) -> R,
+) -> R {
+    let (hooks, world) = (env.hooks, env.hook_world);
+    lend_world(env, entity, player, |lent| f(hooks, lent.unwrap_or(world)))
+}
+
+/// Bukkit's `EntityRegainHealthEvent` of a ticking player (the world lent with it,
+/// [`event_world`]): the amount to heal, `None` when cancelled.
+pub fn regain(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    amount: f32,
+    reason: u32,
+) -> Option<f32> {
+    if !crate::hook_events::wants_regain(env.hooks) {
+        return Some(amount);
+    }
+    let uuid = entity.as_ref().uuid();
+    event_world(env, entity, player, |hooks, world| {
+        crate::hook_events::regain(hooks, world, uuid, "minecraft:player", amount, reason)
+    })
 }
