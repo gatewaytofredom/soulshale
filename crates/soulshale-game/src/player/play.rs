@@ -2127,7 +2127,7 @@ impl Digging {
             state = with;
         }
         if let Some(level) = ctx.level.level_mut() {
-            state = crate::block::creaking_heart::placement_state(level, state);
+            state = crate::block::creaking_heart::placement_state(level, state, target);
             // `canSurvive` with the light the placement rules take as met: crops and pitcher
             // pods need light 8, mushrooms less than 13 (`getRawBrightness(pos, 0)`).
             use soulshale_worldgen::behaviour::{Class, class_of_block};

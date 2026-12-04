@@ -19,6 +19,7 @@ pub mod encode;
 pub mod item_use;
 pub mod items;
 pub mod join;
+pub mod language;
 pub mod movement;
 pub mod play;
 pub mod sink;

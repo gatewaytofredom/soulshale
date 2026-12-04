@@ -50,6 +50,7 @@ pub(crate) mod overload;
 /// ([`ServerWorld::pump_chunks`]).
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
+mod raids;
 mod travel;
 mod viewers;
 
@@ -1205,15 +1206,7 @@ impl ServerWorld {
             ctx.global,
             &self.dimension,
         );
-        soulshale_game::raid::start_pending_raids(
-            &mut self.level.entities,
-            ctx.global
-                .level
-                .rules()
-                .bool(soulshale_game::survival::rules::Rule::RAIDS),
-            crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
-            ctx.global.level.difficulty(),
-        );
+        self.start_pending_raids(ctx.global);
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
             soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);

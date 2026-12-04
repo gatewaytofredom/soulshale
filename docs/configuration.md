@@ -260,6 +260,7 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `auto-setup` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | When `plugins/` holds Paper or Spigot plugins and the layer is not installed, download the layer release made for this Soulshale version into `plugins/bukkit/` and, without a Java 25 runtime, Eclipse Temurin into `plugins/bukkit/runtime/` (both checked by SHA-256). Off (offline servers): the log says what to download and where to put it. Environment: `SOULSHALE_PLUGINS__BUKKIT__AUTO_SETUP`. |
+| `auto-update` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | When the installed layer (`plugins/bukkit/`) is older than the release made for this Soulshale version, replace it at startup with that release (checked by SHA-256; the Java runtime and the layer's `config.toml` stay). Off for a layer you installed or built yourself: it is then never replaced. Downloads also need `auto-setup`. Environment: `SOULSHALE_PLUGINS__BUKKIT__AUTO_UPDATE`. |
 
 #### `[bedrock]`
 

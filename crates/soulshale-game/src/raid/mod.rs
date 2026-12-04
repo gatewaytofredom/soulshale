@@ -11,6 +11,7 @@
 //!   it is distribution-equal like Vanilla's.
 
 pub mod siege;
+mod snapshot;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, SectionPos, Vec3};
@@ -32,6 +33,7 @@ use crate::mob::fam::SpawnReason;
 use crate::mob::fam::illager::{self, raider};
 use crate::mob::spawn::{self, SpawnTable};
 use crate::mob::{Environment, Kind, MobData};
+use crate::raid::snapshot::RaidSnapshot;
 use crate::survival::Effect;
 use crate::survival::rules::Difficulty;
 
@@ -508,8 +510,9 @@ impl Raid {
     }
 
     /// `updatePlayers`: the bar shows to the living players whose closest raid is this one.
-    fn update_players(&mut self, valid: &[EntityId], out: &mut Vec<Effect>) {
-        self.bar.sync_players(valid, out);
+    fn update_players(&mut self, level: &Level, raids: &RaidSnapshot, out: &mut Vec<Effect>) {
+        let valid = raids.valid_players(level, self.center, self.active);
+        self.bar.sync_players(&valid, out);
     }
 
     /// `getDefaultNumSpawns`.
@@ -662,26 +665,12 @@ impl Raids {
                 continue;
             }
             let id = raids.raids[i].0;
-            // The players whose closest raid is this one (`validPlayer`).
-            let valid: Vec<EntityId> = level
-                .entities
-                .players
-                .iter()
-                .filter(|(pid, p)| {
-                    !p.survival.is_dead_or_dying() && {
-                        level.entities.store.get(*pid).is_some_and(|e| {
-                            let pos = e.pos();
-                            raids.raid_id_at(BlockPos::containing(pos.x, pos.y, pos.z)) == Some(id)
-                        })
-                    }
-                })
-                .map(|(pid, _)| pid)
-                .collect();
+            let snapshot = RaidSnapshot::of(&raids, id);
             // Borrowed in place: a placeholder `Raid` would draw an entity seed.
             let Raids {
                 raids: list, dirty, ..
             } = &mut raids;
-            list[i].1.tick_raid(level, id, &valid, cx, dirty);
+            list[i].1.tick_raid(level, id, &snapshot, cx, dirty);
             i += 1;
         }
         if raids.tick % 200 == 0 {
@@ -871,7 +860,7 @@ impl Raid {
         &mut self,
         level: &mut Level,
         raid_id: i32,
-        valid: &[EntityId],
+        valid: &RaidSnapshot,
         cx: &mut RaidTick<'_>,
         dirty: &mut bool,
     ) {
@@ -926,7 +915,7 @@ impl Raid {
                         self.wave_spawn_pos = self.find_random_spawn_pos(level, 8);
                     }
                     if self.raid_cooldown_ticks == 300 || self.raid_cooldown_ticks % 20 == 0 {
-                        self.update_players(valid, cx.out);
+                        self.update_players(level, valid, cx.out);
                     }
                     self.raid_cooldown_ticks -= 1;
                     #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
@@ -936,7 +925,7 @@ impl Raid {
                 }
             }
             if self.ticks_active % 20 == 0 {
-                self.update_players(valid, cx.out);
+                self.update_players(level, valid, cx.out);
                 self.update_raiders(level, raid_id, cx.out);
                 let name = if alive > 0 && alive <= 2 {
                     raid_name()
@@ -1017,7 +1006,7 @@ impl Raid {
                 return;
             }
             if self.celebration_ticks % 20 == 0 {
-                self.update_players(valid, cx.out);
+                self.update_players(level, valid, cx.out);
                 self.bar.set_visible(true, cx.out);
                 if self.is_victory() {
                     self.bar.set_progress(0.0, cx.out);
@@ -1424,7 +1413,7 @@ pub struct PlayerOmen {
 pub fn start_pending_raids(
     ents: &mut Entities,
     raids_rule: bool,
-    can_start: bool,
+    can_start: &dyn Fn(BlockPos) -> bool,
     difficulty: Difficulty,
 ) {
     let pending: Vec<(EntityId, BlockPos, i32)> = ents
@@ -1443,7 +1432,7 @@ pub fn start_pending_raids(
             pos,
             Some(amplifier),
             raids_rule,
-            can_start,
+            can_start(pos),
             difficulty,
         );
         ents.raids = raids;

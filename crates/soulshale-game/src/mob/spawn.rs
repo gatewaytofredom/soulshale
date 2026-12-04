@@ -12,7 +12,7 @@
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use soulshale_chunk::{HeightmapKind, ProtoChunk};
 use soulshale_data::block::{BlockState, flags, ids};
@@ -258,7 +258,7 @@ impl SpawnTable {
 
 /// The spawn table of the loaded data packs for code without a world's table at hand (spawn
 /// rules that check the biome); data packs are frozen for the process.
-static INSTALLED: std::sync::OnceLock<std::sync::Arc<SpawnTable>> = std::sync::OnceLock::new();
+pub(crate) static INSTALLED: OnceLock<Arc<SpawnTable>> = OnceLock::new();
 
 /// Installs the process' spawn table (later calls are ignored).
 pub fn install_table(table: std::sync::Arc<SpawnTable>) {
