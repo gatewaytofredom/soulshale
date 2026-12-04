@@ -178,8 +178,6 @@ fn weak_changes(view: i64, simulation: i64) -> Vec<(&'static str, Change)> {
             "performance.distances.simulation-distance",
             or_cap(simulation, 6),
         ),
-        ("performance.chunks.player-max-load-rate", or_cap(40, 40)),
-        ("performance.chunks.player-max-send-rate", or_cap(40, 40)),
         ("performance.chunks.max-jobs", or_cap(i64::MAX, 16)),
         (
             "performance.chunks.packet-recompression",

@@ -67,8 +67,7 @@ rules! {
         /// CPU quota, the steal time and the memory. On weak hardware (a Raspberry Pi, a small
         /// VPS, one core, less than 1.5 GiB) it lowers the defaults the operator did not set
         /// in `soulshale.toml` or an environment variable: view distance at most 8, simulation
-        /// distance at most 6, `performance.chunks` `player-max-load-rate` 40,
-        /// `player-max-send-rate` 40, `max-jobs` 16 and `packet-recompression` 0,
+        /// distance at most 6, `performance.chunks.max-jobs` 16 and `packet-recompression` 0,
         /// `network.compression-level` 2, the activation ranges to three quarters,
         /// `performance.mobs.path-nodes-per-tick` at most 20000, `storage.autosave.tick-budget`
         /// 250, `pregen.max-chunks-in-flight` 16, and it turns the overload regulator on
