@@ -30,19 +30,9 @@ impl Connection {
         {
             return;
         }
-        // Paper's `PlayerRecipeBookClickEvent`: cancelled, nothing is placed.
-        let mut use_max_items = p.use_max_items;
-        let kind = soulshale_abi::v2::events::event::PLAYER_RECIPE_BOOK_CLICK;
-        let hook_world = play.level.hook_world();
-        if let Some(e) = crate::player::player_event(play.hooks, hook_world, kind, actor.uuid, |e| {
-            e.key = entry.id.to_string();
-            e.flags = u32::from(p.use_max_items);
-        }) {
-            if e.cancelled {
-                return;
-            }
-            use_max_items = e.flags != 0;
-        }
+        let Some(use_max_items) = click_event(play, &entry.id, p.use_max_items) else {
+            return;
+        };
         let Some(placement) = recipes.placement(entry.recipe) else {
             log::debug!("A player tried to place impossible recipe {}", entry.id);
             return;
@@ -56,22 +46,6 @@ impl Connection {
         if open_id != p.container_id {
             return;
         }
-        let grid_of = |w: usize, h: usize, first: usize| {
-            let input: Vec<usize> = (first..first.saturating_add(w.saturating_mul(h))).collect();
-            let mut content = vec![0];
-            content.extend_from_slice(&input);
-            Grid {
-                width: w,
-                height: h,
-                clear: input.clone(),
-                account: input.clone(),
-                input,
-                clear_content: content,
-                account_full: false,
-                suppress: false,
-                content_direct: true,
-            }
-        };
         let ghost = if play.inventory.container.is_none() {
             let RecipeRef::Crafting(index) = entry.recipe else {
                 return;
@@ -174,5 +148,42 @@ impl Connection {
                 },
             );
         }
+    }
+}
+
+/// Paper's `PlayerRecipeBookClickEvent`: whether as many as possible are placed (a handler may
+/// change it); `None` when a handler cancelled it and nothing is placed.
+fn click_event(
+    play: &PlayContext<'_>,
+    recipe: &impl std::fmt::Display,
+    use_max_items: bool,
+) -> Option<bool> {
+    let kind = soulshale_abi::v2::events::event::PLAYER_RECIPE_BOOK_CLICK;
+    let hook_world = play.level.hook_world();
+    match crate::player::player_event(play.hooks, hook_world, kind, play.actor.uuid, |e| {
+        e.key = recipe.to_string();
+        e.flags = u32::from(use_max_items);
+    }) {
+        Some(e) if e.cancelled => None,
+        Some(e) => Some(e.flags != 0),
+        None => Some(use_max_items),
+    }
+}
+
+/// A crafting grid of `w` × `h` slots from slot `first` on, the result in slot 0.
+fn grid_of(w: usize, h: usize, first: usize) -> crate::recipe::place::Grid {
+    let input: Vec<usize> = (first..first.saturating_add(w.saturating_mul(h))).collect();
+    let mut content = vec![0];
+    content.extend_from_slice(&input);
+    crate::recipe::place::Grid {
+        width: w,
+        height: h,
+        clear: input.clone(),
+        account: input.clone(),
+        input,
+        clear_content: content,
+        account_full: false,
+        suppress: false,
+        content_direct: true,
     }
 }

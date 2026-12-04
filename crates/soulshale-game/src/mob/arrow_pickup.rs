@@ -52,12 +52,7 @@ fn offered(level: &Level, p: EntityId) -> Option<ItemStack> {
 
 /// Fires `PLAYER_PICKUP_ARROW` for a projectile the player has room for; whether a handler
 /// cancelled it.
-fn cancelled(
-    level: &Level,
-    player: &crate::player::PlayerData,
-    id: EntityId,
-    p: EntityId,
-) -> bool {
+fn cancelled(level: &Level, player: &crate::player::PlayerData, id: EntityId, p: EntityId) -> bool {
     let kind = soulshale_abi::v2::events::event::PLAYER_PICKUP_ARROW;
     let Some(hooks) = level.hooks_for(kind) else {
         return false;

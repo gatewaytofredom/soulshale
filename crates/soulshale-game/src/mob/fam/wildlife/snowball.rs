@@ -593,7 +593,7 @@ fn egg_throw_event(
         e.other = egg;
         e.flags = u32::from(hatching);
         e.value = i64::from(if hatching { count } else { 0 });
-        e.key = "minecraft:chicken".to_owned();
+        "minecraft:chicken".clone_into(&mut e.key);
     }) else {
         return unchanged;
     };

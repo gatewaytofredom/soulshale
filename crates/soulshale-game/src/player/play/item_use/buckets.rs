@@ -42,7 +42,6 @@ pub(super) fn bucket_content(id: soulshale_data::item::ItemId) -> Option<Content
     })
 }
 
-
 /// The mob of a mob bucket item.
 pub(crate) fn mob_bucket_kind(id: soulshale_data::item::ItemId) -> Option<crate::mob::Kind> {
     match bucket_content(id)? {
@@ -228,15 +227,16 @@ pub(crate) fn release_mob(
     );
 }
 
-
 /// The bucket `pickup_block` would fill from `state`, without taking it.
 fn fill_result(state: BlockState, creative: bool) -> Option<soulshale_data::item::ItemId> {
     match state.block().info().kind {
-        BlockKind::LiquidBlock if state.int("level") == Some(0) => Some(if state.is(blocks::LAVA) {
-            items::LAVA_BUCKET
-        } else {
-            items::WATER_BUCKET
-        }),
+        BlockKind::LiquidBlock if state.int("level") == Some(0) => {
+            Some(if state.is(blocks::LAVA) {
+                items::LAVA_BUCKET
+            } else {
+                items::WATER_BUCKET
+            })
+        }
         BlockKind::LiquidBlock => None,
         BlockKind::PowderSnowBlock => Some(items::POWDER_SNOW_BUCKET),
         BlockKind::BubbleColumnBlock => Some(items::WATER_BUCKET),

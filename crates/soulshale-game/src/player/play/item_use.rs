@@ -16,7 +16,6 @@ use super::{PlayContext, hurt_and_break};
 
 mod buckets;
 
-pub(crate) use buckets::{mob_bucket_kind, mob_bucket_sound, release_mob};
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::sound_id;
 use crate::inventory::Drop;
@@ -24,6 +23,7 @@ use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{Level, SOUND_BLOCKS, SOUND_NEUTRAL, SOUND_PLAYERS, update};
 use crate::stats::{Stat, StatType};
+pub(crate) use buckets::{mob_bucket_kind, mob_bucket_sound, release_mob};
 
 /// `InteractionResult` of an item use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1292,7 +1292,9 @@ pub(super) fn use_item(
     let id = item::item_id(&stack);
     ctx.level.level_mut()?;
     if let Some(content) = buckets::bucket_content(id) {
-        return Some(UseAir::Done(buckets::bucket(ctx, hand, y_rot, x_rot, content)));
+        return Some(UseAir::Done(buckets::bucket(
+            ctx, hand, y_rot, x_rot, content,
+        )));
     }
     if id == items::GLASS_BOTTLE {
         return Some(UseAir::Done(glass_bottle(ctx, hand, y_rot, x_rot)));
