@@ -205,11 +205,23 @@ pub fn insecure_uuid() -> u128 {
     thread_local! {
         static RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
     }
+    /// `RandomSupport.generateUniqueSeed`: a process-wide uniquifier mixed with the time, so
+    /// two threads never share a sequence.
     fn seed() -> i64 {
+        static UNIQUIFIER: std::sync::atomic::AtomicI64 =
+            std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
+        let unique = UNIQUIFIER
+            .fetch_update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |u| Some(u.wrapping_mul(1_181_783_497_276_652_981)),
+            )
+            .unwrap_or_else(|u| u)
+            .wrapping_mul(1_181_783_497_276_652_981);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        nanos as i64 ^ 0x5DEE_CE66
+        unique ^ nanos as i64 ^ 0x5DEE_CE66
     }
     RANDOM.with_borrow_mut(|random| {
         let most = random.next_long() as u64;
