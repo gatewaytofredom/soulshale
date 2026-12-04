@@ -52,6 +52,7 @@ use crate::player_list::Uuid;
 use pearls::PEARLS_TAG;
 
 mod connection_tick;
+mod protection;
 
 /// Packets handled per player and tick; the rest waits for the next tick (SEC-16).
 const PACKETS_PER_TICK: usize = 128;
@@ -1138,24 +1139,6 @@ impl WorldPlayers {
         soulshale_game::level::SpawnProtection {
             area: Some((p.x, p.z, p.radius)),
             operators,
-        }
-    }
-
-    /// Spawn protection of this world for this tick (`isUnderSpawnProtection`).
-    fn spawn_protection(&self, global: &Global, level: &Level) -> SpawnProtection {
-        let spawn = crate::world::effective_spawn(level, self.level.spawn).0;
-        SpawnProtection {
-            active: self.level.dimension.as_str() == "minecraft:overworld"
-                && global
-                    .spawn_protection
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                    > 0
-                && !global.access.ops().is_empty(),
-            x: soulshale_base::math::floor(spawn.x),
-            z: soulshale_base::math::floor(spawn.z),
-            radius: global
-                .spawn_protection
-                .load(std::sync::atomic::Ordering::Relaxed),
         }
     }
 
