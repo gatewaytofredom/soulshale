@@ -394,6 +394,106 @@ impl EventKind for PlayerAdvancementCriterion {
     type Event<'a> = AdvancementCriterionEvent<'a>;
 }
 
+///  Since 2.3. A player's client sent its options: language, view distance, chat,
+///  skin parts, main hand (`ClientOptionsEvent`).
+#[derive(Debug)]
+pub enum PlayerClientOptions {}
+
+impl EventKind for PlayerClientOptions {
+    const KIND: u32 = abi::events::event::PLAYER_CLIENT_OPTIONS;
+    type Event<'a> = ClientOptionsEvent<'a>;
+}
+
+///  Since 2.3. A player's client loaded the world after joining or respawning, or the
+///  server stopped waiting for it (`ClientLoadedEvent`).
+#[derive(Debug)]
+pub enum PlayerClientLoaded {}
+
+impl EventKind for PlayerClientLoaded {
+    const KIND: u32 = abi::events::event::PLAYER_CLIENT_LOADED;
+    type Event<'a> = ClientLoadedEvent<'a>;
+}
+
+///  Since 2.3. A player pressed or released movement keys
+///  (`InputEvent`).
+#[derive(Debug)]
+pub enum PlayerInput {}
+
+impl EventKind for PlayerInput {
+    const KIND: u32 = abi::events::event::PLAYER_INPUT;
+    type Event<'a> = InputEvent<'a>;
+}
+
+///  Since 2.3. A player swings its arm (a left click)
+///  (`ArmSwingEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerArmSwing {}
+
+impl EventKind for PlayerArmSwing {
+    const KIND: u32 = abi::events::event::PLAYER_ARM_SWING;
+    type Event<'a> = ArmSwingEvent<'a>;
+}
+
+///  Since 2.3. A player attacked or used an entity id the server does not know
+///  (`UnknownEntityEvent`).
+#[derive(Debug)]
+pub enum PlayerUseUnknownEntity {}
+
+impl EventKind for PlayerUseUnknownEntity {
+    const KIND: u32 = abi::events::event::PLAYER_USE_UNKNOWN_ENTITY;
+    type Event<'a> = UnknownEntityEvent<'a>;
+}
+
+///  Since 2.3. A player opened, closed or filtered a recipe book
+///  (`RecipeBookSettingsEvent`).
+#[derive(Debug)]
+pub enum PlayerRecipeBookSettings {}
+
+impl EventKind for PlayerRecipeBookSettings {
+    const KIND: u32 = abi::events::event::PLAYER_RECIPE_BOOK_SETTINGS;
+    type Event<'a> = RecipeBookSettingsEvent<'a>;
+}
+
+///  Since 2.3. A player's connection closed after it joined
+///  (`ConnectionCloseEvent`), after `PLAYER_LEAVE`.
+#[derive(Debug)]
+pub enum PlayerConnectionClose {}
+
+impl EventKind for PlayerConnectionClose {
+    const KIND: u32 = abi::events::event::PLAYER_CONNECTION_CLOSE;
+    type Event<'a> = ConnectionCloseEvent<'a>;
+}
+
+///  Since 2.3. Where a joining player appears is decided
+///  (`SpawnLocationEvent`); runs on the global owner.
+#[derive(Debug)]
+pub enum PlayerSpawnLocation {}
+
+impl EventKind for PlayerSpawnLocation {
+    const KIND: u32 = abi::events::event::PLAYER_SPAWN_LOCATION;
+    type Event<'a> = SpawnLocationEvent<'a>;
+}
+
+///  Since 2.3. The console or RCON is about to run a command
+///  (`ServerCommandEvent`); cancellable.
+#[derive(Debug)]
+pub enum ServerCommand {}
+
+impl EventKind for ServerCommand {
+    const KIND: u32 = abi::events::event::SERVER_COMMAND;
+    type Event<'a> = ServerCommandEvent<'a>;
+}
+
+///  Since 2.3. A player or the console ran a command the server does not know
+///  (`UnknownCommandEvent`).
+#[derive(Debug)]
+pub enum UnknownCommand {}
+
+impl EventKind for UnknownCommand {
+    const KIND: u32 = abi::events::event::UNKNOWN_COMMAND;
+    type Event<'a> = UnknownCommandEvent<'a>;
+}
+
 ///  An entity is about to take damage (`EntityDamageEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityDamage {}
@@ -573,6 +673,140 @@ pub enum EntityChangeBlock {}
 impl EventKind for EntityChangeBlock {
     const KIND: u32 = abi::events::event::ENTITY_CHANGE_BLOCK;
     type Event<'a> = ChangeBlockEvent<'a>;
+}
+
+///  Since 2.4. A player is about to get exhaustion (`ExhaustionEvent`);
+///  cancellable.
+#[derive(Debug)]
+pub enum EntityExhaustion {}
+
+impl EventKind for EntityExhaustion {
+    const KIND: u32 = abi::events::event::ENTITY_EXHAUSTION;
+    type Event<'a> = ExhaustionEvent<'a>;
+}
+
+///  Since 2.4. An item of an entity is about to lose durability
+///  (`ItemDamageEvent`); cancellable.
+#[derive(Debug)]
+pub enum ItemDamage {}
+
+impl EventKind for ItemDamage {
+    const KIND: u32 = abi::events::event::ITEM_DAMAGE;
+    type Event<'a> = ItemDamageEvent<'a>;
+}
+
+///  Since 2.4. An item of an entity broke (`EntityItemEvent`).
+#[derive(Debug)]
+pub enum ItemBreak {}
+
+impl EventKind for ItemBreak {
+    const KIND: u32 = abi::events::event::ITEM_BREAK;
+    type Event<'a> = EntityItemEvent<'a>;
+}
+
+///  Since 2.4. An experience orb is about to mend an item of a player
+///  (`ItemMendEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerItemMend {}
+
+impl EventKind for PlayerItemMend {
+    const KIND: u32 = abi::events::event::PLAYER_ITEM_MEND;
+    type Event<'a> = ItemMendEvent<'a>;
+}
+
+///  Since 2.4. A player's experience level changed (`LevelChangeEvent`).
+#[derive(Debug)]
+pub enum PlayerLevelChange {}
+
+impl EventKind for PlayerLevelChange {
+    const KIND: u32 = abi::events::event::PLAYER_LEVEL_CHANGE;
+    type Event<'a> = LevelChangeEvent<'a>;
+}
+
+///  Since 2.4. An entity is about to start or stop gliding, swimming or sitting
+///  (`EntityToggleEvent`); cancellable.
+#[derive(Debug)]
+pub enum EntityToggle {}
+
+impl EventKind for EntityToggle {
+    const KIND: u32 = abi::events::event::ENTITY_TOGGLE;
+    type Event<'a> = EntityToggleEvent<'a>;
+}
+
+///  Since 2.4. An item entity is about to despawn of age (`EntityEvent`);
+///  cancellable: its age starts again.
+#[derive(Debug)]
+pub enum ItemDespawn {}
+
+impl EventKind for ItemDespawn {
+    const KIND: u32 = abi::events::event::ITEM_DESPAWN;
+    type Event<'a> = EntityEvent<'a>;
+}
+
+///  Since 2.4. An item or experience orb is about to merge into another
+///  (`MergeEvent`); cancellable.
+#[derive(Debug)]
+pub enum EntityMerge {}
+
+impl EventKind for EntityMerge {
+    const KIND: u32 = abi::events::event::ENTITY_MERGE;
+    type Event<'a> = MergeEvent<'a>;
+}
+
+///  Since 2.4. A mob is about to be made by natural spawning or a spawner
+///  (`PreSpawnEvent`); cancellable.
+#[derive(Debug)]
+pub enum PreCreatureSpawn {}
+
+impl EventKind for PreCreatureSpawn {
+    const KIND: u32 = abi::events::event::PRE_CREATURE_SPAWN;
+    type Event<'a> = PreSpawnEvent<'a>;
+}
+
+///  Since 2.4. A status effect of a living entity is about to be added, changed or
+///  removed (`PotionEffectEvent`); cancellable.
+#[derive(Debug)]
+pub enum EntityPotionEffect {}
+
+impl EventKind for EntityPotionEffect {
+    const KIND: u32 = abi::events::event::ENTITY_POTION_EFFECT;
+    type Event<'a> = PotionEffectEvent<'a>;
+}
+
+///  Since 2.4. An entity's smaller action (`ActionEvent`):
+///  teleports, explosions, leads, shearing, knockback, air and more; cancellable where
+///  its `gameplay_action` says so.
+#[derive(Debug)]
+pub enum GameplayAction {}
+
+impl EventKind for GameplayAction {
+    const KIND: u32 = abi::events::event::GAMEPLAY_ACTION;
+    type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 2.4. The air of an entity is about to change
+///  (`ActionEvent` with
+///  `gameplay_action::AIR_CHANGE`);
+///  cancellable. Its own kind: it comes every tick while an entity is under water.
+#[derive(Debug)]
+pub enum EntityAirChange {}
+
+impl EventKind for EntityAirChange {
+    const KIND: u32 = abi::events::event::ENTITY_AIR_CHANGE;
+    type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 2.4. An entity was added to or removed from a world
+///  (`ActionEvent` with
+///  `gameplay_action::ADD_TO_WORLD`
+///  or `gameplay_action::REMOVE_FROM_WORLD`).
+///  Its own kind: it comes for every entity of a chunk that loads or unloads.
+#[derive(Debug)]
+pub enum EntityWorldChange {}
+
+impl EventKind for EntityWorldChange {
+    const KIND: u32 = abi::events::event::ENTITY_WORLD_CHANGE;
+    type Event<'a> = ActionEvent<'a>;
 }
 
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.

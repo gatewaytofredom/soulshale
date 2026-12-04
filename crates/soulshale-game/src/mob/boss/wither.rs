@@ -43,6 +43,8 @@ use crate::mob::{
 use crate::survival::damage::{DamageSource, tag};
 use crate::survival::player::Env;
 use crate::survival::rules::{Difficulty, Rule};
+mod bar;
+use bar::sync_bar;
 
 /// `INVULNERABLE_TICKS`: the charge-up after summoning.
 pub const INVULNERABLE_TICKS: i32 = 220;
@@ -971,15 +973,20 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         if new_count <= 0 {
             let p = t.pos();
             let eye = t.eye_y();
-            t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
-                source: Some(t.id),
-                indirect: None,
-                pos: Vec3::new(p.x, eye, p.z),
-                radius: 7.0,
-                mob: true,
-                resistance: BlockResistance::Default,
-                fire: false,
-            }));
+            // Bukkit's `ExplosionPrimeEvent` of the wither's birth blast.
+            if let Some((radius, fire)) =
+                crate::gameplay_actions::explosion_prime(t.ents, t.id, 7.0, false)
+            {
+                t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
+                    source: Some(t.id),
+                    indirect: None,
+                    pos: Vec3::new(p.x, eye, p.z),
+                    radius,
+                    mob: true,
+                    resistance: BlockResistance::Default,
+                    fire,
+                }));
+            }
             if !t.mob_ref().silent {
                 global_spawn_event(t);
             }
@@ -1156,47 +1163,6 @@ fn set_bar_progress(t: &mut Tick<'_, '_>, progress: f32) {
     let bar_id = state(t.mob_ref()).map_or(0, |s| s.bar_id);
     let bar = t.cx.boss_bars.entry(id).or_insert_with(|| new_bar(bar_id));
     bar.set_progress(progress, t.env.out);
-}
-
-/// `startSeenByPlayer` / `stopSeenByPlayer`, approximated by the players whose view holds the
-/// wither's chunk within its tracking range.
-fn sync_bar(t: &mut Tick<'_, '_>) {
-    let id = t.id;
-    let pos = t.pos();
-    let chunk = t.block_pos().chunk();
-    let range = f64::from(t.core().kind().info().tracking_range) * 16.0;
-    let mut wanted = Vec::new();
-    for (player, p) in t.ents.players.iter() {
-        let Some(e) = t.ents.store.get(player) else {
-            continue;
-        };
-        let viewer = soulshale_world::tracking::Viewer {
-            entity: player,
-            view_center: p.chunk_view.center,
-            view_distance: p.chunk_view.view_distance,
-            sent_radius: 0,
-        };
-        let r = range.min(f64::from(p.chunk_view.view_distance) * 16.0);
-        let d = e.pos() - pos;
-        if d.x * d.x + d.z * d.z <= r * r && viewer.sees_chunk(chunk) {
-            wanted.push(player);
-        }
-    }
-    let bar_id = state(t.mob_ref()).map_or(0, |s| s.bar_id);
-    let invul = invulnerable_ticks(t);
-    t.cx.boss_bars.entry(id).or_insert_with(|| {
-        let mut bar = new_bar(bar_id);
-        if invul > 0 {
-            bar.set_progress(0.0, &mut Vec::new());
-        }
-        bar
-    });
-    // `setCustomName` / `readAdditionalSaveData`: the bar shows `getDisplayName`.
-    let name = crate::mob::combat::mob_name(t.mob_ref());
-    #[allow(clippy::expect_used, reason = "the bar was inserted just above")]
-    let bar = t.cx.boss_bars.get_mut(&id).expect("inserted above");
-    bar.set_name(name, t.env.out);
-    bar.sync_players(&wanted, t.env.out);
 }
 
 /// Removes the boss bars of entities that are gone (removed, died or unloaded) from their
@@ -1538,19 +1504,21 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
     let indirect = skull
         .owner
         .filter(|&o| t.ents.mob(o).is_some() || t.ents.player(o).is_some());
-    t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
-        source: Some(id),
-        indirect,
-        pos,
-        radius: 1.0,
-        mob: true,
-        resistance: if skull.dangerous {
-            BlockResistance::DangerousWitherSkull
-        } else {
-            BlockResistance::Default
-        },
-        fire: false,
-    }));
+    if let Some((radius, fire)) = crate::gameplay_actions::explosion_prime(t.ents, id, 1.0, false) {
+        t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
+            source: Some(id),
+            indirect,
+            pos,
+            radius,
+            mob: true,
+            resistance: if skull.dangerous {
+                BlockResistance::DangerousWitherSkull
+            } else {
+                BlockResistance::Default
+            },
+            fire,
+        }));
+    }
     t.cx.discarded.push(id);
 }
 
@@ -1594,7 +1562,13 @@ fn skull_hit_entity(t: &mut SpecialTick<'_, '_>, skull: &Skull, target: EntityId
                 .owner
                 .filter(|&o| t.ents.store.contains(o))
                 .or(Some(id));
-            crate::effect::living::add_detached_from(t.ents, target, effect, by);
+            crate::effect::living::add_detached_by(
+                t.ents,
+                target,
+                effect,
+                by,
+                crate::effect::active::effect_cause::ATTACK,
+            );
         }
     }
 }
