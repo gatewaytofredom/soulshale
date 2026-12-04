@@ -126,13 +126,24 @@ fn with_ctx(
     held: ItemStack,
     f: impl FnOnce(&mut PlayContext<'_>),
 ) -> PlayerInventory {
+    with_hooks(level, game_mode, held, &crate::hooks::NoHooks, f)
+}
+
+/// [`with_ctx`] with plugin hooks.
+fn with_hooks(
+    level: &mut TestLevel,
+    game_mode: GameMode,
+    held: ItemStack,
+    hooks: &dyn crate::hooks::GameHooks,
+    f: impl FnOnce(&mut PlayContext<'_>),
+) -> PlayerInventory {
     let mut inventory = PlayerInventory::default();
     inventory.items[0] = held;
     let data = GameData::default();
     let mut drops = Vec::new();
     let mut swings = Vec::new();
     let mut ctx = PlayContext {
-        hooks: &crate::hooks::NoHooks,
+        hooks,
         xp: None,
         random: None,
         food: None,
@@ -428,5 +439,61 @@ fn game_master_blocks_need_creative_and_op() {
             assert_eq!(!level.block(above).is_air(), placed, "{what}");
             assert_eq!(inventory.items[0].count, 1, "{what}");
         }
+    }
+}
+
+/// Plugin hooks that cancel every left click on a block (a selection wand) and remember the
+/// held item they were given.
+#[derive(Default)]
+struct DenyLeftClick(Mutex<Vec<String>>);
+
+impl crate::hooks::GameHooks for DenyLeftClick {
+    fn wants(&self, kind: u32) -> bool {
+        kind == soulshale_abi::event::PLAYER_INTERACT
+    }
+
+    fn player_interact(
+        &self,
+        _: crate::hooks::HookWorld<'_>,
+        _: u128,
+        action: u32,
+        _: u32,
+        item: &str,
+        _: Option<(BlockPos, u32, BlockState)>,
+    ) -> bool {
+        self.0.lock().unwrap().push(item.to_owned());
+        action != soulshale_abi::interact::LEFT_CLICK_BLOCK
+    }
+}
+
+/// A cancelled `PlayerInteractEvent` `LEFT_CLICK_BLOCK` (WorldEdit's wand setting pos1) keeps
+/// the block in creative (instant break) and in survival, and the client gets it back.
+#[test]
+fn cancelled_left_click_keeps_the_block() {
+    let axe = ItemStack::new(soulshale_data::item::ids::WOODEN_AXE.0, 1);
+    for mode in [GameMode::Creative, GameMode::Survival] {
+        let hooks = DenyLeftClick::default();
+        let mut level = TestLevel::default();
+        let sink = Sink::default();
+        let mut digging = Digging::new();
+        with_hooks(&mut level, mode, axe.clone(), &hooks, |ctx| {
+            digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
+            digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
+        });
+        for _ in 0..200 {
+            with_hooks(&mut level, mode, axe.clone(), &hooks, |ctx| {
+                digging.tick(ctx, &sink);
+            });
+        }
+        assert!(level.block(FLOOR).is(blocks::STONE), "{mode:?}");
+        assert!(
+            !sink.0.lock().unwrap().is_empty(),
+            "{mode:?}: block not sent back"
+        );
+        assert_eq!(
+            hooks.0.lock().unwrap().first().map(String::as_str),
+            Some("minecraft:wooden_axe"),
+            "{mode:?}"
+        );
     }
 }
