@@ -208,7 +208,7 @@ decl! {
 
 interface! {
     /// Packets, plugin channels and transactions.
-    pub interface Network = "soulshale.network" (2, 0), export soulshale_network {
+    pub interface Network = "soulshale.network" (2, 1), export soulshale_network {
         /// Adds a packet listener; writes its handle. At any time and from any thread. Packet
         /// types without a listener cost the server nothing.
         fn subscribe(plugin: PluginId, spec: In<PacketSpec>) -> u64 [host];
@@ -244,6 +244,27 @@ interface! {
         /// Sends a transaction to a player, in order with the packets sent from this thread, and
         /// writes its id. [`status::WRONG_PHASE`] without a transaction handler.
         fn send_transaction(plugin: PluginId, player: Uuid) -> i32 [host];
+        /// Since 2.1. Sends a packet body (`id` + fields, the server's protocol version, of the
+        /// connection's current [`packet_state`]) to a connection ([`PacketEvent::connection`])
+        /// in any state from the handshake on, in order with the connection's packets and past
+        /// the packet listeners: a plugin that answers in the server's place before the login
+        /// (a protocol translator). [`status::NOT_FOUND`] for a closed connection,
+        /// [`status::INVALID_ARGUMENT`] for an empty or oversized body.
+        fn send_connection(plugin: PluginId, connection: u64, body: Bytes, flags: u32) [global];
+        /// Since 2.1. Feeds a serverbound packet body into a connection as if the client sent
+        /// it, in the connection's current state (login and configuration included): the server
+        /// handles it like the client's own, after the packets read before it; past the packet
+        /// listeners. [`status::NOT_FOUND`] for a closed connection, [`status::LIMIT`] while too
+        /// many fed packets wait.
+        fn receive_connection(plugin: PluginId, connection: u64, body: Bytes, flags: u32) [global];
+        /// Since 2.1. Keeps a connection in the configuration state: the server sends
+        /// `finish_configuration` only once every hold on it is released (Paper's
+        /// configuration tasks), at the latest when the configuration times out. A plugin holds
+        /// a connection at most once. [`status::WRONG_PHASE`] once the connection has left
+        /// configuration, [`status::NOT_FOUND`] for a closed connection.
+        fn hold_configuration(plugin: PluginId, connection: u64) [global];
+        /// Since 2.1. Releases the plugin's hold on a connection; nothing when it holds none.
+        fn release_configuration(plugin: PluginId, connection: u64) [global];
     }
 }
 

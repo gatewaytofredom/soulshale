@@ -3,6 +3,7 @@
 
 use crate::Shared;
 use crate::auth::{AuthResult, is_valid_player_name, server_hash};
+use crate::connections::Holds;
 use crate::limits::{ConnectionGuard, RateLimiter};
 use crate::outbound::{Out, Outbound};
 use crate::player::{Injected, Joined, Latency, LoginAnswer, LoginCheck};
@@ -134,8 +135,10 @@ pub(crate) struct Conn {
     joined: Option<(Instant, String)>,
     /// This connection for the packet tap.
     peer: Peer,
-    /// Packets plugins feed in as if the client sent them (play only).
+    /// Packets plugins feed in as if the client sent them.
     injected: Option<Arc<Injected>>,
+    /// Plugins that keep the connection in configuration.
+    holds: Arc<Holds>,
     /// Protocol, brand and packet counts for `/soulshale debug`.
     details: Arc<crate::player::ClientDetails>,
 }
@@ -219,8 +222,8 @@ macro_rules! deliver {
             body,
             &$conn.shared.config.multiversion,
         ) {
-            Verdict::Pass => return Ok($decode(body)?),
-            Verdict::Replace(replaced) => return Ok($decode(&replaced)?),
+            Verdict::Pass => return Ok(Some($decode(body)?)),
+            Verdict::Replace(replaced) => return Ok(Some($decode(&replaced)?)),
             Verdict::Drop => {}
         }
     }};
@@ -233,6 +236,11 @@ async fn adapter_ready(wake: Option<&tokio::sync::Notify>) {
         Some(wake) => wake.notified().await,
         None => std::future::pending().await,
     }
+}
+
+/// Resolves when the last plugin that kept the connection in configuration released it.
+async fn released(holds: &Holds) {
+    holds.released.notified().await;
 }
 
 /// Resolves when a plugin fed a packet into the connection; never without an injector.
@@ -291,6 +299,7 @@ impl Conn {
         guard: Option<ConnectionGuard>,
     ) -> Self {
         let now = Instant::now();
+        let shared_max_inbound = shared.config.max_inbound_packets;
         let rate = RateLimiter::new(shared.config.rate_limits);
         let connection = out.connection();
         let details = Arc::new(crate::player::ClientDetails::new(out.sent_log()));
@@ -326,14 +335,29 @@ impl Conn {
                 player: 0,
                 address: Some(addr),
             },
-            injected: None,
+            injected: Some(Injected::new(shared_max_inbound)),
+            holds: Holds::new(),
             details,
         }
     }
 
     /// Runs the connection to its end; one log line per abnormal end (SEC-08).
     pub(crate) async fn run(mut self) {
-        let end = match self.drive().await {
+        let connections = self.shared.connections.clone();
+        let injector = self
+            .injected
+            .as_ref()
+            .map(Injected::injector)
+            .unwrap_or_default();
+        connections.add(
+            self.peer.connection,
+            self.out.clone(),
+            injector,
+            Arc::clone(&self.holds),
+        );
+        let end = self.drive().await;
+        connections.remove(self.peer.connection);
+        let end = match end {
             Ok(()) => End::Done,
             Err(e) => e,
         };
@@ -460,10 +484,24 @@ impl Conn {
 
     /// Receives and decodes the next packet and counts it for `rate-limit`.
     async fn recv<T>(&mut self, decode: fn(&[u8]) -> soulshale_protocol::Result<T>) -> Result<T> {
-        let packet = self.recv_packet(decode).await?;
+        loop {
+            if let Some(packet) = self.recv_or_released(decode).await? {
+                return Ok(packet);
+            }
+        }
+    }
+
+    /// [`Conn::recv`], or `None` when the last configuration hold was released meanwhile.
+    async fn recv_or_released<T>(
+        &mut self,
+        decode: fn(&[u8]) -> soulshale_protocol::Result<T>,
+    ) -> Result<Option<T>> {
+        let Some(packet) = self.recv_packet(decode).await? else {
+            return Ok(None);
+        };
         self.details.count_received();
         self.count_packet()?;
-        Ok(packet)
+        Ok(Some(packet))
     }
 
     /// `Connection.tickSecond` of `RateKickingConnection`: once per second the average is
@@ -520,16 +558,17 @@ impl Conn {
         self.rate((Bucket::Default, 1))
     }
 
-    /// Receives and decodes the next packet, handling timeouts and keepalives while waiting.
+    /// Receives and decodes the next packet, handling timeouts and keepalives while waiting;
+    /// `None` when the last configuration hold was released.
     async fn recv_packet<T>(
         &mut self,
         decode: fn(&[u8]) -> soulshale_protocol::Result<T>,
-    ) -> Result<T> {
+    ) -> Result<Option<T>> {
         loop {
             // Packets a plugin fed in: validated and counted like the client's own.
             if let Some((body, skip_listeners)) = self.injected.as_ref().and_then(|i| i.take()) {
                 if skip_listeners {
-                    return Ok(decode(&body)?);
+                    return Ok(Some(decode(&body)?));
                 }
                 deliver!(self, decode, &body);
                 self.cancelled()?;
@@ -589,6 +628,7 @@ impl Conn {
                 () = tokio::time::sleep_until(wake) => self.tick()?,
                 () = injected_ready(self.injected.as_deref()) => {}
                 () = adapter_ready(self.adapter_wake.as_deref()) => {}
+                () = released(&self.holds) => return Ok(None),
             }
         }
     }
@@ -1012,7 +1052,15 @@ impl Conn {
         // `ServerConfigurationPacketListenerImpl`'s task queue after the registries.
         let mut task = Task::KnownPacks;
         loop {
-            let packet = self.recv(ServerboundConfiguration::decode).await?;
+            let Some(packet) = self
+                .recv_or_released(ServerboundConfiguration::decode)
+                .await?
+            else {
+                if task == Task::Plugins && self.holds.is_free() {
+                    task = self.finish_configuration();
+                }
+                continue;
+            };
             self.rate(packet.cost())?;
             match packet {
                 ServerboundConfiguration::ClientInformation(c) => info = c.0,
@@ -1038,6 +1086,7 @@ impl Conn {
                     }
                 }
                 ServerboundConfiguration::FinishConfiguration(_) if task == Task::Join => {
+                    self.holds.close();
                     return Ok(info);
                 }
                 ServerboundConfiguration::KeepAlive(k) => self.keepalive_answer(k.id)?,
@@ -1094,6 +1143,15 @@ impl Conn {
             });
             return Task::ResourcePack;
         }
+        if !self.holds.is_free() {
+            return Task::Plugins;
+        }
+        self.finish_configuration()
+    }
+
+    /// Sends `finish_configuration`: the client joins once it answers.
+    fn finish_configuration(&mut self) -> Task {
+        self.holds.close();
         self.out.send(&cfg::clientbound::FinishConfiguration);
         // The client is in play after `finish_configuration`: a configuration keepalive sent
         // now would reach it as an unknown play packet.
@@ -1129,7 +1187,6 @@ impl Conn {
         self.enter(State::Play, None);
         self.joined = Some((Instant::now(), profile.name.clone()));
         let (tx, rx) = soulshale_protocol::inbound_queue(self.shared.config.max_inbound_packets);
-        let injected = Injected::new(self.shared.config.max_inbound_packets);
         let joined = Joined {
             profile,
             client_info,
@@ -1140,11 +1197,14 @@ impl Conn {
             outbound: self.out.clone(),
             latency: self.keepalive.latency.clone(),
             details: Arc::clone(&self.details),
-            injector: injected.injector(),
+            injector: self
+                .injected
+                .as_ref()
+                .map(Injected::injector)
+                .unwrap_or_default(),
             login_overridden,
             transferred,
         };
-        self.injected = Some(injected);
         if self.shared.joins.try_send(joined).is_err() {
             return Err(kick(Component::translatable(
                 "multiplayer.disconnect.server_full",
@@ -1204,6 +1264,8 @@ enum Task {
     CodeOfConduct,
     /// `ServerResourcePackConfigurationTask`.
     ResourcePack,
+    /// Plugins keep the client in configuration (Paper's configuration tasks).
+    Plugins,
     /// `JoinWorldTask`: the client's `finish_configuration`.
     Join,
 }

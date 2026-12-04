@@ -5784,7 +5784,7 @@ struct SsScheduler {
  */
 #define SS_NETWORK_NAME "soulshale.network"
 #define SS_NETWORK_MAJOR 2
-#define SS_NETWORK_MINOR 0
+#define SS_NETWORK_MINOR 1
 struct SsNetwork {
     uint32_t size;
     uint16_t major;
@@ -5848,6 +5848,35 @@ struct SsNetwork {
      * writes its id. `status::WRONG_PHASE` without a transaction handler.
      */
     SsStatus (*send_transaction)(SsPluginId plugin, SsUuid player, int32_t *out);
+    /**
+     * Since 2.1. Sends a packet body (`id` + fields, the server's protocol version, of the
+     * connection's current `packet_state`) to a connection (`PacketEvent::connection`)
+     * in any state from the handshake on, in order with the connection's packets and past
+     * the packet listeners: a plugin that answers in the server's place before the login
+     * (a protocol translator). `status::NOT_FOUND` for a closed connection,
+     * `status::INVALID_ARGUMENT` for an empty or oversized body.
+     */
+    SsStatus (*send_connection)(SsPluginId plugin, uint64_t connection, SsBytes body, uint32_t flags);
+    /**
+     * Since 2.1. Feeds a serverbound packet body into a connection as if the client sent
+     * it, in the connection's current state (login and configuration included): the server
+     * handles it like the client's own, after the packets read before it; past the packet
+     * listeners. `status::NOT_FOUND` for a closed connection, `status::LIMIT` while too
+     * many fed packets wait.
+     */
+    SsStatus (*receive_connection)(SsPluginId plugin, uint64_t connection, SsBytes body, uint32_t flags);
+    /**
+     * Since 2.1. Keeps a connection in the configuration state: the server sends
+     * `finish_configuration` only once every hold on it is released (Paper's
+     * configuration tasks), at the latest when the configuration times out. A plugin holds
+     * a connection at most once. `status::WRONG_PHASE` once the connection has left
+     * configuration, `status::NOT_FOUND` for a closed connection.
+     */
+    SsStatus (*hold_configuration)(SsPluginId plugin, uint64_t connection);
+    /**
+     * Since 2.1. Releases the plugin's hold on a connection; nothing when it holds none.
+     */
+    SsStatus (*release_configuration)(SsPluginId plugin, uint64_t connection);
 };
 
 /**
