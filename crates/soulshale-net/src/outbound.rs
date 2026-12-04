@@ -14,8 +14,8 @@ use soulshale_protocol::frame::{
 };
 use soulshale_protocol::tap::{Around, BatchMark, PacketTap, Peer, Stage, Verdict};
 use soulshale_protocol::{Direction, Packet, SharedPacket, State};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{Notify, mpsc};
@@ -76,6 +76,8 @@ pub struct Outbound {
     flushes: Arc<Flushes>,
     /// [`Outbound::is_congested`].
     congested: Arc<AtomicBool>,
+    /// [`Outbound::close_cause`].
+    cause: Arc<OnceLock<String>>,
 }
 
 /// The writer's side of [`Outbound::flush`].
@@ -92,6 +94,9 @@ const NO_COMPRESSION: usize = usize::MAX;
 const FLUSH_BYTES: usize = 128 * 1024;
 /// The longest a deferred write waits for a flush (a player between worlds, a stalled tick).
 const FLUSH_FALLBACK: Duration = Duration::from_millis(250);
+/// Share of the outbound limit queued from which [`Outbound::is_congested`] holds chunks back,
+/// so a burst of chunks on a slow writer waits instead of reaching the limit (#601).
+const CONGESTED_SHARE: usize = 4;
 
 impl Outbound {
     pub(crate) fn new(max_bytes: usize, connection: u64) -> (Self, OutReceiver, Arc<AtomicUsize>) {
@@ -100,11 +105,13 @@ impl Outbound {
         let closed = Arc::new(AtomicBool::new(false));
         let flushes = Arc::new(Flushes::default());
         let congested = Arc::new(AtomicBool::new(false));
+        let cause = Arc::new(OnceLock::new());
         let rx = OutReceiver {
             rx,
             closed: Arc::clone(&closed),
             flushes: Arc::clone(&flushes),
             congested: Arc::clone(&congested),
+            cause: Arc::clone(&cause),
         };
         (
             Self {
@@ -117,6 +124,7 @@ impl Outbound {
                 connection,
                 flushes,
                 congested,
+                cause,
             },
             rx,
             queued,
@@ -133,6 +141,11 @@ impl Outbound {
             .saturating_add(bytes);
         if total > self.max_bytes {
             // The client does not read fast enough: drop it instead of buffering (SEC-17).
+            let _ = self.cause.set(format!(
+                "the client did not read fast enough ({total} bytes queued for it, the limit \
+                 is {})",
+                self.max_bytes
+            ));
             self.close();
             return false;
         }
@@ -195,9 +208,12 @@ impl Outbound {
         (t != NO_COMPRESSION).then_some(t)
     }
 
-    /// Whether the writer waits for the socket now: the link is slower than what was sent.
+    /// Whether the connection should get no more bulk data (chunks) now: the writer waits for
+    /// the socket (the link is slower than what was sent), or a large part of the outbound
+    /// limit is queued (the writer is slower than the senders, e.g. on a busy CPU).
     pub fn is_congested(&self) -> bool {
         self.congested.load(Ordering::Relaxed)
+            || self.queued.load(Ordering::Relaxed) >= self.max_bytes / CONGESTED_SHARE
     }
 
     /// Queues a shared packet.
@@ -230,6 +246,12 @@ impl Outbound {
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Relaxed)
     }
+
+    /// Why the connection itself closed: the outbound limit was reached, or writing to the
+    /// socket failed. `None` while open and after a plain [`Outbound::close`].
+    pub(crate) fn close_cause(&self) -> Option<&str> {
+        self.cause.get().map(String::as_str)
+    }
 }
 
 /// The writer's end of an [`Outbound`]. Dropping it (the writer ended) closes the connection
@@ -241,6 +263,7 @@ pub(crate) struct OutReceiver {
     closed: Arc<AtomicBool>,
     flushes: Arc<Flushes>,
     congested: Arc<AtomicBool>,
+    cause: Arc<OnceLock<String>>,
 }
 
 impl OutReceiver {
@@ -273,6 +296,11 @@ impl OutReceiver {
 
     pub(crate) fn try_recv(&mut self) -> Result<Out, mpsc::error::TryRecvError> {
         self.rx.try_recv()
+    }
+
+    /// Records why the writer ends ([`Outbound::close_cause`]); the first cause stays.
+    fn fail(&self, why: String) {
+        let _ = self.cause.set(why);
     }
 }
 
@@ -616,6 +644,30 @@ pub(crate) struct Hold {
     pub(crate) write_timeout: Duration,
 }
 
+/// How long the read side of a player's connection the server ended stays open, and how many
+/// bytes it drops meanwhile, so the client reads the queued packets up to the end instead of
+/// a reset ([`drain`]).
+const DRAIN_TIME: Duration = Duration::from_secs(10);
+const DRAIN_BYTES: usize = 1 << 20;
+
+/// Reads and drops what a client still sends after the server ended its connection, until the
+/// client closes it (after the disconnect packet and the end of the stream) or the drain gives
+/// up. Closing a socket with unread data sends a reset, and a client that gets it may lose the
+/// packets it has not handled yet, the disconnect reason among them ("connection reset", #601).
+pub(crate) async fn drain(mut read: tokio::net::tcp::OwnedReadHalf) {
+    let mut buf = [0u8; 4096];
+    let mut left = DRAIN_BYTES;
+    let _ = tokio::time::timeout(DRAIN_TIME, async {
+        while left > 0 {
+            match tokio::io::AsyncReadExt::read(&mut read, &mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => left = left.saturating_sub(n),
+            }
+        }
+    })
+    .await;
+}
+
 /// Writes all of `data`, giving up once the socket takes no byte for `timeout`: a client that
 /// stops reading cannot keep its socket and queue open forever.
 async fn write_bounded<W: tokio::io::AsyncWrite + Unpin>(
@@ -694,7 +746,11 @@ pub(crate) async fn tcp_writer(
             let consumed = msg.queued();
             if let Some(msg) = tap.filter(msg, &mut wire.codec) {
                 record(&sent, ms, &msg);
+                let closing = matches!(msg, Out::Close);
                 open = wire.write(msg);
+                if !open && !closing {
+                    rx.fail("a packet could not be framed (too large)".to_owned());
+                }
             }
             queued.fetch_sub(consumed, Ordering::Relaxed);
             if !open {
@@ -710,7 +766,10 @@ pub(crate) async fn tcp_writer(
             let done = match socket.try_write(&wire.buf) {
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => 0,
-                Err(_) => break,
+                Err(e) => {
+                    rx.fail(format!("writing to the socket failed: {e}"));
+                    break;
+                }
             };
             if done < wire.buf.len() {
                 // The link is slower than what was sent: the senders hold back meanwhile.
@@ -723,7 +782,15 @@ pub(crate) async fn tcp_writer(
                 )
                 .await;
                 congested.store(false, Ordering::Relaxed);
-                if written.is_err() {
+                if let Err(e) = written {
+                    rx.fail(if e.kind() == std::io::ErrorKind::TimedOut {
+                        format!(
+                            "the client took no data for {} s (write timeout)",
+                            hold.write_timeout.as_secs()
+                        )
+                    } else {
+                        format!("writing to the socket failed: {e}")
+                    });
                     break;
                 }
                 if let Some(auto) = &mut wire.auto {

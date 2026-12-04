@@ -17,7 +17,7 @@ pub trait PacketSink: Send + Sync {
     /// Queues a packet encoded once for many receivers.
     fn send_shared(&self, packet: &Arc<SharedPacket>) -> bool;
     /// Whether the connection cannot take more now: its writer waits for the socket (the
-    /// link is slower than what was sent). Chunks are held back meanwhile, so the ones sent
+    /// link is slower than what was sent) or much is queued for it already. Chunks are held back meanwhile, so the ones sent
     /// next are the nearest at that time. The default never is.
     fn is_congested(&self) -> bool {
         false
