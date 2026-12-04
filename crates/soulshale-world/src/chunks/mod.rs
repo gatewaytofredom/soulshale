@@ -439,6 +439,24 @@ impl fmt::Debug for ChunkCapture {
     }
 }
 
+/// What the world thread let go and a job frees ([`Chunks::free_dead`]).
+#[derive(Default)]
+struct Dead {
+    chunks: Vec<Arc<ProtoChunk>>,
+    other: Vec<Box<dyn Send + Sync>>,
+}
+
+impl Dead {
+    /// A chunk version the world thread lets go: kept for the job if this is the last
+    /// reference (a shared one only loses a count, and must not stay shared: a writer would
+    /// copy it).
+    fn chunk(&mut self, chunk: Arc<ProtoChunk>) {
+        if Arc::strong_count(&chunk) == 1 {
+            self.chunks.push(chunk);
+        }
+    }
+}
+
 /// A chunk captured for saving and the records to write.
 #[derive(Clone)]
 struct Snapshot {
@@ -714,6 +732,9 @@ pub struct Chunks {
     between_ticks: bool,
     /// Loaded full chunks that arrived between ticks; they go live in the next tick.
     loaded_between_ticks: Vec<LoadedChunk>,
+    /// Chunk versions the world thread replaced or let go, freed by a job
+    /// ([`Chunks::free_dead`]): freeing them is no work for the world thread.
+    dead: Dead,
     /// Chunks whose next step (spawn, full) waits for the next tick.
     due_next_tick: FxHashSet<ChunkPos>,
     /// Chunks that started waiting for the next tick (`due_next_tick`, `loaded_between_ticks`)
@@ -892,6 +913,7 @@ impl Chunks {
             last_commit: 0,
             between_ticks: false,
             loaded_between_ticks: Vec::new(),
+            dead: Dead::default(),
             due_next_tick: FxHashSet::default(),
             due_new: Vec::new(),
             promote_now: FxHashSet::default(),
@@ -953,6 +975,18 @@ impl Chunks {
             }
         }
         self.between_ticks = false;
+        self.free_dead();
+    }
+
+    /// Hands the chunk versions let go since the last call to a job that frees them.
+    fn free_dead(&mut self) {
+        if self.dead.chunks.is_empty() && self.dead.other.is_empty() {
+            return;
+        }
+        let dead = std::mem::take(&mut self.dead);
+        self.slots
+            .executor
+            .spawn(job_priority(0, 0, 0), Box::new(move || drop(dead)));
     }
 
     /// Moves the chunks that started waiting for the next tick to go live since the last call
@@ -1683,6 +1717,7 @@ impl Chunks {
         self.note_cooled();
         self.run_cold();
         self.trim_when_idle();
+        self.free_dead();
     }
 
     /// Frees the job buffers of the generator and the light engine once no job has been in
@@ -2033,7 +2068,7 @@ impl Chunks {
                 neighbours,
             } => {
                 self.in_flight -= 1;
-                for target in targets {
+                for target in &targets {
                     let pos = target.pos;
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos)
                         && let Some(current) = holder.chunk.as_mut()
@@ -2053,6 +2088,7 @@ impl Chunks {
                         if lit.sky().first() == Some(&LightNibbles::Absent) {
                             light.sky_mut()[0] = LightNibbles::Absent;
                         }
+                        current.chunk.adopt_packed_blocks(&target.chunk);
                         current.light_on = true;
                         current.status = ChunkStatus::Light;
                         holder.sync_full();
@@ -2061,8 +2097,12 @@ impl Chunks {
                     }
                     self.wake(pos);
                 }
+                for neighbour in &neighbours {
+                    self.merge_light(neighbour);
+                }
+                self.dead.other.push(Box::new(targets));
                 for neighbour in neighbours {
-                    self.merge_light(&neighbour);
+                    self.dead.chunk(neighbour);
                 }
             }
             Done::Skipped { target, written } => {
@@ -2115,6 +2155,7 @@ impl Chunks {
                     {
                         self.encoding.remove(&chunk.pos);
                     }
+                    self.dead.chunk(chunk);
                 }
             }
             Done::Packed { chunk, packing } => self.apply_packed(chunk, packing),
@@ -2241,7 +2282,9 @@ impl Chunks {
     /// Puts a chunk a job wrote back into its holder.
     fn put_back(&mut self, pos: ChunkPos, chunk: Arc<ProtoChunk>) {
         if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
-            holder.chunk = Slot::Live(chunk);
+            if let Slot::Live(old) = std::mem::replace(&mut holder.chunk, Slot::Live(chunk)) {
+                self.dead.chunk(old);
+            }
             holder.sync_full();
             holder.touch(pos, &mut self.changed);
         }
@@ -2612,7 +2655,11 @@ impl Chunks {
                     let chunk = Arc::make_mut(chunk);
                     chunk.status = next;
                     if next == ChunkStatus::Full {
-                        chunk.generation = None;
+                        if let Some(generation) = chunk.generation.take()
+                            && Arc::strong_count(&generation.0) == 1
+                        {
+                            self.dead.other.push(Box::new(generation));
+                        }
                         chunk.chunk.pack_blocks();
                         self.generated_full.push(pos);
                     }
@@ -2698,6 +2745,12 @@ impl Chunks {
                             chunk.chunk.light_mut().darken();
                         }
                         light.light_chunks(&mut targets, &mut Neighbours::new(&mut neighbours));
+                        // The blocks are packed here, off the world thread, which takes the
+                        // packed sections when it applies the light (nothing writes the blocks
+                        // of a busy chunk meanwhile), instead of packing them itself at full.
+                        for target in &mut targets {
+                            target.chunk.pack_blocks();
+                        }
                         tx.send(Done::Lit {
                             targets,
                             neighbours,
@@ -3029,6 +3082,9 @@ impl Chunks {
                     blocks: holder.dirty,
                     chunk,
                 });
+            }
+            if let Slot::Live(chunk) = std::mem::take(&mut holder.chunk) {
+                self.dead.chunk(chunk);
             }
         }
         self.save_chunks(save, false);
