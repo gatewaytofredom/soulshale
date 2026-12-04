@@ -304,6 +304,9 @@ impl Menu {
             title: self.title.raw(),
             items: abi::Items::new(&items),
             container: 0,
+            bound: 0,
+            block: abi::BlockPos { x: 0, y: 0, z: 0 },
+            offers: abi::Str::EMPTY,
         };
         raw::inventories::open_menu(ctx, player, &spec)
     }

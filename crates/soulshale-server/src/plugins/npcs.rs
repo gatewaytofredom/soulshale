@@ -57,7 +57,7 @@ const MANNEQUIN_POSES: [Pose; 5] = [
 ];
 
 /// Profile properties from their JSON (`[{"name", "value", "signature"}]`).
-fn parse_properties(json: &str) -> Result<Vec<ProfileProperty>> {
+pub(super) fn parse_properties(json: &str) -> Result<Vec<ProfileProperty>> {
     if json.trim().is_empty() {
         return Ok(Vec::new());
     }

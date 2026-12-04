@@ -244,6 +244,22 @@ impl v2::BlocksRead for FakeWorld {
     fn bell(&self, _: WorldHandle, _: BlockPos) -> Result<BellState> {
         Err(Error::unsupported())
     }
+
+    fn destroy_progress(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+        _: soulshale_abi::v2::BlockPos,
+        _: soulshale_abi::v2::Uuid,
+    ) -> soulshale_plugin_host::v2::Result<f32> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+    fn is_suffocating(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+        _: soulshale_abi::v2::BlockPos,
+    ) -> soulshale_plugin_host::v2::Result<bool> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
 }
 
 impl v2::BlocksWrite for FakeWorld {
@@ -322,6 +338,39 @@ impl v2::WorldsRead for FakeWorld {
         _: soulshale_abi::v2::WorldHandle,
         _: &soulshale_abi::v2::worlds::MoveQuery,
     ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::worlds::MoveResult> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+
+    fn spawn_limit(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+        _: u32,
+    ) -> soulshale_plugin_host::v2::Result<i32> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+    fn ticks_per_spawn(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+        _: u32,
+    ) -> soulshale_plugin_host::v2::Result<i32> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+    fn spawn_flags(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+    ) -> soulshale_plugin_host::v2::Result<u32> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+    fn bonus_chest(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+    ) -> soulshale_plugin_host::v2::Result<bool> {
+        Err(soulshale_plugin_host::v2::Error::unsupported())
+    }
+    fn dragon_fight(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+    ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::worlds::DragonFightInfo> {
         Err(soulshale_plugin_host::v2::Error::unsupported())
     }
 }

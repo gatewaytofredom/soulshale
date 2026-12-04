@@ -3,7 +3,7 @@
 //! and `player-idle-timeout` settings of `server.properties`.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub(crate) use soulshale_base::date::{parse_date, utc};
@@ -156,7 +156,7 @@ pub struct Access {
     /// `op-permission-level`: the level of new operators.
     pub op_permission_level: u8,
     /// `enforce-whitelist`: kick players who are not whitelisted when the list changes.
-    pub enforce_whitelist: bool,
+    enforce_whitelist: AtomicBool,
     /// `player-idle-timeout` in minutes (0 = off).
     idle_timeout: AtomicI32,
 }
@@ -188,9 +188,19 @@ impl Access {
             dir: dir.to_owned(),
             lists: Mutex::new(lists),
             op_permission_level: u8::try_from(op_permission_level.clamp(1, 4)).unwrap_or(4),
-            enforce_whitelist,
+            enforce_whitelist: AtomicBool::new(enforce_whitelist),
             idle_timeout: AtomicI32::new(idle_timeout),
         }
+    }
+
+    /// `enforce-whitelist`.
+    pub fn enforce_whitelist(&self) -> bool {
+        self.enforce_whitelist.load(Ordering::Relaxed)
+    }
+
+    /// Sets `enforce-whitelist` until the server stops.
+    pub fn set_enforce_whitelist(&self, on: bool) {
+        self.enforce_whitelist.store(on, Ordering::Relaxed);
     }
 
     fn lock(&self) -> MutexGuard<'_, Lists> {

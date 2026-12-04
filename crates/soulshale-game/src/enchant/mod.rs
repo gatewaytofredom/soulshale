@@ -895,6 +895,35 @@ pub fn write_int(value: i32) -> Box<[u8]> {
     out.into_boxed_slice()
 }
 
+/// `EnchantmentHelper.enchantItem(random, stack, levels, options)` for plugins (Bukkit's
+/// `ItemFactory.enchantWithLevels`): enchantments drawn at the cost from `#in_enchanting_table`,
+/// or from every enchantment with `treasure`; a book becomes an enchanted book. An item that
+/// takes no enchantment stays as it is.
+pub fn enchant_with_levels(
+    e: &Enchanting,
+    random: &mut dyn crate::loot::LootRandom,
+    stack: &ItemStack,
+    levels: i32,
+    treasure: bool,
+) -> ItemStack {
+    let candidates: Vec<u32> = if treasure {
+        (0..e.list.len())
+            .filter_map(|i| u32::try_from(i).ok())
+            .collect()
+    } else {
+        e.table.clone()
+    };
+    let chosen = select_enchantment(e, random, stack, levels, &candidates);
+    let mut out = stack.clone();
+    if out.item == soulshale_data::item::ids::BOOK.0 {
+        out = ItemStack::new(soulshale_data::item::ids::ENCHANTED_BOOK.0, 1);
+    }
+    for (id, level) in chosen {
+        crate::loot::upgrade_enchantment(&mut out, id, level);
+    }
+    out
+}
+
 #[cfg(test)]
 mod provider_tests {
     use super::*;

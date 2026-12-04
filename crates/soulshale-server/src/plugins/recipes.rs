@@ -480,15 +480,26 @@ impl RecipesGlobal for Services {
 
     fn remove(&self, caller: &Caller<'_>, key: &str) -> Result<bool> {
         let global = self.live()?;
-        if !global
-            .packs
-            .plugin_recipes
-            .remove(&qualified(key, caller.id())?)
-        {
-            return Ok(false);
+        let recipes = &global.packs.plugin_recipes;
+        if !recipes.remove(&qualified(key, caller.id())?) {
+            // Bukkit's `removeRecipe` of a data pack recipe: gone until the server stops.
+            let id = qualified(key, "minecraft")?;
+            if recipes.contains(&id)
+                || !global.game().recipes.contains(&id)
+                || !recipes.remove_data_pack(&id)
+            {
+                return Ok(false);
+            }
         }
         crate::plugin_recipes::changed(&global);
         Ok(true)
+    }
+
+    fn clear(&self, _caller: &Caller<'_>) -> Result<()> {
+        let global = self.live()?;
+        global.packs.plugin_recipes.clear();
+        crate::plugin_recipes::changed(&global);
+        Ok(())
     }
 }
 

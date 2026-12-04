@@ -664,6 +664,58 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+
+        fn tick_state(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<u32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_pause_allowed(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: bool,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn save_players(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn whitelist_enforced(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_whitelist_enforced(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: bool,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn spawn_protection(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<i32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_spawn_protection(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: i32,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn respawn_world(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::WorldHandle> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_worlds,
@@ -1011,6 +1063,39 @@ mod v2_world_fakes {
             _: u32,
             _: &mut dyn for<'a> FnMut(&'a soulshale_abi::v2::Aabb),
         ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+
+        fn spawn_limit(
+            &self,
+            _: soulshale_abi::v2::WorldHandle,
+            _: u32,
+        ) -> soulshale_plugin_host::v2::Result<i32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn ticks_per_spawn(
+            &self,
+            _: soulshale_abi::v2::WorldHandle,
+            _: u32,
+        ) -> soulshale_plugin_host::v2::Result<i32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn spawn_flags(
+            &self,
+            _: soulshale_abi::v2::WorldHandle,
+        ) -> soulshale_plugin_host::v2::Result<u32> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn bonus_chest(
+            &self,
+            _: soulshale_abi::v2::WorldHandle,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn dragon_fight(
+            &self,
+            _: soulshale_abi::v2::WorldHandle,
+        ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::worlds::DragonFightInfo> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
     }

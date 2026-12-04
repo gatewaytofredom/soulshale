@@ -94,6 +94,23 @@ impl RespawnStage {
     }
 }
 
+/// A plugin's change of a dragon fight ([`DragonFight::plugin_act`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginAct {
+    /// `spawnExitPortal(active)`.
+    GeneratePortal(bool),
+    /// `resetSpikeCrystals`.
+    ResetCrystals,
+    /// The respawn goes on at a stage (its index).
+    SetRespawnStage(i64),
+    /// `tryRespawn`.
+    InitiateRespawn,
+    /// `setPreviouslyKilled`.
+    SetPreviouslyKilled(bool),
+    /// `spawnNewGateway`.
+    SpawnGateway,
+}
+
 /// The dragon's spawn and the respawn beams' target.
 const SPAWN: BlockPos = BlockPos::new(0, 128, 0);
 
@@ -296,6 +313,57 @@ impl DragonFight {
     /// The boss bar.
     pub fn bar(&self) -> &BossBar {
         &self.bar
+    }
+
+    /// What plugins read of the fight (Bukkit's `DragonBattle`): the respawn stage as its
+    /// index (-1 without a respawn), the gateways still to place and the crystals alive.
+    pub fn plugin_view(&self) -> (Option<i32>, usize, i32) {
+        let stage = self.respawn_stage.map(|s| match s {
+            RespawnStage::Start => 0,
+            RespawnStage::PreparingToSummonPillars => 1,
+            RespawnStage::SummoningPillars => 2,
+            RespawnStage::SummoningDragon => 3,
+            RespawnStage::End => 4,
+        });
+        (stage, self.gateways.len(), self.alive_crystals)
+    }
+
+    /// A plugin's change of the fight (Bukkit's `DragonBattle`); whether it did anything.
+    pub fn plugin_act(&mut self, level: &mut Level, act: PluginAct) -> bool {
+        match act {
+            PluginAct::GeneratePortal(active) => self.spawn_exit_portal(level, active),
+            PluginAct::ResetCrystals => self.reset_spike_crystals(level),
+            PluginAct::SetRespawnStage(stage) => {
+                if self.respawn_stage.is_none() {
+                    return false;
+                }
+                // `setRespawnStage(END)` needs the dragon's spawn context: the respawn goes
+                // to its last tick of summoning, which ends it in the fight's next tick.
+                let (stage, time) = match stage {
+                    0 => (RespawnStage::Start, 0),
+                    1 => (RespawnStage::PreparingToSummonPillars, 0),
+                    2 => (RespawnStage::SummoningPillars, 0),
+                    3 => (RespawnStage::SummoningDragon, 0),
+                    4 => (RespawnStage::SummoningDragon, 100),
+                    _ => return false,
+                };
+                self.respawn_stage = Some(stage);
+                self.respawn_time = time;
+            }
+            PluginAct::InitiateRespawn => {
+                self.try_respawn(level);
+                return self.respawn_stage.is_some();
+            }
+            PluginAct::SetPreviouslyKilled(killed) => self.previously_killed = killed,
+            PluginAct::SpawnGateway => {
+                if self.gateways.is_empty() {
+                    return false;
+                }
+                self.spawn_new_gateway(level);
+            }
+        }
+        self.dirty = true;
+        true
     }
 
     /// The boss bar, for plugins.

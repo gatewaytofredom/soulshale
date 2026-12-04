@@ -161,6 +161,8 @@ typedef struct SsRaySpec SsRaySpec;
 typedef struct SsRayHit SsRayHit;
 typedef struct SsFeatureSpec SsFeatureSpec;
 typedef struct SsFeatureBlock SsFeatureBlock;
+typedef struct SsStructureHit SsStructureHit;
+typedef struct SsDragonFightInfo SsDragonFightInfo;
 typedef struct SsMoveQuery SsMoveQuery;
 typedef struct SsMoveResult SsMoveResult;
 typedef struct SsLight SsLight;
@@ -168,8 +170,10 @@ typedef struct SsBellState SsBellState;
 typedef struct SsChunkSection SsChunkSection;
 typedef struct SsChunkData SsChunkData;
 typedef struct SsChunkRequestSpec SsChunkRequestSpec;
+typedef struct SsStructureRef SsStructureRef;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsMerchantMenuInfo SsMerchantMenuInfo;
 typedef struct SsAnvilState SsAnvilState;
 typedef struct SsRecipeChoice SsRecipeChoice;
 typedef struct SsRecipeIngredient SsRecipeIngredient;
@@ -552,6 +556,9 @@ typedef struct SsListSink_ScoreInfo { uint32_t size; void *state; void (*push)(v
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Str { uint32_t size; void *state; void (*push)(void *state, const SsStr *item); } SsListSink_Str;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_StructureRef { uint32_t size; void *state; void (*push)(void *state, const SsStructureRef *item); } SsListSink_StructureRef;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_TeamInfo { uint32_t size; void *state; void (*push)(void *state, const SsTeamInfo *item); } SsListSink_TeamInfo;
@@ -4768,6 +4775,68 @@ struct SsFeatureBlock {
 };
 
 /**
+ * Since 2.5. A structure `locate_structure` found.
+ */
+struct SsStructureHit {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Where it is (`/locate`'s position: the start chunk's, at y 64 for most).
+     */
+    SsBlockPos pos;
+    /**
+     * The structure (`minecraft:worldgen/structure`).
+     */
+    SsKey structure;
+};
+
+/**
+ * Since 2.5. The state of a world's dragon fight (`dragon_fight`).
+ */
+struct SsDragonFightInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The fight's dragon, `Uuid::NIL` when there is none.
+     */
+    SsUuid dragon;
+    /**
+     * Where the exit portal is (valid with `has_portal`).
+     */
+    SsBlockPos portal;
+    /**
+     * Whether the fight knows its exit portal.
+     */
+    SsBool has_portal;
+    /**
+     * Whether the dragon was killed before (`previouslyKilled`).
+     */
+    SsBool previously_killed;
+    /**
+     * Whether the dragon is dead now (`dragonKilled`).
+     */
+    SsBool dragon_killed;
+    /**
+     * The respawn stage (`DragonRespawnStage`: 0 start, 1 preparing to summon the
+     * pillars, 2 summoning the pillars, 3 summoning the dragon, 4 end), -1 without a
+     * respawn.
+     */
+    int32_t respawn_phase;
+    /**
+     * The end gateways still to place (of twenty).
+     */
+    uint32_t gateways_left;
+    /**
+     * The crystals alive on the pillars (as the fight last counted them).
+     */
+    uint32_t crystals;
+};
+
+/**
  * A movement to collide (`collide_move`).
  */
 struct SsMoveQuery {
@@ -4950,6 +5019,28 @@ struct SsChunkRequestSpec {
 };
 
 /**
+ * Since 2.3. A structure that reaches into a chunk (`structures`).
+ */
+struct SsStructureRef {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The structure (`minecraft:worldgen/structure`).
+     */
+    SsKey structure;
+    /**
+     * The lowest corner of the box around its pieces.
+     */
+    SsBlockPos min;
+    /**
+     * The highest corner of the box around its pieces (inclusive).
+     */
+    SsBlockPos max;
+};
+
+/**
  * A stack in a slot of a menu.
  */
 struct SsSlotItem {
@@ -4991,6 +5082,45 @@ struct SsMenuSpec {
      * changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
+    /**
+     * Since 2.3. The menu belongs to the workstation at `block` in the player's world
+     * (the workstations above and `minecraft:enchantment`): it works as one the block
+     * opened (the anvil wears and breaks with use, the enchanting table counts the
+     * bookshelves around it, the menu closes when the block is gone or the player
+     * walks away, as Vanilla's `stillValid`). Records before 2.3 end before it.
+     */
+    SsBool bound;
+    /**
+     * Since 2.3. The workstation's position with `bound`.
+     */
+    SsBlockPos block;
+    /**
+     * Since 2.3. With `menu_type` `minecraft:merchant`: a plugin's merchant (Bukkit's
+     * `Server.createMerchant`) trading these offers, an SNBT list of Vanilla's
+     * `MerchantOffer` compounds (`[{buy:{id:"minecraft:emerald",count:3},sell:{...},
+     * maxUses:12,uses:0}, ...]`). Trades work as Vanilla's and count the offers' uses;
+     * no levels or experience as a villager has (`menu_offers` reads them back).
+     */
+    SsStr offers;
+};
+
+/**
+ * Since 2.3. The player's open merchant menu (`merchant`).
+ */
+struct SsMerchantMenuInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The villager or wandering trader it trades with, `Uuid::NIL` for a plugin's
+     * merchant.
+     */
+    SsUuid entity;
+    /**
+     * The offer the player picked (`selectionHint`), -1 for none.
+     */
+    int32_t selected;
 };
 
 /**
@@ -6046,7 +6176,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 5
+#define SS_PLAYERS_MINOR 6
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -6242,6 +6372,15 @@ struct SsPlayers {
      * (one that never played).
      */
     SsStatus (*play_times)(SsPluginId plugin, SsUuid player, SsPlayTimes *out);
+    /**
+     * Since 2.6. Changes the player's profile name and properties (Paper's
+     * `setPlayerProfile`; `properties` a JSON array of `{"name", "value", "signature"}`,
+     * `textures` carries the skin, as for NPCs): everyone gets the player's tab list entry
+     * again and the players that see it see it spawn again with the new skin. Its own
+     * client keeps the skin it shows the player in third person until it changes worlds
+     * or joins again. Not saved; the UUID stays.
+     */
+    SsStatus (*set_profile)(SsContext *ctx, SsUuid player, SsStr name, SsStr properties);
 };
 
 /**
@@ -6418,7 +6557,7 @@ struct SsBossBars {
  */
 #define SS_SERVER_NAME "soulshale.server"
 #define SS_SERVER_MAJOR 2
-#define SS_SERVER_MINOR 0
+#define SS_SERVER_MINOR 1
 struct SsServer {
     uint32_t size;
     uint16_t major;
@@ -6447,6 +6586,46 @@ struct SsServer {
      * The players on an access list (not `IP_BAN` and `WHITELIST_ON`).
      */
     SsStatus (*access_list)(SsPluginId plugin, uint32_t list, const SsListSink_Uuid *out);
+    /**
+     * Since 2.1. The state of `/tick`: `tick_flag` bits.
+     */
+    SsStatus (*tick_state)(SsPluginId plugin, uint32_t *out);
+    /**
+     * Since 2.1. Whether the plugin lets the empty server pause
+     * (`pause-when-empty-seconds`, Paper's `allowPausing`): it pauses only while no plugin
+     * forbids it. Every plugin allows it until it says otherwise.
+     */
+    SsStatus (*set_pause_allowed)(SsPluginId plugin, SsBool allowed);
+    /**
+     * Since 2.1. Writes every online player's data file (`PlayerList.saveAll`, Bukkit's
+     * `savePlayers`); the writes finish in the players' worlds' next phase.
+     */
+    SsStatus (*save_players)(SsPluginId plugin);
+    /**
+     * Since 2.1. Whether players who are not whitelisted are kicked when the whitelist
+     * changes (`enforce-whitelist`).
+     */
+    SsStatus (*whitelist_enforced)(SsPluginId plugin, SsBool *out);
+    /**
+     * Since 2.1. Sets `enforce-whitelist` until the server stops; turned on, players who
+     * are not whitelisted are kicked at once while the whitelist is on.
+     */
+    SsStatus (*set_whitelist_enforced)(SsPluginId plugin, SsBool enforced);
+    /**
+     * Since 2.1. The spawn protection radius in blocks (`spawn-protection`).
+     */
+    SsStatus (*spawn_protection)(SsPluginId plugin, int32_t *out);
+    /**
+     * Since 2.1. Sets the spawn protection radius (Bukkit's `setSpawnRadius`) until the
+     * server stops; 0 turns it off. `status::INVALID_ARGUMENT` when negative.
+     */
+    SsStatus (*set_spawn_protection)(SsPluginId plugin, int32_t radius);
+    /**
+     * Since 2.1. The world players respawn in without a bed or anchor
+     * (`MinecraftServer.findRespawnDimension`: the world of the respawn data when it is
+     * loaded, else the overworld).
+     */
+    SsStatus (*respawn_world)(SsPluginId plugin, SsWorldHandle *out);
 };
 
 /**
@@ -6717,7 +6896,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 4
+#define SS_WORLDS_MINOR 5
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -6871,6 +7050,66 @@ struct SsWorlds {
      * `status::INVALID_ARGUMENT` for an origin outside the world.
      */
     SsStatus (*place_feature)(SsContext *ctx, SsWorldHandle world, const SsFeatureSpec *spec, const SsListSink_FeatureBlock *out);
+    /**
+     * Since 2.5. The mob cap of a `spawn_category` in a world (Bukkit's
+     * `getSpawnLimit`): a plugin's, else the configured one.
+     */
+    SsStatus (*spawn_limit)(SsContext *ctx, SsWorldHandle world, uint32_t category, int32_t *out);
+    /**
+     * Since 2.5. Sets the mob cap of a `spawn_category` (Bukkit's `setSpawnLimit`, not
+     * saved); a negative limit goes back to the configured one.
+     */
+    SsStatus (*set_spawn_limit)(SsContext *ctx, SsWorldHandle world, uint32_t category, int32_t limit);
+    /**
+     * Since 2.5. Ticks between the natural spawn rounds of a `spawn_category` (Bukkit's
+     * `getTicksPerSpawns`): a plugin's, else the configured interval; 0 when a plugin
+     * turned the category off.
+     */
+    SsStatus (*ticks_per_spawn)(SsContext *ctx, SsWorldHandle world, uint32_t category, int32_t *out);
+    /**
+     * Since 2.5. Sets the ticks between natural spawn rounds of a `spawn_category`
+     * (Bukkit's `setTicksPerSpawns`, not saved): 0 spawns none of it, a negative value
+     * goes back to the configured interval.
+     */
+    SsStatus (*set_ticks_per_spawn)(SsContext *ctx, SsWorldHandle world, uint32_t category, int32_t ticks);
+    /**
+     * Since 2.5. The `spawn_flag` bits of what natural spawning spawns in a world.
+     */
+    SsStatus (*spawn_flags)(SsContext *ctx, SsWorldHandle world, uint32_t *out);
+    /**
+     * Since 2.5. Sets what natural spawning spawns (Bukkit's `setSpawnFlags`, not saved);
+     * the difficulty and the game rules still apply.
+     */
+    SsStatus (*set_spawn_flags)(SsContext *ctx, SsWorldHandle world, uint32_t flags);
+    /**
+     * Since 2.5. Whether the world's generation settings ask for a bonus chest
+     * (`world_gen_settings.dat`'s `bonus_chest`).
+     */
+    SsStatus (*bonus_chest)(SsContext *ctx, SsWorldHandle world, SsBool *out);
+    /**
+     * Since 2.5. A game event at `pos` (`Level.gameEvent`: vibrations, sculk, wardens),
+     * caused by the entity `source` of this world (`Uuid::NIL`: none).
+     * `status::NOT_FOUND` for an unknown event (`minecraft:game_event`).
+     */
+    SsStatus (*game_event)(SsContext *ctx, SsWorldHandle world, SsKey event, SsVec3 pos, SsUuid source);
+    /**
+     * Since 2.5. The nearest structure of `structure` (a structure id or `#tag`) within
+     * `radius` chunks of `from`, as `/locate structure` finds it; `skip_known` skips
+     * structures found before and marks the one found (an explorer map's search).
+     * `status::NOT_FOUND` when there is none, the world generates no structures or the
+     * structure is unknown.
+     */
+    SsStatus (*locate_structure)(SsContext *ctx, SsWorldHandle world, SsBlockPos from, SsStr structure, int32_t radius, SsBool skip_known, SsStructureHit *out);
+    /**
+     * Since 2.5. The state of the world's dragon fight; `status::NOT_FOUND` in a world
+     * without one.
+     */
+    SsStatus (*dragon_fight)(SsContext *ctx, SsWorldHandle world, SsDragonFightInfo *out);
+    /**
+     * Since 2.5. An action of the world's dragon fight (`dragon_fight_action`);
+     * `status::NOT_FOUND` in a world without one.
+     */
+    SsStatus (*dragon_fight_act)(SsContext *ctx, SsWorldHandle world, uint32_t action, int64_t arg, SsBool *out);
 };
 
 /**
@@ -6880,7 +7119,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 4
+#define SS_BLOCKS_MINOR 5
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -6924,7 +7163,9 @@ struct SsBlocks {
     /**
      * Merges SNBT into a block entity as `/data merge block`; persistent data
      * (`PublicBukkitValues`) and other servers' keys replace the old value instead (an
-     * empty compound removes it).
+     * empty compound removes it). Since 2.5 a beacon reads Paper's `Paper.Range` (its
+     * effect range in blocks; negative: Vanilla's) and a beehive Paper's
+     * `Bukkit.MaxEntities` (how many bees it holds, 3 in Vanilla) from these keys.
      */
     SsStatus (*merge_entity_nbt)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsStr snbt);
     /**
@@ -7007,6 +7248,28 @@ struct SsBlocks {
      * and pointed dripstone at `pos` included.
      */
     SsStatus (*state_shape)(SsPluginId plugin, SsBlockState state, SsBlockPos pos, const SsListSink_Aabb *out);
+    /**
+     * Since 2.5. A dispenser or dropper dispenses once as on a redstone pulse
+     * (`dispenseFrom`, Bukkit's `Dispenser.dispense` and `Dropper.drop`); false for
+     * another block.
+     */
+    SsStatus (*dispense)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBool *out);
+    /**
+     * Since 2.5. The song of the jukebox at `pos` stops (`JukeboxSongPlayer.stop`); its
+     * disc stays in. False for another block or a jukebox that plays nothing.
+     */
+    SsStatus (*stop_jukebox)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBool *out);
+    /**
+     * Since 2.5. The part of the block at `pos` the player `player` of this world breaks
+     * per tick (`getDestroyProgress`, Bukkit's `Block.getBreakSpeed`): its main hand,
+     * equipment, mining attributes, effects, water and ground.
+     */
+    SsStatus (*destroy_progress)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsUuid player, float *out);
+    /**
+     * Since 2.5. Whether the block at `pos` suffocates entities in it
+     * (`BlockState.isSuffocating`).
+     */
+    SsStatus (*is_suffocating)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBool *out);
 };
 
 /**
@@ -7014,7 +7277,7 @@ struct SsBlocks {
  */
 #define SS_CHUNKS_NAME "soulshale.chunks"
 #define SS_CHUNKS_MAJOR 2
-#define SS_CHUNKS_MINOR 2
+#define SS_CHUNKS_MINOR 3
 struct SsChunks {
     uint32_t size;
     uint16_t major;
@@ -7107,6 +7370,31 @@ struct SsChunks {
      * with their next chunk batch. Answers whether the chunk is loaded.
      */
     SsStatus (*refresh)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, SsBool *out);
+    /**
+     * Since 2.3. The structures whose starts reach into a chunk (Bukkit's
+     * `Chunk.getStructures`: the chunk's structure references), each with the box of its
+     * pieces; only starts in loaded chunks. `status::NOT_LOADED` for a chunk that is not
+     * loaded.
+     */
+    SsStatus (*structures)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, const SsListSink_StructureRef *out);
+    /**
+     * Since 2.3. Sets the ticks players spent in a loaded chunk (`InhabitedTime`, which
+     * makes local difficulty grow); saved with the chunk. `status::NOT_LOADED` for a
+     * chunk that is not loaded, `status::INVALID_ARGUMENT` for a negative time.
+     */
+    SsStatus (*set_inhabited_time)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, int64_t ticks);
+    /**
+     * Since 2.3. The light of a loaded chunk: for each section from the bottom up 2048
+     * bytes of sky light, then for each section 2048 bytes of block light, as Vanilla's
+     * `DataLayer` packs them (index `y << 8 | z << 4 | x`, the low nibble first). Sky
+     * light reads as the client reads it (full light above the highest data, none in a
+     * world without sky). `status::NOT_LOADED` for a chunk that is not loaded.
+     */
+    SsStatus (*light)(SsContext *ctx, SsWorldHandle world, int32_t x, int32_t z, const SsByteSink *out);
+    /**
+     * Since 2.3. The loaded (full) chunks, packed as `Chunks::force_loaded` packs them.
+     */
+    SsStatus (*loaded)(SsContext *ctx, SsWorldHandle world, const SsListSink_i64 *out);
 };
 
 /**
@@ -7114,7 +7402,7 @@ struct SsChunks {
  */
 #define SS_ITEMS_NAME "soulshale.items"
 #define SS_ITEMS_MAJOR 2
-#define SS_ITEMS_MINOR 0
+#define SS_ITEMS_MINOR 1
 struct SsItems {
     uint32_t size;
     uint16_t major;
@@ -7193,6 +7481,25 @@ struct SsItems {
      * The persistent data keys.
      */
     SsStatus (*data_keys)(SsPluginId plugin, SsItemStack stack, const SsListSink_Str *out);
+    /**
+     * Since 2.1. A copy of `stack` enchanted as an enchanting table at `levels` levels
+     * does (`EnchantmentHelper.enchantItem`: a book becomes an enchanted book) with a
+     * random of `seed`; `treasure` draws from every enchantment, else from
+     * `#minecraft:in_enchanting_table`. An item that takes no enchantment stays as it is.
+     */
+    SsStatus (*enchant_with_levels)(SsPluginId plugin, SsItemStack stack, int32_t levels, SsBool treasure, int64_t seed, SsItemStack *out);
+    /**
+     * Since 2.1. A copy of `stack` damaged by `amount` as `hurtAndBreak` damages it: the
+     * enchantments' `item_damage` effects (Unbreaking) first, the empty stack when it
+     * breaks; `infinite` for an owner with infinite materials (creative players), which
+     * damages nothing.
+     */
+    SsStatus (*damage_item)(SsPluginId plugin, SsItemStack stack, int32_t amount, SsBool infinite, SsItemStack *out);
+    /**
+     * Since 2.1. The ticks a furnace burns the stack as fuel (`FuelValues.burnDuration`),
+     * 0 for no fuel.
+     */
+    SsStatus (*fuel_ticks)(SsPluginId plugin, SsItemStack stack, int32_t *out);
 };
 
 /**
@@ -7202,7 +7509,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 2
+#define SS_INVENTORIES_MINOR 3
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -7300,6 +7607,21 @@ struct SsInventories {
      * its next result.
      */
     SsStatus (*set_anvil)(SsContext *ctx, SsUuid player, const SsAnvilState *state);
+    /**
+     * Since 2.3. The recipe the result of the player's open crafting table, smithing
+     * table or stonecutter comes from (Bukkit's `CraftingInventory.getRecipe`);
+     * `status::NOT_FOUND` without one.
+     */
+    SsStatus (*menu_recipe)(SsContext *ctx, SsUuid player, SsKey *out);
+    /**
+     * Since 2.3. The player's open merchant menu; `status::NOT_FOUND` without one.
+     */
+    SsStatus (*merchant)(SsContext *ctx, SsUuid player, SsMerchantMenuInfo *out);
+    /**
+     * Since 2.3. The offers of the player's open plugin merchant (`MenuSpec::offers`) as
+     * they are now, uses included, as an SNBT list; `status::NOT_FOUND` without one.
+     */
+    SsStatus (*menu_offers)(SsContext *ctx, SsUuid player, SsStrBuf *out);
 };
 
 /**
@@ -7310,7 +7632,7 @@ struct SsInventories {
  */
 #define SS_RECIPES_NAME "soulshale.recipes"
 #define SS_RECIPES_MAJOR 2
-#define SS_RECIPES_MINOR 0
+#define SS_RECIPES_MINOR 1
 struct SsRecipes {
     uint32_t size;
     uint16_t major;
@@ -7331,7 +7653,9 @@ struct SsRecipes {
      */
     SsStatus (*add)(SsPluginId plugin, const SsRecipe *recipe, SsBool *out);
     /**
-     * Removes a recipe a plugin added; false when there is none of that id.
+     * Removes a recipe a plugin added; false when there is none of that id. Since 2.1 also
+     * a data pack's recipe (Bukkit's `removeRecipe`), until the server stops; a key
+     * without a namespace names the plugin's recipe first, then the `minecraft` one.
      */
     SsStatus (*remove)(SsPluginId plugin, SsStr key, SsBool *out);
     /**
@@ -7343,6 +7667,11 @@ struct SsRecipes {
      * The ids of the recipes a player has discovered.
      */
     SsStatus (*discovered)(SsContext *ctx, SsUuid player, const SsListSink_Str *out);
+    /**
+     * Since 2.1. Removes every recipe, the data packs' and the plugins' (Bukkit's
+     * `clearRecipes`), until the server stops; recipes added after it stay.
+     */
+    SsStatus (*clear)(SsPluginId plugin);
 };
 
 /**
@@ -8353,6 +8682,13 @@ struct SsMaps {
 #define SS_BOSSBAR_FLAG_CREATE_FOG 4u
 
 /**
+ * Since 2.1. Bits of `tick_state`.
+ */
+#define SS_TICK_FLAG_FROZEN 1u
+#define SS_TICK_FLAG_SPRINTING 2u
+#define SS_TICK_FLAG_STEPPING 4u
+
+/**
  * The server's access lists (`access_set`, `access_get`).
  */
 #define SS_ACCESS_LIST_OPERATOR 0u
@@ -8567,6 +8903,35 @@ struct SsMaps {
 #define SS_ENVIRONMENT_NETHER 1u
 #define SS_ENVIRONMENT_THE_END 2u
 #define SS_ENVIRONMENT_CUSTOM 3u
+
+/**
+ * Since 2.5. The categories of natural spawning (`MobCategory` without `misc`, in
+ * Vanilla's order): `spawn_limit`, `ticks_per_spawn`.
+ */
+#define SS_SPAWN_CATEGORY_MONSTER 0u
+#define SS_SPAWN_CATEGORY_CREATURE 1u
+#define SS_SPAWN_CATEGORY_AMBIENT 2u
+#define SS_SPAWN_CATEGORY_AXOLOTLS 3u
+#define SS_SPAWN_CATEGORY_UNDERGROUND_WATER_CREATURE 4u
+#define SS_SPAWN_CATEGORY_WATER_CREATURE 5u
+#define SS_SPAWN_CATEGORY_WATER_AMBIENT 6u
+
+/**
+ * Since 2.5. What natural spawning spawns in a world (`spawn_flags`, Bukkit's
+ * `setSpawnFlags`); both by default.
+ */
+#define SS_SPAWN_FLAG_MONSTERS 1u
+#define SS_SPAWN_FLAG_ANIMALS 2u
+
+/**
+ * Since 2.5. Actions of `dragon_fight_act` (Bukkit's `DragonBattle`).
+ */
+#define SS_DRAGON_FIGHT_ACTION_GENERATE_PORTAL 1u
+#define SS_DRAGON_FIGHT_ACTION_RESET_CRYSTALS 2u
+#define SS_DRAGON_FIGHT_ACTION_SET_RESPAWN_PHASE 3u
+#define SS_DRAGON_FIGHT_ACTION_INITIATE_RESPAWN 4u
+#define SS_DRAGON_FIGHT_ACTION_SET_PREVIOUSLY_KILLED 5u
+#define SS_DRAGON_FIGHT_ACTION_SPAWN_GATEWAY 6u
 
 /**
  * Flags of `WorldCreate`.

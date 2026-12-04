@@ -58,6 +58,7 @@ impl BlockAccess for NoBlocks {
 
 mod bosses;
 mod gravity;
+mod plugin_spawns;
 mod saved;
 use saved::{FightData, RaidsData, TraderSavedData};
 
@@ -79,6 +80,8 @@ pub(crate) struct WorldMobs {
     /// What the overload regulator sheds (`performance.overload`).
     relief: crate::world::overload::Relief,
     limits: SpawnLimits,
+    /// Plugins' changes of the spawning and the bonus chest setting.
+    pub(crate) plugin: plugin_spawns::PluginSpawns,
     /// Ticks between natural spawn rounds per category (`performance.spawning.*-interval`).
     spawn_intervals: [u16; 7],
     /// The players' speeds for `performance.spawning.fast-player-speed`.
@@ -150,6 +153,7 @@ impl WorldMobs {
             rule_spawn_intervals: spawn_intervals(rules),
             relief: crate::world::overload::Relief::default(),
             limits: spawn_limits(rules),
+            plugin: plugin_spawns::PluginSpawns::default(),
             spawn_intervals: spawn_intervals(rules),
             speeds: PlayerSpeeds::new(rules),
             generated: Vec::new(),
@@ -562,12 +566,12 @@ impl WorldMobs {
             spawn_enemies: difficulty != Difficulty::Peaceful && rules.bool(Rule::SPAWN_MONSTERS),
             difficulty,
             env,
-            limits: self.limits,
+            limits: self.plugin.limits(self.limits),
             thunder: StrikeInput {
                 spawn_mobs: rules.bool(Rule::SPAWN_MOBS),
                 clock_time: overworld_clock_time(global),
             },
-            due: spawn::due_categories(self.spawn_intervals, level.game_time()),
+            due: self.plugin.due(self.spawn_intervals, level.game_time()),
         };
         match tiles {
             Some(run) => {

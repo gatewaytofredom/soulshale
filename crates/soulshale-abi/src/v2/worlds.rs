@@ -27,6 +27,53 @@ decl! {
             /// Another dimension type (a data pack's).
             CUSTOM = 3,
         }
+        /// Since 2.5. The categories of natural spawning (`MobCategory` without `misc`, in
+        /// Vanilla's order): `spawn_limit`, `ticks_per_spawn`.
+        pub mod spawn_category: u32 {
+            /// `monster`.
+            MONSTER = 0,
+            /// `creature`.
+            CREATURE = 1,
+            /// `ambient`.
+            AMBIENT = 2,
+            /// `axolotls`.
+            AXOLOTLS = 3,
+            /// `underground_water_creature`.
+            UNDERGROUND_WATER_CREATURE = 4,
+            /// `water_creature`.
+            WATER_CREATURE = 5,
+            /// `water_ambient`.
+            WATER_AMBIENT = 6,
+        }
+        /// Since 2.5. What natural spawning spawns in a world (`spawn_flags`, Bukkit's
+        /// `setSpawnFlags`); both by default.
+        pub mod spawn_flag: u32 {
+            /// Monsters (the `monster` category).
+            MONSTERS = 1,
+            /// Animals (every other category).
+            ANIMALS = 2,
+        }
+        /// Since 2.5. Actions of `dragon_fight_act` (Bukkit's `DragonBattle`).
+        pub mod dragon_fight_action: u32 {
+            /// Places the exit portal (`spawnExitPortal`): `arg` 1 with its portal blocks,
+            /// 0 without. Writes true.
+            GENERATE_PORTAL = 1,
+            /// The pillars' crystals become vulnerable and stop beaming (`resetSpikeCrystals`).
+            /// Writes true.
+            RESET_CRYSTALS = 2,
+            /// The respawn goes on at stage `arg` ([`DragonFightInfo::respawn_phase`]); the
+            /// last stage (4) summons the dragon in the fight's next tick. Writes false when
+            /// no respawn runs or `arg` is no stage.
+            SET_RESPAWN_PHASE = 3,
+            /// Starts the respawn with the four crystals on the exit portal (`tryRespawn`).
+            /// Writes whether a respawn runs now.
+            INITIATE_RESPAWN = 4,
+            /// Sets whether the dragon was killed before (`arg` 1 or 0). Writes true.
+            SET_PREVIOUSLY_KILLED = 5,
+            /// Places the next end gateway (`spawnNewGateway`). Writes false when all twenty
+            /// are placed.
+            SPAWN_GATEWAY = 6,
+        }
         /// Flags of [`WorldCreate`].
         pub mod world_create_flag: u32 {
             /// `seed` is set; without it the seed is random.
@@ -270,6 +317,38 @@ decl! {
             /// Its numeric block state after the feature.
             pub state: BlockState,
         }
+        /// Since 2.5. A structure `locate_structure` found.
+        pub struct StructureHit {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Where it is (`/locate`'s position: the start chunk's, at y 64 for most).
+            pub pos: BlockPos,
+            /// The structure (`minecraft:worldgen/structure`).
+            pub structure: Key,
+        }
+        /// Since 2.5. The state of a world's dragon fight (`dragon_fight`).
+        pub struct DragonFightInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The fight's dragon, [`Uuid::NIL`] when there is none.
+            pub dragon: Uuid,
+            /// Where the exit portal is (valid with `has_portal`).
+            pub portal: BlockPos,
+            /// Whether the fight knows its exit portal.
+            pub has_portal: Bool,
+            /// Whether the dragon was killed before (`previouslyKilled`).
+            pub previously_killed: Bool,
+            /// Whether the dragon is dead now (`dragonKilled`).
+            pub dragon_killed: Bool,
+            /// The respawn stage (`DragonRespawnStage`: 0 start, 1 preparing to summon the
+            /// pillars, 2 summoning the pillars, 3 summoning the dragon, 4 end), -1 without a
+            /// respawn.
+            pub respawn_phase: i32,
+            /// The end gateways still to place (of twenty).
+            pub gateways_left: u32,
+            /// The crystals alive on the pillars (as the fight last counted them).
+            pub crystals: u32,
+        }
         /// A movement to collide (`collide_move`).
         pub struct MoveQuery {
             /// Size of this record in bytes.
@@ -295,11 +374,18 @@ decl! {
     }
 }
 
-output_by_pointer!(WeatherInfo, BorderInfo, RayHit, MoveResult);
+output_by_pointer!(
+    WeatherInfo,
+    BorderInfo,
+    RayHit,
+    MoveResult,
+    StructureHit,
+    DragonFightInfo
+);
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 4), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 5), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
@@ -391,6 +477,44 @@ interface! {
         /// is not loaded). [`status::NOT_FOUND`] for another feature,
         /// [`status::INVALID_ARGUMENT`] for an origin outside the world.
         fn place_feature(ctx: Ctx, world: WorldHandle, spec: In<FeatureSpec>) -> Each<FeatureBlock> [write(world)];
+        /// Since 2.5. The mob cap of a [`spawn_category`] in a world (Bukkit's
+        /// `getSpawnLimit`): a plugin's, else the configured one.
+        fn spawn_limit(ctx: Ctx, world: WorldHandle, category: u32) -> i32 [read(world)];
+        /// Since 2.5. Sets the mob cap of a [`spawn_category`] (Bukkit's `setSpawnLimit`, not
+        /// saved); a negative limit goes back to the configured one.
+        fn set_spawn_limit(ctx: Ctx, world: WorldHandle, category: u32, limit: i32) [write(world)];
+        /// Since 2.5. Ticks between the natural spawn rounds of a [`spawn_category`] (Bukkit's
+        /// `getTicksPerSpawns`): a plugin's, else the configured interval; 0 when a plugin
+        /// turned the category off.
+        fn ticks_per_spawn(ctx: Ctx, world: WorldHandle, category: u32) -> i32 [read(world)];
+        /// Since 2.5. Sets the ticks between natural spawn rounds of a [`spawn_category`]
+        /// (Bukkit's `setTicksPerSpawns`, not saved): 0 spawns none of it, a negative value
+        /// goes back to the configured interval.
+        fn set_ticks_per_spawn(ctx: Ctx, world: WorldHandle, category: u32, ticks: i32) [write(world)];
+        /// Since 2.5. The [`spawn_flag`] bits of what natural spawning spawns in a world.
+        fn spawn_flags(ctx: Ctx, world: WorldHandle) -> u32 [read(world)];
+        /// Since 2.5. Sets what natural spawning spawns (Bukkit's `setSpawnFlags`, not saved);
+        /// the difficulty and the game rules still apply.
+        fn set_spawn_flags(ctx: Ctx, world: WorldHandle, flags: u32) [write(world)];
+        /// Since 2.5. Whether the world's generation settings ask for a bonus chest
+        /// (`world_gen_settings.dat`'s `bonus_chest`).
+        fn bonus_chest(ctx: Ctx, world: WorldHandle) -> Bool [read(world)];
+        /// Since 2.5. A game event at `pos` (`Level.gameEvent`: vibrations, sculk, wardens),
+        /// caused by the entity `source` of this world ([`Uuid::NIL`]: none).
+        /// [`status::NOT_FOUND`] for an unknown event (`minecraft:game_event`).
+        fn game_event(ctx: Ctx, world: WorldHandle, event: Key, pos: Vec3, source: Uuid) [write(world)];
+        /// Since 2.5. The nearest structure of `structure` (a structure id or `#tag`) within
+        /// `radius` chunks of `from`, as `/locate structure` finds it; `skip_known` skips
+        /// structures found before and marks the one found (an explorer map's search).
+        /// [`status::NOT_FOUND`] when there is none, the world generates no structures or the
+        /// structure is unknown.
+        fn locate_structure(ctx: Ctx, world: WorldHandle, from: BlockPos, structure: Str, radius: i32, skip_known: Bool) -> StructureHit [write(world)];
+        /// Since 2.5. The state of the world's dragon fight; [`status::NOT_FOUND`] in a world
+        /// without one.
+        fn dragon_fight(ctx: Ctx, world: WorldHandle) -> DragonFightInfo [read(world)];
+        /// Since 2.5. An action of the world's dragon fight ([`dragon_fight_action`]);
+        /// [`status::NOT_FOUND`] in a world without one.
+        fn dragon_fight_act(ctx: Ctx, world: WorldHandle, action: u32, arg: i64) -> Bool [write(world)];
     }
 }
 

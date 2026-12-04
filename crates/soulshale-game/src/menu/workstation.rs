@@ -867,7 +867,7 @@ fn grindstone_experience(view: &mut ContainerView<'_>) -> i32 {
 
 /// The smithing result of the first recipe that matches.
 /// The id of the smithing recipe the inputs match (`getRecipeFor`).
-fn smithing_recipe(
+pub(crate) fn smithing_recipe(
     recipes: &Recipes,
     template: &ItemStack,
     base: &ItemStack,

@@ -193,3 +193,43 @@ pub fn set_anvil_fields(level: &mut Level, player: EntityId, fields: AnvilFields
     })
     .flatten()
 }
+
+/// The merchant mob of the player's open merchant menu (`None` inside: a plugin's merchant)
+/// and the offer the player picked (`selectionHint`, -1 for none); `None` without an open
+/// merchant menu.
+pub fn merchant_menu(level: &Level, player: EntityId) -> Option<(Option<EntityId>, i32)> {
+    let menu = open_container(level, player).filter(|m| m.kind == MenuKind::Merchant)?;
+    let entity = match menu.storage {
+        Storage::Merchant(id) => Some(id),
+        _ => None,
+    };
+    let hint = menu.merchant.selection_hint;
+    Some((entity, if hint < 0 { -1 } else { hint }))
+}
+
+/// The id of the recipe the result of the player's open crafting table, smithing table or
+/// stonecutter comes from (`ResultContainer.getRecipeUsed`); `None` without one.
+pub fn menu_recipe(level: &Level, player: EntityId) -> Option<String> {
+    let menu = open_container(level, player)?;
+    let d = crate::player::play::game_data()?;
+    let local = |i: usize| menu.local.get(i).cloned().unwrap_or_default();
+    match menu.kind {
+        MenuKind::Crafting => {
+            let grid = menu.local.get(1..10)?;
+            let input = crate::recipe::CraftingInput::of(3, 3, grid);
+            let index = d.recipes.crafting_for(&input)?;
+            d.recipes.crafting.get(index).map(|r| r.id.clone())
+        }
+        MenuKind::Smithing => {
+            super::super::workstation::smithing_recipe(&d.recipes, &local(0), &local(1), &local(2))
+        }
+        MenuKind::Stonecutter => menu
+            .data
+            .first()
+            .and_then(|&i| usize::try_from(i).ok())
+            .and_then(|i| menu.recipes.get(i))
+            .and_then(|&r| d.recipes.stonecutting.get(r))
+            .map(|r| r.id.clone()),
+        _ => None,
+    }
+}

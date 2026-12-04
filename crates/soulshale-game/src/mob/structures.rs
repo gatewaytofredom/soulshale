@@ -151,6 +151,56 @@ fn key_of(chunk: &ProtoChunk) -> usize {
     chunk.extra.as_ref().map_or(0, |a| a.as_ptr() as usize)
 }
 
+/// The structure data of a chunk's stored data (empty without any).
+fn parse_chunk(chunk: &ProtoChunk) -> ChunkStructures {
+    chunk
+        .extra
+        .as_ref()
+        .and_then(|bytes| {
+            soulshale_nbt::read::read_network(
+                &mut &bytes[..],
+                &mut soulshale_nbt::read::Budget::file(),
+            )
+            .ok()
+        })
+        .and_then(|t| match t {
+            Some(Tag::Compound(c)) => Some(c),
+            _ => None,
+        })
+        .and_then(|c| match c.get("structures") {
+            Some(Tag::Compound(s)) => Some(ChunkStructures::parse(s)),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// The structures whose starts reach into a loaded chunk (`StructureManager.startsForStructure`
+/// of all structures, Bukkit's `Chunk.getStructures`), each once with the box of its pieces;
+/// starts in chunks that are not loaded are left out. `None` when the chunk is not loaded.
+pub fn chunk_structures(level: &Level, pos: ChunkPos) -> Option<Vec<(Box<str>, BlockBox)>> {
+    let own = parse_chunk(level.chunks.chunk(pos)?);
+    let mut out: Vec<(Box<str>, BlockBox)> = Vec::new();
+    for (name, chunks) in &own.references {
+        for &start_chunk in chunks {
+            let Some(chunk) = level.chunks.chunk(start_chunk) else {
+                continue;
+            };
+            let starts = if start_chunk == pos {
+                None
+            } else {
+                Some(parse_chunk(chunk))
+            };
+            let starts = starts.as_ref().unwrap_or(&own);
+            if let Some(start) = starts.start(name)
+                && !out.iter().any(|(n, b)| n == name && *b == start.bounds)
+            {
+                out.push((name.clone(), start.bounds));
+            }
+        }
+    }
+    Some(out)
+}
+
 impl StructureIndex {
     /// The structure data of a loaded chunk (`None` when it is not loaded).
     pub fn chunk(&mut self, level: &Level, pos: ChunkPos) -> Option<Arc<ChunkStructures>> {
@@ -161,25 +211,7 @@ impl StructureIndex {
         {
             return Some(Arc::clone(s));
         }
-        let parsed = chunk
-            .extra
-            .as_ref()
-            .and_then(|bytes| {
-                soulshale_nbt::read::read_network(
-                    &mut &bytes[..],
-                    &mut soulshale_nbt::read::Budget::file(),
-                )
-                .ok()
-            })
-            .and_then(|t| match t {
-                Some(Tag::Compound(c)) => Some(c),
-                _ => None,
-            })
-            .and_then(|c| match c.get("structures") {
-                Some(Tag::Compound(s)) => Some(ChunkStructures::parse(s)),
-                _ => None,
-            })
-            .unwrap_or_default();
+        let parsed = parse_chunk(chunk);
         if self.chunks.len() >= self.sweep_at.max(MIN_SWEEP) {
             self.chunks
                 .retain(|&p, (k, _)| level.chunks.chunk(p).is_some_and(|c| key_of(c) == *k));

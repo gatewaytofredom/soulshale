@@ -251,6 +251,9 @@ pub(crate) unsafe extern "C" fn menu_open(
                     },
                     items: v2::Items::new(&slots),
                     container: 0,
+                    bound: 0,
+                    block: v2::BlockPos { x: 0, y: 0, z: 0 },
+                    offers: v2::Str::EMPTY,
                 };
                 result = InventoriesWrite::open_menu(w, player, &spec).and_then(|id| {
                     match write(out, id) {

@@ -689,7 +689,7 @@ impl ServerBuilder {
             registries: prepared.registries.clone(),
             game_data: std::sync::RwLock::new(game),
             recipes_packet: std::sync::RwLock::new(recipes_packet),
-            spawn_protection: config.properties.spawn_protection,
+            spawn_protection: config.properties.spawn_protection.into(),
             allow_flight: config.properties.allow_flight,
             systems: crate::systems::GameSystems::new(
                 level_dir.clone(),
@@ -1347,7 +1347,7 @@ impl Server {
         self.budget.release_thread_memory();
         let pause_seconds =
             u64::try_from(self.config.properties.pause_when_empty_seconds).unwrap_or(0);
-        if pause_seconds > 0 {
+        if pause_seconds > 0 && self.global.tick_rate().pause_allowed() {
             let threshold = pause_seconds * 20;
             if self.empty_ticks >= threshold {
                 if self.empty_ticks == threshold {

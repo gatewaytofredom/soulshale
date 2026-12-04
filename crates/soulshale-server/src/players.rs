@@ -1142,11 +1142,16 @@ impl WorldPlayers {
         let spawn = crate::world::effective_spawn(level, self.level.spawn).0;
         SpawnProtection {
             active: self.level.dimension.as_str() == "minecraft:overworld"
-                && global.spawn_protection > 0
+                && global
+                    .spawn_protection
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    > 0
                 && !global.access.ops().is_empty(),
             x: soulshale_base::math::floor(spawn.x),
             z: soulshale_base::math::floor(spawn.z),
-            radius: global.spawn_protection,
+            radius: global
+                .spawn_protection
+                .load(std::sync::atomic::Ordering::Relaxed),
         }
     }
 

@@ -38,6 +38,8 @@ pub struct Beacon {
     pub custom_name: Option<soulshale_protocol::text::Component>,
     /// `lock` (`LockCode`).
     pub lock: Option<Tag>,
+    /// Paper's effect range (`Paper.Range`, a plugin's), `None`: Vanilla's by the levels.
+    pub range: Option<f64>,
 }
 
 impl Default for Beacon {
@@ -51,6 +53,7 @@ impl Default for Beacon {
             beam_sections: 0,
             custom_name: None,
             lock: None,
+            range: None,
         }
     }
 }
@@ -116,6 +119,11 @@ impl Beacon {
         self.secondary = filter(effect("secondary_effect"));
         self.custom_name = super::container::load_name(nbt);
         self.lock = super::lock::load(nbt);
+        // Paper's key, kept and saved with the other foreign keys of the block entity.
+        self.range = match nbt.get("Paper.Range") {
+            Some(Tag::Double(r)) if *r >= 0.0 && r.is_finite() => Some(*r),
+            _ => None,
+        };
     }
 
     /// `saveAdditional`.
@@ -218,7 +226,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             b.levels = update_base(level, x, y, z);
         }
         if b.levels > 0 && b.beam_sections > 0 {
-            apply_effects(level, pos, b.levels, b.primary, b.secondary);
+            apply_effects(level, pos, (b.levels, b.range), b.primary, b.secondary);
             play(level, pos, "minecraft:block.beacon.ambient");
         }
     }
@@ -290,14 +298,15 @@ fn update_base(level: &Level, x: i32, y: i32, z: i32) -> i32 {
 fn apply_effects(
     level: &mut Level,
     pos: BlockPos,
-    levels: i32,
+    (levels, own_range): (i32, Option<f64>),
     primary: Option<MobEffect>,
     secondary: Option<MobEffect>,
 ) {
     let Some(primary) = primary else {
         return;
     };
-    let range = f64::from(levels * 10 + 10);
+    // Paper's `getEffectRange`: a plugin's range, else Vanilla's.
+    let range = own_range.unwrap_or_else(|| f64::from(levels * 10 + 10));
     let amplifier = i32::from(levels >= 4 && Some(primary) == secondary);
     let duration = (9 + levels * 2) * 20;
     let height = f64::from(level.chunks.info().height);

@@ -483,4 +483,56 @@ impl ItemsGlobal for Services {
         }
         Ok(())
     }
+
+    fn enchant_with_levels(
+        &self,
+        _caller: &Caller<'_>,
+        stack: Handle,
+        levels: i32,
+        treasure: bool,
+        seed: i64,
+    ) -> Result<Handle> {
+        let item = self.stacks.get(stack)?;
+        let data = soulshale_game::player::play::game_data()
+            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+        let mut random = soulshale_base::random::LegacyRandom::new(seed);
+        let enchanted = soulshale_game::enchant::enchant_with_levels(
+            &data.enchanting,
+            &mut random,
+            &item,
+            levels,
+            treasure,
+        );
+        self.stacks.insert(enchanted)
+    }
+
+    fn damage_item(
+        &self,
+        _caller: &Caller<'_>,
+        stack: Handle,
+        amount: i32,
+        infinite: bool,
+    ) -> Result<Handle> {
+        let mut item = self.stacks.get(stack)?;
+        // `hurtAndBreak` draws from the level's random; any random gives Vanilla's odds.
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| {
+                i64::from(d.subsec_nanos()) ^ i64::try_from(d.as_secs()).unwrap_or(0)
+            });
+        let mut random = soulshale_base::random::LegacyRandom::new(seed);
+        let change = soulshale_game::durability::change(&item, amount, infinite, &mut random);
+        if change != 0 {
+            let damage = soulshale_game::item::damage(&item).saturating_add(change);
+            soulshale_game::durability::apply(&mut item, damage);
+        }
+        self.stacks.insert(item)
+    }
+
+    fn fuel_ticks(&self, _caller: &Caller<'_>, stack: Handle) -> Result<i32> {
+        let item = self.stacks.get(stack)?;
+        let data = soulshale_game::player::play::game_data()
+            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+        Ok(data.recipes.fuel(&item, false).map_or(0, |f| f.burn_time))
+    }
 }

@@ -1,4 +1,4 @@
-abi 2.4
+abi 2.5
 const weather::CLEAR: u32 = 0
 const weather::RAIN: u32 = 1
 const weather::THUNDER: u32 = 2
@@ -6,6 +6,21 @@ const environment::NORMAL: u32 = 0
 const environment::NETHER: u32 = 1
 const environment::THE_END: u32 = 2
 const environment::CUSTOM: u32 = 3
+const spawn_category::MONSTER: u32 = 0
+const spawn_category::CREATURE: u32 = 1
+const spawn_category::AMBIENT: u32 = 2
+const spawn_category::AXOLOTLS: u32 = 3
+const spawn_category::UNDERGROUND_WATER_CREATURE: u32 = 4
+const spawn_category::WATER_CREATURE: u32 = 5
+const spawn_category::WATER_AMBIENT: u32 = 6
+const spawn_flag::MONSTERS: u32 = 1
+const spawn_flag::ANIMALS: u32 = 2
+const dragon_fight_action::GENERATE_PORTAL: u32 = 1
+const dragon_fight_action::RESET_CRYSTALS: u32 = 2
+const dragon_fight_action::SET_RESPAWN_PHASE: u32 = 3
+const dragon_fight_action::INITIATE_RESPAWN: u32 = 4
+const dragon_fight_action::SET_PREVIOUSLY_KILLED: u32 = 5
+const dragon_fight_action::SPAWN_GATEWAY: u32 = 6
 const world_create_flag::SEED: u32 = 1
 const world_create_flag::NO_STRUCTURES: u32 = 2
 const world_create_flag::EXISTING: u32 = 4
@@ -98,6 +113,20 @@ struct FeatureBlock size=20 align=4
   size: u32 @0
   pos: BlockPos @4
   state: BlockState @16
+struct StructureHit size=20 align=4
+  size: u32 @0
+  pos: BlockPos @4
+  structure: Key @16
+struct DragonFightInfo size=64 align=8
+  size: u32 @0
+  dragon: Uuid @8
+  portal: BlockPos @24
+  has_portal: Bool @36
+  previously_killed: Bool @40
+  dragon_killed: Bool @44
+  respawn_phase: i32 @48
+  gateways_left: u32 @52
+  crystals: u32 @56
 struct MoveQuery size=88 align=8
   size: u32 @0
   flags: u32 @4
@@ -108,7 +137,7 @@ struct MoveResult size=32 align=8
   size: u32 @0
   flags: u32 @4
   movement: Vec3 @8
-struct Worlds size=240 align=8
+struct Worlds size=328 align=8
   list(plugin:PluginId)->Each<WorldHandle> [global] @8
   info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
   find(plugin:PluginId,name:Str)->WorldHandle [global] @24
@@ -138,3 +167,14 @@ struct Worlds size=240 align=8
   simulation_distance(plugin:PluginId,world:WorldHandle)->i32 [global] @216
   set_simulation_distance(plugin:PluginId,world:WorldHandle,distance:i32) [global] @224
   place_feature(ctx:Ctx,world:WorldHandle,spec:In<FeatureSpec>)->Each<FeatureBlock> [write(world)] @232
+  spawn_limit(ctx:Ctx,world:WorldHandle,category:u32)->i32 [read(world)] @240
+  set_spawn_limit(ctx:Ctx,world:WorldHandle,category:u32,limit:i32) [write(world)] @248
+  ticks_per_spawn(ctx:Ctx,world:WorldHandle,category:u32)->i32 [read(world)] @256
+  set_ticks_per_spawn(ctx:Ctx,world:WorldHandle,category:u32,ticks:i32) [write(world)] @264
+  spawn_flags(ctx:Ctx,world:WorldHandle)->u32 [read(world)] @272
+  set_spawn_flags(ctx:Ctx,world:WorldHandle,flags:u32) [write(world)] @280
+  bonus_chest(ctx:Ctx,world:WorldHandle)->Bool [read(world)] @288
+  game_event(ctx:Ctx,world:WorldHandle,event:Key,pos:Vec3,source:Uuid) [write(world)] @296
+  locate_structure(ctx:Ctx,world:WorldHandle,from:BlockPos,structure:Str,radius:i32,skip_known:Bool)->StructureHit [write(world)] @304
+  dragon_fight(ctx:Ctx,world:WorldHandle)->DragonFightInfo [read(world)] @312
+  dragon_fight_act(ctx:Ctx,world:WorldHandle,action:u32,arg:i64)->Bool [write(world)] @320

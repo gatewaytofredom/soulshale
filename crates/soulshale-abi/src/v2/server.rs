@@ -6,6 +6,15 @@ use super::prelude::*;
 decl! {
     types {}
     consts {
+        /// Since 2.1. Bits of `tick_state`.
+        pub mod tick_flag: u32 {
+            /// The game is frozen (`/tick freeze`).
+            FROZEN = 1,
+            /// It sprints (`/tick sprint`).
+            SPRINTING = 2,
+            /// It steps while frozen (`/tick step`).
+            STEPPING = 4,
+        }
         /// The server's access lists (`access_set`, `access_get`).
         pub mod access_list: u32 {
             /// Operators (`ops.json`, level 4 on add).
@@ -58,7 +67,7 @@ output_by_pointer!(ServerStats);
 
 interface! {
     /// The server as a whole.
-    pub interface Server = "soulshale.server" (2, 0), export soulshale_server {
+    pub interface Server = "soulshale.server" (2, 1), export soulshale_server {
         /// Tick statistics and player counts.
         fn stats(plugin: PluginId) -> ServerStats [global];
         /// Replaces the server list's message of the day.
@@ -71,6 +80,30 @@ interface! {
         fn access_get(plugin: PluginId, list: u32, player: Uuid, name: Str) -> Bool [global];
         /// The players on an access list (not `IP_BAN` and `WHITELIST_ON`).
         fn access_list(plugin: PluginId, list: u32) -> Each<Uuid> [global];
+        /// Since 2.1. The state of `/tick`: [`tick_flag`] bits.
+        fn tick_state(plugin: PluginId) -> u32 [global];
+        /// Since 2.1. Whether the plugin lets the empty server pause
+        /// (`pause-when-empty-seconds`, Paper's `allowPausing`): it pauses only while no plugin
+        /// forbids it. Every plugin allows it until it says otherwise.
+        fn set_pause_allowed(plugin: PluginId, allowed: Bool) [global];
+        /// Since 2.1. Writes every online player's data file (`PlayerList.saveAll`, Bukkit's
+        /// `savePlayers`); the writes finish in the players' worlds' next phase.
+        fn save_players(plugin: PluginId) [global];
+        /// Since 2.1. Whether players who are not whitelisted are kicked when the whitelist
+        /// changes (`enforce-whitelist`).
+        fn whitelist_enforced(plugin: PluginId) -> Bool [global];
+        /// Since 2.1. Sets `enforce-whitelist` until the server stops; turned on, players who
+        /// are not whitelisted are kicked at once while the whitelist is on.
+        fn set_whitelist_enforced(plugin: PluginId, enforced: Bool) [global];
+        /// Since 2.1. The spawn protection radius in blocks (`spawn-protection`).
+        fn spawn_protection(plugin: PluginId) -> i32 [global];
+        /// Since 2.1. Sets the spawn protection radius (Bukkit's `setSpawnRadius`) until the
+        /// server stops; 0 turns it off. [`status::INVALID_ARGUMENT`] when negative.
+        fn set_spawn_protection(plugin: PluginId, radius: i32) [global];
+        /// Since 2.1. The world players respawn in without a bed or anchor
+        /// (`MinecraftServer.findRespawnDimension`: the world of the respawn data when it is
+        /// loaded, else the overworld).
+        fn respawn_world(plugin: PluginId) -> WorldHandle [global];
     }
 }
 

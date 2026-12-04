@@ -113,12 +113,14 @@ pub struct Beehive {
     pub stored: Vec<Occupant>,
     /// `savedFlowerPos`.
     pub flower_pos: Option<BlockPos>,
+    /// Paper's `maxBees` (`Bukkit.MaxEntities`, a plugin's), `None`: [`MAX_OCCUPANTS`].
+    pub max: Option<usize>,
 }
 
 impl Beehive {
     /// `isFull`.
     pub fn is_full(&self) -> bool {
-        self.stored.len() >= MAX_OCCUPANTS
+        self.stored.len() >= self.max.unwrap_or(MAX_OCCUPANTS)
     }
 
     /// `loadAdditional`.
@@ -133,6 +135,11 @@ impl Beehive {
         };
         self.flower_pos = match nbt.get("flower_pos") {
             Some(Tag::IntArray(v)) if v.len() == 3 => Some(BlockPos::new(v[0], v[1], v[2])),
+            _ => None,
+        };
+        // Paper's key, kept and saved with the other foreign keys of the block entity.
+        self.max = match nbt.get("Bukkit.MaxEntities") {
+            Some(Tag::Int(n)) => usize::try_from(*n).ok(),
             _ => None,
         };
     }

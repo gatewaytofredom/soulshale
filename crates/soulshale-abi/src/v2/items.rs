@@ -12,7 +12,7 @@ use super::prelude::*;
 
 interface! {
     /// Item stacks.
-    pub interface Items = "soulshale.items" (2, 0), export soulshale_items {
+    pub interface Items = "soulshale.items" (2, 1), export soulshale_items {
         /// A new stack of an item type; [`status::NOT_FOUND`] for an unknown item.
         fn create(plugin: PluginId, kind: Key, count: u32) -> ItemStack [global];
         /// A stack from SNBT as `/give` writes it (`{id:"minecraft:stone",count:3}`); checked
@@ -53,6 +53,19 @@ interface! {
         fn remove_data(plugin: PluginId, stack: ItemStack, key: Str) [global];
         /// The persistent data keys.
         fn data_keys(plugin: PluginId, stack: ItemStack) -> Each<Str> [global];
+        /// Since 2.1. A copy of `stack` enchanted as an enchanting table at `levels` levels
+        /// does (`EnchantmentHelper.enchantItem`: a book becomes an enchanted book) with a
+        /// random of `seed`; `treasure` draws from every enchantment, else from
+        /// `#minecraft:in_enchanting_table`. An item that takes no enchantment stays as it is.
+        fn enchant_with_levels(plugin: PluginId, stack: ItemStack, levels: i32, treasure: Bool, seed: i64) -> ItemStack [global];
+        /// Since 2.1. A copy of `stack` damaged by `amount` as `hurtAndBreak` damages it: the
+        /// enchantments' `item_damage` effects (Unbreaking) first, the empty stack when it
+        /// breaks; `infinite` for an owner with infinite materials (creative players), which
+        /// damages nothing.
+        fn damage_item(plugin: PluginId, stack: ItemStack, amount: i32, infinite: Bool) -> ItemStack [global];
+        /// Since 2.1. The ticks a furnace burns the stack as fuel (`FuelValues.burnDuration`),
+        /// 0 for no fuel.
+        fn fuel_ticks(plugin: PluginId, stack: ItemStack) -> i32 [global];
     }
 }
 
