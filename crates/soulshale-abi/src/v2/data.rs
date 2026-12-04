@@ -38,6 +38,32 @@ decl! {
             /// Has a default `compostable` component.
             COMPOSTABLE = 4,
         }
+        /// Flags of [`BlockStateInfo`]. Since 2.1.
+        pub mod block_state_flag: u32 {
+            /// Ticks randomly (`isRandomlyTicking`).
+            RANDOM_TICKS = 1,
+            /// Drops only with the correct tool (`requiresCorrectToolForDrops`).
+            REQUIRES_TOOL = 2,
+            /// Can occlude (`canOcclude`).
+            OCCLUDING = 4,
+            /// A redstone signal source (`isSignalSource`).
+            SIGNAL_SOURCE = 8,
+            /// Has an analog output for comparators (`hasAnalogOutputSignal`).
+            ANALOG_OUTPUT = 16,
+            /// A redstone conductor (`isRedstoneConductor`).
+            REDSTONE_CONDUCTOR = 32,
+        }
+        /// How pistons treat a block state (`PushReaction`). Since 2.1.
+        pub mod push_reaction: u32 {
+            /// Moves with the piston.
+            NORMAL = 0,
+            /// Breaks and drops.
+            DESTROY = 1,
+            /// Stops the piston.
+            BLOCK = 2,
+            /// Pushed, but never pulled.
+            PUSH_ONLY = 3,
+        }
     }
     structs {
         /// Static facts of a block type (`block_type`).
@@ -79,14 +105,43 @@ decl! {
             /// offhand, feet, legs, chest, head, body, saddle), `u32::MAX` for none.
             pub equip_slot: u32,
         }
+        /// Static facts of a block state (`block_state_info`), from Vanilla's block data. Since 2.1.
+        pub struct BlockStateInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Flags from [`block_state_flag`].
+            pub flags: u32,
+            /// Light it emits, 0 to 15.
+            pub light_emission: u32,
+            /// Its map colour id (`MapColor.id`, 0 to 63).
+            pub map_color: u32,
+            /// From [`push_reaction`].
+            pub push_reaction: u32,
+            /// Destroy time (`-1` for unbreakable blocks).
+            pub destroy_speed: f32,
+            /// Volume of its sound type (`SoundType.volume`).
+            pub sound_volume: f32,
+            /// Pitch of its sound type (`SoundType.pitch`).
+            pub sound_pitch: f32,
+            /// Its break sound event.
+            pub break_sound: Key,
+            /// Its step sound event.
+            pub step_sound: Key,
+            /// Its place sound event.
+            pub place_sound: Key,
+            /// Its hit sound event.
+            pub hit_sound: Key,
+            /// Its fall sound event.
+            pub fall_sound: Key,
+        }
     }
 }
 
-output_by_pointer!(BlockTypeInfo, ItemTypeInfo);
+output_by_pointer!(BlockTypeInfo, ItemTypeInfo, BlockStateInfo);
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (2, 0), export soulshale_data {
+    pub interface Data = "soulshale.data" (2, 1), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
@@ -133,6 +188,9 @@ interface! {
         fn block_type(plugin: PluginId, block: Key) -> BlockTypeInfo [global];
         /// Static facts of an item type; [`status::NOT_FOUND`] for an unknown item.
         fn item_type(plugin: PluginId, item: Key) -> ItemTypeInfo [global];
+        /// Since 2.1. Static facts of a block state (light, map colour, piston reaction,
+        /// sounds, flags), as `BlockData` reports them.
+        fn block_state_info(plugin: PluginId, state: BlockState) -> BlockStateInfo [global];
     }
 }
 

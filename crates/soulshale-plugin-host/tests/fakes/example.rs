@@ -767,6 +767,21 @@ mod v2_fakes {
         v2::AiRead,
         FakeWorld
     );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_loot,
+        soulshale_abi::v2::loot,
+        read,
+        v2::LootRead,
+        FakeWorld
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_raids,
+        soulshale_abi::v2::raids,
+        read,
+        v2::RaidsRead,
+        FakeWorld
+    );
+    impl v2::RaidsWrite for FakeWorld {}
     impl v2::AiWrite for FakeWorld {
         fn add_goal(&mut self, mob: Uuid, goal: &GoalSpec) -> v2::Result<u64> {
             let goal = PluginGoal::of_caller(goal)?;
@@ -979,6 +994,13 @@ mod v2_fakes {
             Ok(())
         }
     }
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_inventories,
+        soulshale_abi::v2::inventories,
+        global,
+        v2::InventoriesGlobal,
+        FakeServer
+    );
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_inventories,
         soulshale_abi::v2::inventories,
@@ -1281,6 +1303,19 @@ mod v2_world_fakes {
             _: soulshale_abi::v2::WorldHandle,
             _: soulshale_abi::BlockPos,
         ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::blocks::Light> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn drops(
+            &self,
+            _: WorldHandle,
+            _: BlockPos,
+            _: u64,
+            _: soulshale_abi::Uuid,
+            _: &mut dyn FnMut(&u64),
+        ) -> Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn signal(&self, _: WorldHandle, _: BlockPos, _: u32, _: u32) -> Result<u32> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
     }

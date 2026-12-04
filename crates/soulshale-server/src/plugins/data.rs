@@ -1,9 +1,12 @@
 //! `soulshale.data` for plugins (ABI 2): server rules, registries, tags, data packs and the
 //! static facts of block and item types.
 
-use soulshale_abi::v2::data::{BlockTypeInfo, ItemTypeInfo, block_type_flag, item_type_flag};
-use soulshale_abi::v2::{Key, Str, status};
-use soulshale_data::block::{BlockId, BlockKind, flags, ids};
+use soulshale_abi::v2::data::{
+    BlockStateInfo, BlockTypeInfo, ItemTypeInfo, block_state_flag, block_type_flag, item_type_flag,
+    push_reaction,
+};
+use soulshale_abi::v2::{BlockState, Key, Str, status};
+use soulshale_data::block::{BlockId, BlockKind, PushReaction, flags, ids};
 use soulshale_data::item::{ItemId, Rarity};
 use soulshale_plugin_host::v2::{Caller, DataGlobal, Error, Result, keys};
 
@@ -204,6 +207,55 @@ impl DataGlobal for Services {
             } else {
                 u32::from(info.equip_slot)
             },
+        })
+    }
+
+    fn block_state_info(&self, _caller: &Caller<'_>, state: BlockState) -> Result<BlockStateInfo> {
+        let state = super::blocks::plugin_state(state)
+            .ok_or_else(|| Error::invalid("unknown block state id"))?;
+        let misc = state.misc();
+        let sound = state.block().sound();
+        let sound_key = |id: u16| {
+            soulshale_data::registry::SOUND_EVENT
+                .name(id)
+                .map_or(Ok(soulshale_abi::v2::key::NONE), keys::intern)
+        };
+        let flags = [
+            (flags::RANDOM_TICKS, block_state_flag::RANDOM_TICKS),
+            (
+                flags::REQUIRES_CORRECT_TOOL,
+                block_state_flag::REQUIRES_TOOL,
+            ),
+            (flags::CAN_OCCLUDE, block_state_flag::OCCLUDING),
+            (flags::SIGNAL_SOURCE, block_state_flag::SIGNAL_SOURCE),
+            (flags::ANALOG_OUTPUT, block_state_flag::ANALOG_OUTPUT),
+            (
+                flags::REDSTONE_CONDUCTOR,
+                block_state_flag::REDSTONE_CONDUCTOR,
+            ),
+        ]
+        .into_iter()
+        .filter(|&(own, _)| state.has(own))
+        .fold(0, |f, (_, flag)| f | flag);
+        Ok(BlockStateInfo {
+            size: size_of_record::<BlockStateInfo>(),
+            flags,
+            light_emission: u32::from(state.light_emission()),
+            map_color: u32::from(misc.map_color),
+            push_reaction: match misc.push_reaction {
+                PushReaction::PushPull => push_reaction::NORMAL,
+                PushReaction::Popped => push_reaction::DESTROY,
+                PushReaction::Immoveable => push_reaction::BLOCK,
+                PushReaction::Push => push_reaction::PUSH_ONLY,
+            },
+            destroy_speed: misc.destroy_speed,
+            sound_volume: sound.volume,
+            sound_pitch: sound.pitch,
+            break_sound: sound_key(sound.break_sound)?,
+            step_sound: sound_key(sound.step_sound)?,
+            place_sound: sound_key(sound.place_sound)?,
+            hit_sound: sound_key(sound.hit_sound)?,
+            fall_sound: sound_key(sound.fall_sound)?,
         })
     }
 }

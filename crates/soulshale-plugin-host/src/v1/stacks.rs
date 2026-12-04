@@ -250,6 +250,7 @@ pub(crate) unsafe extern "C" fn menu_open(
                         format: spec.format,
                     },
                     items: v2::Items::new(&slots),
+                    container: 0,
                 };
                 result = InventoriesWrite::open_menu(w, player, &spec).and_then(|id| {
                     match write(out, id) {

@@ -33,6 +33,8 @@ pub(crate) const MAX_COUNT: u32 = 9900;
 pub(crate) struct Stacks {
     shards: [Mutex<Shard>; SHARDS],
     next_shard: AtomicUsize,
+    /// The containers of plugin menus (`inventories.create_container`).
+    pub(crate) containers: super::inventories::Containers,
 }
 
 #[derive(Debug, Default)]
@@ -52,6 +54,7 @@ impl Default for Stacks {
         Stacks {
             shards: std::array::from_fn(|_| Mutex::default()),
             next_shard: AtomicUsize::new(0),
+            containers: super::inventories::Containers::default(),
         }
     }
 }

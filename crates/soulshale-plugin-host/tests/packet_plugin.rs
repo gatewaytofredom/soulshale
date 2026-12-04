@@ -682,6 +682,21 @@ mod v2_fakes {
         v2::AiRead,
         FakeWorld
     );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_loot,
+        soulshale_abi::v2::loot,
+        read,
+        v2::LootRead,
+        FakeWorld
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_raids,
+        soulshale_abi::v2::raids,
+        read,
+        v2::RaidsRead,
+        FakeWorld
+    );
+    impl v2::RaidsWrite for FakeWorld {}
     impl v2::AiWrite for FakeWorld {}
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_blocks,
@@ -707,6 +722,13 @@ mod v2_fakes {
         FakeWorld
     );
     impl v2::EntitiesWrite for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_inventories,
+        soulshale_abi::v2::inventories,
+        global,
+        v2::InventoriesGlobal,
+        FakeServer
+    );
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_inventories,
         soulshale_abi::v2::inventories,

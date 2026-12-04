@@ -32,9 +32,11 @@ pub mod inventories;
 pub mod items;
 pub mod keys;
 pub mod lifecycle;
+pub mod loot;
 pub mod network;
 pub mod persistent;
 pub mod players;
+pub mod raids;
 pub mod recipes;
 pub mod scheduler;
 pub mod scoreboard;
@@ -53,10 +55,12 @@ pub use commands::CommandsGlobal;
 pub use data::DataGlobal;
 pub use entities::{EntitiesRead, EntitiesWrite};
 pub use hosting::HostingGlobal;
-pub use inventories::{InventoriesRead, InventoriesWrite};
+pub use inventories::{InventoriesGlobal, InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
+pub use loot::LootRead;
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
+pub use raids::{RaidsRead, RaidsWrite};
 pub use recipes::{RecipesGlobal, RecipesRead, RecipesWrite};
 pub use scheduler::SchedulerGlobal;
 pub use scoreboard::ScoreboardGlobal;
@@ -228,21 +232,21 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
-        CommandsGlobal, DataGlobal, HostingGlobal, ItemsGlobal, NetworkGlobal, PlayersGlobal,
-        RecipesGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
+        CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, NetworkGlobal,
+        PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
     WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead,
-        PlayersRead, RecipesRead, WorldsRead
+        LootRead, PlayersRead, RaidsRead, RecipesRead, WorldsRead
 }
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
     World: WorldRead, AiWrite, BlocksWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
-        PlayersWrite, RecipesWrite, WorldsWrite
+        PlayersWrite, RaidsWrite, RecipesWrite, WorldsWrite
 }
 
 /// A call of a `[host]` function: the host and the calling plugin.

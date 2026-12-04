@@ -1,13 +1,19 @@
 //! `soulshale.inventories` for plugins (ABI 2): slots of entities (as `/item` names them),
-//! `/give` and plugin menus.
+//! `/give`, plugin menus and the containers they share.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use soulshale_abi::v2::inventories::{MenuSpec, SlotItem};
 use soulshale_abi::v2::{ItemStack as Handle, Uuid, status};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::menu::container;
-use soulshale_plugin_host::v2::{Error, InventoriesRead, InventoriesWrite, Result, generate};
+use soulshale_game::menu::container::{self, SharedContainer};
+use soulshale_plugin_host::v2::{
+    Caller, Error, InventoriesGlobal, InventoriesRead, InventoriesWrite, Result, generate,
+};
 use soulshale_protocol::packets::play::clientbound::ContainerSetSlot;
 use soulshale_world::entity::EntityId;
 
@@ -17,6 +23,53 @@ use crate::commands::items::{self, EntitySlot};
 
 /// The longest menu title in bytes.
 const MAX_TITLE: usize = 32 * 1024;
+/// The most containers plugins hold at once: plugins that never release theirs cannot grow
+/// the server's memory without bound.
+const MAX_CONTAINERS: usize = 1 << 16;
+/// The most slots of a container (a large chest).
+const MAX_CONTAINER_SLOTS: u32 = 54;
+
+/// The containers of plugin menus (`inventories.create_container`) by handle.
+#[derive(Debug, Default)]
+pub(crate) struct Containers {
+    by_handle: Mutex<HashMap<u64, Arc<SharedContainer>>>,
+    last: AtomicU64,
+}
+
+impl Containers {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Arc<SharedContainer>>> {
+        self.by_handle
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn create(&self, size: u32) -> Result<u64> {
+        if size == 0 || size > MAX_CONTAINER_SLOTS {
+            return Err(Error::invalid("a container has 1 to 54 slots"));
+        }
+        let mut map = self.map();
+        if map.len() >= MAX_CONTAINERS {
+            return Err(Error::code(status::LIMIT));
+        }
+        let handle = self.last.fetch_add(1, Ordering::Relaxed) + 1;
+        map.insert(handle, SharedContainer::new(size as usize));
+        Ok(handle)
+    }
+
+    fn release(&self, handle: u64) -> Result<()> {
+        self.map()
+            .remove(&handle)
+            .map(drop)
+            .ok_or_else(|| Error::not_found("no such container"))
+    }
+
+    fn get(&self, handle: u64) -> Result<Arc<SharedContainer>> {
+        self.map()
+            .get(&handle)
+            .cloned()
+            .ok_or_else(|| Error::not_found("no such container"))
+    }
+}
 
 /// A player or another entity of a world by UUID.
 fn entity(entities: &Entities, uuid: u128) -> Result<EntityId> {
@@ -92,6 +145,7 @@ pub(super) fn open_menu(
     menu_type: &str,
     title: soulshale_plugin_host::Text<'_>,
     items: impl IntoIterator<Item = (usize, ItemStack)>,
+    shared: Option<&Arc<SharedContainer>>,
 ) -> Result<u32> {
     if title.as_str().len() > MAX_TITLE {
         return Err(Error::invalid("the title is too long"));
@@ -103,6 +157,16 @@ pub(super) fn open_menu(
     };
     let kind = container::plugin_kind(&name)
         .ok_or_else(|| Error::invalid(format!("{menu_type} is no plugin menu type")))?;
+    if let Some(shared) = shared {
+        if shared.size() != kind.container_slots() {
+            return Err(Error::invalid("the container's size is not the menu's"));
+        }
+        let id = player(w.0.entities(), uuid)?;
+        let title = super::component(title);
+        let container = container::open_shared(w.0.level_mut(), id, kind, title, shared)
+            .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
+        return u32::try_from(container).map_err(|_| Error::code(status::ERROR));
+    }
     let mut stacks = vec![ItemStack::EMPTY; kind.container_slots()];
     for (slot, stack) in items {
         *stacks
@@ -159,6 +223,36 @@ pub(super) fn set_menu_stack(
     }
 }
 
+/// `InventoryView.setTitle`: the open container menu's screen opens again with the title.
+fn set_menu_title(
+    w: &mut PluginWorld<'_>,
+    uuid: u128,
+    title: soulshale_plugin_host::Text<'_>,
+) -> Result<()> {
+    if title.as_str().len() > MAX_TITLE {
+        return Err(Error::invalid("the title is too long"));
+    }
+    let id = player(w.0.entities(), uuid)?;
+    container::set_title(w.0.level_mut(), id, super::component(title))
+        .ok_or_else(|| Error::not_found("the player has no open menu"))
+}
+
+/// `HumanEntity.setItemOnCursor`.
+fn set_menu_cursor(w: &mut PluginWorld<'_>, uuid: u128, stack: ItemStack) -> Result<()> {
+    let id = player(w.0.entities(), uuid)?;
+    container::set_cursor(w.0.level_mut(), id, stack)
+        .ok_or_else(|| Error::not_found("no such player in this world"))
+}
+
+/// The stack on a player's cursor as a new handle.
+fn cursor_handle(stacks: &Stacks, w: &impl ReadWorld, uuid: Uuid) -> Result<Handle> {
+    let level = w.level()?;
+    let id = player(&level.entities, uuid.to_u128())?;
+    let stack = container::cursor(level, id)
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    stacks.insert(stack)
+}
+
 /// `ServerPlayer.closeContainer` of a player's open container menu.
 pub(super) fn close_menu(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
     let id = player(w.0.entities(), uuid)?;
@@ -187,6 +281,10 @@ impl InventoriesRead for PluginWorld<'_> {
     fn menu_slot(&self, player: Uuid, slot: u32) -> Result<Handle> {
         menu_handle(&self.1.item_stacks, self, player, slot)
     }
+
+    fn menu_cursor(&self, player: Uuid) -> Result<Handle> {
+        cursor_handle(&self.1.item_stacks, self, player)
+    }
 }
 
 impl InventoriesWrite for PluginWorld<'_> {
@@ -201,9 +299,20 @@ impl InventoriesWrite for PluginWorld<'_> {
     }
 
     fn open_menu(&mut self, player: Uuid, spec: &MenuSpec) -> Result<u32> {
-        if (spec.size as usize) < size_of::<MenuSpec>() {
+        let size = spec.size as usize;
+        if size < std::mem::offset_of!(MenuSpec, container) {
             return Err(Error::invalid("the menu record is too small"));
         }
+        // 2.0 records end before the container.
+        let handle = if size >= size_of::<MenuSpec>() {
+            spec.container
+        } else {
+            0
+        };
+        let shared = match handle {
+            0 => None,
+            h => Some(self.1.item_stacks.containers.get(h)?),
+        };
         // SAFETY: the plugin's strings and items are valid for the call.
         let (menu_type, title, items) = unsafe {
             (
@@ -221,7 +330,14 @@ impl InventoriesWrite for PluginWorld<'_> {
                 Ok((slot, stacks.get(stack)?))
             })
             .collect::<Result<Vec<_>>>()?;
-        open_menu(self, player.to_u128(), menu_type, title, items)
+        open_menu(
+            self,
+            player.to_u128(),
+            menu_type,
+            title,
+            items,
+            shared.as_ref(),
+        )
     }
 
     fn set_menu_slot(&mut self, player: Uuid, slot: u32, stack: Handle) -> Result<()> {
@@ -232,6 +348,57 @@ impl InventoriesWrite for PluginWorld<'_> {
     fn close_menu(&mut self, player: Uuid) -> Result<()> {
         close_menu(self, player.to_u128())
     }
+
+    fn set_menu_title(
+        &mut self,
+        player: Uuid,
+        title: soulshale_plugin_host::Text<'_>,
+    ) -> Result<()> {
+        set_menu_title(self, player.to_u128(), title)
+    }
+
+    fn set_menu_cursor(&mut self, player: Uuid, stack: Handle) -> Result<()> {
+        let stack = self.1.item_stacks.get(stack)?;
+        set_menu_cursor(self, player.to_u128(), stack)
+    }
+}
+
+impl InventoriesGlobal for super::Services {
+    fn create_container(&self, _caller: &Caller<'_>, size: u32) -> Result<u64> {
+        self.stacks.containers.create(size)
+    }
+
+    fn release_container(&self, _caller: &Caller<'_>, container: u64) -> Result<()> {
+        self.stacks.containers.release(container)
+    }
+
+    fn container_slot(&self, _caller: &Caller<'_>, container: u64, slot: u32) -> Result<Handle> {
+        let shared = self.stacks.containers.get(container)?;
+        let stack = shared
+            .get(slot as usize)
+            .ok_or_else(|| Error::invalid("the container has no such slot"))?;
+        self.stacks.insert(stack)
+    }
+
+    fn set_container_slot(
+        &self,
+        _caller: &Caller<'_>,
+        container: u64,
+        slot: u32,
+        stack: Handle,
+    ) -> Result<()> {
+        let shared = self.stacks.containers.get(container)?;
+        let stack = self.stacks.get(stack)?;
+        if shared.set(slot as usize, stack) {
+            Ok(())
+        } else {
+            Err(Error::invalid("the container has no such slot"))
+        }
+    }
+
+    fn container_version(&self, _caller: &Caller<'_>, container: u64) -> Result<u64> {
+        Ok(self.stacks.containers.get(container)?.version())
+    }
 }
 
 impl InventoriesRead for LevelView<'_> {
@@ -241,6 +408,10 @@ impl InventoriesRead for LevelView<'_> {
 
     fn menu_slot(&self, player: Uuid, slot: u32) -> Result<Handle> {
         menu_handle(self.stacks, self, player, slot)
+    }
+
+    fn menu_cursor(&self, player: Uuid) -> Result<Handle> {
+        cursor_handle(self.stacks, self, player)
     }
 }
 

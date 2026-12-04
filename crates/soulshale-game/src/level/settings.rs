@@ -20,6 +20,8 @@ pub struct ExploitSettings {
     pub break_unbreakable_blocks: bool,
     /// String duplication with tripwire mechanics.
     pub string_duplication: bool,
+    /// Falling block duplication through end portals (`forceTickAfterTeleportToDuplicate`).
+    pub gravity_block_duplication: bool,
 }
 
 impl Default for ExploitSettings {
@@ -31,6 +33,7 @@ impl Default for ExploitSettings {
             headless_pistons: true,
             break_unbreakable_blocks: true,
             string_duplication: true,
+            gravity_block_duplication: true,
         }
     }
 }

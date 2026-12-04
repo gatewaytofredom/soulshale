@@ -1,8 +1,14 @@
 //! `soulshale.blocks` for plugins (ABI 2): block states by their run-scoped numeric ids, boxes
 //! of states, block entities, biomes and light.
 
-use soulshale_abi::v2::blocks::{Light, block_limits, set_mode};
-use soulshale_abi::v2::{BlockBox, BlockPos, BlockState, Key, WorldHandle, block_state, status};
+use soulshale_abi::v2::blocks::{
+    Light, block_limits, destroy_flag, set_mode, signal_kind, tick_kind,
+};
+use soulshale_abi::v2::{
+    BlockBox, BlockPos, BlockState, ItemStack as Handle, Key, Uuid, WorldHandle, block_state,
+    status,
+};
+use soulshale_base::Direction;
 use soulshale_nbt::Tag;
 use soulshale_plugin_host::SetMode;
 use soulshale_plugin_host::v2::{
@@ -130,6 +136,97 @@ fn light(w: &impl ReadWorld, pos: BlockPos) -> Result<Light> {
     Ok(Light { sky, block })
 }
 
+/// The item stacks plugins hold, as a world sees them.
+trait HeldStacks {
+    fn stacks(&self) -> &super::items::Stacks;
+}
+
+impl HeldStacks for PluginWorld<'_> {
+    fn stacks(&self) -> &super::items::Stacks {
+        &self.1.item_stacks
+    }
+}
+
+impl HeldStacks for LevelView<'_> {
+    fn stacks(&self) -> &super::items::Stacks {
+        self.stacks
+    }
+}
+
+/// A face a plugin passes ([`soulshale_abi::v2::face`]).
+fn face(face: u32) -> Result<Direction> {
+    usize::try_from(face)
+        .ok()
+        .and_then(|i| Direction::ALL.get(i).copied())
+        .ok_or_else(|| Error::invalid("unknown face"))
+}
+
+/// The entity a plugin names as the breaker (nil: none).
+fn breaker(w: &impl ReadWorld, uuid: Uuid) -> Result<Option<soulshale_world::entity::EntityId>> {
+    if uuid.is_nil() {
+        return Ok(None);
+    }
+    w.entities()?
+        .store
+        .by_uuid(uuid.to_u128())
+        .map(Some)
+        .ok_or_else(|| Error::not_found("the breaker is not in the world"))
+}
+
+fn drops(
+    w: &impl ReadWorld,
+    stacks: &super::items::Stacks,
+    pos: BlockPos,
+    tool: Handle,
+    by: Uuid,
+    out: &mut dyn FnMut(&Handle),
+) -> Result<()> {
+    let level = w.level()?;
+    let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+    let state = level.loaded_block(at).ok_or_else(not_loaded)?;
+    let (tool, by) = (stacks.get(tool)?, breaker(w, by)?);
+    let data = soulshale_game::player::play::game_data()
+        .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
+    // `RandomSource.create()`: a random of its own (a read changes no level random).
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| {
+            i64::from(d.subsec_nanos()) ^ d.as_secs().cast_signed()
+        });
+    let mut random = soulshale_base::random::LegacyRandom::new(seed);
+    let mut loot = Vec::new();
+    soulshale_game::block::drops::block_loot(
+        level,
+        at,
+        state,
+        &tool,
+        by,
+        &data,
+        &mut random,
+        &mut loot,
+    );
+    for stack in loot.into_iter().filter(|s| !s.is_empty()) {
+        out(&stacks.insert(stack)?);
+    }
+    Ok(())
+}
+
+fn signal(w: &impl ReadWorld, pos: BlockPos, face: u32, kind: u32) -> Result<u32> {
+    let level = w.level()?;
+    let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+    if level.loaded_block(at).is_none() {
+        return Err(not_loaded());
+    }
+    let power = match kind {
+        signal_kind::DIRECT_TO => level.direct_signal_to(at),
+        signal_kind::NEIGHBOR => level.best_neighbor_signal(at),
+        signal_kind::SIGNAL => level.signal(at, self::face(face)?),
+        signal_kind::DIRECT => level.direct_signal(at, self::face(face)?),
+        _ => return Err(Error::invalid("unknown signal kind")),
+    };
+    Ok(u32::try_from(power.clamp(0, 15)).unwrap_or(0))
+}
+
 macro_rules! blocks_read {
     ($ty:ty) => {
         impl BlocksRead for $ty {
@@ -156,6 +253,27 @@ macro_rules! blocks_read {
 
             fn light(&self, _world: WorldHandle, pos: BlockPos) -> Result<Light> {
                 light(self, pos)
+            }
+
+            fn drops(
+                &self,
+                _world: WorldHandle,
+                pos: BlockPos,
+                tool: Handle,
+                breaker: Uuid,
+                out: &mut dyn FnMut(&Handle),
+            ) -> Result<()> {
+                drops(self, self.stacks(), pos, tool, breaker, out)
+            }
+
+            fn signal(
+                &self,
+                _world: WorldHandle,
+                pos: BlockPos,
+                face: u32,
+                kind: u32,
+            ) -> Result<u32> {
+                signal(self, pos, face, kind)
             }
         }
     };
@@ -225,6 +343,72 @@ impl BlocksWrite for PluginWorld<'_> {
     fn set_biome(&mut self, _world: WorldHandle, area: BlockBox, biome: Key) -> Result<()> {
         let (area, _) = checked_box(area)?;
         Ok(biomes_light::set_biome(self, area, keys::require(biome)?)?)
+    }
+
+    fn destroy(
+        &mut self,
+        _world: WorldHandle,
+        pos: BlockPos,
+        tool: Handle,
+        breaker: Uuid,
+        flags: u32,
+    ) -> Result<bool> {
+        let known = destroy_flag::DROP_ITEMS
+            | destroy_flag::DROP_XP
+            | destroy_flag::EFFECTS
+            | destroy_flag::CHECK_TOOL;
+        if flags & !known != 0 {
+            return Err(Error::invalid("unknown destroy flags"));
+        }
+        let (tool, breaker) = (self.1.item_stacks.get(tool)?, self::breaker(self, breaker)?);
+        let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+        let level = self.0.level_mut();
+        let Some(state) = level.loaded_block(at) else {
+            return Err(not_loaded());
+        };
+        let mut drop = flags & destroy_flag::DROP_ITEMS != 0;
+        if flags & destroy_flag::CHECK_TOOL != 0
+            && state.has(soulshale_data::block::flags::REQUIRES_CORRECT_TOOL)
+        {
+            drop &= soulshale_game::player::play::game_data()
+                .is_some_and(|data| data.tools.is_correct_for_drops(&tool, state));
+        }
+        Ok(soulshale_game::block::drops::break_naturally(
+            level,
+            at,
+            &tool,
+            breaker,
+            drop,
+            flags & destroy_flag::DROP_XP != 0,
+            flags & destroy_flag::EFFECTS != 0,
+        ))
+    }
+
+    fn bone_meal(&mut self, _world: WorldHandle, pos: BlockPos, face: u32) -> Result<bool> {
+        let (at, face) = (
+            soulshale_base::BlockPos::new(pos.x, pos.y, pos.z),
+            self::face(face)?,
+        );
+        let level = self.0.level_mut();
+        if !level.is_loaded(at) {
+            return Err(not_loaded());
+        }
+        Ok(soulshale_game::block::bonemeal::apply(level, at, face))
+    }
+
+    fn tick_block(&mut self, _world: WorldHandle, pos: BlockPos, kind: u32) -> Result<()> {
+        let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+        let level = self.0.level_mut();
+        if !level.is_loaded(at) {
+            return Err(not_loaded());
+        }
+        match kind {
+            tick_kind::SCHEDULED => level.block_tick_now(at),
+            tick_kind::RANDOM => level.block_random_tick_now(at),
+            tick_kind::FLUID => level.fluid_tick_now(at),
+            _ => return Err(Error::invalid("unknown tick kind")),
+        }
+        Ok(())
     }
 }
 

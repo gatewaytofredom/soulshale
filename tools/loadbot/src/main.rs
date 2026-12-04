@@ -34,11 +34,16 @@
 //! (bots join at the join rate), `movement <spec>` switches the movement of all bots,
 //! `rate <joins per s> [<concurrent logins>]` changes the join rate (the concurrency can only
 //! grow), `say <text>` makes every joined bot send `<text>` once (a chat message, or a command
-//! when it starts with `/`), `quit` ends the process. Every second one JSON line with the
+//! when it starts with `/`; `@<name> <text>` only for that bot; `!dig <x> <y> <z>` starts
+//! breaking that block, `!use <x> <y> <z> [face]` right-clicks it with the held item,
+//! `!slot <0-8>` selects a hotbar slot), `quit` ends the process. With `--log-chat` every
+//! received chat message, action bar, title, tab list header/footer and kick goes to stdout as
+//! one JSON line `{"bot", "kind", "json"}` (the component as JSON; player chat also `name`). Every second one JSON line with the
 //! metrics of that second goes to stdout (see [`Metrics::report`]). Driven by
 //! `cargo xtask loadtest`.
 
 mod bot;
+mod control;
 
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -70,6 +75,8 @@ pub struct Config {
     pub seed: u64,
     /// Movement of the bots until a `movement` command changes it.
     pub movement: Movement,
+    /// Print received chat, titles, tab list and kicks (`--log-chat`).
+    pub log_chat: bool,
 }
 
 /// How the bots move once they are in the world.
@@ -323,6 +330,7 @@ fn parse_args() -> Result<(Config, bool), String> {
         prefix: "bot".into(),
         seed: 1,
         movement: Movement::Random,
+        log_chat: false,
     };
     let mut check = false;
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -344,6 +352,7 @@ fn parse_args() -> Result<(Config, bool), String> {
             "--prefix" => config.prefix = value()?.clone(),
             "--seed" => config.seed = value()?.parse().map_err(|e| bad(&e))?,
             "--movement" => config.movement = Movement::parse(value()?)?,
+            "--log-chat" => config.log_chat = true,
             "--check" => check = true,
             other => return Err(format!("unknown argument {other:?}")),
         }

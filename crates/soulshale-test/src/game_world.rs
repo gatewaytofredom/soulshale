@@ -33,8 +33,8 @@ use soulshale_chunk::slots::{
 };
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::entity::{EntityTypeId, ids};
-use soulshale_game::block::Behaviours;
 use soulshale_game::block::weather::Climate;
+use soulshale_game::block::{Behaviours, falling};
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::item_entity::ItemData;
 use soulshale_game::level::explosion::BlockInteraction;
@@ -970,13 +970,13 @@ impl GameWorld {
             if kind == ids::FALLING_BLOCK {
                 // The entities a landing block hurts take the damage (and drop their loot)
                 // before it lands.
-                if let Some(resume) =
-                    soulshale_game::block::falling::tick_until_hurt(&mut self.level, id)
-                {
+                let (level, mobs) = (&mut self.level, &mut self.mobs);
+                if let Some(resume) = falling::tick_until_hurt(level, id, false, mobs) {
                     self.explosion_hurts();
                     self.spawn_drops();
-                    soulshale_game::block::falling::resume_tick(&mut self.level, id, resume);
+                    falling::resume_tick(&mut self.level, id, resume, false, &mut self.mobs);
                 }
+                self.portal_travel_now();
                 continue;
             }
             if kind == ids::TNT {

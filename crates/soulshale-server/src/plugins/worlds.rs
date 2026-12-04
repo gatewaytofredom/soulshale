@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use soulshale_abi::v2::worlds::{
     BorderInfo, ExplosionSpec, MoveQuery, MoveResult, RayHit, RaySpec, WeatherInfo, WorldCreate,
-    WorldInfo, collide_flag, environment, explode_flag, move_flag, query_limits, raytrace_flag,
-    weather, world_create_flag, world_flag,
+    WorldInfo, collide_flag, environment, explode_flag, lightning_flag, move_flag, query_limits,
+    raytrace_flag, weather, world_create_flag, world_flag,
 };
-use soulshale_abi::v2::{Aabb, Location, Str, Vec3, WorldHandle, status};
+use soulshale_abi::v2::{Aabb, Location, Str, Uuid, Vec3, WorldHandle, status};
 use soulshale_game::survival::rules::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::v2::{
@@ -520,6 +520,22 @@ impl WorldsWrite for PluginWorld<'_> {
             spec.flags,
             source,
         )?)
+    }
+
+    fn strike_lightning(&mut self, _world: WorldHandle, pos: Vec3, flags: u32) -> Result<Uuid> {
+        if !valid_pos(pos) || flags & !lightning_flag::VISUAL_ONLY != 0 {
+            return Err(Error::invalid("invalid lightning strike"));
+        }
+        let level = self.0.level_mut();
+        let at = soulshale_base::Vec3::new(pos.x, pos.y, pos.z);
+        let bolt =
+            soulshale_game::lightning::spawn(level, at, flags & lightning_flag::VISUAL_ONLY != 0);
+        level
+            .entities
+            .store
+            .get(bolt)
+            .map(|e| Uuid::from_u128(e.uuid()))
+            .ok_or_else(|| Error::new(status::ERROR, "the bolt was not spawned"))
     }
 }
 
