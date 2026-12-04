@@ -35,7 +35,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 24] = [
+const SUBS: [Sub; 25] = [
     sub("version", "", &[""], "Server version"),
     sub("tps", "", &[""], "Ticks per second"),
     sub("mspt", "", &[""], "Tick times"),
@@ -55,6 +55,18 @@ const SUBS: [Sub; 24] = [
         "Profile the server",
     ),
     sub("reload", "config", &["config"], "Reload soulshale.toml"),
+    sub(
+        "config",
+        "[<action>]",
+        &[
+            "[list [<section>] [<page>]]",
+            "get <key>",
+            "set <key> <value>",
+            "reset <key>",
+            "search <text>",
+        ],
+        "Change settings",
+    ),
     sub("debug", "<player>", &["<player>"], "Connection details"),
     sub(
         "session",
@@ -296,10 +308,10 @@ mod tests {
     fn help_pages_and_usage() {
         let lines = help_page(&all(), 1);
         let text: Vec<String> = lines.iter().map(english).collect();
-        assert_eq!(text[0], "--- Soulshale commands (1/3) ---");
+        assert_eq!(text[0], "--- Soulshale commands (1/4) ---");
         assert_eq!(text[1], "/soulshale version - Server version");
-        assert_eq!(text[9], "« Page 1/3 »");
-        assert_eq!(help_page(&all(), 7).len(), 10);
+        assert_eq!(text[9], "« Page 1/4 »");
+        assert_eq!(help_page(&all(), 7).len(), 3);
         let hint: Vec<String> = usage_hint(&all(), "soul debug")
             .iter()
             .map(english)

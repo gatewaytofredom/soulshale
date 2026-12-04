@@ -5,6 +5,13 @@ version shows its section.
 
 ## Unreleased
 
+### Server and plugins
+
+- `/soulshale config` views and changes every setting of `soulshale.toml` in game and in the
+  console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
+  and `search` keys, with tab completion for keys and values. Changes are written into the file
+  with its comments kept and apply at once, or after a restart where the setting needs one.
+
 ### Gameplay
 
 - Players no longer fall into the void or end up inside the terrain when they fly (elytra,

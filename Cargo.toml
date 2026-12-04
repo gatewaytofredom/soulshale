@@ -66,6 +66,7 @@ sha1 = { version = "0.11", features = ["oid"] }
 regex = "1"
 sha2 = { version = "0.11", features = ["oid"] }
 toml = "1"
+toml_edit = "0.25"
 windows-sys = "0.61"
 
 # External crates: storage (soulshale-storage).

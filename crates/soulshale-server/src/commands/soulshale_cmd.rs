@@ -136,6 +136,12 @@ pub(crate) fn run(
         }
         SoulshaleOp::Profile => profile(parsed, source, global),
         SoulshaleOp::ReloadConfig => reload(source, global),
+        SoulshaleOp::Config
+        | SoulshaleOp::ConfigList
+        | SoulshaleOp::ConfigGet
+        | SoulshaleOp::ConfigSet
+        | SoulshaleOp::ConfigReset
+        | SoulshaleOp::ConfigSearch => super::config_cmd::run(op, parsed, source, global),
         SoulshaleOp::Debug => super::soulshale_debug::debug(parsed, source, env),
         SoulshaleOp::Session => session(None, source, global),
         SoulshaleOp::SessionMark => {

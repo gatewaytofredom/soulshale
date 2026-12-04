@@ -418,10 +418,55 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
             ),
     ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
+    .then(guarded(SoulshaleOp::Config, config_node()))
     .then(guarded(
         SoulshaleOp::Dump,
         status("dump", SoulshaleOp::Dump),
     ))
+}
+
+/// `soulshale config [list [<section>] [<page>] | get <key> | set <key> <value> | reset <key> |
+/// search <text>]` (#615). Keys hold dots and world keys a namespace, so the arguments are
+/// greedy and parsed by the command; the suggestions complete them part by part.
+fn config_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let rest = |name: &str, provider: &'static str, op: SoulshaleOp| {
+        argument(name, ArgumentType::String(StringKind::GreedyPhrase))
+            .suggests(provider)
+            .executes(run(op))
+    };
+    literal("config")
+        .executes(run(SoulshaleOp::Config))
+        .then(
+            literal("list")
+                .executes(run(SoulshaleOp::Config))
+                .then(rest(
+                    "section",
+                    suggest::SOULSHALE_CONFIG_SECTION,
+                    SoulshaleOp::ConfigList,
+                )),
+        )
+        .then(literal("get").then(rest(
+            "key",
+            suggest::SOULSHALE_CONFIG_KEY,
+            SoulshaleOp::ConfigGet,
+        )))
+        .then(literal("set").then(rest(
+            "setting",
+            suggest::SOULSHALE_CONFIG_SET,
+            SoulshaleOp::ConfigSet,
+        )))
+        .then(literal("reset").then(rest(
+            "key",
+            suggest::SOULSHALE_CONFIG_KEY,
+            SoulshaleOp::ConfigReset,
+        )))
+        .then(
+            literal("search").then(
+                argument("text", ArgumentType::String(StringKind::GreedyPhrase))
+                    .executes(run(SoulshaleOp::ConfigSearch)),
+            ),
+        )
 }
 
 /// `soulshale pregen (<world> (<radius>|border) [<center>] | status | pause [<world>] |

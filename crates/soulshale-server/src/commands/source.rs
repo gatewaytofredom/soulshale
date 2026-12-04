@@ -194,6 +194,10 @@ impl soulshale_command::Source for CommandSource {
             builder.suggest_matching(list.iter().map(String::as_str));
             return;
         }
+        if provider.starts_with("soulshale.config.") {
+            super::config_cmd::suggest(provider, &self.global, builder);
+            return;
+        }
         let access = &self.global.access;
         let online = self.global.players.snapshot();
         let names: Vec<String> = match provider {
