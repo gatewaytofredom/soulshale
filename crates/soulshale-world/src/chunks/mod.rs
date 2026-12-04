@@ -1123,27 +1123,32 @@ impl Chunks {
         self.insert_ticket(pos, level)
     }
 
-    /// Vanilla's `getChunk(x, z, status, true)` on the server thread: a ticket at the level that
-    /// asks for `status` (`ChunkLevel.byStatus`), then waits until the chunk reached it.
-    /// Returns the ticket (Vanilla's expires with the next purge: remove it then) and whether
-    /// the chunk got there.
-    pub fn add_ticket_for_status(
+    /// Vanilla's `getChunk(x, z, status, true)` on the server thread for every chunk of
+    /// `positions` at once: a ticket at the level that asks for `status` (`ChunkLevel.byStatus`)
+    /// for each, then waits until they all reached it. Returns the tickets (Vanilla's expire with
+    /// the next purge: remove them then) and whether the chunks got there.
+    pub fn add_tickets_for_status(
         &mut self,
-        pos: ChunkPos,
+        positions: &[ChunkPos],
         status: ChunkStatus,
-    ) -> (TicketId, bool) {
+    ) -> (Vec<TicketId>, bool) {
         let level = (0..=MAX_LEVEL)
             .rev()
             .find(|&l| required_status(l).is_some_and(|s| s >= status))
             .unwrap_or(FULL_LEVEL);
-        let id = self.insert_ticket(pos, level);
+        let ids = positions
+            .iter()
+            .map(|&pos| self.insert_ticket(pos, level))
+            .collect();
         let reached = self.run_blocking(|c| {
-            c.holders
-                .get(&pos)
-                .and_then(Holder::status)
-                .is_some_and(|s| s >= status)
+            positions.iter().all(|pos| {
+                c.holders
+                    .get(pos)
+                    .and_then(Holder::status)
+                    .is_some_and(|s| s >= status)
+            })
         });
-        (id, reached)
+        (ids, reached)
     }
 
     fn insert_ticket(&mut self, pos: ChunkPos, level: u8) -> TicketId {
