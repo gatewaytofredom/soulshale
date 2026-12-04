@@ -76,6 +76,19 @@ pub struct NetConfig {
     pub max_connections: usize,
     /// Maximum connections per IP address that are not yet playing. Default 8 (SEC-18).
     pub max_pending_per_ip: u32,
+    /// Maximum connections that are not yet playing, in total: logins that never finish cannot
+    /// take the slots of players. Default 256.
+    pub max_pending_connections: usize,
+    /// New connections per IP address (IPv6: per /64) within 10 seconds; more are closed at
+    /// once. Loopback addresses and a proxy that proved itself with valid forwarding data are
+    /// exempt. 0 turns the throttle off. Default 40.
+    pub max_new_connections_per_ip: u32,
+    /// Decompressed bytes per second a client may send, with bursts of eight seconds plus one
+    /// largest packet; above it the client is kicked like for too many packets. 0 turns the
+    /// limit off. Default 1 MiB.
+    pub max_inbound_bytes_per_second: u32,
+    /// A socket that accepts no byte of a pending write for this long is closed. Default 30 s.
+    pub write_timeout: Duration,
     /// Maximum concurrent session-server requests. Default 16.
     pub max_concurrent_auth: usize,
     /// Time allowed for handshake and status. Default 10 s.
@@ -154,6 +167,10 @@ impl Default for NetConfig {
             accepts_transfers: false,
             max_connections: 1024,
             max_pending_per_ip: 8,
+            max_pending_connections: 256,
+            max_new_connections_per_ip: 40,
+            max_inbound_bytes_per_second: 1 << 20,
+            write_timeout: Duration::from_secs(30),
             max_concurrent_auth: 16,
             status_timeout: Duration::from_secs(10),
             login_timeout: Duration::from_secs(30),
