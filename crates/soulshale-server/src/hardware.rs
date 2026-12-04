@@ -183,7 +183,7 @@ fn weak_changes(view: i64, simulation: i64) -> Vec<(&'static str, Change)> {
             "performance.chunks.packet-recompression",
             Box::new(|v| set_int(v, 0)),
         ),
-        ("network.compression-level", or_cap(2, 2)),
+        ("network.compression-level", or_cap(4, 2)),
         (
             "performance.mobs.path-nodes-per-tick",
             Box::new(|v| match v.as_integer() {
