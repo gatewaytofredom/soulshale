@@ -175,3 +175,35 @@ fn console_completion_suggests_from_the_tree() {
     drop(server);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_plugin_command_runs_at_once_with_its_result() {
+    // A plugin's command runs now (`soulshale.commands.run`, #600): the result comes back at
+    // once and the next line sees what the previous one did.
+    use crate::commands::plugin_run::{self, Sender};
+    let (dir, mut server) = start("plugin-run", "profile = \"vanilla\"\n");
+    let global = Arc::clone(&server.global);
+    let world = match &mut server.worlds {
+        Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
+        Worlds::Parallel(_) => panic!("sequential worlds"),
+    };
+    let mut run = |line: &str| plugin_run::run(world, &global, Sender::Console, line).unwrap();
+
+    let added = run("scoreboard objectives add t dummy");
+    assert!(
+        added.known && added.parsed && added.successes == 1,
+        "{added:?}"
+    );
+    let set = run("scoreboard players set a t 7");
+    assert_eq!((set.successes, set.result), (1, 7), "{set:?}");
+    let stored = run("execute store result score b t run scoreboard players get a t");
+    assert_eq!(stored.result, 7, "{stored:?}");
+    let read = run("scoreboard players get b t");
+    assert_eq!((read.successes, read.result), (1, 7), "{read:?}");
+
+    let unknown = run("no_such_command");
+    assert!(!unknown.known && !unknown.parsed, "{unknown:?}");
+    let bad = run("scoreboard players set a t x");
+    assert!(bad.known && !bad.parsed, "{bad:?}");
+    let _ = fs::remove_dir_all(&dir);
+}

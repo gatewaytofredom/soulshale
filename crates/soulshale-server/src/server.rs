@@ -3146,7 +3146,3 @@ mod extra_worlds_tests;
 #[cfg(test)]
 #[path = "server/soulshale_cmd_tests.rs"]
 mod soulshale_cmd_tests;
-
-#[cfg(test)]
-#[path = "server/plugin_run_tests.rs"]
-mod plugin_run_tests;

@@ -69,7 +69,7 @@ pub(crate) fn run(
     }
     let source = source(world, global, sender).ok_or(Refused::NoSender)?;
     DEPTH.set(depth + 1);
-    let outcome = run_as(world, global, source, line);
+    let outcome = run_as(world, global, &source, line);
     DEPTH.set(depth);
     Ok(outcome)
 }
@@ -128,7 +128,7 @@ fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<Comman
     }
 }
 
-fn run_as(world: &mut ServerWorld, global: &Global, source: CommandSource, line: &str) -> Outcome {
+fn run_as(world: &mut ServerWorld, global: &Global, source: &CommandSource, line: &str) -> Outcome {
     let command = line.trim();
     let command = command.strip_prefix('/').unwrap_or(command);
     let mut outcome = Outcome::default();
@@ -136,11 +136,11 @@ fn run_as(world: &mut ServerWorld, global: &Global, source: CommandSource, line:
         return outcome;
     }
     let commands = global.commands();
-    let parsed = match commands.parse_command(command, &source) {
+    let parsed = match commands.parse_command(command, source) {
         Ok(parsed) => parsed,
         Err(e) => {
-            outcome.known = commands.parse(command, &source).nodes().next().is_some();
-            send_error(&source, global, &e, command);
+            outcome.known = commands.parse(command, source).nodes().next().is_some();
+            send_error(source, global, &e, command);
             return outcome;
         }
     };
