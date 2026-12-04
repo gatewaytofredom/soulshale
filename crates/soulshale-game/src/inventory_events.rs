@@ -451,7 +451,11 @@ pub fn enchant_prepare(
             let name = it.next().unwrap_or("");
             let mut n = || it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
             let (level, cost) = (n(), n());
-            *offer = ((!name.is_empty()).then(|| name.to_owned()), level, cost.max(0));
+            *offer = (
+                (!name.is_empty()).then(|| name.to_owned()),
+                level,
+                cost.max(0),
+            );
         }
     }
     true
@@ -552,6 +556,9 @@ pub fn villager_trade(
     hooks.event(world, &mut ev);
     (!ev.cancelled).then(|| ev.text_out.map(|t| t.as_str().to_owned()))
 }
+
+/// The hooks and the UUID of the player a hook point fires for.
+pub type PlayerHooks<'a> = (&'a dyn GameHooks, u128);
 
 /// Paper's `PlayerInventorySlotChangeEvent` or `PlayerArmorChangeEvent` (`kind`): `slot` of
 /// `player`'s inventory menu changed from `old` to `new`. Whether the change triggers
