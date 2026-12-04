@@ -116,6 +116,7 @@ fn actor(game_mode: GameMode) -> Actor {
         ranges: crate::player::play::interaction_ranges(&PlayerInventory::default(), game_mode),
         own_mining: None,
         luck: 0.0,
+        dead: false,
     }
 }
 

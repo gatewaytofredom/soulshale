@@ -973,12 +973,17 @@ pub fn hurt_boat(
         destroy && b.kind.chest && env.rules.bool(Rule::ENTITY_DROPS) && by_player.is_some();
     let drop = b.kind.drop_item();
     let name = b.custom_name.clone();
-    let items = if destroy {
+    // A creative player's hit discards it: `remove(DISCARDED)` drops the contents too.
+    let items = if destroy || creative {
         std::mem::take(&mut b.items)
     } else {
         Vec::new()
     };
-    let loot = if destroy { b.loot_table.take() } else { None };
+    let loot = if destroy || creative {
+        b.loot_table.take()
+    } else {
+        None
+    };
     if let Some(mut e) = ents.store.get_mut(id) {
         e.mark_data_dirty();
         e.set_flags(EntityFlags::HURT_MARKED, true);
@@ -996,8 +1001,8 @@ pub fn hurt_boat(
     }
     if let (Some((table, seed)), Some(pos)) = (loot.filter(|_| !items.is_empty()), pos) {
         // The loot is rolled first, which needs the world.
-        let entity_drops = env.rules.bool(Rule::ENTITY_DROPS);
-        let stack = drop.map(|item| {
+        let entity_drops = destroy && env.rules.bool(Rule::ENTITY_DROPS);
+        let stack = drop.filter(|_| destroy).map(|item| {
             let mut stack = ItemStack::new(item, 1);
             if let Some(n) = name {
                 stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
