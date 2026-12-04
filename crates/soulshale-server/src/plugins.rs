@@ -52,6 +52,7 @@ mod hurt_props;
 mod inventories;
 mod items;
 mod loot;
+mod mob_props;
 mod network;
 mod npcs;
 mod owners;

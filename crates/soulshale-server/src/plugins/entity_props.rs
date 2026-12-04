@@ -118,6 +118,9 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     if let Some(r) = super::hurt_props::get(entities, id, prop) {
         return r;
     }
+    if let Some(r) = super::mob_props::get(entities, id, prop) {
+        return r;
+    }
     match prop {
         p::NETWORK_ID => return Ok(f64::from(entity_ref.network_id().0)),
         p::WIDTH => return Ok(f64::from(entity_ref.dims().width)),
@@ -215,6 +218,9 @@ pub(super) fn entity_set(
         return r;
     }
     if let Some(r) = super::hurt_props::set(w, id, prop, value) {
+        return r;
+    }
+    if let Some(r) = super::mob_props::set(w, id, prop, value) {
         return r;
     }
     if matches!(
