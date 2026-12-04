@@ -70,6 +70,14 @@ struct Snapshot {
     /// The vehicles it rides, innermost first (`hasIndirectPassenger`).
     vehicles: Vec<EntityId>,
     icon: Icon,
+    /// The icon `/waypoint modify` gave it (`locatorBarIcon`, without the team colour): a
+    /// change untracks and tracks it again (`mutateIcon`).
+    own: Icon,
+    /// A player's [`soulshale_game::scoreboard::Scoreboard::team_changes`]: a change remakes its
+    /// connections (`remakeConnections`); 0 for a mob, whose connections keep their icon.
+    team_changes: u32,
+    /// A mob whose `waypoint_transmit_range` was updated (`trackWaypoint` again).
+    retrack: bool,
 }
 
 impl Snapshot {
@@ -85,6 +93,14 @@ impl Snapshot {
             || self.spectator != before.spectator
             || self.vehicles != before.vehicles
             || self.icon != before.icon
+            || self.own != before.own
+            || self.team_changes != before.team_changes
+            || self.retrack
+    }
+
+    /// Whether its connections are made anew this tick (`remakeConnections`, `trackWaypoint`).
+    fn remade(&self, before: &Snapshot) -> bool {
+        self.retrack || self.team_changes != before.team_changes
     }
 
     /// Keeps the position of `before` if nothing but the position changed
@@ -95,6 +111,9 @@ impl Snapshot {
             && self.spectator == before.spectator
             && self.vehicles == before.vehicles
             && self.icon == before.icon
+            && self.own == before.own
+            && self.team_changes == before.team_changes
+            && !self.retrack
         {
             self.pos = before.pos;
             self.block = before.block;
@@ -140,6 +159,10 @@ pub(crate) struct Waypoints {
     kinds: Vec<Vec<u64>>,
     /// Per receiver slot: the last angle of its azimuth connections by source slot.
     angles: Vec<FxHashMap<u32, f32>>,
+    /// Per receiver slot: the icon of its connections to mobs whose icon changed since the
+    /// connection was made (a team change keeps a mob's connections as they are), by source
+    /// slot.
+    icons: Vec<FxHashMap<u32, Icon>>,
     /// Ticks between two position updates of a player (`performance.crowd.waypoint-interval`;
     /// 0 and 1 = every tick).
     pub(crate) interval: u8,
@@ -446,6 +469,9 @@ impl Fast {
                         && b.spectator == s.spectator
                         && b.transmit_range.to_bits() == s.transmit_range.to_bits()
                         && b.icon == s.icon
+                        && b.own == s.own
+                        && b.team_changes == s.team_changes
+                        && !s.retrack
                 });
             let eligible =
                 same && (!s.transmitting() || (!s.spectator && s.transmit_range >= FAST_RANGE));
@@ -489,6 +515,13 @@ impl Fast {
 /// Receivers per part of the parallel pair updates.
 const RECEIVERS_PER_PART: usize = 64;
 
+/// The connections of one receiver: their kinds, azimuth angles and kept icons.
+struct Row<'a> {
+    kinds: &'a mut Vec<u64>,
+    angles: &'a mut FxHashMap<u32, f32>,
+    icons: &'a mut FxHashMap<u32, Icon>,
+}
+
 /// What the pair updates of one tick read.
 struct PairCtx<'a> {
     /// The players by slot now.
@@ -519,6 +552,7 @@ impl Waypoints {
         tick: u64,
     ) {
         let interval = self.interval;
+        let retrack = std::mem::take(&mut entities.waypoint_retrack);
         let enabled = global
             .level
             .rules()
@@ -543,7 +577,7 @@ impl Waypoints {
         prune_mobs(entities);
         let entities = &*entities;
         let mut now_list = snapshots(entities, global);
-        mob_snapshots(entities, global, &mut now_list);
+        mob_snapshots(entities, global, &retrack, &mut now_list);
         // `removePlayer`: the leaving player's own connections and those to it break.
         let present: FxHashSet<EntityId> = now_list.iter().map(|(id, _)| *id).collect();
         let gone: Vec<u32> = self
@@ -580,6 +614,7 @@ impl Waypoints {
                 self.players.resize_with(i + 1, || None);
                 self.kinds.resize_with(i + 1, Vec::new);
                 self.angles.resize_with(i + 1, FxHashMap::default);
+                self.icons.resize_with(i + 1, FxHashMap::default);
             }
             if now.len() <= i {
                 now.resize_with(i + 1, || None);
@@ -655,22 +690,35 @@ impl Waypoints {
                 tapped,
             },
         };
-        let mut rows: Vec<(u32, &mut Vec<u64>, &mut FxHashMap<u32, f32>)> = (0u32..)
-            .zip(self.kinds.iter_mut().zip(self.angles.iter_mut()))
+        let mut rows: Vec<(u32, Row<'_>)> = (0u32..)
+            .zip(
+                self.kinds
+                    .iter_mut()
+                    .zip(self.angles.iter_mut().zip(self.icons.iter_mut())),
+            )
             .filter(|(slot, _)| {
                 now.get(*slot as usize)
                     .and_then(Option::as_ref)
                     .is_some_and(|(_, s)| s.sink.is_some())
             })
-            .map(|(slot, (kinds, angles))| (slot, kinds, angles))
+            .map(|(slot, (kinds, (angles, icons)))| {
+                (
+                    slot,
+                    Row {
+                        kinds,
+                        angles,
+                        icons,
+                    },
+                )
+            })
             .collect();
         compute.parts(&mut rows, RECEIVERS_PER_PART, |_, part| {
             let mut codec = Codec::default();
             let mut batch = Vec::new();
             // Receivers in a crowd get batches of similar size: each starts with the capacity
             // of the last one instead of growing from empty.
-            for (receiver, kinds, angles) in part.iter_mut() {
-                ctx.receiver(*receiver, kinds, angles, &mut codec, &mut batch);
+            for (receiver, row) in part.iter_mut() {
+                ctx.receiver(*receiver, row, &mut codec, &mut batch);
                 if !batch.is_empty()
                     && let Some((_, r)) = &ctx.now[*receiver as usize]
                     && let Some(sink) = &r.sink
@@ -708,10 +756,14 @@ impl Waypoints {
                 if let Some(angles) = self.angles.get_mut(source as usize) {
                     angles.remove(&slot);
                 }
+                if let Some(icons) = self.icons.get_mut(source as usize) {
+                    icons.remove(&slot);
+                }
             }
         }
         self.kinds[slot as usize].clear();
         self.angles[slot as usize].clear();
+        self.icons[slot as usize].clear();
         self.free.push(slot);
     }
 }
@@ -719,21 +771,14 @@ impl Waypoints {
 impl PairCtx<'_> {
     /// `updateConnection` / `createConnection` of one receiver with every source it has to
     /// look at: all if it changed, else the sources that changed. Its packets go into `batch`.
-    fn receiver(
-        &self,
-        r: u32,
-        kinds: &mut Vec<u64>,
-        angles: &mut FxHashMap<u32, f32>,
-        codec: &mut Codec,
-        batch: &mut Vec<u8>,
-    ) {
+    fn receiver(&self, r: u32, row: &mut Row<'_>, codec: &mut Codec, batch: &mut Vec<u8>) {
         let Some((_, receiver)) = &self.now[r as usize] else {
             return;
         };
         let Some((_, before)) = self.before.get(r as usize).and_then(Option::as_ref) else {
             for s in 0..u32::try_from(self.now.len()).unwrap_or(u32::MAX) {
                 if s != r {
-                    self.pair(receiver, s, kinds, angles, codec, batch);
+                    self.pair(receiver, s, row, codec, batch);
                 }
             }
             return;
@@ -744,13 +789,13 @@ impl PairCtx<'_> {
             && before.receive_range.to_bits() == receiver.receive_range.to_bits();
         let unchanged = !self.changed[r as usize];
         if (unchanged || moved_only) && self.fast.covers(receiver) {
-            self.receiver_fast(r, receiver, unchanged, kinds, angles, codec, batch);
+            self.receiver_fast(r, receiver, unchanged, row, codec, batch);
             return;
         }
         if unchanged {
             for &s in self.changed_slots {
                 if s != r {
-                    self.pair(receiver, s, kinds, angles, codec, batch);
+                    self.pair(receiver, s, row, codec, batch);
                 }
             }
             return;
@@ -763,31 +808,29 @@ impl PairCtx<'_> {
                 continue;
             };
             if moved_only && !self.changed[s as usize] {
-                let kind = kind_at(kinds, s);
+                let kind = kind_at(row.kinds, s);
                 if kind != Kind::Azimuth && (kind == Kind::None) == source.ignores(receiver) {
                     continue;
                 }
             }
-            self.pair(receiver, s, kinds, angles, codec, batch);
+            self.pair(receiver, s, row, codec, batch);
         }
     }
 
     /// [`Self::receiver`] for a receiver that is unchanged or only moved and that
     /// [`Fast::covers`]: block and chunk connections to fast sources are skipped by their kind.
-    #[allow(clippy::too_many_arguments)]
     fn receiver_fast(
         &self,
         r: u32,
         receiver: &Snapshot,
         unchanged: bool,
-        kinds: &mut Vec<u64>,
-        angles: &mut FxHashMap<u32, f32>,
+        row: &mut Row<'_>,
         codec: &mut Codec,
         batch: &mut Vec<u8>,
     ) {
         let fast = self.fast;
         for (w, word) in (0u32..).zip(0..fast.changed.len()) {
-            let k = kinds.get(word).copied().unwrap_or(0);
+            let k = row.kinds.get(word).copied().unwrap_or(0);
             let lo_up = (k & LO) << 1;
             let azimuth = lo_up & !k & HI;
             let none = !(k | lo_up) & HI;
@@ -812,24 +855,30 @@ impl PairCtx<'_> {
                 if checked & (1 << bit) != 0
                     && let Some(source) = self.sources[s as usize]
                 {
-                    let kind = kind_at(kinds, s);
+                    let kind = kind_at(row.kinds, s);
                     if kind != Kind::Azimuth && (kind == Kind::None) == source.ignores(receiver) {
                         continue;
                     }
                 }
-                self.pair(receiver, s, kinds, angles, codec, batch);
+                self.pair(receiver, s, row, codec, batch);
             }
         }
     }
 
+    /// The untrack packet of a source into `batch`.
+    fn untrack(&self, frames: &SourceFrames, uuid: u128, codec: &mut Codec, batch: &mut Vec<u8>) {
+        batch.extend_from_slice(cached(&frames.untrack, || {
+            self.framing
+                .frame(&packet(WaypointOperation::Untrack, uuid, None, None), codec)
+        }));
+    }
+
     /// `ServerWaypointManager.updateConnection` / `createConnection` for one pair.
-    #[allow(clippy::too_many_arguments)]
     fn pair(
         &self,
         receiver: &Snapshot,
         s: u32,
-        kinds: &mut Vec<u64>,
-        angles: &mut FxHashMap<u32, f32>,
+        row: &mut Row<'_>,
         codec: &mut Codec,
         batch: &mut Vec<u8>,
     ) {
@@ -837,81 +886,80 @@ impl PairCtx<'_> {
             return;
         };
         let frames = &self.frames[s as usize];
-        let kind = kind_at(kinds, s);
+        let mut kind = kind_at(row.kinds, s);
+        // An existing connection was made or updated last tick with the source as it was.
+        let before = self
+            .before
+            .get(s as usize)
+            .and_then(Option::as_ref)
+            .map(|(_, b)| b);
+        if kind != Kind::None
+            && (!source.transmitting() || before.is_some_and(|last| last.own != source.own))
+        {
+            // `untrackWaypoint` (also first in `mutateIcon`).
+            set_kind(row.kinds, s, Kind::None);
+            row.angles.remove(&s);
+            row.icons.remove(&s);
+            self.untrack(frames, source.uuid, codec, batch);
+            kind = Kind::None;
+        }
         if !source.transmitting() {
-            // `untrackWaypoint`.
-            if kind != Kind::None {
-                set_kind(kinds, s, Kind::None);
-                angles.remove(&s);
-                batch.extend_from_slice(cached(&frames.untrack, || {
-                    self.framing.frame(
-                        &packet(WaypointOperation::Untrack, source.uuid, None, None),
-                        codec,
-                    )
-                }));
-            }
             return;
         }
-        // An existing connection was made or updated last tick with the source as it was.
-        let before = self.before.get(s as usize).and_then(Option::as_ref);
         if kind != Kind::None
-            && let Some((_, last)) = before
+            && let Some(last) = before
         {
             let existing = match kind {
-                Kind::Azimuth => Connection::Azimuth(angles.get(&s).copied().unwrap_or(0.0)),
+                Kind::Azimuth => Connection::Azimuth(row.angles.get(&s).copied().unwrap_or(0.0)),
                 Kind::Block => Connection::Block(last.block),
                 _ => Connection::Chunk(last.chunk),
             };
-            let remake = last.icon != source.icon || broken(existing, *source_id, source, receiver);
-            if !remake {
+            if !source.remade(last) && !broken(existing, *source_id, source, receiver) {
+                // A connection keeps the icon it was made with: a mob's team change does not
+                // remake it.
+                if last.icon != source.icon && !row.icons.contains_key(&s) {
+                    row.icons.insert(s, last.icon.clone());
+                }
+                if row.icons.get(&s) == Some(&source.icon) {
+                    row.icons.remove(&s);
+                }
+                let kept = row.icons.get(&s);
+                let icon = kept.unwrap_or(&source.icon);
+                let update =
+                    |c| packet(WaypointOperation::Update, source.uuid, Some(icon), Some(c));
+                let mut send = |cell: &OnceLock<Vec<u8>>, c| {
+                    if kept.is_some() {
+                        batch.extend_from_slice(&self.framing.frame(&update(c), codec));
+                    } else {
+                        batch.extend_from_slice(cached(cell, || {
+                            self.framing.frame(&update(c), codec)
+                        }));
+                    }
+                };
                 match existing {
                     Connection::Azimuth(angle) => {
                         let now = azimuth(source, receiver);
                         if (now - angle).abs() > 0.008_726_646 {
-                            angles.insert(s, now);
-                            let p = packet(
-                                WaypointOperation::Update,
-                                source.uuid,
-                                Some(&source.icon),
-                                Some(Connection::Azimuth(now)),
-                            );
+                            row.angles.insert(s, now);
+                            let p = update(Connection::Azimuth(now));
                             batch.extend_from_slice(&self.framing.frame(&p, codec));
                         }
                     }
                     Connection::Block(last) => {
                         if manhattan(last, source.block) > 0 {
-                            batch.extend_from_slice(cached(&frames.update_block, || {
-                                self.framing.frame(
-                                    &packet(
-                                        WaypointOperation::Update,
-                                        source.uuid,
-                                        Some(&source.icon),
-                                        Some(Connection::Block(source.block)),
-                                    ),
-                                    codec,
-                                )
-                            }));
+                            send(&frames.update_block, Connection::Block(source.block));
                         }
                     }
                     Connection::Chunk(last) => {
                         if chessboard(last, source.chunk) > 0 {
-                            batch.extend_from_slice(cached(&frames.update_chunk, || {
-                                self.framing.frame(
-                                    &packet(
-                                        WaypointOperation::Update,
-                                        source.uuid,
-                                        Some(&source.icon),
-                                        Some(Connection::Chunk(source.chunk)),
-                                    ),
-                                    codec,
-                                )
-                            }));
+                            send(&frames.update_chunk, Connection::Chunk(source.chunk));
                         }
                     }
                 }
                 return;
             }
         }
+        row.icons.remove(&s);
         match connect(*source_id, source, receiver) {
             Some(c) => {
                 let track = |c| {
@@ -924,20 +972,20 @@ impl PairCtx<'_> {
                 };
                 match c {
                     Connection::Azimuth(angle) => {
-                        set_kind(kinds, s, Kind::Azimuth);
-                        angles.insert(s, angle);
+                        set_kind(row.kinds, s, Kind::Azimuth);
+                        row.angles.insert(s, angle);
                         batch.extend_from_slice(&self.framing.frame(&track(c), codec));
                     }
                     Connection::Block(_) => {
-                        set_kind(kinds, s, Kind::Block);
-                        angles.remove(&s);
+                        set_kind(row.kinds, s, Kind::Block);
+                        row.angles.remove(&s);
                         batch.extend_from_slice(cached(&frames.track_block, || {
                             self.framing.frame(&track(c), codec)
                         }));
                     }
                     Connection::Chunk(_) => {
-                        set_kind(kinds, s, Kind::Chunk);
-                        angles.remove(&s);
+                        set_kind(row.kinds, s, Kind::Chunk);
+                        row.angles.remove(&s);
                         batch.extend_from_slice(cached(&frames.track_chunk, || {
                             self.framing.frame(&track(c), codec)
                         }));
@@ -946,14 +994,9 @@ impl PairCtx<'_> {
             }
             None => {
                 if kind != Kind::None {
-                    set_kind(kinds, s, Kind::None);
-                    angles.remove(&s);
-                    batch.extend_from_slice(cached(&frames.untrack, || {
-                        self.framing.frame(
-                            &packet(WaypointOperation::Untrack, source.uuid, None, None),
-                            codec,
-                        )
-                    }));
+                    set_kind(row.kinds, s, Kind::None);
+                    row.angles.remove(&s);
+                    self.untrack(frames, source.uuid, codec, batch);
                 }
             }
         }
@@ -1010,6 +1053,12 @@ fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> 
                     style: own.and_then(|i| i.style.clone()),
                     color,
                 },
+                own: Icon {
+                    style: own.and_then(|i| i.style.clone()),
+                    color: own.and_then(|i| i.color),
+                },
+                team_changes: board.team_changes(&player.profile.name),
+                retrack: false,
             },
         ));
     }
@@ -1041,7 +1090,12 @@ fn mob_transmit_range(entities: &Entities, id: EntityId) -> Option<f64> {
 
 /// The transmitting mobs of the world as the locator bar sees them (`LivingEntity` as
 /// `WaypointTransmitter`), after the players.
-fn mob_snapshots(entities: &Entities, global: &Global, out: &mut Vec<(EntityId, Snapshot)>) {
+fn mob_snapshots(
+    entities: &Entities,
+    global: &Global,
+    retrack: &FxHashSet<EntityId>,
+    out: &mut Vec<(EntityId, Snapshot)>,
+) {
     if entities.waypoint_mobs.is_empty() {
         return;
     }
@@ -1088,6 +1142,12 @@ fn mob_snapshots(entities: &Entities, global: &Global, out: &mut Vec<(EntityId, 
                     style: own.and_then(|i| i.style.clone()),
                     color,
                 },
+                own: Icon {
+                    style: own.and_then(|i| i.style.clone()),
+                    color: own.and_then(|i| i.color),
+                },
+                team_changes: 0,
+                retrack: retrack.contains(&id),
             },
         ));
     }

@@ -49,57 +49,8 @@ impl BlockAccess for NoBlocks {
     }
 }
 
-/// The dragon fight's saved data: the last state the fight wrote, taken by the next save.
-#[derive(Debug, Default)]
-struct FightData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for FightData {
-    fn id(&self) -> &str {
-        DragonFight::ID
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
-
-/// The raids' saved data (`minecraft:raids`): the last state the raids wrote, taken by the
-/// next save.
-#[derive(Debug, Default)]
-struct RaidsData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for RaidsData {
-    fn id(&self) -> &str {
-        "minecraft:raids"
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
-
-/// The wandering trader spawner's saved data: the last state it wrote, taken by the next save.
-#[derive(Debug, Default)]
-struct TraderSavedData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for TraderSavedData {
-    fn id(&self) -> &str {
-        "minecraft:wandering_trader"
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
+mod saved;
+use saved::{FightData, RaidsData, TraderSavedData};
 
 /// The mob state of one world.
 #[derive(Debug)]
@@ -240,34 +191,40 @@ impl WorldMobs {
     ) {
         level.flush_poi_changes();
         if level.entities.raids.raids.is_empty() && !level.entities.raids.dirty {
-            return;
+            // `Raids.tick` without raids: only its counter moves.
+            level.entities.raids.tick_counter();
+        } else {
+            let state = &global.level;
+            let rules = state.rules().clone();
+            let env = environment(
+                global,
+                dimension,
+                survival,
+                self.seed,
+                level.climate().map(|c| c.sea_level),
+            );
+            let mut cx = soulshale_game::raid::RaidTick {
+                difficulty: state.difficulty(),
+                raids_rule: rules.bool(Rule::RAIDS),
+                table: self.table.as_deref(),
+                env,
+                out: &mut survival.effects,
+            };
+            soulshale_game::raid::Raids::tick(level, &mut cx);
+            survival.deliver(level, global);
         }
-        let state = &global.level;
-        let rules = state.rules().clone();
-        let env = environment(
-            global,
-            dimension,
-            survival,
-            self.seed,
-            level.climate().map(|c| c.sea_level),
-        );
-        let mut cx = soulshale_game::raid::RaidTick {
-            difficulty: state.difficulty(),
-            raids_rule: rules.bool(Rule::RAIDS),
-            table: self.table.as_deref(),
-            env,
-            out: &mut survival.effects,
-        };
-        soulshale_game::raid::Raids::tick(level, &mut cx);
-        survival.deliver(level, global);
-        if let Some(data) = &self.raids_data
-            && std::mem::take(&mut level.entities.raids.dirty)
-        {
-            *data
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some(level.entities.raids.save());
+        if let Some(data) = &self.raids_data {
+            data.1.store(
+                level.entities.raids.tick,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            if std::mem::take(&mut level.entities.raids.dirty) {
+                *data
+                    .0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(level.entities.raids.save());
+            }
         }
     }
 
