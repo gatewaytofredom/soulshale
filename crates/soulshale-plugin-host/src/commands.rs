@@ -465,7 +465,7 @@ impl PluginHost {
                     .any(|t| t.nodes.first().is_some_and(|r| r.name == root.name));
                 let namespaced = format!("minecraft:{}", root.name);
                 if plugins_own || !dispatcher.rename_command(&root.name, &namespaced) {
-                    log::warn!(
+                    log::debug!(
                         "[{id}] The command /{} already exists; the plugin's one is skipped",
                         root.name
                     );
