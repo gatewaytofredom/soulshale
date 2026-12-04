@@ -516,11 +516,12 @@ pub fn thunder_hit(
     bolt: EntityId,
 ) {
     if ents.player(target).is_some() {
+        let bolt = ents.store.get(bolt).map_or(0, |e| e.uuid());
         let Entities { store, players, .. } = ents;
         if let Some(mut entity) = store.get_mut(target) {
             let row = entity.as_ref().kind_row();
             if let Some(data) = players.get_mut(row) {
-                player::thunder_hit(&mut entity, data, env);
+                player::thunder_hit(&mut entity, data, env, bolt);
             }
         }
         return;
@@ -624,15 +625,34 @@ pub fn thunder_hit(
     };
     m.fire_ticks += 1;
     if m.fire_ticks == 0 {
-        // `igniteForSeconds(8)`: scaled by the burning time, clears the freezing.
-        crate::mob::attack::ignite_mob(m, 160);
+        // `igniteForSeconds(8)`: scaled by the burning time, clears the freezing; Bukkit's
+        // `EntityCombustByEntityEvent` of the bolt.
+        let by = crate::hook_events::Combuster::of(ents, Some(bolt));
+        if let Some(ticks) = crate::hook_events::combust_of(Some(level), ents, target, 160, by)
+            && let Some(m) = ents.mob_mut(target)
+        {
+            crate::mob::attack::ignite_mob(m, ticks);
+        }
     }
+    let Some(m) = ents.mob(target) else {
+        return;
+    };
     let creeper = m.kind == Kind::Creeper;
     if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();
     }
     combat::hurt(level, ents, env, cx, target, source, 5.0);
+    // Bukkit's `CreeperPowerEvent` of the bolt.
     if creeper
+        && crate::gameplay_actions::allowed(
+            ents,
+            crate::gameplay_actions::action::CREEPER_POWER,
+            target,
+            |a| {
+                a.other_of(ents, Some(bolt))
+                    .cause(crate::gameplay_actions::power_cause::LIGHTNING)
+            },
+        )
         && let Some(c) = ents
             .mob_mut(target)
             .and_then(crate::mob::fam::classic::try_creeper_mut)
