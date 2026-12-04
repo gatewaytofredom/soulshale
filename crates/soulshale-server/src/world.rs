@@ -1651,9 +1651,7 @@ impl ServerWorld {
 
     /// Runs the entity tracker over this tick's state and resets the per-tick sync state.
     fn track_entities(&mut self, compute: &Compute) {
-        self.viewers.clear();
         self.entity_updates.clear();
-        self.moved_viewers.clear();
         self.collect_viewers();
         let entities = &self.level.entities;
         let input = TrackerInput {
@@ -1661,6 +1659,7 @@ impl ServerWorld {
             viewers: &self.viewers,
             chunk_pending: &|player, chunk| WorldPlayers::chunk_pending(entities, player, chunk),
             moved_viewers: &self.moved_viewers,
+            shown: &|viewer, uuid| Self::shown(entities, viewer, uuid),
             update_scale: self.overload.scale,
             threads: compute.phase_threads(),
             fork: &|n, job| compute.for_each(n, job),

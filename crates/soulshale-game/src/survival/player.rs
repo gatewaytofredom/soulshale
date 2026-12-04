@@ -52,6 +52,7 @@ fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
 }
 
 /// Entity event ids (`EntityEvent`).
+mod defaults;
 mod freeze;
 use freeze::{player_can_freeze, tick_freezing};
 
@@ -295,6 +296,8 @@ pub struct Survival {
     pub damage_cooldown: i32,
     /// `lastHurt`.
     pub last_hurt: f32,
+    /// `invulnerableDuration` (20; plugins may change it, not saved).
+    pub max_damage_cooldown: i32,
     pub death_time: i32,
     /// `isRemoved()`: `tickDeath` removed the dead player (once, until it respawns).
     pub removed: bool,
@@ -473,96 +476,6 @@ impl Default for Recorded {
             armor: i32::MIN,
             experience: i32::MIN,
             level: i32::MIN,
-        }
-    }
-}
-
-impl Default for Survival {
-    fn default() -> Self {
-        Survival {
-            own_random: LegacyRandom::new(crate::mob::new_unique_seed()).state(),
-            health: MAX_HEALTH,
-            absorption: 0.0,
-            food: FoodData::default(),
-            air: MAX_AIR,
-            fire_ticks: 0,
-            fall_distance: 0.0,
-            hurt_time: 0,
-            arrows: crate::mob::projectile::StuckArrows::default(),
-            damage_cooldown: 0,
-            last_hurt: 0.0,
-            death_time: 0,
-            removed: false,
-            pose_scratch: Vec::new(),
-            experience_consumed: false,
-            xp: Experience::default(),
-            score: 0,
-            last_death: None,
-            respawn: None,
-            sleeping_pos: None,
-            sleep_timer: 0,
-            sleeping_ignored: false,
-            wake: false,
-            combat: CombatTracker::default(),
-            tick_count: 0,
-            shoulders: super::shoulder::Shoulders::default(),
-            last_climbable: None,
-            fluids: FluidContact::default(),
-            portal: crate::portal::PortalState::default(),
-            last_box: None,
-            attack_ticker: 0,
-            take_xp_delay: 0,
-            last_level_up_time: 0,
-            effects: crate::effect::ActiveEffects::default(),
-            warden_spawn_tracker: crate::block::sculk_shrieker::WardenSpawnTracker::default(),
-            tracking: crate::advancements::tracking::Tracking::default(),
-            move_dist: 0.0,
-            next_step: 1.0,
-            crystal_intensity: 0.0,
-            last_crystal_tick: 0,
-            game_events: Vec::new(),
-            world_actions: Vec::new(),
-            location: crate::enchant::location::LocationState::default(),
-            equipment_modifiers: crate::effect::attribute::Modifiers::default(),
-            attributes: crate::mob::entity_nbt::NbtAttributes::default(),
-            equipment_dirty: false,
-            pending_teleports: Vec::new(),
-            ticks_frozen: 0,
-            in_powder_snow: false,
-            synced_ticks_frozen: 0,
-            last_hurt_mob: None,
-            spawn_extra_particles_on_fall: false,
-            swing: None,
-            last_hurt_by_mob: None,
-            last_hurt_by_player: None,
-            last_hurt_by_names: (None, None),
-            using_item: None,
-            stabbed: Vec::new(),
-            blocked_by_item: None,
-            random: LegacyRandom::new(crate::mob::new_unique_seed()),
-            cooldowns: crate::player::cooldowns::ItemCooldowns::default(),
-            carried_maps: Vec::new(),
-            last_main_hand_item: 0,
-            flying: false,
-            abilities: Abilities::default(),
-            own_time: None,
-            own_weather: None,
-            raid_omen: crate::raid::PlayerOmen::default(),
-            simulate_movement: false,
-            y_body_rot: 0.0,
-            horizontal_collision: false,
-            fall_fly_ticks: 0,
-            fishing: None,
-            impulse_impact: None,
-            impulse_grace: 0,
-            spin_attack: None,
-            server_step: Vec3::ZERO,
-            keep_inventory_override: None,
-            last_known_pos: None,
-            known_speed: Vec3::ZERO,
-            first_tick: true,
-            sent: Sent::default(),
-            recorded: Recorded::default(),
         }
     }
 }
@@ -1690,7 +1603,7 @@ fn hurt_apply(
     let source_ids = (names.cause_id, names.direct_id);
     let responsible_name = names.responsible.clone();
     let s = &mut player.survival;
-    let took_full = if s.damage_cooldown > 10 && !types.is(kind, tag::BYPASSES_COOLDOWN) {
+    let took_full = if s.cooling_down() && !types.is(kind, tag::BYPASSES_COOLDOWN) {
         if damage <= s.last_hurt {
             return None;
         }
@@ -1708,7 +1621,7 @@ fn hurt_apply(
         false
     } else {
         s.last_hurt = damage;
-        s.damage_cooldown = 20;
+        s.damage_cooldown = s.max_damage_cooldown;
         actually_hurt(
             entity,
             player,

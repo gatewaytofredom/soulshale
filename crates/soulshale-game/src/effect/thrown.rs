@@ -533,3 +533,25 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
             .is_some_and(|v| v != 0),
     }
 }
+
+/// `EnderMan.hurtServer`'s thrown potion (`AbstractThrownPotion` as the direct entity):
+/// `Some(hurts)`, true for a potion in `#hurts_water_sensitive_entities` (water); `None` for
+/// any other damage.
+pub(crate) fn enderman_potion_hurts(
+    ents: &crate::entities::Entities,
+    direct: Option<EntityId>,
+) -> Option<bool> {
+    let id = direct?;
+    let kind = ents.store.get(id)?.kind();
+    if !crate::effect::thrown::is_thrown_potion(kind) {
+        return None;
+    }
+    let hurts = match ents.special(id) {
+        Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => {
+            crate::effect::potion::PotionContents::of_stack(&p.stack)
+                .is_in("minecraft:hurts_water_sensitive_entities")
+        }
+        _ => false,
+    };
+    Some(hurts)
+}

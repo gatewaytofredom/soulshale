@@ -101,6 +101,9 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     if let Some(r) = super::npcs::get(entities, id, prop) {
         return r;
     }
+    if let Some(r) = super::hurt_props::get(entities, id, prop) {
+        return r;
+    }
     match prop {
         p::NETWORK_ID => return Ok(f64::from(entity_ref.network_id().0)),
         p::WIDTH => return Ok(f64::from(entity_ref.dims().width)),
@@ -192,6 +195,9 @@ pub(super) fn entity_set(
     use entity_prop as p;
     let id = any_entity(w.0.entities(), entity)?;
     if let Some(r) = super::npcs::set(w, id, prop, value) {
+        return r;
+    }
+    if let Some(r) = super::hurt_props::set(w, id, prop, value) {
         return r;
     }
     if matches!(
@@ -573,24 +579,37 @@ pub(super) fn dismount(w: &mut PluginWorld<'_>, passenger: u128) -> Result<()> {
 /// `minecraft:speed`): `INVALID_ARGUMENT` when the entity does not have it
 /// (`commands.attribute.failed.entity`, `...no_attribute`).
 fn attribute_of(entities: &Entities, id: EntityId, name: &str) -> Result<Attribute> {
+    use soulshale_game::effect::attribute_map as map;
     let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
-    let name = qualified(name);
-    let index = ATTRIBUTES
-        .iter()
-        .position(|a| a.name == name)
-        .and_then(|i| u8::try_from(i).ok())
-        .ok_or(status::INVALID_ARGUMENT)?;
+    let attribute = attribute_named(name)?;
     let living = entities.player(id).is_some() || entities.mob(id).is_some();
-    let has = kind
-        .info()
-        .attributes
-        .iter()
-        .any(|(a, _)| *a == u16::from(index));
+    let has = map::has_attribute(kind, attribute) || map::registered(entities, id, attribute);
     if living && has {
-        Ok(Attribute(index))
+        Ok(attribute)
     } else {
         Err(status::INVALID_ARGUMENT)
     }
+}
+
+/// An attribute of the Vanilla registry by its id (`movement_speed` is
+/// `minecraft:movement_speed`).
+fn attribute_named(name: &str) -> Result<Attribute> {
+    let name = qualified(name);
+    ATTRIBUTES
+        .iter()
+        .position(|a| a.name == name)
+        .and_then(|i| u8::try_from(i).ok())
+        .map(Attribute)
+        .ok_or(status::INVALID_ARGUMENT)
+}
+
+/// `Attributable.registerAttribute`.
+pub(super) fn register_attribute(w: &mut PluginWorld<'_>, entity: u128, name: &str) -> Result<()> {
+    let attribute = attribute_named(name)?;
+    let entities = w.0.entities_mut();
+    let id = any_entity(entities, entity)?;
+    soulshale_game::effect::attribute_map::register(entities, id, attribute)
+        .map_err(|_| status::INVALID_ARGUMENT)
 }
 
 /// `/attribute ... base get` and `/attribute ... get`.

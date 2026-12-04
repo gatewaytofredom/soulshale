@@ -45,6 +45,7 @@ mod entity_props;
 mod goals;
 mod host;
 mod hosting;
+mod hurt_props;
 mod inventories;
 mod items;
 mod network;

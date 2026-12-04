@@ -45,11 +45,38 @@ fn living_with(ents: &Entities, id: EntityId, attribute: Attribute) -> Result<En
     if ents.player(id).is_none() && ents.mob(id).is_none() {
         return Err(AttributeError::NotLiving);
     }
-    if has_attribute(kind, attribute) {
+    if has_attribute(kind, attribute) || registered(ents, id, attribute) {
         Ok(kind)
     } else {
         Err(AttributeError::NoAttribute)
     }
+}
+
+/// Whether a plugin gave the entity the attribute beyond its type's
+/// (`Attributable.registerAttribute`).
+pub fn registered(ents: &Entities, id: EntityId, attribute: Attribute) -> bool {
+    !ents.registered_attributes.is_empty()
+        && ents
+            .registered_attributes
+            .get(&id)
+            .is_some_and(|list| list.contains(&attribute))
+}
+
+/// `Attributable.registerAttribute`: a living entity gets the attribute at its default
+/// unless it has it already (not saved).
+pub fn register(ents: &mut Entities, id: EntityId, attribute: Attribute) -> Result<()> {
+    let kind = ents.store.get(id).ok_or(AttributeError::NotLiving)?.kind();
+    if ents.player(id).is_none() && ents.mob(id).is_none() {
+        return Err(AttributeError::NotLiving);
+    }
+    if has_attribute(kind, attribute) || registered(ents, id, attribute) {
+        return Ok(());
+    }
+    ents.registered_attributes
+        .entry(id)
+        .or_default()
+        .push(attribute);
+    Ok(())
 }
 
 /// `AttributeSupplier.hasAttribute`.

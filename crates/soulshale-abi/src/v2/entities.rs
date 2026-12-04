@@ -95,6 +95,15 @@ decl! {
             /// Ticks left in which hits only count by what they deal above the last one
             /// (`invulnerableTime`).
             NO_DAMAGE_TICKS = 38,
+            /// Since 2.1. The damage of the last hit that counted in full (`lastHurt`): within
+            /// [`prop::NO_DAMAGE_TICKS`] a hit counts only by what it deals above it.
+            LAST_DAMAGE = 39,
+            /// Since 2.1. The ticks of invulnerability a full hit gives (20 in Vanilla, not
+            /// saved); hits count only above the last one while more than half of them are left.
+            MAX_NO_DAMAGE_TICKS = 40,
+            /// Since 2.1. Whether players see the entity unless one is told otherwise by
+            /// `Players.set_entity_hidden` (not saved).
+            VISIBLE_BY_DEFAULT = 41,
             /// Players: food level, 0 to 20.
             PLAYER_FOOD = 64,
             /// Players: saturation, 0 to the food level.
@@ -234,7 +243,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 0), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 1), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -302,6 +311,11 @@ interface! {
         fn data_keys(ctx: Ctx, entity: Uuid) -> Each<Str> [read(entity)];
         /// The players the entity is shown to.
         fn viewers(ctx: Ctx, entity: Uuid) -> Each<Uuid> [read(entity)];
+        /// Since 2.1. Gives a living entity an attribute its type does not have
+        /// (`Attributable.registerAttribute`) at the attribute's default; writes true, also
+        /// when it has the attribute already. [`status::INVALID_ARGUMENT`] for a key that is no
+        /// attribute.
+        fn register_attribute(ctx: Ctx, entity: Uuid, attribute: Key) -> Bool [write(entity)];
     }
 }
 

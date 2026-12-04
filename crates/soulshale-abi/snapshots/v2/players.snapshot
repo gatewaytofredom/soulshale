@@ -1,4 +1,4 @@
-abi 2.0
+abi 2.1
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
 const sound_source::RECORD: u32 = 2
@@ -88,7 +88,7 @@ struct PlayerState size=136 align=8
   attack_strength: f32 @120
   input: u32 @124
   teleport_id: i32 @128
-struct Players size=184 align=8
+struct Players size=192 align=8
   online(plugin:PluginId)->Each<Uuid> [global] @8
   find(plugin:PluginId,name:Str)->Uuid [global] @16
   name(plugin:PluginId,player:Uuid)->Str [global] @24
@@ -111,3 +111,4 @@ struct Players size=184 align=8
   set_statistic(ctx:Ctx,player:Uuid,name:Str,value:i32) [write(player)] @160
   advancement_done(ctx:Ctx,player:Uuid,advancement:Str)->Bool [read(player)] @168
   set_advancement(ctx:Ctx,player:Uuid,advancement:Str,criterion:Str,granted:Bool) [write(player)] @176
+  set_entity_hidden(ctx:Ctx,player:Uuid,entity:Uuid,hidden:Bool) [write(player)] @184

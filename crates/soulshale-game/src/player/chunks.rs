@@ -162,6 +162,10 @@ pub struct PlayerChunks {
     /// Chunks sent since the last light broadcast whose packet held a light change not
     /// broadcast yet, with its [`ChunkSource::light_stamp`].
     sent_light: Vec<(ChunkPos, u64)>,
+    /// The entities (by UUID) plugins told this player to see (true) or not to see (false)
+    /// otherwise than by their default (`Player.showEntity` / `hideEntity`); empty for nearly
+    /// every player, and then the entity tracker never asks.
+    pub entity_overrides: soulshale_base::hash::FxHashMap<u128, bool>,
 }
 
 impl PlayerChunks {
@@ -183,6 +187,7 @@ impl PlayerChunks {
             fast_fill: false,
             min_rate: 0.0,
             sent_light: Vec::new(),
+            entity_overrides: soulshale_base::hash::FxHashMap::default(),
         }
     }
 

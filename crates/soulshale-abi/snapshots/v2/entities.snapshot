@@ -1,4 +1,4 @@
-abi 2.0
+abi 2.1
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -37,6 +37,9 @@ const prop::ITEM_USE_REMAINING: u32 = 35
 const prop::ITEM_USE_START: u32 = 36
 const prop::ITEM_USE_END: u32 = 37
 const prop::NO_DAMAGE_TICKS: u32 = 38
+const prop::LAST_DAMAGE: u32 = 39
+const prop::MAX_NO_DAMAGE_TICKS: u32 = 40
+const prop::VISIBLE_BY_DEFAULT: u32 = 41
 const prop::PLAYER_FOOD: u32 = 64
 const prop::PLAYER_SATURATION: u32 = 65
 const prop::PLAYER_EXHAUSTION: u32 = 66
@@ -89,7 +92,7 @@ struct EffectSpec size=20 align=4
   duration_ticks: i32 @8
   amplifier: i32 @12
   flags: u32 @16
-struct Entities size=248 align=8
+struct Entities size=256 align=8
   location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
   kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
   teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
@@ -120,3 +123,4 @@ struct Entities size=248 align=8
   remove_data(ctx:Ctx,entity:Uuid,key:Str) [write(entity)] @224
   data_keys(ctx:Ctx,entity:Uuid)->Each<Str> [read(entity)] @232
   viewers(ctx:Ctx,entity:Uuid)->Each<Uuid> [read(entity)] @240
+  register_attribute(ctx:Ctx,entity:Uuid,attribute:Key)->Bool [write(entity)] @248

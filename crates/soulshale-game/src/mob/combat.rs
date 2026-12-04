@@ -369,7 +369,7 @@ pub fn hurt_mob(
         && !invulnerable_to(ents, env, target, &source)
         && !immune_to_damage(ents, env, target, &source);
     let thrown_potion = if enderman_after {
-        enderman_potion_hurts(ents, source.direct)
+        crate::effect::thrown::enderman_potion_hurts(ents, source.direct)
     } else {
         None
     };
@@ -437,7 +437,7 @@ fn hurt_mob_inner(
     // `EnderMan.hurtServer`: a thrown potion only hurts with water and always makes it try to
     // teleport away.
     let thrown_potion = if mob_kind == Kind::Enderman {
-        enderman_potion_hurts(ents, source.direct)
+        crate::effect::thrown::enderman_potion_hurts(ents, source.direct)
     } else {
         None
     };
@@ -483,6 +483,7 @@ fn hurt_mob_inner(
             None => return false,
         }
     }
+    let max = ents.max_damage_cooldown_of(target);
     let Some(m) = ents.mob_mut(target) else {
         return false;
     };
@@ -498,7 +499,7 @@ fn hurt_mob_inner(
         damage = f32::MAX;
     }
 
-    let took_full = if m.damage_cooldown > 10 && !types.is(kind, tag::BYPASSES_COOLDOWN) {
+    let took_full = if m.damage_cooldown > max / 2 && !types.is(kind, tag::BYPASSES_COOLDOWN) {
         if damage <= m.last_hurt {
             return false;
         }
@@ -510,7 +511,7 @@ fn hurt_mob_inner(
         false
     } else {
         m.last_hurt = damage;
-        m.damage_cooldown = 20;
+        m.damage_cooldown = max;
         actually_hurt(ents, env, target, source, damage);
         if let Some(m) = ents.mob_mut(target) {
             m.hurt_time = 10;
@@ -1837,23 +1838,4 @@ fn named_table_loot(
         data.loot.table_drops(table, &ctx, &mut random, &mut out);
     }
     Some(out)
-}
-
-/// `EnderMan.hurtServer`'s thrown potion (`AbstractThrownPotion` as the direct entity):
-/// `Some(hurts)`, true for a potion in `#hurts_water_sensitive_entities` (water); `None` for
-/// any other damage.
-fn enderman_potion_hurts(ents: &Entities, direct: Option<EntityId>) -> Option<bool> {
-    let id = direct?;
-    let kind = ents.store.get(id)?.kind();
-    if !crate::effect::thrown::is_thrown_potion(kind) {
-        return None;
-    }
-    let hurts = match ents.special(id) {
-        Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => {
-            crate::effect::potion::PotionContents::of_stack(&p.stack)
-                .is_in("minecraft:hurts_water_sensitive_entities")
-        }
-        _ => false,
-    };
-    Some(hurts)
 }
