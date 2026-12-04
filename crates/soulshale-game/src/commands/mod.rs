@@ -115,6 +115,12 @@ pub mod suggest {
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
+    /// Keys of `soulshale.toml` (`/soulshale config get|reset`).
+    pub const SOULSHALE_CONFIG_KEY: &str = "soulshale.config.key";
+    /// A key of `soulshale.toml` and its value (`/soulshale config set`).
+    pub const SOULSHALE_CONFIG_SET: &str = "soulshale.config.set";
+    /// Sections of `soulshale.toml` (`/soulshale config list`).
+    pub const SOULSHALE_CONFIG_SECTION: &str = "soulshale.config.section";
 }
 
 /// Which advancements `/advancement grant|revoke` changes (`AdvancementCommands.Mode`).
@@ -561,6 +567,18 @@ pub enum SoulshaleOp {
     Memory,
     /// `soulshale reload config`.
     ReloadConfig,
+    /// `soulshale config`: the sections of `soulshale.toml` (#615).
+    Config,
+    /// `soulshale config list [<section>] [<page>]`.
+    ConfigList,
+    /// `soulshale config get <key>`.
+    ConfigGet,
+    /// `soulshale config set <key> <value>`.
+    ConfigSet,
+    /// `soulshale config reset <key>`.
+    ConfigReset,
+    /// `soulshale config search <text>`.
+    ConfigSearch,
     /// `soulshale debug <player>`.
     Debug,
     /// `soulshale session`: the session recording (#374).
@@ -641,7 +659,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 24] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 25] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -694,6 +712,12 @@ impl SoulshaleOp {
             SoulshaleOp::ReloadConfig,
             "reload",
             "soulshale.command.reload",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Config,
+            "config",
+            "soulshale.command.config",
             level::OWNERS,
         ),
         (

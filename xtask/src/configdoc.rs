@@ -55,6 +55,10 @@ pub fn render() -> String {
          uncomment a key to override the profile. Started in the folder of a Paper, Spigot or \
          Bukkit server, the first start writes that server's settings into it instead (see \
          [Moving from Paper or Spigot](migration.md)).\n\n\
+         Every key of `soulshale.toml` can also be viewed and changed while the server runs \
+         with [`/soulshale config`](commands.md) (`get`, `set`, `reset`, `search`, with tab \
+         completion): it writes the file with its comments kept and applies the change at \
+         once, or after a restart for the keys marked in the *Restart* column.\n\n\
          Every key of both files can also be set with an environment variable for one run \
          (it is not written to the files): `SOULSHALE_` plus the key in upper case, `-` \
          becomes `_` and `.` becomes `__`, e.g. `SOULSHALE_MAX_PLAYERS=50` or \

@@ -12,6 +12,7 @@ mod border_cmd;
 mod bossbar_cmd;
 mod chat_cmd;
 mod compute_cmd;
+mod config_cmd;
 mod data;
 mod data_cmd;
 mod dispatch;

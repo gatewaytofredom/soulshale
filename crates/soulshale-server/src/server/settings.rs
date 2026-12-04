@@ -51,6 +51,13 @@ pub(super) fn chat_settings(
     }
 }
 
+impl super::Server {
+    /// The server folder (configuration files and worlds).
+    pub(crate) fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+}
+
 /// Adds the rules that differ between `old` and `new` to `report`.
 pub(super) fn changed_rules<R: RuleSet>(
     old: &R,

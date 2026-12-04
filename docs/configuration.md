@@ -7,6 +7,8 @@ Soulshale reads two files from the server directory, both created with every key
 - [`server.properties`](#serverproperties): Vanilla's keys with Vanilla's meaning and defaults. Unknown keys are kept.
 - [`soulshale.toml`](#soulshaletoml): everything Soulshale-specific: the `profile` and the rules below. Every rule is written commented out with its documentation; uncomment a key to override the profile. Started in the folder of a Paper, Spigot or Bukkit server, the first start writes that server's settings into it instead (see [Moving from Paper or Spigot](migration.md)).
 
+Every key of `soulshale.toml` can also be viewed and changed while the server runs with [`/soulshale config`](commands.md) (`get`, `set`, `reset`, `search`, with tab completion): it writes the file with its comments kept and applies the change at once, or after a restart for the keys marked in the *Restart* column.
+
 Every key of both files can also be set with an environment variable for one run (it is not written to the files): `SOULSHALE_` plus the key in upper case, `-` becomes `_` and `.` becomes `__`, e.g. `SOULSHALE_MAX_PLAYERS=50` or `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`. Empty variables are ignored. `SOULSHALE_EULA=true` accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA). `SOULSHALE_LOG` sets the log level (`error` to `trace`, default `info`). The console shows colours (WARN yellow, ERROR red, `§` colour codes of chat, plugin messages and command output) on a terminal and in Pterodactyl's console, otherwise plain text; `SOULSHALE_COLOR=always` or `never` overrides that, and `NO_COLOR` turns colours off.
 
 ## Profiles

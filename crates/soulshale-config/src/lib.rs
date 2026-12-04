@@ -14,6 +14,7 @@
 //!   A reload builds a new [`Config`]; the server swaps it at a tick boundary.
 
 mod catalogue;
+pub mod edit;
 pub mod migrate;
 pub mod properties;
 mod rule;
@@ -446,6 +447,13 @@ impl Config {
     /// environment variable (not only in a world's section).
     pub fn is_explicit(&self, key: &str) -> bool {
         self.explicit.contains(key)
+    }
+
+    /// Whether the operator set `key` in the section of the world `dimension`.
+    pub fn is_explicit_in(&self, dimension: &str, key: &str) -> bool {
+        self.explicit_worlds
+            .get(dimension)
+            .is_some_and(|set| set.contains(key))
     }
 
     /// The value of `key` in the server rules or the world defaults.
