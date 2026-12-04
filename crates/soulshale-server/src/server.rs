@@ -708,6 +708,7 @@ impl ServerBuilder {
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
             plugins,
+            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
             replay_guard: (!config.server.debug.replay_library.is_empty())
                 .then(|| Arc::new(crate::replay_guard::Guard::default())),
             version: self.version.clone(),
@@ -1378,11 +1379,7 @@ impl Server {
         self.heartbeat.enter(&clock);
         self.watch.progress.store(started, Ordering::Relaxed);
 
-        if self.global.players.count() == 0 && !self.global.tick_rate().is_sprinting() {
-            self.empty_ticks += 1;
-        } else {
-            self.empty_ticks = 0;
-        }
+        self.count_empty_tick();
         self.release_memory_when_empty();
         if !self.warmed_up && self.tick_count + 1 >= START_RELEASE_TICKS {
             // After the start's release: what the first joins need comes back at once.

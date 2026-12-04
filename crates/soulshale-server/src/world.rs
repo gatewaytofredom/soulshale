@@ -1066,8 +1066,8 @@ impl ServerWorld {
             // `ServerChunkCache.tick`: tickets that time out go first.
             level.chunks.purge_stale_tickets();
         }
-        level.tick_chunk_runtime();
-        level.post_process();
+        crate::plugins::tick_chunk_runtime(self, ctx.global);
+        self.level.post_process();
         lap!(self, Chunks);
         let level = &mut self.level;
         if ctx.runs_normally {

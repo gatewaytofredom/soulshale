@@ -34,6 +34,52 @@ struct Queues {
     worlds: HashMap<u32, Vec<Task>>,
     /// Tasks cancelled while running (they are not put back).
     cancelled: HashSet<u64>,
+    /// Tasks that run once their chunk request ended, by task id ([`Tasks::request_chunk`]).
+    chunk_requests: HashMap<u64, Task>,
+}
+
+/// A chunk request that ended in a world ([`crate::PluginHost::chunk_requests_done`]).
+#[derive(Debug, Clone, Copy)]
+pub struct ChunkRequestDone {
+    /// The request's token ([`crate::ServerAccess::request_chunk`]).
+    pub token: u64,
+}
+
+/// A plugin's chunk request, queued to its world ([`crate::ServerAccess::request_chunk`]).
+#[derive(Debug, Clone, Copy)]
+pub struct ChunkRequest<'a> {
+    /// The world index.
+    pub world: u32,
+    /// The requesting plugin's id (its chunk ticket).
+    pub plugin: &'a str,
+    /// The chunk.
+    pub x: i32,
+    /// The chunk.
+    pub z: i32,
+    /// Generate the chunk when it does not exist yet.
+    pub generate: bool,
+    /// Reported back in [`ChunkRequestDone`] once the request ended.
+    pub token: u64,
+}
+
+impl crate::PluginHost {
+    /// Runs the tasks due on the global owner (call once per tick in the global pre-phase).
+    pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
+        self.inner.tick.store(tick, Ordering::Release);
+        self.inner.tasks.run_global(&self.inner, tick, worlds);
+    }
+
+    /// Runs the tasks due on a world (call once per world tick, with the world borrowed).
+    pub fn run_world_tasks(&self, world: &mut dyn WorldAccess, tick: u64) {
+        self.inner.tasks.run_world(&self.inner, world, tick);
+    }
+
+    /// Runs the callbacks of the chunk requests that ended in `world`.
+    pub fn chunk_requests_done(&self, world: &mut dyn WorldAccess, done: &[ChunkRequestDone]) {
+        self.inner
+            .tasks
+            .chunk_requests_done(&self.inner, world, done);
+    }
 }
 
 #[derive(Debug, Default)]
@@ -139,6 +185,82 @@ impl Tasks {
                 status::OK
             }
             None => status::OK,
+        }
+    }
+
+    /// Requests a chunk of `world` for `plugin`: the server loads (with `generate` also
+    /// generates) it in its parallel chunk pipeline and `spec.run` runs on the world's owner
+    /// once the request ended, while the chunk is still loaded (it is not when it never existed
+    /// without `generate` or could not be read). Any thread may call it.
+    #[allow(
+        dead_code,
+        reason = "the host function of `soulshale.chunks` 2.1 `request` calls it once the ABI 2.0 host is built"
+    )]
+    pub(crate) fn request_chunk(
+        &self,
+        inner: &Inner,
+        plugin: &Plugin,
+        world: u32,
+        (x, z): (i32, i32),
+        generate: bool,
+        spec: &abi::TaskSpec,
+    ) -> Result<u64, Status> {
+        let server = inner.server().ok_or(status::WRONG_PHASE)?;
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let task = Task {
+            id,
+            plugin: plugin.local,
+            due: 0,
+            period: 0,
+            entity: None,
+            background: false,
+            run: spec.run,
+            retired: None,
+            drop: spec.drop,
+            user: SendPtr(spec.user),
+        };
+        self.queues
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .chunk_requests
+            .insert(id, task);
+        if let Err(e) = server.request_chunk(ChunkRequest {
+            world,
+            plugin: plugin.id(),
+            x,
+            z,
+            generate,
+            token: id,
+        }) {
+            // Refused: the caller keeps its user data.
+            self.queues
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .chunk_requests
+                .remove(&id);
+            return Err(e);
+        }
+        Ok(id)
+    }
+
+    /// Runs the tasks of the chunk requests that ended in `world`.
+    pub(crate) fn chunk_requests_done(
+        &self,
+        inner: &Inner,
+        world: &mut dyn WorldAccess,
+        done: &[ChunkRequestDone],
+    ) {
+        for d in done {
+            let task = self
+                .queues
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .chunk_requests
+                .remove(&d.token);
+            if let Some(task) = task {
+                run(inner, &task, Some(&mut *world));
+                drop_task(inner, &task);
+            }
         }
     }
 
@@ -258,8 +380,16 @@ impl Tasks {
     pub(crate) fn drop_plugin(&self, inner: &Inner, plugin: u32) {
         let removed: Vec<Task> = {
             let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut removed = Vec::new();
-            let Queues { global, worlds, .. } = &mut *queues;
+            let Queues {
+                global,
+                worlds,
+                chunk_requests,
+                ..
+            } = &mut *queues;
+            let mut removed: Vec<Task> = chunk_requests
+                .extract_if(|_, t| t.plugin == plugin)
+                .map(|(_, t)| t)
+                .collect();
             for queue in std::iter::once(global).chain(worlds.values_mut()) {
                 let mut i = 0;
                 while i < queue.len() {
@@ -282,6 +412,7 @@ impl Tasks {
         let removed: Vec<Task> = {
             let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
             let mut removed: Vec<Task> = std::mem::take(&mut queues.global);
+            removed.extend(queues.chunk_requests.drain().map(|(_, t)| t));
             for queue in queues.worlds.values_mut() {
                 removed.append(queue);
             }
