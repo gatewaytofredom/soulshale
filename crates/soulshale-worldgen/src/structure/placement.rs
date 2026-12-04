@@ -126,6 +126,22 @@ pub struct ConcentricRings {
     pub(crate) positions: OnceLock<Vec<ChunkPos>>,
 }
 
+impl ConcentricRings {
+    /// Whether chunk (`x`, `z`) is closer to the world's centre than any ring position can be,
+    /// so it is none without computing them (the first chunks of a world never wait for the
+    /// stronghold search). A ring search starts at distance `4d + 6dc + (r - 0.5) * 2.5d`
+    /// (`c >= 0`, `r` in `[0, 1)`, so at least `2.75d`) rounded per axis (at most 0.71 off), and
+    /// the biome search moves it by at most 7 chunks per axis (at most 9.9); the margin covers
+    /// that and the rounding of `cos`/`sin`.
+    fn surely_outside(&self, x: i32, z: i32) -> bool {
+        let reach = 2.75 * f64::from(self.distance) * 0.999 - 11.0;
+        reach > 0.0 && {
+            let (x, z) = (f64::from(x), f64::from(z));
+            x * x + z * z < reach * reach
+        }
+    }
+}
+
 /// A `StructurePlacement`.
 #[derive(Clone, Debug)]
 pub enum StructurePlacement {
@@ -241,6 +257,9 @@ impl StructurePlacement {
                 common
             }
             Self::ConcentricRings { common, rings } => {
+                if rings.surely_outside(x, z) {
+                    return false;
+                }
                 let Some(positions) = state.ring_positions_for(rings) else {
                     return false;
                 };

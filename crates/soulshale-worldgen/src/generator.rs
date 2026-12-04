@@ -45,6 +45,9 @@ use crate::structure::{
 use crate::template::{BoundingBox, StructureTemplateManager};
 use crate::volume::DensityVolume;
 
+mod memo;
+pub use memo::{TerrainMemo, memo_key};
+
 /// A generation step of Vanilla's chunk pyramid that this crate implements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Stage {
@@ -397,46 +400,7 @@ impl FlatTerrain {
     }
 }
 
-/// What a generator searched for on first use. A generator built again for the same world
-/// takes it over ([`TerrainGenerator::restore`]) instead of searching again.
-#[derive(Clone, Debug, Default)]
-pub struct TerrainMemo {
-    origin: Option<ChunkPos>,
-    /// The ring positions of concentric rings placements, by structure set.
-    rings: Vec<(usize, Vec<ChunkPos>)>,
-}
-
 impl TerrainGenerator {
-    /// What this generator has searched for so far.
-    pub fn memo(&self) -> TerrainMemo {
-        let rings = self.structures.sets().iter().enumerate();
-        TerrainMemo {
-            origin: self.origin.get().copied(),
-            rings: rings
-                .filter_map(|(index, set)| match &set.placement {
-                    StructurePlacement::ConcentricRings { rings, .. } => {
-                        Some((index, rings.positions.get()?.clone()))
-                    }
-                    _ => None,
-                })
-                .collect(),
-        }
-    }
-
-    /// Takes over what a generator of the same packs, dimension and seed has searched for.
-    pub fn restore(&self, memo: &TerrainMemo) {
-        if let Some(origin) = memo.origin {
-            let _ = self.origin.set(origin);
-        }
-        for (index, positions) in &memo.rings {
-            if let Some(StructurePlacement::ConcentricRings { rings, .. }) =
-                self.structures.sets().get(*index).map(|set| &set.placement)
-            {
-                let _ = rings.positions.set(positions.clone());
-            }
-        }
-    }
-
     /// Builds the generator: parses the dimension's settings, derives the random state from
     /// `seed` and compiles every density function the stages use into one program.
     pub fn new(
