@@ -17,6 +17,7 @@ mod gameplay;
 mod inventory;
 mod kinds;
 mod player;
+mod vehicle;
 mod world;
 
 pub use block::*;
@@ -26,6 +27,7 @@ pub use gameplay::*;
 pub use inventory::*;
 pub use kinds::*;
 pub use player::*;
+pub use vehicle::*;
 pub use world::*;
 
 /// The events unit: the interface, its kinds and every event record.
@@ -41,6 +43,7 @@ pub(crate) mod declared {
                 super::gameplay::declared::$field,
                 super::block::declared::$field,
                 super::inventory::declared::$field,
+                super::vehicle::declared::$field,
                 super::world::declared::$field,
                 super::client::declared::$field,
             ];

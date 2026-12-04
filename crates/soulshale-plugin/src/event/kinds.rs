@@ -8,11 +8,6 @@ use soulshale_abi::v2 as abi;
 use super::EventKind;
 use super::records::*;
 
-#[rustfmt::skip]
-mod more;
-
-pub use more::*;
-
 ///  A player joined, after the join message (`PlayerJoinEvent`).
 #[derive(Debug)]
 pub enum PlayerJoin {}
@@ -873,4 +868,23 @@ pub enum ProjectileLaunch {}
 impl EventKind for ProjectileLaunch {
     const KIND: u32 = abi::events::event::PROJECTILE_LAUNCH;
     type Event<'a> = ProjectileLaunchEvent<'a>;
+}
+
+///  A projectile hits something (`ProjectileHitEvent`); cancellable.
+#[derive(Debug)]
+pub enum ProjectileHit {}
+
+impl EventKind for ProjectileHit {
+    const KIND: u32 = abi::events::event::PROJECTILE_HIT;
+    type Event<'a> = ProjectileHitEvent<'a>;
+}
+
+///  Since 2.3. A splash potion is about to apply its effects
+///  (`PotionSplashEvent`); cancellable.
+#[derive(Debug)]
+pub enum PotionSplash {}
+
+impl EventKind for PotionSplash {
+    const KIND: u32 = abi::events::event::POTION_SPLASH;
+    type Event<'a> = PotionSplashEvent<'a>;
 }
