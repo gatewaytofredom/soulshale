@@ -251,11 +251,13 @@ async fn injected_ready(injected: Option<&Injected>) {
     }
 }
 
-/// A connection the client drops this soon after joining logs the last packets it was sent:
-/// the client most likely failed on one of them.
+/// A timeout or invalid packet this soon after joining is logged as a warning: the join
+/// itself most likely went wrong.
 const EARLY_DROP: Duration = Duration::from_secs(10);
-/// Packets named when a client closes the connection later (one log line at info).
+/// Last packets summarised in the one-line drop log.
 const LAST_PACKETS_ON_CLOSE: usize = 24;
+/// Packet kinds named in that summary.
+const SUMMARY_KINDS: usize = 4;
 
 impl Conn {
     pub(crate) fn tcp(
@@ -389,9 +391,12 @@ impl Conn {
         self.out.close();
     }
 
-    /// Logs the last packets sent when the client dropped the connection soon after joining
-    /// (warn), on a connection error in play (info) or otherwise (debug). A Java client sends no reason when it gives up
-    /// on a packet it cannot handle, so these are the best hint (#135).
+    /// Logs why a connection ended without a kick. A Java client sends no reason when it gives
+    /// up on a packet it cannot handle, so the packets it was sent last are the best hint
+    /// (#135): one line with a summary of them, the full list at debug (#563). A timeout or an
+    /// invalid packet soon after joining points to a server problem (warn); a connection error
+    /// in play is info; a clean close is how a client quits (Vanilla logs only "<name> lost
+    /// connection"), so it stays at debug.
     fn report_drop(&self, end: &End) {
         let why = match end {
             End::Done | End::Kick(_) => return,
@@ -402,37 +407,46 @@ impl Conn {
             End::Timeout => "timed out".to_owned(),
             End::Protocol(e) => format!("invalid packet: {e}"),
         };
-        match &self.joined {
-            Some((at, name)) if at.elapsed() < EARLY_DROP => log::warn!(
-                "Suspicious disconnect: {name} ({}) dropped {:.1}s after joining: {why}\n  last packets sent: {}",
-                self.addr,
-                at.elapsed().as_secs_f32(),
-                self.out.sent_log().dump()
-            ),
-            // A connection error in play names the packets the client got last (#243).
-            Some((at, name)) if matches!(end, End::Closed(Some(_))) => log::info!(
-                "{name} ({}) dropped {:.0}s after joining: {why}; last packets sent: {}",
-                self.addr,
-                at.elapsed().as_secs_f32(),
-                self.out.sent_log().dump_last(LAST_PACKETS_ON_CLOSE)
-            ),
-            // A clean close is how a client quits; Vanilla logs only "<name> lost connection",
-            // but a client failing on a packet closes the same way, so keep the hint at debug.
-            Some((at, name)) if matches!(end, End::Closed(None)) => log::debug!(
-                "{name} ({}) dropped {:.0}s after joining: {why}; last packets sent: {}",
-                self.addr,
-                at.elapsed().as_secs_f32(),
-                self.out.sent_log().dump_last(LAST_PACKETS_ON_CLOSE)
-            ),
-            _ if log::log_enabled!(log::Level::Debug) && !matches!(end, End::Closed(None)) => {
-                log::debug!(
-                    "{} ({:?}): {why}; last packets sent: {}",
-                    self.addr,
-                    self.state,
-                    self.out.sent_log().dump()
-                );
+        let sent = self.out.sent_log();
+        let level = match (&self.joined, end) {
+            (Some((at, _)), End::Timeout | End::Protocol(_)) if at.elapsed() < EARLY_DROP => {
+                log::Level::Warn
             }
-            _ => {}
+            (Some(_), End::Closed(Some(_))) => log::Level::Info,
+            _ => log::Level::Debug,
+        };
+        if level != log::Level::Debug
+            && log::log_enabled!(level)
+            && let Some((at, name)) = &self.joined
+        {
+            log::log!(
+                level,
+                "{}{name} ({}) dropped {:.1}s after joining: {why}; last packets: {}",
+                if level == log::Level::Warn {
+                    "Suspicious disconnect: "
+                } else {
+                    ""
+                },
+                self.addr,
+                at.elapsed().as_secs_f32(),
+                sent.summary(LAST_PACKETS_ON_CLOSE, SUMMARY_KINDS)
+            );
+        }
+        if log::log_enabled!(log::Level::Debug) {
+            let after = self
+                .joined
+                .as_ref()
+                .map(|(at, name)| {
+                    format!("{name}, {:.1}s after joining", at.elapsed().as_secs_f32())
+                })
+                .unwrap_or_default();
+            log::debug!(
+                "{} ({:?}{}{after}): {why}; last packets sent: {}",
+                self.addr,
+                self.state,
+                if after.is_empty() { "" } else { ", " },
+                sent.dump()
+            );
         }
     }
 
