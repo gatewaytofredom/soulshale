@@ -11,5 +11,5 @@ struct HostedPlugin size=104 align=8
   website: Str @88
 struct Hosting size=32 align=8
   set_hosted(plugin:PluginId,plugins:Items<HostedPlugin>) [host] @8
-  vanilla_server_jar(plugin:PluginId)->Str [global] @16
+  vanilla_server_jar(plugin:PluginId)->Str [host] @16
   reserve_entity_ids(plugin:PluginId,count:u32)->i32 [global] @24

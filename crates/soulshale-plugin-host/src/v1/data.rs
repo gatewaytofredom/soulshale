@@ -185,13 +185,13 @@ pub(super) unsafe extern "C" fn vanilla_server_jar(
     id: abi::PluginId,
     out: *mut abi::StrBuf,
 ) -> Status {
-    on_server_v2(
-        id,
-        |server, caller| match HostingGlobal::vanilla_server_jar(server, caller) {
+    with(id, |inner, plugin| {
+        let call = crate::v2::HostCall { inner, plugin };
+        match crate::v2::hosting::HostingHost::vanilla_server_jar(&call) {
             Ok(path) => write_str(out, &path),
             Err(e) => e.code,
-        },
-    )
+        }
+    })
 }
 
 pub(super) unsafe extern "C" fn entity_ids_reserve(
