@@ -200,6 +200,20 @@ fn version(toml_src: &str) -> Result<String> {
     Ok(o)
 }
 
+/// The constants of the repository's pin (`data/vanilla/version.toml`) that its cache entry
+/// does not carry, for the end of `version.rs`.
+pub fn pin_constants(pin_toml: &str) -> Result<String> {
+    let v: toml::Table = pin_toml.parse().map_err(|e| format!("version.toml: {e}"))?;
+    let inner = v
+        .get("server_inner_jar_sha256")
+        .and_then(toml::Value::as_str);
+    Ok(format!(
+        "/// SHA-256 of the server jar inside the pinned one (`META-INF/versions.list`): with it the\n\
+         /// server downloads only that part of the pinned jar.\n\
+         pub const SERVER_INNER_JAR_SHA256: Option<&str> = {inner:?};\n"
+    ))
+}
+
 fn blocks(data: &Path, regs: &Value) -> Result<String> {
     let blocks = arr(&read_json(&data.join("blocks.json"))?)?;
     let states = arr(&read_json(&data.join("block_states.json"))?)?;

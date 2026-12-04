@@ -680,7 +680,11 @@ impl Conn {
             match self.recv(ServerboundStatus::decode).await? {
                 ServerboundStatus::StatusRequest(_) if !answered => {
                     answered = true;
-                    self.shared.hint_join();
+                    // Game clients send their protocol version; health checks and monitoring
+                    // tools (`soulshale health` sends -1) ping without one and never join.
+                    if protocol > 0 {
+                        self.shared.hint_join();
+                    }
                     let json = self.shared.status.get();
                     // Clients of an accepted older version see the server as compatible.
                     let json = if protocol != soulshale_protocol::PROTOCOL_VERSION

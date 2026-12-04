@@ -23,7 +23,12 @@ pub fn vanilla_data() {
             || cache::current(&root),
         )?;
         rerun_if_changed(&data.join("version.toml"));
-        write_module(&out, crate::codegen::generate(&data)?)?;
+        let mut files = crate::codegen::generate(&data)?;
+        let pin = crate::read(&root.join("data/vanilla/version.toml"))?;
+        if let Some((_, version)) = files.iter_mut().find(|(name, _)| name == "version.rs") {
+            version.push_str(&crate::codegen::pin_constants(&pin)?);
+        }
+        write_module(&out, files)?;
         println!("cargo::rustc-env=SOULSHALE_VANILLA_DATA={}", data.display());
         // For the build scripts of dependents (`soulshale-worldgen`'s density kernels).
         println!("cargo::metadata=dir={}", data.display());
