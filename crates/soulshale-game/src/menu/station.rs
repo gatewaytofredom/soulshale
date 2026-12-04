@@ -157,8 +157,14 @@ impl ContainerView<'_> {
         provided_patterns(pattern).unwrap_or_default()
     }
 
-    /// `LoomMenu.slotsChanged`.
+    /// `LoomMenu.slotsChanged` with `PREPARE_RESULT`.
     pub(super) fn loom_changed(&mut self) {
+        self.loom_update();
+        self.prepare_result();
+    }
+
+    /// `LoomMenu.slotsChanged`.
+    fn loom_update(&mut self) {
         let banner = self.station_local(0);
         let dye = self.station_local(1);
         let pattern = self.station_local(2);
@@ -230,6 +236,12 @@ impl ContainerView<'_> {
 
     /// `LoomMenu.clickMenuButton`.
     pub(super) fn loom_button(&mut self, id: i32) -> bool {
+        if !usize::try_from(id).is_ok_and(|i| i < self.menu.recipes.len()) {
+            return false;
+        }
+        let Some(id) = self.menu_select(id) else {
+            return true;
+        };
         let Some(&pattern) = usize::try_from(id)
             .ok()
             .and_then(|i| self.menu.recipes.get(i))
@@ -238,6 +250,7 @@ impl ContainerView<'_> {
         };
         self.set_selected(id);
         self.loom_setup_result(u32::try_from(pattern).unwrap_or(0));
+        self.prepare_result();
         true
     }
 
@@ -303,8 +316,14 @@ impl ContainerView<'_> {
 
     // --- Cartography table ---------------------------------------------------------------
 
-    /// `CartographyTableMenu.slotsChanged`.
+    /// `CartographyTableMenu.slotsChanged` with `PREPARE_RESULT`.
     pub(super) fn cartography_changed(&mut self) {
+        self.cartography_update();
+        self.prepare_result();
+    }
+
+    /// `CartographyTableMenu.slotsChanged`.
+    fn cartography_update(&mut self) {
         let map = self.station_local(0);
         let additional = self.station_local(1);
         let result = self.station_local(2);
