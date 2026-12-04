@@ -12,22 +12,52 @@ use std::sync::Arc;
 use serde_json::Value;
 use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
 
-#[allow(dead_code, unused_imports, clippy::all)]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::all,
+    reason = "the build script uses only part of these modules"
+)]
 #[path = "src/density/mod.rs"]
 mod density;
-#[allow(dead_code, unused_imports, clippy::all)]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::all,
+    reason = "the build script uses only part of these modules"
+)]
 #[path = "src/interval.rs"]
 mod interval;
-#[allow(dead_code, unused_imports, clippy::all)]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::all,
+    reason = "the build script uses only part of these modules"
+)]
 #[path = "src/mth.rs"]
 mod mth;
-#[allow(dead_code, unused_imports, clippy::all)]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::all,
+    reason = "the build script uses only part of these modules"
+)]
 #[path = "src/noise/mod.rs"]
 mod noise;
-#[allow(dead_code, unused_imports, clippy::all)]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::all,
+    reason = "the build script uses only part of these modules"
+)]
 #[path = "src/random.rs"]
 mod random;
-#[allow(dead_code, unused_imports, clippy::all)]
+#[allow(
+    dead_code,
+    unused_imports,
+    clippy::all,
+    reason = "the build script uses only part of these modules"
+)]
 #[path = "src/volume.rs"]
 mod volume;
 

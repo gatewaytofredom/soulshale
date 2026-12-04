@@ -488,7 +488,8 @@ fn move_self(
     current: Vec3,
     gravity: f64,
 ) -> Moved {
-    let movement = falling::collide(&level.view(), aabb, delta);
+    let solid = falling::solid_boxes(level, id, aabb, delta);
+    let movement = falling::collide(&level.view(), aabb, delta, &solid);
     let movement_length = movement.length_sqr();
     let mut new_pos = pos;
     if movement_length > 1.0e-7 || delta.length_sqr() - movement_length < 1.0e-7 {

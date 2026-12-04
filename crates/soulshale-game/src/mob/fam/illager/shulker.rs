@@ -405,30 +405,42 @@ pub fn look_control(t: &mut Tick<'_, '_>) {
     if look.cooldown > 0 {
         t.mob().look.cooldown -= 1;
         let face = opposite(st(t.mob_ref()).attach_face);
-        // `face.getRotation()` applied to south.
-        let forward = match face {
+        // `face.getRotation()` applied to south; the vectors are `Vector3f`s.
+        let forward: (f32, f32, f32) = match face {
             1 => (0.0, 0.0, 1.0),
             0 => (0.0, 0.0, -1.0),
             _ => (0.0, -1.0, 0.0),
         };
         let (ux, uy, uz) = step(face);
-        let up = (f64::from(ux), f64::from(uy), f64::from(uz));
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "small integer values, exact in f32"
+        )]
+        let up = (ux as f32, uy as f32, uz as f32);
         let right = (
             up.1 * forward.2 - up.2 * forward.1,
             up.2 * forward.0 - up.0 * forward.2,
             up.0 * forward.1 - up.1 * forward.0,
         );
         let p = t.pos();
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Vanilla computes this value as a float"
+        )]
         let out = (
-            look.wanted.x - p.x,
-            look.wanted.y - t.eye_y(),
-            look.wanted.z - p.z,
+            (look.wanted.x - p.x) as f32,
+            (look.wanted.y - t.eye_y()) as f32,
+            (look.wanted.z - p.z) as f32,
         );
-        let dot = |a: (f64, f64, f64)| a.0 * out.0 + a.1 * out.1 + a.2 * out.2;
+        // `Vector3f.dot`: JOML's `Math.fma(x, ox, Math.fma(y, oy, z * oz))` without
+        // `joml.useMathFma` multiplies and adds.
+        let dot = |a: (f32, f32, f32)| a.0 * out.0 + (a.1 * out.1 + a.2 * out.2);
         let (dr, df) = (dot(right), dot(forward));
         if dr.abs() > 1.0e-5 || df.abs() > 1.0e-5 {
+            // `(float)(Mth.atan2(-dr, df) * 180.0F / (float)Math.PI)`.
             #[allow(clippy::cast_possible_truncation)]
-            let y_rot_d = crate::mob::atan2_deg(-dr, df) as f32;
+            let y_rot_d = (soulshale_base::math::atan2(f64::from(-dr), f64::from(df)) * 180.0
+                / f64::from(std::f32::consts::PI)) as f32;
             rot.y_head_rot = rotate_towards(rot.y_head_rot, y_rot_d, look.y_max_rot_speed);
         }
         rot.x_rot = rotate_towards(rot.x_rot, 0.0, look.x_max_rot_angle);

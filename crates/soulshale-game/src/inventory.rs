@@ -752,6 +752,10 @@ impl MenuSlots for PlayerInventory {
         }
     }
 
+    fn result_container(&self, slot: usize) -> bool {
+        matches!(slot_ref(slot), Some(SlotRef::Result))
+    }
+
     fn slot_contents_changed(&mut self, slot: usize) {
         if let Some(SlotRef::Craft(_)) = slot_ref(slot) {
             self.craft_changed();

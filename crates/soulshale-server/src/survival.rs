@@ -106,7 +106,7 @@ pub(crate) struct PortalRequests {
 #[derive(Debug)]
 pub(crate) struct WorldSurvival {
     pub(crate) weather: LevelWeather,
-    /// `canHaveWeather`: sky light and no ceiling (the overworld).
+    /// `canHaveWeather` ([`crate::dimensions::Dimensions::can_have_weather`]).
     can_have_weather: bool,
     /// The overworld advances the game time.
     ticks_time: bool,
@@ -386,6 +386,7 @@ pub(crate) fn game_time_sync(level: &LevelState) -> SetTime {
 impl WorldSurvival {
     pub(crate) fn new(
         dimension: &str,
+        can_have_weather: bool,
         level: &LevelState,
         (min_y, _height): (i32, u32),
         logical_height: i32,
@@ -394,12 +395,12 @@ impl WorldSurvival {
     ) -> WorldSurvival {
         let overworld = dimension == "minecraft:overworld";
         WorldSurvival {
-            weather: if overworld {
+            weather: if can_have_weather {
                 LevelWeather::prepare(&level.weather())
             } else {
                 LevelWeather::default()
             },
-            can_have_weather: overworld,
+            can_have_weather,
             ticks_time: overworld,
             effects: Vec::new(),
             game_events: Vec::new(),
@@ -430,14 +431,21 @@ impl WorldSurvival {
     }
 
     /// `advanceWeatherCycle` and `tickTime`, at the start of the world tick when it runs.
-    pub(crate) fn tick_level(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
+    /// Every world that can have weather advances the server's shared timers with its own
+    /// level random (in Vanilla's level order when the dimensions tick one after another).
+    pub(crate) fn tick_level(
+        &mut self,
+        world: &mut soulshale_game::level::Level,
+        global: &Global,
+        dimension: &str,
+    ) {
         let (entities, _, random) = world.entity_parts();
         let level = &global.level;
         let advance = level.rules().bool(Rule::ADVANCE_WEATHER);
         self.weather_out.clear();
         if self.can_have_weather {
             if advance && global.plugins.wants(soulshale_abi::event::WEATHER_CHANGE) {
-                weather_change_event(global, random);
+                weather_change_event(global, dimension, random);
                 let mut data = level.weather();
                 self.weather
                     .advance(Some(&mut data), false, random, &mut self.weather_out);
@@ -1737,7 +1745,7 @@ fn weather_code(raining: bool, thundering: bool) -> u32 {
 /// The weather timers of `advanceWeatherCycle` with `WEATHER_CHANGE` (Bukkit's
 /// `WeatherChangeEvent` and `ThunderChangeEvent`): when the rain or thunder flips, plugins
 /// may cancel it and the old weather stays. The timers are not locked while handlers run.
-fn weather_change_event(global: &Global, random: &mut LegacyRandom) {
+fn weather_change_event(global: &Global, dimension: &str, random: &mut LegacyRandom) {
     let (old, new) = {
         let mut data = global.level.weather();
         let old = (data.raining, data.thundering);
@@ -1753,7 +1761,7 @@ fn weather_change_event(global: &Global, random: &mut LegacyRandom) {
         extra: i64::from(old_code),
         ..soulshale_game::hooks::Event::new(soulshale_abi::event::WEATHER_CHANGE)
     };
-    crate::plugins::Hooks::of(global, "minecraft:overworld").event(&mut ev);
+    crate::plugins::Hooks::of(global, dimension).event(&mut ev);
     if ev.cancelled {
         let mut data = global.level.weather();
         data.raining = old.0;

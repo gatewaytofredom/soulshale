@@ -237,11 +237,15 @@ impl ServerWorld {
                     .drain(..)
                     .map(|(event, pos, affected)| (id, event, pos, affected)),
             );
-            actions.append(&mut p.survival.world_actions);
+            actions.extend(p.survival.world_actions.drain(..).map(|a| (id, a)));
         }
         // The players' contact with blocks: trampled farmland, redstone ore stepped on.
-        for action in actions {
+        for (id, action) in actions {
             match action {
+                // `PowderSnowBlock.entityInside`: a burning player melts it only where it may
+                // interact (`mayInteract`).
+                soulshale_game::mob::WorldAction::DestroyBlock(pos, _)
+                    if !self.level.may_interact(id, pos) => {}
                 // A sculk catalyst at a player's death.
                 soulshale_game::mob::WorldAction::Level(action) => action.apply(&mut self.level),
                 other => {
@@ -904,6 +908,10 @@ impl ServerWorld {
         } else if let Some(players) = self.players.recording.checkpoint_due() {
             self.checkpoint_session_recording(ctx.global, &players);
         }
+        let protection = self.players.level_spawn_protection(ctx.global, &self.level);
+        if self.level.settings.spawn_protection != protection {
+            self.level.settings.spawn_protection = protection;
+        }
         self.players.handle_packets(
             &mut self.level,
             &self.rules,
@@ -978,7 +986,8 @@ impl ServerWorld {
             // `advanceWeatherCycle`, then `tickTime`: the overworld advances the shared game
             // time, every world runs on it. The world border moves first.
             self.level.border.tick();
-            self.survival.tick_level(&mut self.level, ctx.global);
+            self.survival
+                .tick_level(&mut self.level, ctx.global, &self.dimension);
             self.level.set_weather(self.survival.weather);
             self.level
                 .settings

@@ -673,8 +673,8 @@ impl Environment {
             monsters_burn: !night,
             bees_stay_in_hive: night || rain > 0.0,
             creaking_active: (12600..23401).contains(&day.rem_euclid(24000)),
-            thundering: thunder > 0.9,
-            raining: rain > 0.2,
+            thundering: f64::from(thunder) > 0.9,
+            raining: f64::from(rain) > 0.2,
             has_sky_light: true,
             monster_block_light_limit: 0,
             monster_light_test: (0, 7),
@@ -1336,9 +1336,6 @@ pub fn eye_height(mob: &MobData) -> f64 {
 }
 
 fn unscaled_eye_height(mob: &MobData) -> f64 {
-    if let Some(eye) = fam::undead::zombies::baby_eye_height(mob) {
-        return f64::from(eye);
-    }
     if let Some(eye) = fam::mount::camel::eye_height(mob) {
         return f64::from(eye);
     }

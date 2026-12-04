@@ -654,9 +654,13 @@ fn portal_box(swept: Aabb) -> Aabb {
     }
 }
 
-/// The blocks [`inside_portals`] reads for `swept`, in its order.
-pub fn portal_cells(swept: Aabb) -> impl Iterator<Item = BlockPos> {
-    cells(portal_box(swept))
+/// The box of blocks (min and max, inclusive) [`inside_portals`] reads for `swept`.
+pub fn portal_cells(swept: Aabb) -> (BlockPos, BlockPos) {
+    let b = portal_box(swept);
+    (
+        BlockPos::new(floor(b.min_x), floor(b.min_y), floor(b.min_z)),
+        BlockPos::new(floor(b.max_x), floor(b.max_y), floor(b.max_z)),
+    )
 }
 
 /// Whether a portal block ([`inside_portals`]) may be in the sections of `swept`'s blocks

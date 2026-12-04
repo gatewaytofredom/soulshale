@@ -168,8 +168,8 @@ fn check(state: &WatchState, clock: &Clock, hard_limit: Option<u64>, last_warnin
         let plugins = soulshale_plugin_host::crash::record_crash();
         if !plugins.is_empty() {
             log::error!(
-                "The hang is attributed to plugin(s) {}; with plugins.safe-mode-after-crash \
-                 they are skipped at the next start",
+                "The hang is attributed to plugin(s) {}; the server will not start again \
+                 until they are fixed or removed (or plugins.skip-crashed = true skips them)",
                 plugins.join(", ")
             );
         }

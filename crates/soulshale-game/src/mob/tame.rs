@@ -579,7 +579,6 @@ fn shear_equipment(
     let Some((slot, stack, sound)) = found else {
         return false;
     };
-    let kind = m.kind;
     let sheared = crate::advancements::trigger::TriggerKind::PLAYER_SHEARED_EQUIPMENT;
     let award = crate::advancements::view::listens(ents, player, sheared).then(|| stack.clone());
     super::animal::hurt_held(ents, env, player, hand, 1);
@@ -593,13 +592,25 @@ fn shear_equipment(
     let event = crate::level::game_event::events().shear;
     super::animal::entity_game_event(ents, env, target, event, Some(player));
     if let Some(pos) = ents.store.get(target).map(|e| e.pos()) {
-        // `getAttachments().getAverage(PASSENGER)`: the type's passenger points, unrotated.
-        let offset = match kind {
-            Kind::Wolf => Vec3::new(0.0, 0.818_75, -0.0625),
-            Kind::Llama | Kind::TraderLlama => Vec3::new(0.0, 1.37, -0.3),
-            Kind::Camel | Kind::CamelHusk | Kind::Strider => Vec3::new(0.0, f64::from(height), 0.0),
-            _ => Vec3::new(0.0, crate::riding::mob_passenger_height(kind, height), 0.0),
-        };
+        // `getAttachments().getAverage(PASSENGER)`: the points of the dimensions, unrotated.
+        let offset = ents.mob(target).map_or(Vec3::ZERO, |m| {
+            let info = m.kind.type_id().info();
+            let count = match (&info.baby, m.baby) {
+                (Some(b), true) => b.passenger_attachments.len(),
+                _ => info.passenger_attachments.len(),
+            }
+            .max(1);
+            let mut sum = Vec3::ZERO;
+            for i in 0..count {
+                sum = sum + crate::riding::mob_passenger_point(m, i, height);
+            }
+            #[allow(
+                clippy::cast_precision_loss,
+                reason = "small integer values, exact in f32"
+            )]
+            let inv = f64::from(1.0_f32 / count as f32);
+            sum * inv
+        });
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(crate::survival::Effect::DropItem {
             random: item_random,

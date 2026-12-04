@@ -1112,6 +1112,39 @@ pub fn read_auth_input(body: &[u8], v: &Version) -> Result<AuthInput> {
 /// Writes `player_auth_input` (test client): movement and block actions, no other optional
 /// parts.
 pub fn write_auth_input(i: &AuthInput, v: &Version, blocks: &[(i32, [i32; 3], i32)]) -> Vec<u8> {
+    write_auth_input_with(i, v, blocks, None)
+}
+
+/// A block use of the test client: action, position, face, hotbar slot, click position and the
+/// Bedrock block the client sees.
+pub type UseItemData = (u32, [i32; 3], u8, i32, [f32; 3], u32);
+
+/// Encodes the use item data of a transaction (read by `read_use_item`).
+pub fn write_use_item(out: &mut Vec<u8>, v: &Version, data: UseItemData) {
+    let (action, pos, face, hotbar, click, block) = data;
+    io::write_vari32(out, i32::try_from(action).unwrap_or(0));
+    out.push(1); // trigger: player input
+    io::write_block_pos(out, pos);
+    out.push(face);
+    io::write_vari32(out, hotbar);
+    if !v.before_26_50() {
+        out.push(0); // main hand
+    }
+    out.extend_from_slice(&[0; 8]); // held item (not checked)
+    io::write_vec3(out, [0.0; 3]);
+    io::write_vec3(out, click);
+    io::write_varu32(out, block);
+    out.push(0);
+    out.push(0);
+}
+
+/// Encodes `player_auth_input` with block actions and an item interaction (test client).
+pub fn write_auth_input_with(
+    i: &AuthInput,
+    v: &Version,
+    blocks: &[(i32, [i32; 3], i32)],
+    interaction: Option<UseItemData>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&i.pitch.to_le_bytes());
     out.extend_from_slice(&i.yaw.to_le_bytes());
@@ -1134,7 +1167,16 @@ pub fn write_auth_input(i: &AuthInput, v: &Version, blocks: &[(i32, [i32; 3], i3
     out.extend_from_slice(&[0; 8]);
     io::write_varu64(&mut out, i.tick);
     io::write_vec3(&mut out, i.delta);
-    write_optional_flag(&mut out, false, v); // item interaction
+    write_optional_flag(&mut out, interaction.is_some(), v);
+    if let Some(data) = interaction {
+        io::write_vari32(&mut out, 0); // legacy request id
+        out.push(0); // no legacy slots
+        if v.before_26_50() {
+            write_optional_flag(&mut out, true, v);
+        }
+        io::write_varu32(&mut out, 0); // no inventory actions
+        write_use_item(&mut out, v, data);
+    }
     write_optional_flag(&mut out, false, v); // item stack request
     write_optional_flag(&mut out, !blocks.is_empty(), v);
     if !blocks.is_empty() {
@@ -1775,6 +1817,8 @@ pub enum Transaction {
         face: i32,
         hotbar: i32,
         click: [f32; 3],
+        /// Bedrock runtime id of the block as the client sees it.
+        block: u32,
     },
     /// Interact (0) with or attack (1) an entity.
     UseItemOnEntity {
@@ -1833,7 +1877,7 @@ fn read_use_item(r: &mut Reader<'_>, v: &Version) -> Result<Transaction> {
     crate::items::read_instance(r)?;
     let _player = r.vec3()?;
     let click = r.vec3()?;
-    let _block = r.varu32()?;
+    let block = r.varu32()?;
     let _prediction = r.u8()?;
     let _cooldown = r.u8()?;
     if !click.iter().all(|v| v.is_finite()) {
@@ -1845,6 +1889,7 @@ fn read_use_item(r: &mut Reader<'_>, v: &Version) -> Result<Transaction> {
         face,
         hotbar,
         click,
+        block,
     })
 }
 

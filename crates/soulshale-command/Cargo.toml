@@ -23,6 +23,25 @@ missing_debug_implementations = "warn"
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"
+# Clean code (#502). `cargo xtask lints` runs clippy and holds every warning against the committed
+# baseline `lint-baseline.toml`: existing debt may only shrink, new warnings fail the check.
+# Crash points: a server must keep running (tests are exempt, see clippy.toml).
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Every `allow` names its reason.
+allow_attributes_without_reason = "warn"
+# Pedantic, curated: the few lints below are off because they are noise for this code base.
+pedantic = { level = "warn", priority = -1 }
+# `#[must_use]` on every pure function adds clutter without catching real mistakes.
+must_use_candidate = "allow"
+# Internal crates document their errors and panics where it matters, not on every function.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# Names like `chunk::ChunkSection` are the clearer ones in this code base.
+module_name_repetitions = "allow"
+# Constants are written exactly like in Vanilla's source, so they can be compared at a glance.
+unreadable_literal = "allow"
 unwrap_used = "deny"
 expect_used = "deny"
 indexing_slicing = "deny"

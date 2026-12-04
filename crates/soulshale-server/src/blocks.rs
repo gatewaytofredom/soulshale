@@ -734,6 +734,7 @@ pub struct ItemSettings {
 #[derive(Debug, Default)]
 pub struct ItemScratch {
     boxes: Vec<soulshale_base::Aabb>,
+    solid: Vec<soulshale_base::Aabb>,
     near: Vec<EntityId>,
     gone: Vec<EntityId>,
 }
@@ -765,6 +766,7 @@ pub fn tick_item(
         soulshale_game::mob::living::fluid_currents(level, fire.facts, aabb, eye)
     };
     scratch.gone.clear();
+    item_entity::solid_boxes(entities, id, &mut scratch.solid);
     let Entities { store, items, .. } = entities;
     let Some(entity) = store.get(id) else {
         return burn;
@@ -811,6 +813,7 @@ pub fn tick_item(
     let ticked = item_entity::tick(
         data,
         input,
+        &scratch.solid,
         &view,
         &fluids,
         fire,

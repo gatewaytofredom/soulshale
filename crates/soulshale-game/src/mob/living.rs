@@ -523,12 +523,9 @@ pub fn fluid_currents(
         })
     });
     if dry {
-        level.chunks.note_reads(
-            (x0..=x1).flat_map(|x| {
-                (y0..=y1).flat_map(move |y| (z0..=z1).map(move |z| BlockPos::new(x, y, z)))
-            }),
-            false,
-        );
+        level
+            .chunks
+            .note_box_reads(BlockPos::new(x0, y0, z0), BlockPos::new(x1, y1, z1), false);
         return (contact, currents);
     }
     let (eye_x, eye_z) = (floor(eye.x), floor(eye.z));
@@ -765,6 +762,12 @@ pub(crate) fn fluid_jump_threshold(t: &Tick<'_, '_>) -> f64 {
 
 /// `LivingEntity.aiStep` with `Mob.aiStep`'s additions.
 fn ai_step(t: &mut Tick<'_, '_>) {
+    // `EnderDragon.aiStep` replaces `LivingEntity.aiStep` entirely: no tiny-velocity cut-off,
+    // no input decay, no equipment tick.
+    if t.mob_ref().kind == super::Kind::EnderDragon {
+        super::boss::ai_step_override(t);
+        return;
+    }
     // The kind's `aiStep` override before it calls `super.aiStep()`.
     if t.mob_ref().kind.family() != super::Family::Classic {
         super::fam::ai_step_start(t);
@@ -1563,7 +1566,16 @@ fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     let aabb = t.aabb();
     let on_lava = t.mob_ref().nav.stands_on_lava;
     let snow = snow_collision(t.mob_ref(), aabb);
-    let movement = physics::collide_in_context(
+    // `getEntityCollisions(this, box.expandTowards(movement).expandTowards(0, maxUpStep, 0))`.
+    let mut solid = Vec::new();
+    crate::block::piston::solid_entity_boxes(
+        t.ents,
+        t.id,
+        aabb.expand_towards(delta.x, delta.y, delta.z)
+            .expand_towards(0.0, f64::from(step), 0.0),
+        &mut solid,
+    );
+    let movement = physics::collide_with_entities(
         &t.level.view(),
         aabb,
         delta,
@@ -1573,6 +1585,7 @@ fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
         on_lava,
         snow,
         true,
+        &solid,
     );
     let length = movement.length_sqr();
     if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {

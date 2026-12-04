@@ -1084,6 +1084,22 @@ fn send_changes(
     let seen_by = entry.seen_by.as_slice();
     let sync = &mut entry.sync;
     let mut spans = Spans::default();
+    if flags.contains(EntityFlags::POSITION_SYNC) {
+        // `syncPacketPositionCodec(x, y, z)` and `ClientboundEntityPositionSyncPacket.of` to the
+        // tracking players, whether or not the update interval sends this tick.
+        let pos = core.pos[row];
+        let rot = core.rot[row];
+        let span = spans.seen(out, seen_by);
+        let update = EntityUpdate::Sync {
+            pos,
+            velocity: core.velocity[row],
+            y_rot: rot.y_rot,
+            x_rot: rot.x_rot,
+            on_ground: flags.contains(EntityFlags::ON_GROUND),
+        };
+        out.push(id, network_id, update, span);
+        sync.base = pos;
+    }
     let mut broadcast = |out: &mut TrackerOutput, update: EntityUpdate| {
         let span = spans.moves(out, seen_by, movers);
         out.push(id, network_id, update, span);
@@ -1460,5 +1476,63 @@ mod tests {
             assert!(!a.messages.is_empty(), "round {round} sends nothing");
             assert_eq!(format!("{a:?}"), format!("{b:?}"), "round {round}");
         }
+    }
+
+    /// `EntityFlags::POSITION_SYNC` sends the absolute position to the viewers on a tick the
+    /// update interval skips, and later moves are relative to it.
+    #[test]
+    fn position_sync_flag_sends_absolute_position() {
+        let settings =
+            TrackerSettings::new(4, 100, &WorldRules::for_profile(Profile::Vanilla).tracking);
+        let mut store = EntityStore::new();
+        let viewer = NewEntity::new(ids::PLAYER, NetworkId(1), 1, Vec3::new(0.0, 64.0, 0.0));
+        let viewer = store.spawn(viewer, |_| 1);
+        let ghast = NewEntity::new(ids::HAPPY_GHAST, NetworkId(2), 2, Vec3::new(3.0, 70.0, 3.0));
+        let ghast = store.spawn(ghast, |_| 2);
+        let mut tracker = ChunkTracker::new(settings);
+        let viewers = [Viewer {
+            entity: viewer,
+            view_center: ChunkPos::new(0, 0),
+            view_distance: 4,
+            sent_radius: 4,
+        }];
+        let pending = |_: EntityId, _: ChunkPos| false;
+        let mut run = |store: &EntityStore| {
+            let mut out = TrackerOutput::default();
+            let input = TrackerInput {
+                entities: store,
+                viewers: &viewers,
+                chunk_pending: &pending,
+                moved_viewers: &[],
+                update_scale: 1,
+                threads: 1,
+                fork: &inline_fork,
+            };
+            tracker.update(&input, &mut out);
+            out.messages()
+                .iter()
+                .filter(|m| m.entity == ghast)
+                .map(|m| m.update)
+                .collect::<Vec<_>>()
+        };
+        assert!(matches!(run(&store)[..], [EntityUpdate::Spawn { .. }, ..]));
+        run(&store);
+        let moved = Vec3::new(3.0, 70.5, 3.0);
+        if let Some(mut e) = store.get_mut(ghast) {
+            e.set_pos(moved);
+            e.set_flags(EntityFlags::POSITION_SYNC, true);
+        }
+        let sent = run(&store);
+        assert!(
+            sent.iter()
+                .any(|u| matches!(u, EntityUpdate::Sync { pos, .. } if *pos == moved)),
+            "{sent:?}"
+        );
+        store.clear_sync_flags();
+        let sent = run(&store);
+        assert!(
+            !sent.iter().any(|u| matches!(u, EntityUpdate::Sync { .. })),
+            "{sent:?}"
+        );
     }
 }

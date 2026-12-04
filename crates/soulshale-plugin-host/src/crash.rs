@@ -1,10 +1,10 @@
-//! Crash attribution and safe mode.
+//! Crash attribution.
 //!
 //! Around every call into a plugin the host records the plugin in a per-thread slot. The
 //! watchdog lists the slots of hanging threads; a fatal signal (segfault, abort) and a
 //! watchdog kill append the plugins active at that moment to `plugins/.crashed`. At the next
-//! start, with `plugins.safe-mode-after-crash`, a plugin listed there is skipped as long as its
-//! library is the same build (same SHA-256).
+//! start a plugin listed there with the same build (same SHA-256) stops the server with an
+//! error naming it, or is skipped with `plugins.skip-crashed`.
 
 use soulshale_abi as abi;
 use std::cell::{Cell, RefCell};
@@ -213,6 +213,24 @@ pub(crate) fn read_crashed(plugins_dir: &Path) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// The start error for plugins that crashed the server at the last run: names them and what
+/// the operator can do.
+pub(crate) fn refusal(plugins_dir: &Path, ids: &[&str]) -> String {
+    let file = plugins_dir.join(CRASH_FILE);
+    let (subject, it) = match ids {
+        [id] => (format!("Plugin {id}"), "it"),
+        _ => (format!("Plugins {}", ids.join(", ")), "them"),
+    };
+    format!(
+        "{subject} crashed the server at the last run (recorded in {file}), so the server does \
+         not start. Update or fix {it} (a changed library is loaded again), remove {it} from \
+         {dir}, delete {file} to try again, or set plugins.skip-crashed = true to start \
+         without {it}.",
+        file = file.display(),
+        dir = plugins_dir.display(),
+    )
 }
 
 /// Rewrites the crash file with `entries` (deletes it when empty).

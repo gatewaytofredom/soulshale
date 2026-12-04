@@ -497,6 +497,14 @@ pub fn player_attack(
     if attacker == target || !is_attackable(ents, target) {
         return;
     }
+    // `ArmorStand.skipAttackInteraction`: no hit where the player may not interact (spawn
+    // protection, outside the world border).
+    if ents.store.get(target).is_some_and(|e| {
+        e.kind() == soulshale_data::entity::ids::ARMOR_STAND
+            && !level.may_interact(attacker, player::block_pos(e.pos()))
+    }) {
+        return;
+    }
     let Some(e) = ents.store.get(attacker) else {
         return;
     };

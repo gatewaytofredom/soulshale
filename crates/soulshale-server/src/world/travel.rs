@@ -915,6 +915,9 @@ impl ServerWorld {
 
     /// `removePlayerImmediately`: the player entity leaves; its data travels.
     fn take_player(&mut self, id: EntityId, route: Route) -> Option<Traveller> {
+        // `Player.remove`: the open menu closes (`doCloseContainer`) before the player leaves,
+        // so it is never checked against the other world.
+        soulshale_game::menu::container::close_for(&mut self.level, id);
         // Out of bed before leaving the world.
         soulshale_game::survival::sleep::stop_sleep_in_bed(
             &mut self.level,

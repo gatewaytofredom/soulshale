@@ -14,7 +14,7 @@
    24
   ]
  ],
- "ticks": 90,
+ "ticks": 200,
  "rules": {
   "spawn_monsters": "false",
   "mob_griefing": "false"
