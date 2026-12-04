@@ -41,6 +41,7 @@ soulshale-world = { path = "crates/soulshale-world", version = "0.1.0-beta.6" }
 soulshale-worldgen = { path = "crates/soulshale-worldgen", version = "0.1.0-beta.6" }
 
 # External crates.
+arc-swap = "1.7"
 bumpalo = { version = "3.20", features = ["collections"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 libc = "0.2"

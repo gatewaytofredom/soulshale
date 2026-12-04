@@ -1627,17 +1627,6 @@ impl Plugin {
     }
 }
 
-/// An event subscription.
-#[derive(Clone, Debug)]
-pub(crate) struct Subscriber {
-    pub(crate) plugin: u32,
-    pub(crate) priority: i32,
-    /// [`abi::subscribe_flag`] bits.
-    pub(crate) flags: u32,
-    pub(crate) callback: abi::EventFn,
-    pub(crate) user: SendPtr,
-}
-
 /// A service a plugin offers to others.
 #[derive(Debug)]
 pub(crate) struct Service {
