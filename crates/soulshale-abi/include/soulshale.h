@@ -6524,7 +6524,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 2
+#define SS_WORLDS_MINOR 3
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -6639,6 +6639,34 @@ struct SsWorlds {
      * of day and the weather).
      */
     SsStatus (*sky_darken)(SsContext *ctx, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. The world's view distance in chunks (`World.getViewDistance`): its
+     * configured one or the last a plugin set; memory pressure
+     * (`performance.overload.memory-percent`) may send less for a while.
+     * `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's view distance in chunks, `distance_limits::MIN` to
+     * `distance_limits::MAX` (`World.setViewDistance`): the players' chunks follow in
+     * the world's next tick and their clients learn it. `status::INVALID_ARGUMENT`
+     * outside the limits, `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*set_view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
+    /**
+     * Since 2.3. The world's simulation distance in chunks (`World.getSimulationDistance`):
+     * its configured one or the last a plugin set; the overload regulator
+     * (`performance.overload`) may tick less for a while. `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's simulation distance in chunks, `distance_limits::MIN`
+     * to `distance_limits::MAX` (`World.setSimulationDistance`), in the world's next
+     * tick. `status::INVALID_ARGUMENT` outside the limits, `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*set_simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
 };
 
 /**
@@ -8284,6 +8312,12 @@ struct SsMaps {
  * How `strike_lightning` strikes. Since 2.1.
  */
 #define SS_LIGHTNING_FLAG_VISUAL_ONLY 1u
+
+/**
+ * Limits of `set_view_distance` and `set_simulation_distance` in chunks. Since 2.3.
+ */
+#define SS_DISTANCE_LIMITS_MIN 2
+#define SS_DISTANCE_LIMITS_MAX 32
 
 /**
  * Limits of the physics queries.
