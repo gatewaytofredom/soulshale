@@ -148,6 +148,10 @@ typedef struct SsChunkSection SsChunkSection;
 typedef struct SsChunkData SsChunkData;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsRecipeChoice SsRecipeChoice;
+typedef struct SsRecipeIngredient SsRecipeIngredient;
+typedef struct SsPatternKey SsPatternKey;
+typedef struct SsRecipe SsRecipe;
 typedef struct SsTaskSpec SsTaskSpec;
 typedef struct SsPacketSpec SsPacketSpec;
 typedef struct SsPacketOut SsPacketOut;
@@ -176,6 +180,7 @@ typedef struct SsBlocks SsBlocks;
 typedef struct SsChunks SsChunks;
 typedef struct SsItems SsItems;
 typedef struct SsInventories SsInventories;
+typedef struct SsRecipes SsRecipes;
 typedef struct SsScheduler SsScheduler;
 typedef struct SsNetwork SsNetwork;
 typedef struct SsSlots SsSlots;
@@ -401,7 +406,16 @@ typedef struct SsItems_HostedPlugin { const SsHostedPlugin *ptr; size_t len; } S
 typedef struct SsItems_ItemStack { const SsItemStack *ptr; size_t len; } SsItems_ItemStack;
 
 /** An array the caller passes. */
+typedef struct SsItems_PatternKey { const SsPatternKey *ptr; size_t len; } SsItems_PatternKey;
+
+/** An array the caller passes. */
 typedef struct SsItems_PlayerMove { const SsPlayerMove *ptr; size_t len; } SsItems_PlayerMove;
+
+/** An array the caller passes. */
+typedef struct SsItems_RecipeChoice { const SsRecipeChoice *ptr; size_t len; } SsItems_RecipeChoice;
+
+/** An array the caller passes. */
+typedef struct SsItems_RecipeIngredient { const SsRecipeIngredient *ptr; size_t len; } SsItems_RecipeIngredient;
 
 /** An array the caller passes. */
 typedef struct SsItems_SlotItem { const SsSlotItem *ptr; size_t len; } SsItems_SlotItem;
@@ -453,6 +467,9 @@ typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_Recipe { uint32_t size; void *state; void (*push)(void *state, const SsRecipe *item); } SsListSink_Recipe;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Str { uint32_t size; void *state; void (*push)(void *state, const SsStr *item); } SsListSink_Str;
@@ -4235,6 +4252,102 @@ struct SsMenuSpec {
 };
 
 /**
+ * One item or item tag an ingredient accepts.
+ */
+struct SsRecipeChoice {
+    /**
+     * One of `choice_kind`.
+     */
+    uint32_t kind;
+    /**
+     * The item or tag id.
+     */
+    SsStr key;
+};
+
+/**
+ * An ingredient: any of its choices (one tag, or items).
+ */
+struct SsRecipeIngredient {
+    /**
+     * The choices.
+     */
+    SsItems_RecipeChoice choices;
+};
+
+/**
+ * A symbol of a shaped recipe's pattern with its ingredient.
+ */
+struct SsPatternKey {
+    /**
+     * The symbol, a Unicode code point.
+     */
+    uint32_t symbol;
+    /**
+     * The ingredient.
+     */
+    SsRecipeIngredient ingredient;
+};
+
+/**
+ * A recipe (`add`, `info`). The fields a type does not use are empty or zero.
+ */
+struct SsRecipe {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id, `namespace:path`; a plugin's recipes have its id as namespace.
+     */
+    SsStr key;
+    /**
+     * One of `recipe_type`.
+     */
+    uint32_t recipe_type;
+    /**
+     * One of `recipe_category`.
+     */
+    uint32_t category;
+    /**
+     * The recipe book group; empty for none.
+     */
+    SsStr group;
+    /**
+     * The result (the host copies it).
+     */
+    SsItemStack result;
+    /**
+     * The rows of a shaped recipe, at most 3 of at most 3 symbols (space: empty).
+     */
+    SsItems_Str pattern;
+    /**
+     * The symbols of a shaped recipe's pattern.
+     */
+    SsItems_PatternKey keys;
+    /**
+     * The ingredients of the other types, in the order `recipe_type` gives.
+     */
+    SsItems_RecipeIngredient ingredients;
+    /**
+     * Experience of a cooking recipe.
+     */
+    float experience;
+    /**
+     * Ticks of a cooking recipe.
+     */
+    int32_t cooking_time;
+    /**
+     * The toast when a player discovers it.
+     */
+    SsBool show_notification;
+    /**
+     * The trim pattern of a smithing trim recipe, e.g. `minecraft:coast`.
+     */
+    SsStr trim_pattern;
+};
+
+/**
  * A task to schedule.
  */
 struct SsTaskSpec {
@@ -5752,6 +5865,49 @@ struct SsInventories {
 };
 
 /**
+ * Recipes of the data packs and of plugins. Plugin recipes go through the same recipe
+ * manager; after a change every player gets the recipes and the recipe book again
+ * (changes are applied together at the next tick). A plugin's recipes go when it is
+ * disabled. From any thread.
+ */
+#define SS_RECIPES_NAME "soulshale.recipes"
+#define SS_RECIPES_MAJOR 2
+#define SS_RECIPES_MINOR 0
+struct SsRecipes {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The ids of all loaded recipes.
+     */
+    SsStatus (*list)(SsPluginId plugin, const SsListSink_Str *out);
+    /**
+     * A recipe (one element); `status::NOT_FOUND` for an unknown id. Special recipes
+     * report `recipe_type::UNKNOWN` with their result only.
+     */
+    SsStatus (*info)(SsPluginId plugin, SsStr key, const SsListSink_Recipe *out);
+    /**
+     * Adds a recipe of the plugin (a key without a namespace gets the plugin's id); false
+     * when a recipe of that id exists. `status::INVALID_ARGUMENT` for a recipe the
+     * recipe manager rejects.
+     */
+    SsStatus (*add)(SsPluginId plugin, const SsRecipe *recipe, SsBool *out);
+    /**
+     * Removes a recipe a plugin added; false when there is none of that id.
+     */
+    SsStatus (*remove)(SsPluginId plugin, SsStr key, SsBool *out);
+    /**
+     * Discovers (non-zero) or forgets a recipe for a player, as `/recipe give` and
+     * `/recipe take`; false when it changed nothing.
+     */
+    SsStatus (*discover)(SsContext *ctx, SsUuid player, SsStr key, SsBool discovered, SsBool *out);
+    /**
+     * The ids of the recipes a player has discovered.
+     */
+    SsStatus (*discovered)(SsContext *ctx, SsUuid player, const SsListSink_Str *out);
+};
+
+/**
  * Tasks on owners.
  */
 #define SS_SCHEDULER_NAME "soulshale.scheduler"
@@ -6770,6 +6926,39 @@ struct SsBedrock {
  */
 #define SS_BATCH_FLAG_LOAD 1u
 #define SS_BATCH_FLAG_UPDATE 2u
+
+/**
+ * Recipe types, as the recipe files name them.
+ */
+#define SS_RECIPE_TYPE_UNKNOWN 0u
+#define SS_RECIPE_TYPE_SHAPED 1u
+#define SS_RECIPE_TYPE_SHAPELESS 2u
+#define SS_RECIPE_TYPE_TRANSMUTE 3u
+#define SS_RECIPE_TYPE_SMELTING 4u
+#define SS_RECIPE_TYPE_BLASTING 5u
+#define SS_RECIPE_TYPE_SMOKING 6u
+#define SS_RECIPE_TYPE_CAMPFIRE_COOKING 7u
+#define SS_RECIPE_TYPE_STONECUTTING 8u
+#define SS_RECIPE_TYPE_SMITHING_TRANSFORM 9u
+#define SS_RECIPE_TYPE_SMITHING_TRIM 10u
+
+/**
+ * Recipe book categories, as the recipe files name them.
+ */
+#define SS_RECIPE_CATEGORY_UNKNOWN 0u
+#define SS_RECIPE_CATEGORY_BUILDING 1u
+#define SS_RECIPE_CATEGORY_REDSTONE 2u
+#define SS_RECIPE_CATEGORY_EQUIPMENT 3u
+#define SS_RECIPE_CATEGORY_MISC 4u
+#define SS_RECIPE_CATEGORY_FOOD 5u
+#define SS_RECIPE_CATEGORY_BLOCKS 6u
+
+/**
+ * What a `RecipeChoice` names.
+ */
+#define SS_CHOICE_KIND_UNKNOWN 0u
+#define SS_CHOICE_KIND_ITEM 1u
+#define SS_CHOICE_KIND_TAG 2u
 
 /**
  * Protocol states of packets.

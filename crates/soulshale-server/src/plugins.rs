@@ -53,6 +53,7 @@ mod physics;
 mod player_props;
 mod players;
 mod populators;
+mod recipes;
 mod scheduler;
 mod scoreboard;
 mod server;

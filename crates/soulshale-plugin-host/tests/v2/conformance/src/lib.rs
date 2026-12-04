@@ -280,6 +280,21 @@ mod bossbars {
     }
 }
 
+mod recipes {
+    use super::*;
+    use soulshale_abi::v2::recipes::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_recipes!(call_all { root, plugin, ctx, out; });
+    }
+}
+
 mod server {
     use super::*;
     use soulshale_abi::v2::server::*;
@@ -498,6 +513,7 @@ fn run(phase: &str, ctx: Ctx) {
     chunks::call(root, plugin, ctx, &mut out);
     items::call(root, plugin, ctx, &mut out);
     inventories::call(root, plugin, ctx, &mut out);
+    recipes::call(root, plugin, ctx, &mut out);
     scheduler::call(root, plugin, ctx, &mut out);
     network::call(root, plugin, ctx, &mut out);
     slots::call(root, plugin, ctx, &mut out);

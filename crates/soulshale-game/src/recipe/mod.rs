@@ -20,6 +20,10 @@
 pub mod book;
 mod fuel;
 pub mod place;
+mod remainder;
+mod runtime;
+
+pub use remainder::{crafting_remainder, default_remainders};
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -406,6 +410,8 @@ pub struct Recipes {
     pub broken: Vec<String>,
     /// The recipe book displays.
     pub book: book::Book,
+    /// Group, category and notification of every loaded recipe, by id.
+    pub info: HashMap<String, book::RecipeInfo>,
     /// The `smithing_template`, `smithing_base` and `smithing_addition` property sets.
     smithing_sets: (Vec<u16>, Vec<u16>, Vec<u16>),
     /// Fuels of normal furnaces by item id.
@@ -434,37 +440,13 @@ pub fn read_resolvable(
     }
 }
 
-/// Items whose crafting leaves something behind (`Item.Properties.craftRemainder`).
-pub fn crafting_remainder(item: u16) -> Option<u16> {
-    use soulshale_data::item::ids;
-    let i = soulshale_data::item::ItemId(item);
-    if i == ids::WATER_BUCKET || i == ids::LAVA_BUCKET || i == ids::MILK_BUCKET {
-        Some(ids::BUCKET.0)
-    } else if i == ids::DRAGON_BREATH || i == ids::HONEY_BOTTLE {
-        Some(ids::GLASS_BOTTLE.0)
-    } else {
-        None
-    }
-}
-
-/// `CraftingRecipe.defaultCraftingReminder`: the crafting remainder of every input stack.
-pub fn default_remainders(input: &CraftingInput) -> Vec<ItemStack> {
-    input
-        .items
-        .iter()
-        .map(|s| {
-            if s.is_empty() {
-                return ItemStack::EMPTY;
-            }
-            crafting_remainder(s.item).map_or(ItemStack::EMPTY, |r| ItemStack::new(r, 1))
-        })
-        .collect()
-}
-
 impl Recipes {
-    /// Loads every recipe of the packs in `roots` (later packs override earlier ones).
-    /// `tag` resolves an item tag id (without `#`) to item ids.
-    pub fn load(roots: &[PathBuf], tag: &dyn Fn(&str) -> Vec<u16>) -> Recipes {
+    /// [`Recipes::load`] with plugin recipes (id and recipe file JSON) after the packs'.
+    pub fn load_with(
+        roots: &[PathBuf],
+        tag: &dyn Fn(&str) -> Vec<u16>,
+        extra: &[(String, Value)],
+    ) -> Recipes {
         let mut recipe_files = BTreeMap::new();
         let mut int_files = BTreeMap::new();
         let mut float_files = BTreeMap::new();
@@ -512,6 +494,7 @@ impl Recipes {
                 }
             })
             .collect();
+        runtime::add_extra(&mut parsed, extra);
         // `Identifier.compareTo`: path first, then namespace.
         parsed.sort_by(|(a, _), (b, _)| {
             let split = |s: &str| {
@@ -534,6 +517,7 @@ impl Recipes {
         }
         recipes.crafting.shrink_to_fit();
         recipes.book = book::Book::build(&recipes, &info);
+        recipes.info = info;
         if unsupported > 0 {
             log::warn!("{unsupported} recipes could not be loaded");
         }

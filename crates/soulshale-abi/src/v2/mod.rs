@@ -74,6 +74,7 @@ pub mod items;
 pub mod lifecycle;
 pub mod network;
 pub mod players;
+pub mod recipes;
 pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
@@ -636,6 +637,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("chunks", &chunks::LAYOUT),
     ("items", &items::LAYOUT),
     ("inventories", &inventories::LAYOUT),
+    ("recipes", &recipes::LAYOUT),
     ("scheduler", &scheduler::LAYOUT),
     ("network", &network::LAYOUT),
     ("slots", &slots::LAYOUT),

@@ -29,16 +29,16 @@ pub use item_use::adventure_allows;
 pub(crate) use item_use::flush_equips;
 
 /// Static gameplay data the handlers read: tool rules, loot tables and enchantment ids.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct GameData {
     /// Tool rules with resolved tags.
     pub tools: ToolTable,
     /// Block loot tables.
-    pub loot: LootTables,
+    pub loot: std::sync::Arc<LootTables>,
     /// `minecraft:enchantment` ids by name.
     pub enchantments: HashMap<String, u32>,
     /// Item tags: tag id → item ids.
-    pub item_tags: HashMap<String, Vec<u16>>,
+    pub item_tags: std::sync::Arc<HashMap<String, Vec<u16>>>,
     /// Entity type tags: tag id → entity type ids.
     pub entity_tags: HashMap<String, Vec<u16>>,
     /// The combat effects of the enchantments, by registry id.
@@ -48,9 +48,9 @@ pub struct GameData {
     /// Block tags: tag id → sorted block ids.
     pub block_tags: std::sync::Arc<HashMap<String, Vec<u16>>>,
     /// Recipes.
-    pub recipes: crate::recipe::Recipes,
+    pub recipes: std::sync::Arc<crate::recipe::Recipes>,
     /// Enchantment data.
-    pub enchanting: crate::enchant::Enchanting,
+    pub enchanting: std::sync::Arc<crate::enchant::Enchanting>,
     /// The `minecraft:trial_spawner` registry.
     pub trial_spawner_configs: crate::block::trial_spawner::TrialConfigs,
     /// The `minecraft:block_transformer` registry.
@@ -58,7 +58,7 @@ pub struct GameData {
     /// The `minecraft:banner_pattern` registry.
     pub banner_patterns: crate::menu::BannerPatterns,
     /// The tags of the registries: registry → tag id (without `#`) → entry ids in tag order.
-    pub registry_tags: HashMap<String, HashMap<String, Vec<u32>>>,
+    pub registry_tags: std::sync::Arc<HashMap<String, HashMap<String, Vec<u32>>>>,
     /// The `minecraft:instrument` registry, by id.
     pub instruments: Vec<super::items::Instrument>,
     /// The `minecraft:painting_variant` registry: width and height by id.
@@ -66,18 +66,18 @@ pub struct GameData {
     /// The `minecraft:context_int_provider` registry (compostable layers).
     pub compostables: HashMap<String, crate::block::composter::IntProvider>,
     /// The `minecraft:villager_trade` and `minecraft:trade_set` registries.
-    pub trades: crate::trading::data::TradeData,
+    pub trades: std::sync::Arc<crate::trading::data::TradeData>,
     /// The `minecraft:jukebox_song` registry, by registry id.
     pub jukebox_songs: Vec<crate::block::jukebox::JukeboxSong>,
     /// The mob variant and sound variant registries.
-    pub variants: crate::mob::variants::Variants,
+    pub variants: std::sync::Arc<crate::mob::variants::Variants>,
     /// The entity type tags ticking code tests, as bits per entity type.
     pub entity_tag_bits: crate::entity_tags::EntityTagBits,
     /// The block tags of placement and shape updates, as bit sets by
     /// [`crate::block::place::tags::Tag`] index (empty without data packs).
     pub place_tags: crate::block::place::tags::PlaceTags,
     /// The float environment attributes of the dimension types, biomes and timelines.
-    pub environment: crate::environment::EnvironmentAttributes,
+    pub environment: std::sync::Arc<crate::environment::EnvironmentAttributes>,
 }
 
 impl crate::predicate::EntityTags for GameData {

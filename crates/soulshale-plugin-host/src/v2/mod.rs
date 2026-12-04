@@ -34,6 +34,7 @@ pub mod lifecycle;
 pub mod network;
 pub mod persistent;
 pub mod players;
+pub mod recipes;
 pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
@@ -54,6 +55,7 @@ pub use inventories::{InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
+pub use recipes::{RecipesGlobal, RecipesRead, RecipesWrite};
 pub use scheduler::SchedulerGlobal;
 pub use scoreboard::ScoreboardGlobal;
 pub use server::ServerGlobal;
@@ -225,20 +227,20 @@ super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
         CommandsGlobal, DataGlobal, HostingGlobal, ItemsGlobal, NetworkGlobal, PlayersGlobal,
-        SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
+        RecipesGlobal, SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
     WorldRead: Owned, AiRead, BlocksRead, ChunksRead, EntitiesRead, InventoriesRead,
-        PlayersRead, WorldsRead
+        PlayersRead, RecipesRead, WorldsRead
 }
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
     World: WorldRead, AiWrite, BlocksWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
-        PlayersWrite, WorldsWrite
+        PlayersWrite, RecipesWrite, WorldsWrite
 }
 
 /// A call of a `[host]` function: the host and the calling plugin.
