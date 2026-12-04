@@ -3072,7 +3072,8 @@ write_if_changed /usr/local/bin/soulshale-autodeploy 755 <<'EOF'
 # soulshale, soulshale-proxy and the native example plugins (release-fast) in /opt/soulshale-build
 # and, when it changed, the Bukkit layer (/opt/soulshale-build/bukkit, scripts/build.sh), announces
 # the restart in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100,
-# 30101 and the proxy on 30010 (only those whose binary or plugins changed) and rolls all of them back if one
+# 30101 and the proxy on 30010 (only those whose binary or plugins changed; ports listed in
+# /etc/soulshale-test/autodeploy-deferred get it staged instead) and rolls all of them back if one
 # does not come up. An unbuildable or rolled back commit is not tried again; the next one is. An
 # unbuildable layer keeps the previous one.
 # Log: /var/log/soulshale-autodeploy.log. Installed by scripts/testserver/provision.sh.
@@ -3260,15 +3261,33 @@ install_plugins() { # <staged dir>
     done
 }
 # Records what runs now.
+# Ports listed in /etc/soulshale-test/autodeploy-deferred (one per line) are never restarted
+# here: a deployed build is staged as soulshale.next in their folder, and their own updater
+# installs it when nobody is on them.
+deferred=" $(tr '\n' ' ' < /etc/soulshale-test/autodeploy-deferred 2> /dev/null) "
+is_deferred() { [[ "$deferred" == *" $1 "* ]]; }
 commit_state() {
     echo "$sha" > "$state/deployed"
     $bukkit_built && echo "$bsha" > "$state/bukkit-deployed"
     rm -rf "$plugins_cur"
     mv "$plugins_new" "$plugins_cur"
+    local port dir
+    for port in "${ports[@]}"; do
+        is_deferred "$port" || continue
+        dir=/opt/soulshale/$port
+        if cmp -s "$server_bin" "$dir/soulshale"; then
+            rm -f "$dir/soulshale.next"
+        elif ! cmp -s "$server_bin" "$dir/soulshale.next"; then
+            install -o soulshale -g soulshale -m 755 "$server_bin" "$dir/.soulshale.next.tmp" \
+                && mv -f "$dir/.soulshale.next.tmp" "$dir/soulshale.next" \
+                && log "staged $dir/soulshale.next"
+        fi
+    done
 }
 
 changed=()
 for port in "${ports[@]}"; do
+    is_deferred "$port" && continue
     if ! cmp -s "$server_bin" "/opt/soulshale/$port/soulshale"; then
         changed+=("$port")
     elif [ "$port" = "$plugin_port" ] && ! diff -rq "$plugins_new" "$plugins_cur" > /dev/null 2>&1; then
@@ -3286,7 +3305,9 @@ fi
 # Restarting the proxy disconnects the players of every server behind it.
 msg="Restart in 10 seconds: update to dev ${sha:0:7}$($bukkit_built && echo ", Bukkit layer ${bsha:0:7}")"
 if $proxy_changed; then
-    for port in "${ports[@]}"; do soulshale-console "$port" "say $msg" > /dev/null 2>&1; done
+    for port in "${ports[@]}"; do
+        is_deferred "$port" || soulshale-console "$port" "say $msg" > /dev/null 2>&1
+    done
     paper-rcon --port 25577 "say $msg" > /dev/null 2>&1
 else
     for port in "${changed[@]}"; do soulshale-console "$port" "say $msg" > /dev/null 2>&1; done

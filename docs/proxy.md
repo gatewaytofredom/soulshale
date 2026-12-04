@@ -169,4 +169,53 @@ Commands (permissions `world` and `lobby`, everybody by default):
 
 Worlds are not servers of `[servers]`: `/server`, `glist` and the BungeeCord channel do not list
 or reach them. An invite is stored by name and bound to the player's UUID the first time they
-use it. `[worlds]` is read at start; changing it needs a restart.
+use it. `proxy reload` applies changes of `[worlds]` except `enabled` and `folder`, which need a
+restart or `proxy upgrade`.
+
+## Upgrades without disconnects
+
+The console command `proxy upgrade` (Unix) updates the proxy while players stay connected. Replace
+the proxy's program file first (for example `mv -f soulshale-proxy.new soulshale-proxy`), then run
+the command. The proxy starts the program file again and hands the new process:
+
+- the listening socket, so no connection attempt is refused or lost;
+- the console (standard input) and the console input of the servers it started on demand, so the
+  new process stops them when they are idle; no server is restarted;
+- a channel over which the old process reports its players.
+
+The new process reads the configuration, starts like a normal start and takes over. The old process
+then accepts nothing and drains: after `transfer-after` seconds it moves every player whose client
+is 1.20.5 or newer to the new process with a transfer packet to the address the client used. The
+player sees a short loading screen and is back on the same server (no lobby message, no login
+throttle; `accepts-transfers` is not needed for this). Clients older than 1.20.5 (through
+`older-versions`) cannot be transferred: they stay on the old process until they leave. While it
+drains, the old process keeps the personal worlds unchanged (`/world` asks to reconnect) and stops no
+server; once its last player left, it ends. If the new process does not start (for example a broken
+configuration), the old one keeps serving and logs why.
+
+```toml
+[handover]
+# Move players of 1.20.5 and newer with a transfer packet. false: they stay until they leave.
+transfer = true
+# Seconds after the new process took over before the first transfer (0-3600). Default 2.
+transfer-after = 2
+# Players moved per second (1-1000). Default 10.
+transfers-per-second = 10
+```
+
+Bedrock players are disconnected by an upgrade (their UDP port cannot be shared) and can join again
+at once; the query listener moves to the new process when the old one ends.
+
+Under systemd, use `Type=notify` and `NotifyAccess=all`: the new process reports itself as the
+service's main process, so systemd neither restarts nor stops the service when the old one ends.
+
+```ini
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/opt/proxy/soulshale-proxy
+```
+
+`proxy reload` applies most settings without any of this (see the comments in `proxy.toml`);
+`proxy upgrade` also applies those that need a restart (`bind`, `io-threads`, the connection
+limits, `[query]`, `[bedrock]`).

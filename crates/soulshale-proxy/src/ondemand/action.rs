@@ -97,9 +97,32 @@ impl Ops for System {
         let address = address.to_owned();
         Box::pin(async move { super::ping(&address).await })
     }
+
+    #[cfg(unix)]
+    fn inputs(&self) -> Vec<(String, std::os::fd::OwnedFd)> {
+        use std::os::fd::AsFd;
+        let inputs = self
+            .inputs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inputs
+            .iter()
+            .filter_map(|(name, stdin)| {
+                Some((name.clone(), stdin.as_fd().try_clone_to_owned().ok()?))
+            })
+            .collect()
+    }
 }
 
 impl System {
+    /// Takes over the console input of a server a previous proxy process started.
+    pub(crate) fn adopt(&self, name: String, input: ChildStdin) {
+        self.inputs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(name, input);
+    }
+
     /// Launches `command` through the shell; its end is reported to `exited`.
     fn spawn(
         &self,
@@ -120,6 +143,7 @@ impl System {
         };
         cmd.arg(command)
             .env("SOULSHALE_PROXY_SERVER", name)
+            .env_remove(crate::handover::ENV)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped());
         if let Some(dir) = dir {

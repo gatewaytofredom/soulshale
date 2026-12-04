@@ -61,6 +61,9 @@ const PROXY_KEEPALIVE: i64 = 0x536f_756c_7368_616c;
 /// starts on demand); Vanilla clients time out after 30 s without packets.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
+/// Time a transferred client has to close its connection.
+const TRANSFER_WAIT: Duration = Duration::from_secs(10);
+
 /// Resource packs of one server the proxy keeps track of.
 const MAX_PACKS: usize = 64;
 /// Bytes of channel registrations kept for later servers.
@@ -151,6 +154,9 @@ struct Session {
     own_keepalives: bool,
     /// The lobby the player just joined: its `lobby-message` follows its commands packet.
     greet: Option<Arc<str>>,
+    /// The server the previous proxy process moved the player back to: no lobby message there
+    /// on this join.
+    resumed: Option<Arc<str>>,
 }
 
 /// Runs the session to its end.
@@ -166,7 +172,9 @@ pub(crate) async fn run(
     orders: mpsc::Receiver<Control>,
 ) {
     let config = shared.config();
-    let mut try_order: Vec<Arc<str>> = Vec::new();
+    // A player the previous proxy process moved here goes back to the same server.
+    let resume = shared.handover.resume(profile.id, address);
+    let mut try_order: Vec<Arc<str>> = resume.iter().cloned().collect();
     let forced = config.forced_hosts.get(&host).into_iter().flatten();
     for name in forced.chain(config.try_order.iter()) {
         if !try_order.iter().any(|c| **c == **name) {
@@ -225,8 +233,15 @@ pub(crate) async fn run(
         last_keepalive: now,
         own_keepalives: false,
         greet: None,
+        resumed: resume,
     };
     let end = session.drive().await.err().unwrap_or(End::Closed);
+    if matches!(end, End::Transferred) {
+        session.transferred().await;
+        log::info!("{name} moved to the new proxy process");
+        drop(registered);
+        return;
+    }
     if let End::Protocol(e) = &end {
         log::debug!("{name}: protocol error in {:?}: {e}", session.phase);
     }
@@ -852,6 +867,17 @@ impl Session {
             }
             Control::Chat(message) => self.chat(message),
             Control::Kick(reason) => Err(End::Kick(Box::new(reason))),
+            Control::Transfer(host, port) => {
+                if self.phase != Phase::Play || self.pending.is_some() {
+                    // Asked again later.
+                    return Ok(());
+                }
+                self.client_tx.send(&play::clientbound::Transfer {
+                    host: host.to_string(),
+                    port: i32::from(port),
+                })?;
+                Err(End::Transferred)
+            }
             Control::Payload(data) => {
                 if self.phase == Phase::Play
                     && let Some(b) = self.backend.as_mut()
@@ -1022,6 +1048,13 @@ impl Session {
         let Some(worlds) = self.shared.worlds.clone() else {
             return Ok(());
         };
+        if self.shared.handover.busy() {
+            // The new proxy process owns the worlds now.
+            return self.message(
+                "The server is being updated: reconnect to use this command.".to_owned(),
+                NamedColor::Gray,
+            );
+        }
         let player = Arc::clone(&self.player);
         let server = self.backend.as_ref().map(|b| Arc::clone(&b.name));
         let me = worlds::Me {
@@ -1052,12 +1085,33 @@ impl Session {
         }
     }
 
+    /// After the transfer packet: the server sees the player leave now, and the client closes
+    /// the connection itself once it reconnects to the new proxy process.
+    async fn transferred(&mut self) {
+        if let Some(p) = self.pending.take() {
+            p.task.abort();
+        }
+        self.backend = None;
+        self.next = None;
+        if self.client_tx.flush(self.timeout).await.is_err() {
+            return;
+        }
+        let rx = &mut self.client_rx;
+        let wait = async {
+            while rx.fill().await {
+                while let Ok(Some(_)) = rx.next_frame() {}
+            }
+        };
+        let _ = tokio::time::timeout(TRANSFER_WAIT, wait).await;
+    }
+
     /// The worlds' `lobby-message`, line by line.
     fn greet_lobby(&mut self) -> Result<(), End> {
         let Some(worlds) = self.shared.worlds.clone() else {
             return Ok(());
         };
-        for line in worlds.settings.lobby_message.lines() {
+        let settings = worlds.settings();
+        for line in settings.lobby_message.lines() {
             self.chat(Component::text(admin::legacy_colors(line)))?;
         }
         Ok(())
@@ -1267,14 +1321,12 @@ impl Session {
         }
         self.shared
             .set_server(self.player.profile.id, Some(Arc::clone(&backend.name)));
-        self.greet = self
-            .shared
-            .worlds
-            .as_ref()
-            .is_some_and(|w| {
-                !w.settings.lobby_message.is_empty() && w.is_lobby(&backend.name, &self.shared)
-            })
-            .then(|| Arc::clone(&backend.name));
+        let quiet = self.resumed.take().is_some_and(|r| r == backend.name);
+        self.greet = (!quiet
+            && self.shared.worlds.as_ref().is_some_and(|w| {
+                !w.settings().lobby_message.is_empty() && w.is_lobby(&backend.name, &self.shared)
+            }))
+        .then(|| Arc::clone(&backend.name));
         self.backend = Some(backend);
         self.backend_config = true;
         self.last_backend_read = Instant::now();

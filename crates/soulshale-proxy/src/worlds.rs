@@ -14,7 +14,7 @@ pub(crate) mod tree;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use soulshale_protocol::types::Uuid;
@@ -59,10 +59,12 @@ struct Book {
 
 /// The worlds and their ports.
 pub(crate) struct Worlds {
-    pub(crate) settings: Settings,
+    /// The settings; replaced by a reload.
+    settings: RwLock<Arc<Settings>>,
+    /// The proxy's folder (the template is relative to it).
+    dir: PathBuf,
     /// Folder with one folder per world.
     folder: PathBuf,
-    template: Option<PathBuf>,
     file: PathBuf,
     state: Mutex<Book>,
 }
@@ -107,8 +109,8 @@ impl Worlds {
             settings.slots()
         );
         Ok(Self {
-            settings: settings.clone(),
-            template: settings.template.as_ref().map(|t| dir.join(t)),
+            settings: RwLock::new(Arc::new(settings.clone())),
+            dir: dir.to_path_buf(),
             folder,
             file,
             state: Mutex::new(Book {
@@ -119,6 +121,28 @@ impl Worlds {
                 last_retention: None,
             }),
         })
+    }
+
+    /// The current settings.
+    pub(crate) fn settings(&self) -> Arc<Settings> {
+        match self.settings.read() {
+            Ok(s) => Arc::clone(&s),
+            Err(e) => Arc::clone(&e.into_inner()),
+        }
+    }
+
+    /// `proxy reload`: new settings (the folder stays).
+    pub(crate) fn set_settings(&self, settings: &Settings) {
+        let new = Arc::new(settings.clone());
+        match self.settings.write() {
+            Ok(mut s) => *s = new,
+            Err(e) => *e.into_inner() = new,
+        }
+    }
+
+    /// The template folder, if one is set.
+    fn template(&self) -> Option<PathBuf> {
+        self.settings().template.as_ref().map(|t| self.dir.join(t))
     }
 
     fn lock(&self) -> MutexGuard<'_, Book> {
@@ -152,7 +176,7 @@ impl Worlds {
     }
 
     fn address(&self, port: u16) -> String {
-        format!("{}:{port}", self.settings.host)
+        format!("{}:{port}", self.settings().host)
     }
 
     /// How to reach and start world `name`, handing it a port if it has none; `None` if `name`
@@ -161,13 +185,13 @@ impl Worlds {
         let owner = owner_of(name)?;
         let mut state = self.lock();
         let used: Vec<u16> = state.worlds.iter().filter_map(|w| w.port).collect();
-        let slots = self.settings.slots();
+        let slots = self.settings().slots();
         let world = state.worlds.iter_mut().find(|w| w.owner == owner)?;
         world.last_used = now_secs();
         let port = if let Some(p) = world.port {
             p
         } else {
-            let (first, last) = self.settings.ports;
+            let (first, last) = self.settings().ports;
             let free = (first..=last).find(|p| !used.contains(p));
             let Some(p) = free.filter(|_| used.len() < slots) else {
                 return Some(Err(format!(
@@ -195,7 +219,7 @@ impl Worlds {
 
     /// The on-demand settings of one world: its folder, port and owner for the start command.
     fn start_settings(&self, world: &World, port: u16) -> OnDemand {
-        let mut settings = OnDemand::clone(&self.settings.on_demand);
+        let mut settings = OnDemand::clone(&self.settings().on_demand);
         let dir = self.world_dir(world.owner);
         if let Action::Command {
             dir: run_in,
@@ -209,7 +233,7 @@ impl Worlds {
                 ("SOULSHALE_WORLD_ID", world.owner.simple()),
                 ("SOULSHALE_WORLD_OWNER", world.owner_name.clone()),
                 ("SOULSHALE_WORLD_OWNER_UUID", world.owner.to_string()),
-                ("SOULSHALE_WORLD_HOST", self.settings.host.clone()),
+                ("SOULSHALE_WORLD_HOST", self.settings().host.clone()),
                 ("SOULSHALE_WORLD_PORT", port.to_string()),
             ]);
             if !world.difficulty.is_empty() {
@@ -228,7 +252,7 @@ impl Worlds {
         let owner = owner_of(name)?;
         let state = self.lock();
         let port = state.worlds.iter().find(|w| w.owner == owner)?.port?;
-        Some((Arc::clone(&self.settings.on_demand), self.address(port)))
+        Some((Arc::clone(&self.settings().on_demand), self.address(port)))
     }
 
     /// Every few seconds: marks worlds with players as used, gives back the ports of stopped
@@ -282,7 +306,7 @@ impl Worlds {
 
     /// Deletes the worlds (folders and entries) nobody joined for `delete-after-days`.
     fn delete_unused(&self, state: &mut Book, on_demand: &ondemand::OnDemand, secs: u64) {
-        let keep = self.settings.delete_after.as_secs();
+        let keep = self.settings().delete_after.as_secs();
         if keep == 0 {
             return;
         }
@@ -323,10 +347,10 @@ impl Worlds {
 
     /// The server `/lobby` goes to: `lobby`, else the first of the try order.
     pub(crate) fn lobby(&self, shared: &crate::Shared) -> Option<String> {
-        if self.settings.lobby.is_empty() {
+        if self.settings().lobby.is_empty() {
             shared.config().try_order.first().cloned()
         } else {
-            Some(self.settings.lobby.clone())
+            Some(self.settings().lobby.clone())
         }
     }
 

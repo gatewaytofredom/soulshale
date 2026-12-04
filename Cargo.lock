@@ -2050,6 +2050,7 @@ dependencies = [
  "ctrlc",
  "env_logger",
  "flate2",
+ "libc",
  "log",
  "serde_json",
  "soulshale-bedrock",

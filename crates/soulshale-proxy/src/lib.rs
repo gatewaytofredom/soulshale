@@ -19,6 +19,7 @@ mod backend;
 mod bungee;
 mod client;
 pub mod config;
+mod handover;
 mod haproxy;
 mod link;
 mod ondemand;
@@ -58,6 +59,8 @@ pub(crate) struct Online {
     pub(crate) address: SocketAddr,
     /// Orders to the player's session (commands, plugin messages of other players).
     pub(crate) control: tokio::sync::mpsc::Sender<Control>,
+    /// Host and port the client connected with, if it can be transferred (1.20.5 and newer).
+    pub(crate) transfer_to: Option<(Arc<str>, u16)>,
 }
 
 /// An order to a player's session from elsewhere on the proxy.
@@ -71,6 +74,8 @@ pub(crate) enum Control {
     Kick(Component),
     /// Send this `BungeeCord` plugin message to the player's current server.
     Payload(Vec<u8>),
+    /// Reconnect to this host and port (the new proxy process after `proxy upgrade`).
+    Transfer(Arc<str>, u16),
 }
 
 /// Orders queued per session; more are dropped.
@@ -107,6 +112,10 @@ pub(crate) struct Shared {
     pub(crate) on_demand: Arc<ondemand::OnDemand>,
     /// Personal worlds, when `[worlds]` is enabled.
     pub(crate) worlds: Option<Arc<worlds::Worlds>>,
+    /// Upgrades without disconnects (`proxy upgrade`).
+    pub(crate) handover: handover::Handover,
+    /// The Bedrock frontend, when it runs.
+    bedrock: Mutex<Option<soulshale_bedrock::Frontend>>,
 }
 
 impl Shared {
@@ -127,7 +136,6 @@ impl Shared {
         let new = ProxyConfig::load(dir)?;
         let restart = [
             ("bind", old.bind != new.bind),
-            ("online-mode", old.online_mode != new.online_mode),
             ("io-threads", old.io_threads != new.io_threads),
             (
                 "limits.max-connections",
@@ -146,12 +154,25 @@ impl Shared {
                 format!("{:?}", old.bedrock) != format!("{:?}", new.bedrock),
             ),
             ("query", old.query != new.query),
-            ("worlds", old.worlds != new.worlds),
+            ("worlds.enabled", old.worlds.enabled != new.worlds.enabled),
+            ("worlds.folder", old.worlds.folder != new.worlds.folder),
         ];
         for (key, changed) in restart {
             if changed {
-                log::warn!("{key} changed: this takes effect after a restart");
+                log::warn!(
+                    "{key} changed: this takes effect after a restart or \"proxy upgrade\" \
+                     (which disconnects nobody)"
+                );
             }
+        }
+        if let Some(worlds) = &self.worlds
+            && new.worlds.enabled
+            && new.worlds.folder == old.worlds.folder
+        {
+            worlds.set_settings(&new.worlds);
+        }
+        if !new.online_mode && old.online_mode {
+            log::warn!("The proxy runs in offline mode: player identities are not verified");
         }
         match self.config.write() {
             Ok(mut c) => *c = Arc::new(new),
@@ -233,7 +254,10 @@ impl Shared {
         self.status.update(&StatusInfo {
             description: Component::text(admin::legacy_colors(&config.motd)),
             max_players: config.max_players,
-            online_players: i32::try_from(players.len()).unwrap_or(i32::MAX),
+            online_players: i32::try_from(
+                players.len().saturating_add(self.handover.remote_total()),
+            )
+            .unwrap_or(i32::MAX),
             sample: players
                 .iter()
                 .take(12)
@@ -362,7 +386,6 @@ pub struct Proxy {
     runtime: tokio::runtime::Runtime,
     shared: Arc<Shared>,
     local_addr: SocketAddr,
-    bedrock: Option<soulshale_bedrock::Frontend>,
 }
 
 impl std::fmt::Debug for Proxy {
@@ -393,12 +416,16 @@ impl Proxy {
             .enable_io()
             .enable_time()
             .build()?;
-        let keys = if config.online_mode {
-            Some(KeyPair::generate().map_err(std::io::Error::other)?)
-        } else {
+        // Also in offline mode: a reload may turn online mode on.
+        let keys = Some(KeyPair::generate().map_err(std::io::Error::other)?);
+        if !config.online_mode {
             log::warn!("The proxy runs in offline mode: player identities are not verified");
-            None
-        };
+        }
+        let mut inherited = handover::Inherited::take();
+        let system = ondemand::System::default();
+        for (name, input) in std::mem::take(&mut inherited.inputs) {
+            system.adopt(name, input);
+        }
         if config.secret.is_none() {
             log::warn!("No forwarding secret: backends cannot verify players");
         }
@@ -439,36 +466,62 @@ impl Proxy {
                 .query
                 .enabled
                 .then(|| Arc::new(soulshale_net::query::QueryPlayers::default())),
-            on_demand: Arc::new(ondemand::OnDemand::new(Arc::new(
-                ondemand::System::default(),
-            ))),
+            on_demand: Arc::new(ondemand::OnDemand::new(Arc::new(system))),
             worlds: open_worlds(&config)?,
+            handover: handover::Handover::default(),
+            bedrock: Mutex::new(None),
             config: RwLock::new(Arc::new(config)),
         });
         shared.update_status(&HashMap::new());
         let config = shared.config();
-        let listener = runtime.block_on(tokio::net::TcpListener::bind(config.bind))?;
-        let local_addr = listener.local_addr()?;
-        let bedrock = if config.bedrock.enabled {
-            Some(start_bedrock(&shared, runtime.handle().clone())?)
-        } else {
-            None
+        let listener = match inherited.listener.take() {
+            Some(l) if l.local_addr().is_ok_and(|a| same_bind(a, config.bind)) => l,
+            _ => std::net::TcpListener::bind(config.bind)?,
         };
+        listener.set_nonblocking(true)?;
+        let copy = listener
+            .try_clone()
+            .inspect_err(|e| log::warn!("No copy of the listening socket for upgrades: {e}"))
+            .ok();
+        let listener = {
+            let _runtime = runtime.enter();
+            tokio::net::TcpListener::from_std(listener)?
+        };
+        let local_addr = listener.local_addr()?;
+        // After an upgrade the UDP listeners are free once the previous process let them go.
+        let wait = inherited.has_predecessor();
+        if config.bedrock.enabled {
+            start_bedrock(&shared, runtime.handle(), wait)?;
+        }
         if let Some(names) = shared.query.clone() {
-            start_query(&runtime, &shared, &config, names)?;
+            start_query(&runtime, &shared, &config, names, wait)?;
         }
         if !config.on_demand.is_empty() || shared.worlds.is_some() {
             let _runtime = runtime.enter();
             ondemand::watch_idle(&shared);
         }
-        runtime.spawn(accept_loop(listener, Arc::clone(&shared)));
+        let accept = runtime.spawn(accept_loop(listener, Arc::clone(&shared)));
+        shared
+            .handover
+            .listening(copy, accept.abort_handle(), runtime.handle().clone());
         log::info!("Proxy listening on {local_addr}");
+        handover::ready(&shared, &mut inherited);
         Ok(Self {
             runtime,
             shared,
             local_addr,
-            bedrock,
         })
+    }
+
+    /// Calls `notify` once this process ended its part after `proxy upgrade` (its last player
+    /// left); the caller then ends the process.
+    pub fn on_handed_over(&self, notify: impl FnOnce() + Send + 'static) {
+        self.shared.handover.on_drained(Box::new(notify));
+    }
+
+    /// Set once a new process took over standard input (`proxy upgrade`): stop reading it.
+    pub fn console_released(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.shared.handover.console_released()
     }
 
     /// Runs a console command (`help` lists them) and returns its output.
@@ -483,12 +536,16 @@ impl Proxy {
 
     /// The UDP address of the Bedrock frontend, if it runs.
     pub fn bedrock_addr(&self) -> Option<SocketAddr> {
-        self.bedrock
+        self.shared
+            .bedrock
+            .lock()
+            .ok()?
             .as_ref()
             .map(soulshale_bedrock::Frontend::local_addr)
     }
 
-    /// Disconnects every player with a message and stops.
+    /// Disconnects every player with a message and stops. After `proxy upgrade` the servers
+    /// this process started keep running for the new process.
     pub fn shutdown(self) {
         let reason = || Control::Kick(Component::text("The proxy is shutting down."));
         if self.shared.control_all(|_| true, reason) > 0 {
@@ -500,7 +557,9 @@ impl Proxy {
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
-        if let Some(worlds) = &self.shared.worlds {
+        if let Some(worlds) = &self.shared.worlds
+            && !self.shared.handover.busy()
+        {
             // Worlds this proxy started save and stop before their processes lose it.
             let shared = Arc::clone(&self.shared);
             self.runtime.block_on(
@@ -510,13 +569,22 @@ impl Proxy {
             );
             worlds.flush();
         }
-        if let Some(frontend) = self.bedrock {
+        let bedrock = self.shared.bedrock.lock().ok().and_then(|mut b| b.take());
+        if let Some(frontend) = bedrock {
             frontend.shutdown();
         }
         self.runtime
             .shutdown_timeout(std::time::Duration::from_secs(1));
     }
 }
+
+/// Whether a listening socket bound to `actual` serves the configured `bind`.
+fn same_bind(actual: SocketAddr, bind: SocketAddr) -> bool {
+    actual == bind || (bind.port() == 0 && actual.ip() == bind.ip())
+}
+
+/// Pause between two tries to bind a UDP listener the previous process still holds.
+const UDP_RETRY: Duration = Duration::from_secs(1);
 
 /// Loads the personal worlds if `[worlds]` is enabled.
 fn open_worlds(config: &ProxyConfig) -> std::io::Result<Option<Arc<worlds::Worlds>>> {
@@ -535,6 +603,7 @@ fn start_query(
     shared: &Arc<Shared>,
     config: &ProxyConfig,
     names: Arc<soulshale_net::query::QueryPlayers>,
+    wait: bool,
 ) -> std::io::Result<()> {
     let host_ip = match config.bind.ip() {
         ip if ip.is_unspecified() => "127.0.0.1".to_owned(),
@@ -549,7 +618,20 @@ fn start_query(
         host_ip,
         max_packets_per_second: 20,
     };
-    runtime.block_on(soulshale_net::query::bind(query, Arc::clone(&names)))?;
+    if wait {
+        let names = Arc::clone(&names);
+        runtime.spawn(async move {
+            // The previous process answers until it ends.
+            while soulshale_net::query::bind(query.clone(), Arc::clone(&names))
+                .await
+                .is_err()
+            {
+                tokio::time::sleep(UDP_RETRY).await;
+            }
+        });
+    } else {
+        runtime.block_on(soulshale_net::query::bind(query, Arc::clone(&names)))?;
+    }
     // Once a second instead of on every join, so logins stay O(1).
     let shared = Arc::downgrade(shared);
     runtime.spawn(async move {
@@ -572,6 +654,43 @@ fn start_query(
 /// Starts the Bedrock frontend: each Bedrock player becomes a virtual connection that the proxy
 /// handles like a client after its login, with the identity the frontend verified.
 fn start_bedrock(
+    shared: &Arc<Shared>,
+    runtime: &tokio::runtime::Handle,
+    wait: bool,
+) -> std::io::Result<()> {
+    if !wait {
+        let frontend = bedrock_frontend(shared, runtime.clone())?;
+        if let Ok(mut b) = shared.bedrock.lock() {
+            *b = Some(frontend);
+        }
+        return Ok(());
+    }
+    // The previous process lets the port go once this one took over.
+    let weak = Arc::downgrade(shared);
+    let runtime = runtime.clone();
+    std::thread::Builder::new()
+        .name("bedrock-start".to_owned())
+        .spawn(move || {
+            for _ in 0..120 {
+                let Some(shared) = weak.upgrade() else { return };
+                match bedrock_frontend(&shared, runtime.clone()) {
+                    Ok(frontend) => {
+                        if let Ok(mut b) = shared.bedrock.lock() {
+                            *b = Some(frontend);
+                        }
+                        return;
+                    }
+                    Err(e) => log::debug!("Bedrock listener not free yet: {e}"),
+                }
+                drop(shared);
+                std::thread::sleep(UDP_RETRY);
+            }
+            log::error!("The Bedrock listener could not be started");
+        })?;
+    Ok(())
+}
+
+fn bedrock_frontend(
     shared: &Arc<Shared>,
     runtime: tokio::runtime::Handle,
 ) -> std::io::Result<soulshale_bedrock::Frontend> {

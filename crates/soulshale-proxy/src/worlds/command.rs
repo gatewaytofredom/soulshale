@@ -80,12 +80,12 @@ impl Worlds {
             }
             return Outcome::Go(Arc::from(name));
         }
-        if state.worlds.len() >= self.settings.max_worlds {
+        if state.worlds.len() >= self.settings().max_worlds {
             return err(&["No more worlds can be created right now."]);
         }
         let dir = self.world_dir(me.id);
         if !dir.exists() {
-            let made = match &self.template {
+            let made = match &self.template() {
                 Some(t) => copy_tree(t, &dir),
                 None => std::fs::create_dir_all(&dir),
             };
@@ -161,8 +161,8 @@ impl Worlds {
         if already {
             return err(&["", friend, " is already invited."]);
         }
-        if world.invited.len() >= self.settings.max_invites {
-            let max = self.settings.max_invites.to_string();
+        if world.invited.len() >= self.settings().max_invites {
+            let max = self.settings().max_invites.to_string();
             return err(&["You can invite at most ", &max, " players."]);
         }
         let (uuid, exact) = match &online {

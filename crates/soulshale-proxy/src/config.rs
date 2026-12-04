@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use toml::{Table, Value};
 
+mod handover;
 mod on_demand;
 mod worlds;
 
+pub use handover::Handover;
 pub use on_demand::{Action, Method, OnDemand};
 pub use worlds::Worlds;
 
@@ -128,7 +130,7 @@ connect-timeout = 5
 
 # A world of their own for every player who asks with /world: a server the proxy creates from a
 # template folder, starts on demand and stops when empty. Owners invite friends. See the proxy
-# documentation. Off by default; changes need a restart.
+# documentation. Off by default; enabled and folder need a restart, the rest is reloaded.
 [worlds]
 enabled = false
 # folder = "worlds"
@@ -142,9 +144,25 @@ enabled = false
 # stop = { input = "stop" }
 
 # "proxy reload" (console or command) reads this file again. It applies to new connections:
-# servers, try, forced hosts, permissions, motd, favicon, max players, forwarding, compression,
-# older versions and the login limits. bind, online-mode, io-threads, max-connections,
-# max-pending-per-ip, max-concurrent-auth, [query], [bedrock] and [worlds] need a restart.
+# servers, try, forced hosts, permissions, motd, favicon, max players, online mode, forwarding,
+# compression, older versions, the login limits, [handover] and [worlds] (except enabled and
+# folder). bind, io-threads, max-connections, max-pending-per-ip, max-concurrent-auth, [query],
+# [bedrock] and the rest of [worlds] need a restart, or "proxy upgrade", which disconnects nobody.
+
+# "proxy upgrade" (console) updates the proxy without disconnecting anyone (Unix only): it
+# starts the proxy's program file again (replace the file first for a new version). The new
+# process takes over the listening socket, the console and the servers the proxy started; this
+# one stops accepting and ends once its last player left. Bedrock players are disconnected,
+# the query listener moves when the old process ends. Under systemd use Type=notify and
+# NotifyAccess=all, so the new process becomes the service's main process.
+[handover]
+# Move players of Minecraft 1.20.5 and newer to the new process with a transfer packet (they
+# see a short loading screen). Older clients stay on the old process until they leave.
+transfer = true
+# Seconds after the new process took over before the first transfer.
+transfer-after = 2
+# Players moved per second.
+transfers-per-second = 10
 
 # GameSpy4 query (UDP), as Vanilla's enable-query: server list sites and monitoring read the
 # MOTD, player count and names from it.
@@ -259,6 +277,8 @@ pub struct ProxyConfig {
     pub query: Query,
     /// Personal worlds (`/world`).
     pub worlds: Worlds,
+    /// Upgrade without disconnects (`proxy upgrade`).
+    pub handover: Handover,
 }
 
 /// A secret text that `Debug` does not print.
@@ -489,6 +509,7 @@ impl Default for ProxyConfig {
             failover_on_unexpected_disconnect: true,
             query: Query::default(),
             worlds: Worlds::default(),
+            handover: Handover::default(),
         }
     }
 }
@@ -711,6 +732,7 @@ impl ProxyConfig {
             )?,
             query,
             worlds,
+            handover: Handover::parse(&mut table(&mut t, "handover")?)?,
             bungeeguard_token: None,
             bungee_channel: boolean(&mut t, "bungee-plugin-channel", true)?,
             accepts_transfers: boolean(&mut t, "accepts-transfers", false)?,

@@ -2,13 +2,14 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const USAGE: &str = "\
 Usage: soulshale-proxy [--dir <path>]
 
 Reads proxy.toml (written with defaults if missing) and the forwarding secret from <path>
 (default: current folder). Commands on standard input: help, glist, send, alert, kick,
-proxy reload, end.
+proxy reload, proxy upgrade (a new process takes over, nobody is disconnected), end.
 
 Environment:
   SOULSHALE_LOG=<level>         error, warn, info (default), debug or trace
@@ -49,11 +50,24 @@ fn main() -> ExitCode {
     }) {
         log::warn!("cannot install the stop handler: {e}");
     }
-    // Console lines go to the main thread, which owns the proxy.
+    // After `proxy upgrade` the new process ends this one once its last player left.
+    let handed_over = stop_tx.clone();
+    proxy.on_handed_over(move || {
+        let _ = handed_over.send(None);
+    });
+    // Console lines go to the main thread, which owns the proxy; after `proxy upgrade` they
+    // belong to the new process.
+    let released = proxy.console_released();
     std::thread::spawn(move || {
-        for line in std::io::stdin().lines() {
-            let Ok(line) = line else { break };
-            if stop_tx.send(Some(line)).is_err() {
+        let stdin = std::io::stdin();
+        let mut line = String::new();
+        while stdin_ready(&released) {
+            line.clear();
+            match stdin.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+            if stop_tx.send(Some(line.trim_end().to_owned())).is_err() {
                 break;
             }
         }
@@ -71,4 +85,30 @@ fn main() -> ExitCode {
     log::info!("Stopping");
     proxy.shutdown();
     ExitCode::SUCCESS
+}
+
+/// Waits until standard input has data; `false` once it belongs to a new process.
+#[cfg(unix)]
+fn stdin_ready(released: &AtomicBool) -> bool {
+    loop {
+        if released.load(Ordering::Acquire) {
+            return false;
+        }
+        let mut fd = libc::pollfd {
+            fd: 0,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `fd` is one valid pollfd that lives for the whole call.
+        let n = unsafe { libc::poll(&raw mut fd, 1, 500) };
+        if n != 0 {
+            // Data, end of input or an error: the read tells which.
+            return !released.load(Ordering::Acquire);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn stdin_ready(released: &AtomicBool) -> bool {
+    !released.load(Ordering::Acquire)
 }
