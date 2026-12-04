@@ -56,7 +56,7 @@ pub fn spawn_projectile_item(
     let id = item::item_id(stack);
     if [items::ARROW, items::TIPPED_ARROW, items::SPECTRAL_ARROW].contains(&id) {
         // `new Arrow(level, x, y, z, stack, null)` with `pickup = ALLOWED`.
-        return Some(level.with_spawn_world(|entities, level, network_ids| {
+        return level.with_spawn_world(|entities, level, network_ids| {
             crate::mob::projectile::shoot_arrow(
                 entities,
                 level,
@@ -71,7 +71,7 @@ pub fn spawn_projectile_item(
                 false,
                 1,
             )
-        }));
+        });
     }
     if id == items::FIREWORK_ROCKET {
         // `new FireworkRocketEntity(level, stack, x, y, z, true)`, then `shoot`.

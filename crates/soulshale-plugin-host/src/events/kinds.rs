@@ -114,8 +114,96 @@ pub(crate) const PLAYER_CUSTOM_CLICK: u32 = 160;
 
 /// The built-in events of ABI 2 only as (host slot, ABI 2 kind). Their slots lie between the
 /// ABI 1 kinds and ABI 1's plugin events (192 on) and have a bit in the subscription mask; ABI 1
-/// cannot subscribe them ([`to_v2`] knows only [`KINDS`]).
-const V2_ONLY: &[(u32, u32)] = &[(PLAYER_CUSTOM_CLICK, v2::PLAYER_CUSTOM_CLICK)];
+/// cannot subscribe them ([`to_v2`] knows only [`KINDS`]). The server's hook points name them
+/// by their ABI 2 kind ([`slot_of_v2_only`]).
+const V2_ONLY: &[(u32, u32)] = &[
+    (PLAYER_CUSTOM_CLICK, v2::PLAYER_CUSTOM_CLICK),
+    (161, v2::PLAYER_FOOD_LEVEL_CHANGE),
+    (162, v2::ENTITY_REGAIN_HEALTH),
+    (163, v2::ENTITY_COMBUST),
+    (164, v2::ENTITY_SHOOT_BOW),
+    (165, v2::ENTITY_CHANGE_BLOCK),
+    (166, v2::POTION_SPLASH),
+    (167, v2::PLAYER_BUCKET),
+    (168, v2::PLAYER_LOCALE_CHANGE),
+    (169, v2::PLAYER_PICKUP_ARROW),
+    (170, v2::PLAYER_EGG_THROW),
+    (171, v2::PLAYER_RECIPE_BOOK_CLICK),
+    (172, v2::PLAYER_ADVANCEMENT_CRITERION),
+    (173, v2::BLOCK_RECEIVE_GAME_EVENT),
+    // Connections, clients and commands (2.3): slots 256 to 319.
+    (256, v2::PLAYER_CLIENT_OPTIONS),
+    (257, v2::PLAYER_CLIENT_LOADED),
+    (258, v2::PLAYER_INPUT),
+    (259, v2::PLAYER_ARM_SWING),
+    (260, v2::PLAYER_USE_UNKNOWN_ENTITY),
+    (261, v2::PLAYER_RECIPE_BOOK_SETTINGS),
+    (262, v2::PLAYER_CONNECTION_CLOSE),
+    (263, v2::PLAYER_SPAWN_LOCATION),
+    (264, v2::SERVER_COMMAND),
+    (265, v2::UNKNOWN_COMMAND),
+    // Gameplay and entities: 320 to 383.
+    (320, v2::ENTITY_EXHAUSTION),
+    (321, v2::ITEM_DAMAGE),
+    (322, v2::ITEM_BREAK),
+    (323, v2::PLAYER_ITEM_MEND),
+    (324, v2::PLAYER_LEVEL_CHANGE),
+    (325, v2::ENTITY_TOGGLE),
+    (326, v2::ITEM_DESPAWN),
+    (327, v2::ENTITY_MERGE),
+    (328, v2::PRE_CREATURE_SPAWN),
+    (329, v2::ENTITY_POTION_EFFECT),
+    (330, v2::GAMEPLAY_ACTION),
+    (331, v2::ENTITY_AIR_CHANGE),
+    (332, v2::ENTITY_WORLD_CHANGE),
+];
+
+/// Areas of ABI 2 kinds (`area << 8 | n`) the slot table covers, and kinds per area.
+const AREAS: usize = 16;
+const PER_AREA: usize = 128;
+
+/// [`V2_ONLY`] by ABI 2 kind for [`slot_of_v2_only`]: area times [`PER_AREA`] plus number; 0
+/// for none.
+static SLOT_TABLE: [u16; AREAS * PER_AREA] = {
+    let mut table = [0u16; AREAS * PER_AREA];
+    let mut i = 0;
+    while i < V2_ONLY.len() {
+        let (slot, kind) = V2_ONLY[i];
+        let (area, n) = ((kind >> 8) as usize, (kind & 0xFF) as usize);
+        assert!(area < AREAS && n < PER_AREA && slot > 0 && slot <= u16::MAX as u32);
+        #[allow(clippy::cast_possible_truncation, reason = "checked above")]
+        {
+            table[area * PER_AREA + n] = slot as u16;
+        }
+        i += 1;
+    }
+    table
+};
+
+/// The host's slot of a built-in event of ABI 2 only, by its ABI 2 kind (above the ABI 1
+/// kinds, which end below 256).
+#[inline]
+pub(crate) fn slot_of_v2_only(kind: u32) -> Option<u32> {
+    let (area, n) = ((kind >> 8) as usize, (kind & 0xFF) as usize);
+    if kind > 0xFFFF || n >= PER_AREA {
+        return None;
+    }
+    SLOT_TABLE
+        .get(area * PER_AREA + n)
+        .filter(|&&slot| slot != 0)
+        .map(|&slot| u32::from(slot))
+}
+
+/// The kind the subscription mask and the slots use: an ABI 1 kind as it is, an event of ABI
+/// 2 only by its slot.
+#[inline]
+pub(crate) fn host_kind(kind: u32) -> u32 {
+    if kind < 0x100 {
+        kind
+    } else {
+        slot_of_v2_only(kind).unwrap_or(u32::MAX)
+    }
+}
 
 /// The ABI 1 kind (or the host's slot of an event of ABI 2 only) of an ABI 2 kind of a
 /// built-in event.

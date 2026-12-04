@@ -922,6 +922,36 @@ impl<'a> FishEvent<'a> {
     pub fn state(&self) -> u32 {
         self.raw.state
     }
+
+    ///  Since 2.4. The bobber (`Uuid::NIL` when the rod is cast: it is not made yet).
+    pub fn hook(&self) -> abi::Uuid {
+        self.raw.hook
+    }
+
+    ///  Since 2.4. The entity hooked or the item caught (`Uuid::NIL` for none).
+    pub fn caught(&self) -> abi::Uuid {
+        self.raw.caught
+    }
+
+    ///  Since 2.4. The hand holding the rod, one of `hand`.
+    pub fn hand(&self) -> u32 {
+        self.raw.hand
+    }
+
+    ///  Since 2.4. The experience a fish drops; changeable.
+    pub fn experience(&self) -> i32 {
+        self.raw.experience
+    }
+
+    /// Changes `experience`.
+    pub fn set_experience(&mut self, value: i32) {
+        self.raw.experience = value;
+    }
+
+    ///  Since 2.4. The item caught (`fish_state::CAUGHT_FISH`; empty otherwise).
+    pub fn item(&self) -> crate::event::ItemRef<'a> {
+        crate::event::ItemRef::new(self.raw.item)
+    }
 }
 
 ///  `PLAYER_BED_ENTER`, `PLAYER_BED_LEAVE`, `PLAYER_SPAWN_CHANGE`, `BLOCK_BREAK`,
@@ -1231,53 +1261,5 @@ impl<'a> PluginMessageEvent<'a> {
         }
         // SAFETY: the host's bytes are valid during the handler.
         unsafe { std::slice::from_raw_parts(b.ptr, b.len) }
-    }
-}
-
-///  `PLAYER_CUSTOM_CLICK`. Since 2.1.
-///
-/// The record of [`PlayerCustomClick`](super::super::PlayerCustomClick).
-#[derive(Debug)]
-pub struct CustomClickEvent<'a> {
-    raw: &'a mut abi::events::CustomClickEvent,
-}
-
-impl<'a> Event<'a> for CustomClickEvent<'a> {
-    type Raw = abi::events::CustomClickEvent;
-
-    fn wrap(raw: &'a mut abi::events::CustomClickEvent) -> Self {
-        Self { raw }
-    }
-
-    fn header(&self) -> &abi::EventHeader {
-        &self.raw.header
-    }
-
-    fn header_mut(&mut self) -> &mut abi::EventHeader {
-        &mut self.raw.header
-    }
-}
-
-impl<'a> CustomClickEvent<'a> {
-    /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::CustomClickEvent {
-        self.raw
-    }
-
-    ///  The player.
-    pub fn player(&self) -> abi::Uuid {
-        self.raw.player
-    }
-
-    ///  The action's id, e.g. `myplugin:confirm`.
-    pub fn id(&self) -> &'a str {
-        // SAFETY: the host's strings are valid during the handler.
-        unsafe { crate::text::str(self.raw.id) }
-    }
-
-    ///  The action's payload as SNBT (a dialog's inputs as a compound); empty without one.
-    pub fn payload(&self) -> &'a str {
-        // SAFETY: the host's strings are valid during the handler.
-        unsafe { crate::text::str(self.raw.payload) }
     }
 }
