@@ -11,12 +11,16 @@ use soulshale_world::entity::EntityId;
 const TELEPORT: f64 = 8.0;
 /// Ticks the speed is averaged over (exponentially).
 const WINDOW: f64 = 20.0;
+/// Ticks a player stays fast after its speed fell below the limit: a flyer that waits for
+/// chunks or turns keeps counting as fast.
+const HOLD: u64 = 200;
 
 /// The smoothed horizontal speed of the players of one world.
 #[derive(Debug, Default)]
 pub(crate) struct PlayerSpeeds {
-    /// Position of the last tick, blocks per tick and the tick of the last update.
-    speeds: FxHashMap<EntityId, (Vec3, f64, u64)>,
+    /// Position of the last tick, blocks per tick, the tick of the last update and the tick
+    /// until which the player counts as fast.
+    speeds: FxHashMap<EntityId, (Vec3, f64, u64, u64)>,
     now: u64,
     /// Blocks per second; `None` = off.
     limit: Option<u16>,
@@ -43,13 +47,16 @@ impl PlayerSpeeds {
         let limit = f64::from(limit) / 20.0;
         let speeds = &mut self.speeds;
         players.retain(|&(id, pos)| {
-            let entry = speeds.entry(id).or_insert((pos, 0.0, now));
+            let entry = speeds.entry(id).or_insert((pos, 0.0, now, 0));
             let moved = (pos.x - entry.0.x).hypot(pos.z - entry.0.z);
             let moved = if moved > TELEPORT { entry.1 } else { moved };
             entry.1 += (moved - entry.1) / WINDOW;
             entry.0 = pos;
             entry.2 = now;
-            entry.1 <= limit
+            if entry.1 > limit {
+                entry.3 = now + HOLD;
+            }
+            now >= entry.3
         });
         speeds.retain(|_, v| v.2 == now);
     }

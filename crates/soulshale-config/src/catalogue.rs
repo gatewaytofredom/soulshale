@@ -955,8 +955,8 @@ rules! {
             /// ice) does not pay for spawn attempts in chunks the player leaves again within
             /// moments. The animals of newly generated chunks still appear. Deviation: no
             /// natural spawns (and no thunder and inhabited time) in chunks near only fast
-            /// players; spawning resumes shortly after the player slows down.
-            /// "disabled" = Vanilla.
+            /// players; spawning resumes about 10 seconds after the player slowed down (short
+            /// waits and turns keep a flyer fast). "disabled" = Vanilla.
             fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
                 range = [1, 1000], vanilla = DisabledOr::Disabled,
                 paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
