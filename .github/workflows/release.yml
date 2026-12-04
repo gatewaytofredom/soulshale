@@ -3,8 +3,8 @@ name: Release
 # Builds the server for Windows, Linux and macOS and publishes a GitHub release for a version
 # tag v<version>+mc<minecraft version> (e.g. v0.1.0-beta.1+mc26.3; docs/development.md,
 # "Releases"). Pre-release versions become GitHub pre-releases. A manual run is a dry run: it
-# builds and uploads the archives as workflow artifacts and publishes nothing. Docker Hub
-# images come from docker.yml on the same tag. On a tag, soulshale.exe is code-signed before the
+# builds and uploads the archives as workflow artifacts and publishes nothing. The Docker Hub
+# image is built from the same Linux binaries (job docker; pushed on a tag). On a tag, soulshale.exe is code-signed before the
 # release is published (in the zip and as the bare soulshale-<version>-mc<mc>-windows-x86_64.exe;
 # every platform also gets its bare binary next to its archive) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
@@ -25,6 +25,7 @@ jobs:
   meta:
     name: Version
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.meta.outputs.version }}
       mc: ${{ steps.meta.outputs.mc }}
@@ -39,22 +40,31 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: scripts/release/meta.sh ${TAG:+"$TAG"} | tee -a "$GITHUB_OUTPUT"
 
+  # One job per binary, so the fat-LTO builds of a platform run side by side instead of one after
+  # the other; `package` packs them. Linux: static musl binaries (mimalloc), cross-compiled with
+  # cargo-zigbuild, so they run on any distribution; x86_64 also the x86-64-v3 build (AVX2),
+  # which the baseline binary starts on CPUs that have it (crates/soulshale/src/cpu.rs); plus
+  # soulshale-gnu (glibc 2.28), which loads plugins (crates/soulshale/src/runtime.rs). Every binary
+  # of a platform embeds the third-party licences of all of that platform's targets (`licences`).
   build:
-    name: Build ${{ matrix.os }}-${{ matrix.arch }}
+    name: Build ${{ matrix.os }}-${{ matrix.arch }} ${{ matrix.file }}
     needs: meta
     runs-on: ${{ matrix.runner }}
+    # A healthy cold build takes up to about 20 minutes; a stuck runner fails instead of
+    # running into the 6-hour default (the failed job can then be re-run alone).
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux: static musl binaries (mimalloc), cross-compiled with cargo-zigbuild like the
-          # Docker image, so they run on any distribution; plus soulshale-gnu (glibc 2.28),
-          # which loads plugins (crates/soulshale/src/runtime.rs).
-          - { os: linux, arch: x86_64, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, gnu: x86_64-unknown-linux-gnu, zig: true }
-          - { os: linux, arch: aarch64, runner: ubuntu-latest, target: aarch64-unknown-linux-musl, gnu: aarch64-unknown-linux-gnu, zig: true }
-          - { os: windows, arch: x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
-          - { os: macos, arch: aarch64, runner: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos, arch: x86_64, runner: macos-latest, target: x86_64-apple-darwin }
+          - { os: linux, arch: x86_64, file: soulshale, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, smoke: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
+          - { os: linux, arch: x86_64, file: soulshale-x86-64-v3, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, rustflags: -C target-cpu=x86-64-v3, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
+          - { os: linux, arch: x86_64, file: soulshale-gnu, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, glibc: ".2.28", features: mimalloc, zig: true, smoke: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
+          - { os: linux, arch: aarch64, file: soulshale, runner: ubuntu-latest, target: aarch64-unknown-linux-musl, zig: true, licences: aarch64-unknown-linux-musl aarch64-unknown-linux-gnu }
+          - { os: linux, arch: aarch64, file: soulshale-gnu, runner: ubuntu-latest, target: aarch64-unknown-linux-gnu, glibc: ".2.28", features: mimalloc, zig: true, licences: aarch64-unknown-linux-musl aarch64-unknown-linux-gnu }
+          - { os: windows, arch: x86_64, file: soulshale.exe, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, licences: x86_64-pc-windows-msvc }
+          - { os: macos, arch: aarch64, file: soulshale, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, licences: aarch64-apple-darwin }
+          - { os: macos, arch: x86_64, file: soulshale, runner: macos-latest, target: x86_64-apple-darwin, licences: x86_64-apple-darwin }
     defaults:
       run:
         shell: bash
@@ -63,14 +73,26 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
       # zig's clang turns off evex512 for the x86-64 baseline; libdeflate's AVX-512 code needs it.
       CFLAGS_x86_64_unknown_linux_musl: -mevex512
-      # Only for the x86-64 job: in the aarch64 job it would reach the runner's gcc (build scripts).
+      # Only for the x86-64 jobs: in the aarch64 jobs it would reach the runner's gcc (build scripts).
       CFLAGS_x86_64_unknown_linux_gnu: ${{ matrix.arch == 'x86_64' && '-mevex512' || '' }}
     steps:
       # Scripts and text files keep LF line ends on Windows (package.sh converts the texts).
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
+      # Windows: the build folder on a Dev Drive (ReFS, no real-time virus scan of every file the
+      # build writes), linked in as target/.
+      - uses: samypr100/setup-dev-drive@v3
+        if: runner.os == 'Windows'
+        with:
+          drive-size: 40GB
+      - name: Build folder on the Dev Drive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:DEV_DRIVE\target" | Out-Null
+          New-Item -ItemType Junction -Path target -Target "$env:DEV_DRIVE\target" | Out-Null
       # The pinned toolchain (rust-toolchain.toml), then the target for it.
-      - run: rustup toolchain install --profile minimal && rustup target add ${{ matrix.target }} ${{ matrix.gnu }}
+      - run: rustup toolchain install --profile minimal && rustup target add ${{ matrix.target }}
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
       # extracted by the build and saved with the new key.
@@ -79,9 +101,10 @@ jobs:
           path: ${{ runner.temp }}/soulshale-cache/vanilla-data
           key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
+      # Tag builds cannot see the caches of other refs: this one helps a re-run of the same tag.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: release-${{ matrix.target }}
+          key: release-${{ matrix.target }}-${{ matrix.file }}
       - uses: mlugg/setup-zig@v2
         if: matrix.zig
         with:
@@ -93,64 +116,185 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about
-      # The third-party licences of this job's targets: into the archive and embedded in the
+      # The third-party licences of the platform's targets: into the archive and embedded in the
       # binaries (crates/soulshale/build.rs). Fails on a dependency without an allowed licence.
       - name: Third-party licences
         run: |
           file="$PWD/target/THIRD-PARTY-LICENSES"
           python=python3
-          if [[ "${{ matrix.os }}" == windows ]]; then file="$(cygpath -m "$file")" python=python; fi
-          targets=(--target ${{ matrix.target }})
-          [[ -n "${{ matrix.gnu }}" ]] && targets+=(--target ${{ matrix.gnu }})
+          if [[ "${{ runner.os }}" == Windows ]]; then file="$(cygpath -m "$file")" python=python; fi
+          targets=()
+          for target in ${{ matrix.licences }}; do targets+=(--target "$target"); done
           "$python" scripts/release/third-party-licenses.py "${targets[@]}" --output "$file"
           echo "SOULSHALE_THIRD_PARTY_LICENSES=$file" >> "$GITHUB_ENV"
       - name: Build
         env:
           SOULSHALE_CACHE_DIR: ${{ runner.temp }}/soulshale-cache
+          EXTRA_RUSTFLAGS: ${{ matrix.rustflags }}
         run: |
           build=build
           [[ "${{ matrix.zig }}" == true ]] && build=zigbuild
-          cargo "$build" --release --locked -p soulshale --target ${{ matrix.target }}
-          # Linux x86_64: also the x86-64-v3 build (AVX2), started by the baseline binary on
-          # CPUs that have it (crates/soulshale/src/cpu.rs).
-          if [[ "${{ matrix.target }}" == x86_64-unknown-linux-musl ]]; then
-            RUSTFLAGS="-C target-cpu=x86-64-v3" cargo "$build" --release --locked -p soulshale \
-                --target ${{ matrix.target }} --target-dir target/v3
-            mkdir -p target/extra
-            cp target/v3/${{ matrix.target }}/release/soulshale target/extra/soulshale-x86-64-v3
-          fi
-          # Linux: the glibc build that loads plugins.
-          if [[ -n "${{ matrix.gnu }}" ]]; then
-            cargo zigbuild --release --locked -p soulshale --features mimalloc --target ${{ matrix.gnu }}.2.28
-            mkdir -p target/extra
-            cp target/${{ matrix.gnu }}/release/soulshale target/extra/soulshale-gnu
-          fi
-      - name: Package
-        run: |
+          features=()
+          [[ -n "${{ matrix.features }}" ]] && features=(--features "${{ matrix.features }}")
+          # Only when set: an empty RUSTFLAGS would still replace the target's rustflags.
+          [[ -n "$EXTRA_RUSTFLAGS" ]] && export RUSTFLAGS="$EXTRA_RUSTFLAGS"
+          cargo "$build" --release --locked -p soulshale ${features[@]+"${features[@]}"} \
+              --target "${{ matrix.target }}${{ matrix.glibc }}"
           exe=soulshale
           [[ "${{ matrix.os }}" == windows ]] && exe=soulshale.exe
-          shopt -s nullglob
-          extra=(target/extra/*)
-          scripts/release/package.sh "target/${{ matrix.target }}/release/$exe" \
-              ${{ matrix.os }} ${{ matrix.arch }} dist ${extra[@]+"${extra[@]}"}
-      # The native binaries must at least start.
+          mkdir -p bin
+          cp "target/${{ matrix.target }}/release/$exe" "bin/${{ matrix.file }}"
+          cp "$SOULSHALE_THIRD_PARTY_LICENSES" bin/THIRD-PARTY-LICENSES
+      # The native binaries must at least start, with the licences embedded: the notices and the
+      # generated third-party list.
       - name: Smoke test
-        if: matrix.target != 'aarch64-unknown-linux-musl' && matrix.target != 'x86_64-apple-darwin'
+        if: matrix.smoke
         run: |
-          exe=soulshale
-          [[ "${{ matrix.os }}" == windows ]] && exe=soulshale.exe
-          "target/${{ matrix.target }}/release/$exe" --version
-          if [[ -x target/extra/soulshale-gnu ]]; then target/extra/soulshale-gnu --version; fi
-          # The licences are embedded: the notices and the generated third-party list.
-          "target/${{ matrix.target }}/release/$exe" --license > "$RUNNER_TEMP/license.txt"
+          bin/${{ matrix.file }} --version
+          bin/${{ matrix.file }} --license > "$RUNNER_TEMP/license.txt"
           grep -q 'Apache License' "$RUNNER_TEMP/license.txt"
-          "target/${{ matrix.target }}/release/$exe" license --third-party > "$RUNNER_TEMP/embedded.txt"
-          cmp "$RUNNER_TEMP/embedded.txt" "$SOULSHALE_THIRD_PARTY_LICENSES"
+          bin/${{ matrix.file }} license --third-party > "$RUNNER_TEMP/embedded.txt"
+          cmp "$RUNNER_TEMP/embedded.txt" bin/THIRD-PARTY-LICENSES
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.file }}
+          path: bin/*
+          if-no-files-found: error
+
+  # Packs each platform's binaries into its archive and bare binary (scripts/release/package.sh).
+  package:
+    name: Package ${{ matrix.os }}-${{ matrix.arch }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: x86_64, main: soulshale }
+          - { os: linux, arch: aarch64, main: soulshale }
+          - { os: windows, arch: x86_64, main: soulshale.exe }
+          - { os: macos, arch: aarch64, main: soulshale }
+          - { os: macos, arch: x86_64, main: soulshale }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-${{ matrix.os }}-${{ matrix.arch }}-*
+          path: bin
+      - name: Package
+        env:
+          PLATFORM: ${{ matrix.os }}-${{ matrix.arch }}
+          MAIN_FILE: ${{ matrix.main }}
+        run: |
+          main="bin/bin-$PLATFORM-$MAIN_FILE"
+          extra=()
+          for dir in bin/bin-"$PLATFORM"-*; do
+            # All binaries of a platform embed the same third-party licences.
+            cmp "$main/THIRD-PARTY-LICENSES" "$dir/THIRD-PARTY-LICENSES"
+            file="${dir#bin/bin-"$PLATFORM"-}"
+            [[ "$file" != "$MAIN_FILE" ]] && extra+=("$dir/$file")
+          done
+          SOULSHALE_THIRD_PARTY_LICENSES="$main/THIRD-PARTY-LICENSES" scripts/release/package.sh \
+              "$main/$MAIN_FILE" ${{ matrix.os }} ${{ matrix.arch }} dist ${extra[@]+"${extra[@]}"}
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: soulshale-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # The Docker Hub image (linux/amd64, linux/arm64) from the Linux binaries of `build`
+  # (Dockerfile, BINARY=prebuilt), checked like docker.yml's dry run. Pushed on a tag when the
+  # repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set; a manual run only checks.
+  # Docker tags cannot hold the `+` of v<version>+mc<minecraft>, so scripts/release/meta.sh
+  # computes them (docs/development.md, "Releases").
+  docker:
+    name: ${{ github.ref_type == 'tag' && 'Docker image' || 'Docker image (nothing pushed)' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PUSH: ${{ github.ref_type == 'tag' && secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - name: Docker Hub secrets
+        if: github.ref_type == 'tag' && env.PUSH != 'true'
+        run: echo "::notice::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not set; the image is built and checked but not pushed."
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-linux-*
+          path: bin
+      # The layout of `cargo xtask docker`: target/docker/<arch>/ with the binaries and licenses/.
+      - name: Binaries for the image
+        run: |
+          for pair in amd64:x86_64 arm64:aarch64; do
+            dest="target/docker/${pair%%:*}" arch="${pair#*:}"
+            mkdir -p "$dest/licenses"
+            cp "bin/bin-linux-$arch-soulshale/THIRD-PARTY-LICENSES" "$dest/licenses/"
+            for dir in bin/bin-linux-"$arch"-*; do
+              file="${dir#bin/bin-linux-"$arch"-}"
+              cmp "$dest/licenses/THIRD-PARTY-LICENSES" "$dir/THIRD-PARTY-LICENSES"
+              install -m 755 "$dir/$file" "$dest/$file"
+            done
+          done
+          find target/docker -type f | sort
+      - uses: docker/setup-buildx-action@v3
+      - id: release
+        if: env.PUSH == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          scripts/release/meta.sh "$TAG" > "$RUNNER_TEMP/release"
+          {
+            echo 'tags<<EOF'
+            sed -n 's/^docker_tags=//p' "$RUNNER_TEMP/release" | tr ',' '\n' | sed 's/^/type=raw,value=/'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.PUSH == 'true' && secrets.DOCKERHUB_USERNAME || 'soulshale' }}/soulshale
+          tags: |
+            ${{ steps.release.outputs.tags }}
+            type=sha,format=short,enable=${{ env.PUSH != 'true' }}
+          flavor: latest=false
+      # The amd64 image, loaded to look inside.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: BINARY=prebuilt
+          load: true
+          tags: soulshale:check
+      - name: Check the image
+        run: |
+          docker run --rm --entrypoint /soulshale soulshale:check --version
+          docker run --rm --entrypoint /soulshale soulshale:check license --third-party > embedded.txt
+          head -n 1 embedded.txt | grep -qx 'Third-party software in Soulshale'
+          id="$(docker create soulshale:check)"
+          docker cp "$id:/licenses" licenses
+          docker rm "$id" > /dev/null
+          find licenses -type f | sort
+          for file in LICENSE NOTICE THIRD-PARTY-LICENSES THIRD-PARTY-IMAGE.txt \
+              debian/libc6/copyright debian/libgcc-s1/copyright; do
+            test -s "licenses/$file" || { echo "::error::/licenses/$file missing"; exit 1; }
+          done
+          cmp embedded.txt licenses/THIRD-PARTY-LICENSES
+      - uses: docker/login-action@v3
+        if: env.PUSH == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Both platforms; a manual run builds them without pushing.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: BINARY=prebuilt
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   # Signs soulshale.exe in the Windows archive (and puts the signed one in place of the bare
   # executable asset) with the Certum cloud certificate (SimplySign
@@ -160,9 +304,10 @@ jobs:
   # goes out unsigned as before; with them, any failure stops the release.
   sign:
     name: Sign the Windows build
-    needs: build
+    needs: package
     if: github.ref_type == 'tag'
     runs-on: windows-latest
+    timeout-minutes: 20
     environment: release-signing
     outputs:
       signed: ${{ steps.done.outputs.signed }}
@@ -236,16 +381,18 @@ jobs:
 
   publish:
     name: ${{ github.ref_type == 'tag' && 'Publish the release' || 'Dry run (nothing published)' }}
-    needs: [meta, build, sign]
+    needs: [meta, package, sign]
     # Also when sign was skipped (no tag); never when it failed.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
+          pattern: soulshale-*
           path: dist
           merge-multiple: true
       - name: Checksums and notes

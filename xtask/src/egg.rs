@@ -52,7 +52,7 @@ impl Egg {
         }
     }
 }
-/// The image repository on Docker Hub (published by `.github/workflows/docker.yml`).
+/// The image repository on Docker Hub (published by `.github/workflows/release.yml`).
 const REPOSITORY: &str = "thoenehannes/soulshale";
 /// The generated Minecraft version, relative to the repository root.
 const MC_VERSION_PATH: &str = "data/vanilla/version.toml";
