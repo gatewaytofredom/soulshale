@@ -502,7 +502,7 @@ decl! {
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
-            /// The damage it gets: 1 chipped, 2 damaged, 3 breaks; changeable (0 keeps it).
+            /// The state it gets: 0 undamaged, 1 chipped, 2 damaged, 3 breaks; changeable.
             pub damage: i32,
         }
         /// Since 2.3. `LECTERN_TAKE`, `LECTERN_INSERT` and `LECTERN_PAGE`.

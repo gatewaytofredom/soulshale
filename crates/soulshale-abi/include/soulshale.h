@@ -3892,7 +3892,7 @@ struct SsAnvilDamageEvent {
      */
     SsBlockState state;
     /**
-     * The damage it gets: 1 chipped, 2 damaged, 3 breaks; changeable (0 keeps it).
+     * The state it gets: 0 undamaged, 1 chipped, 2 damaged, 3 breaks; changeable.
      */
     int32_t damage;
 };

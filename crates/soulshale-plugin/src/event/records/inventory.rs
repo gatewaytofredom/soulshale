@@ -1738,7 +1738,7 @@ impl<'a> AnvilDamageEvent<'a> {
         self.raw.state
     }
 
-    ///  The damage it gets: 1 chipped, 2 damaged, 3 breaks; changeable (0 keeps it).
+    ///  The state it gets: 0 undamaged, 1 chipped, 2 damaged, 3 breaks; changeable.
     pub fn damage(&self) -> i32 {
         self.raw.damage
     }

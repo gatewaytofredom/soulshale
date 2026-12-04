@@ -720,8 +720,8 @@ pub fn bundle_select(
     clamp_i32(ev.value).max(-1)
 }
 
-/// Paper's `AnvilDamagedEvent`: using the anvil `state` at `pos` is about to damage it by
-/// `damage` (1 chipped, 2 damaged, 3 breaks). The damage to apply (0 keeps it), `None` when
+/// Paper's `AnvilDamagedEvent`: using the anvil `state` at `pos` is about to turn it into
+/// `damage` (0 undamaged, 1 chipped, 2 damaged, 3 breaks). The state to set, `None` when
 /// cancelled.
 pub fn anvil_damage(
     hooks: &dyn GameHooks,
