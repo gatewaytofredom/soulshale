@@ -317,7 +317,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
 }
 
 /// `LivingEntity.tickDeath`.
-fn tick_death(t: &mut Tick<'_, '_>) {
+pub(crate) fn tick_death(t: &mut Tick<'_, '_>) {
     if super::boss::tick_death(t) {
         return;
     }
@@ -1516,42 +1516,6 @@ fn fluid_falling_adjusted(gravity: f64, falling: bool, movement: Vec3) -> Vec3 {
         movement.y - gravity / 16.0
     };
     Vec3::new(movement.x, y, movement.z)
-}
-
-/// `Entity.move(MoverType.SELF, delta)`.
-pub fn move_self(t: &mut Tick<'_, '_>, delta: Vec3) {
-    let mut delta = delta;
-    let stuck = t.mob_ref().stuck_speed;
-    if stuck.length_sqr() > 1.0e-7 {
-        delta = delta.multiply(stuck.x, stuck.y, stuck.z);
-        let m = t.mob();
-        m.stuck_speed = Vec3::ZERO;
-        t.set_velocity(Vec3::ZERO);
-    }
-    move_and_collide(t, delta);
-}
-
-/// `PistonMovingBlockEntity.moveEntityByPiston` of a mob: `move(MoverType.PISTON, delta)` (the
-/// stuck speed is dropped, not applied), then `applyEffectsFromBlocks(previousPos, position)`
-/// without keeping the move for the mob's own tick (`removeLatestMovementRecording`).
-pub fn move_by_piston(t: &mut Tick<'_, '_>, delta: Vec3) {
-    if t.mob_ref().stuck_speed.length_sqr() > 1.0e-7 {
-        t.mob().stuck_speed = Vec3::ZERO;
-        t.set_velocity(Vec3::ZERO);
-    }
-    let from = t.pos();
-    let kept = std::mem::take(&mut t.cx.movements);
-    move_and_collide(t, delta);
-    if !t.exists() || t.mob_ref().removed {
-        t.cx.movements = kept;
-        return;
-    }
-    let to = t.pos();
-    t.cx.movements.clear();
-    t.cx.movements
-        .push(crate::survival::inside::Movement::plain(from, to));
-    apply_effects_from_blocks(t);
-    t.cx.movements = kept;
 }
 
 /// The part of `Entity.move` after the mover's own adjustments: collide, move, the collision
@@ -3343,7 +3307,9 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     can_see
 }
 
+mod moving;
 mod pushable;
+pub use moving::{move_by_piston, move_self};
 mod sun_burn;
 #[cfg(test)]
 mod tests;

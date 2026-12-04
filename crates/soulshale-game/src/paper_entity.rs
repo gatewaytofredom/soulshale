@@ -1,26 +1,40 @@
 //! Entity state Paper and Bukkit add to Vanilla's, which plugins set: whether a living entity
 //! collides (`LivingEntity.setCollidable` and its exemptions), whether a mob is aware
 //! (`Mob.setAware`: no AI), whether a fireball or primed TNT sets fire (`Explosive.setIsIncendiary`)
-//! and a living entity's maximum air (`LivingEntity.setMaximumAir`). Only entities a plugin
-//! changed have an entry ([`Entities::paper`]); every check is a no-op in a world without any.
-//! Aware and the maximum air are saved under Paper's keys (`Bukkit.Aware`,
-//! `Bukkit.MaxAirSupply`) with the other keys of another server ([`Entities::foreign_data`]), so
-//! worlds go between Paper and Soulshale with them; Paper keeps the other two only while the
-//! entity is loaded, and so does Soulshale.
+//! and a living entity's maximum air (`LivingEntity.setMaximumAir`), a horse's maximum temper
+//! (`setMaxDomestication`), whether mobs pick an item up (`Item.setCanMobPickup`), whether an
+//! armor stand ticks and moves (`setCanTick`, `setCanMove`) and a minecart's speed and motion
+//! factors (`setMaxSpeed`, `setSlowWhenEmpty`, the derailed and flying velocity modifiers).
+//! Only entities a plugin changed have an entry ([`Entities::paper`]); every check is a no-op
+//! in a world without any. What Paper saves is saved under its keys (`Bukkit.Aware`,
+//! `Bukkit.MaxAirSupply`, `Bukkit.MaxDomestication`, `Paper.CanTickOverride`) with the other
+//! keys of another server ([`Entities::foreign_data`]), so worlds go between Paper and
+//! Soulshale with them; Paper keeps the rest only while the entity is loaded, and so does
+//! Soulshale.
 
+use soulshale_base::Vec3;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::Tag;
 use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
+use crate::mob::{Kind, Tick};
 
 /// Paper's saved key of [`PaperState::aware`].
 pub const AWARE_KEY: &str = "Bukkit.Aware";
 /// Paper's saved key of [`PaperState::max_air`].
 pub const MAX_AIR_KEY: &str = "Bukkit.MaxAirSupply";
+/// Paper's saved key of [`PaperState::max_domestication`].
+pub const MAX_DOMESTICATION_KEY: &str = "Bukkit.MaxDomestication";
+/// Paper's saved key of [`PaperState::ticks`] (only once a plugin set it).
+pub const CAN_TICK_KEY: &str = "Paper.CanTickOverride";
 
 /// The Paper state of one entity; [`PaperState::default`] is Vanilla's behaviour.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of Paper's API, each with its own setter"
+)]
 pub struct PaperState {
     /// `LivingEntity.collides`: false, it neither pushes nor is pushed.
     pub collidable: bool,
@@ -34,6 +48,43 @@ pub struct PaperState {
     pub incendiary: Option<bool>,
     /// `maxAirTicks`, `None`: the type's maximum air.
     pub max_air: Option<i32>,
+    /// A horse's `maxDomestication`, `None`: the type's (`getMaxTemper`).
+    pub max_domestication: Option<i32>,
+    /// An item's `canMobPickup`: false, no mob picks it up.
+    pub mob_pickup: bool,
+    /// An armor stand's `canTick`: false, its tick only lets it die.
+    pub ticks: bool,
+    /// An armor stand's `canMove`: false, no move of any kind changes its position.
+    pub moves: bool,
+    /// A minecart's speed and motion factors.
+    pub cart: CartMods,
+}
+
+/// The speed and motion factors Bukkit adds to a minecart; the default is Vanilla's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CartMods {
+    /// `maxSpeed` on dry land (halved in water), `None`: the behaviour's.
+    pub max_speed: Option<f64>,
+    /// `slowWhenEmpty`: false, an empty minecart slows down like a ridden one.
+    pub slow_when_empty: bool,
+    /// The factors of the motion off rails on the ground (`derailedX/Y/Z`).
+    pub derailed: Vec3,
+    /// The factors of the motion off rails in the air (`flyingX/Y/Z`, the air drag).
+    pub flying: Vec3,
+}
+
+/// `AbstractMinecart.getAirDrag`.
+pub const CART_AIR_DRAG: f64 = 0.95_f32 as f64;
+
+impl Default for CartMods {
+    fn default() -> Self {
+        CartMods {
+            max_speed: None,
+            slow_when_empty: true,
+            derailed: Vec3::new(0.5, 0.5, 0.5),
+            flying: Vec3::new(CART_AIR_DRAG, CART_AIR_DRAG, CART_AIR_DRAG),
+        }
+    }
 }
 
 impl Default for PaperState {
@@ -44,6 +95,11 @@ impl Default for PaperState {
             aware: true,
             incendiary: None,
             max_air: None,
+            max_domestication: None,
+            mob_pickup: true,
+            ticks: true,
+            moves: true,
+            cart: CartMods::default(),
         }
     }
 }
@@ -85,6 +141,32 @@ impl Entities {
     #[inline]
     pub fn incendiary(&self, id: EntityId) -> Option<bool> {
         self.paper(id).and_then(|p| p.incendiary)
+    }
+
+    /// `getMaxTemper` of a horse or llama of `kind`: the plugin's maximum or the type's.
+    #[inline]
+    pub fn max_temper(&self, id: EntityId, kind: Kind) -> i32 {
+        self.paper(id)
+            .and_then(|p| p.max_domestication)
+            .unwrap_or_else(|| crate::mob::fam::companion::horse::max_temper(kind))
+    }
+
+    /// Whether a plugin keeps mobs from picking the item up (`canMobPickup` false).
+    #[inline]
+    pub fn mob_pickup_blocked(&self, id: EntityId) -> bool {
+        self.paper(id).is_some_and(|p| !p.mob_pickup)
+    }
+
+    /// Whether moves change the entity's position (an armor stand's `canMove`).
+    #[inline]
+    pub fn moves(&self, id: EntityId) -> bool {
+        self.paper(id).is_none_or(|p| p.moves)
+    }
+
+    /// A minecart's speed and motion factors a plugin changed.
+    #[inline]
+    pub fn cart_mods(&self, id: EntityId) -> Option<&CartMods> {
+        self.paper(id).map(|p| &p.cart)
     }
 
     /// Keeps the entities of `ids` `id` may push and be pushed by as far as the plugins'
@@ -142,6 +224,26 @@ impl Entities {
         true
     }
 
+    /// Sets a horse's maximum temper (the type's: none of its own) and Paper's saved key.
+    pub fn set_max_domestication(&mut self, id: EntityId, max: i32) -> bool {
+        let Some(kind) = self.mob(id).map(|m| m.kind) else {
+            return false;
+        };
+        let own = (max != crate::mob::fam::companion::horse::max_temper(kind)).then_some(max);
+        self.change_paper(id, |p| p.max_domestication = own);
+        self.set_foreign_key(id, MAX_DOMESTICATION_KEY, own.map(Tag::Int));
+        true
+    }
+
+    /// Sets whether an armor stand ticks and Paper's saved key of it.
+    pub fn set_stand_ticks(&mut self, id: EntityId, ticks: bool) -> bool {
+        if !self.change_paper(id, |p| p.ticks = ticks) {
+            return false;
+        }
+        self.set_foreign_key(id, CAN_TICK_KEY, Some(Tag::Byte(i8::from(ticks))));
+        true
+    }
+
     fn set_foreign_key(&mut self, id: EntityId, key: &str, value: Option<Tag>) {
         let mut foreign = self.foreign_data(id).cloned().unwrap_or_default();
         match value {
@@ -160,14 +262,39 @@ impl Entities {
             Some(Tag::Int(v)) => Some(*v),
             _ => None,
         };
-        if aware && max_air.is_none() {
+        let kind = self.mob(id).map(|m| m.kind);
+        let max_domestication = match (foreign.get(MAX_DOMESTICATION_KEY), kind) {
+            (Some(Tag::Int(v)), Some(k))
+                if *v != crate::mob::fam::companion::horse::max_temper(k) =>
+            {
+                Some(*v)
+            }
+            _ => None,
+        };
+        let ticks = !matches!(foreign.get(CAN_TICK_KEY), Some(Tag::Byte(0)));
+        if aware && max_air.is_none() && max_domestication.is_none() && ticks {
             return;
         }
         self.change_paper(id, |p| {
             p.aware = aware;
             p.max_air = max_air;
+            p.max_domestication = max_domestication;
+            p.ticks = ticks;
         });
     }
+}
+
+/// The tick of an armor stand a plugin stopped (`canTick` false): it only counts and dies.
+/// False for any other entity, whose tick then runs.
+pub(crate) fn frozen_stand(t: &mut Tick<'_, '_>) -> bool {
+    if t.ents.paper(t.id).is_none_or(|p| p.ticks) {
+        return false;
+    }
+    t.mob().tick_count += 1;
+    if t.mob_ref().is_dead_or_dying() {
+        crate::mob::living::tick_death(t);
+    }
+    true
 }
 
 #[cfg(test)]

@@ -150,3 +150,114 @@ fn incendiary_tnt_sets_fire() {
     assert_eq!(fires(None), 0);
     assert!(fires(Some(true)) > 0);
 }
+
+/// An armor stand that may not tick (`setCanTick(false)`, saved as Paper's
+/// `Paper.CanTickOverride`) or not move (`setCanMove(false)`) stays in the air.
+#[test]
+fn stopped_armor_stand_stays_in_the_air() {
+    let mut level = flat_level();
+    let stand = |level: &mut Level, extra: &str| {
+        load(
+            level,
+            &format!(
+                "{{id:\"minecraft:armor_stand\",Pos:[4.5d,-55.0d,4.5d],UUID:[I;11,1,1,1]{extra}}}"
+            ),
+        )
+    };
+    let y = |level: &Level, id| level.entities.store.get(id).expect("stand").pos().y;
+    let frozen = stand(&mut level, ",\"Paper.CanTickOverride\":0b");
+    tick_mob(&mut level, frozen, 40);
+    assert!((y(&level, frozen) + 55.0).abs() < 1e-9);
+    assert_eq!(
+        level
+            .save_entity(frozen)
+            .expect("saved")
+            .get(super::CAN_TICK_KEY),
+        Some(&soulshale_nbt::Tag::Byte(0))
+    );
+    assert!(level.entities.set_stand_ticks(frozen, true));
+    assert!(level.entities.change_paper(frozen, |p| p.moves = false));
+    tick_mob(&mut level, frozen, 40);
+    assert!((y(&level, frozen) + 55.0).abs() < 1e-9);
+    assert!(level.entities.change_paper(frozen, |p| p.moves = true));
+    tick_mob(&mut level, frozen, 40);
+    assert!(y(&level, frozen) < -59.0, "fell: {}", y(&level, frozen));
+}
+
+/// A horse's maximum temper from Paper's `Bukkit.MaxDomestication`; the type's own is no entry.
+#[test]
+fn max_domestication_loads_and_saves() {
+    let mut level = flat_level();
+    let horse = load(
+        &mut level,
+        "{id:\"minecraft:horse\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;12,1,1,1],\"Bukkit.MaxDomestication\":5}",
+    );
+    assert_eq!(level.entities.max_temper(horse, Kind::Horse), 5);
+    let llama = load(
+        &mut level,
+        "{id:\"minecraft:llama\",Pos:[8.5d,-60.0d,4.5d],UUID:[I;13,1,1,1],\"Bukkit.MaxDomestication\":30}",
+    );
+    assert!(level.entities.paper(llama).is_none());
+    assert!(level.entities.set_max_domestication(horse, 100));
+    assert!(level.entities.paper(horse).is_none());
+    assert_eq!(
+        level
+            .save_entity(horse)
+            .expect("saved")
+            .get(super::MAX_DOMESTICATION_KEY),
+        None
+    );
+}
+
+/// A zombie that may pick up loot leaves an item mobs may not pick up (`setCanMobPickup`).
+#[test]
+fn mobs_leave_items_they_may_not_pick_up() {
+    let left = |blocked: bool| {
+        let mut level = flat_level();
+        let zombie = load(
+            &mut level,
+            "{id:\"minecraft:zombie\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;14,1,1,1],CanPickUpLoot:1b}",
+        );
+        let item = load(
+            &mut level,
+            "{id:\"minecraft:item\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;15,1,1,1],PickupDelay:0s,\
+             Item:{id:\"minecraft:diamond_sword\",count:1}}",
+        );
+        level
+            .entities
+            .change_paper(item, |p| p.mob_pickup = !blocked);
+        tick_mob(&mut level, zombie, 5);
+        let zombie = level.entities.mob(zombie).expect("zombie");
+        zombie
+            .equipment
+            .get(crate::item::EquipmentSlot::MainHand)
+            .is_empty()
+    };
+    assert!(!left(false));
+    assert!(left(true));
+}
+
+/// Bukkit's derailed velocity modifier scales a minecart's motion off rails on the ground.
+#[test]
+fn derailed_modifier_scales_motion() {
+    let moved = |stop: bool| {
+        let mut level = flat_level();
+        let cart = load(
+            &mut level,
+            "{id:\"minecraft:minecart\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;16,1,1,1],Motion:[0.3d,0.0d,0.0d],OnGround:1b}",
+        );
+        if stop {
+            level
+                .entities
+                .change_paper(cart, |p| p.cart.derailed = Vec3::ZERO);
+        }
+        for time in 0..2 {
+            with_tick(&mut level, cart, time, |t| {
+                crate::minecart::tick(t.level, t.ents, t.env, t.cx, t.id);
+            });
+        }
+        level.entities.store.get(cart).expect("cart").pos().x - 4.5
+    };
+    assert!(moved(false) > 0.1);
+    assert!(moved(true).abs() < 1e-9);
+}

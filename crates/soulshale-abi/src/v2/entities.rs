@@ -144,6 +144,27 @@ decl! {
             /// Since 2.5. A living entity's maximum air in ticks (`getMaxAirSupply`, 300 for most
             /// types): the cap its air refills to. Saved as Paper's `Bukkit.MaxAirSupply`.
             MAX_AIR = 54,
+            /// Since 2.6. A horse's or llama's maximum temper (Paper's `maxDomestication`, the
+            /// type's 100 or 30 without one): the cap feeding raises the temper to and the bound
+            /// of the taming roll. 1 or more; saved as Paper's `Bukkit.MaxDomestication`.
+            MAX_DOMESTICATION = 55,
+            /// Since 2.6. Whether mobs may pick a dropped item up (Paper's `canMobPickup`). Not
+            /// saved, as on Paper.
+            MOB_PICKUP = 56,
+            /// Since 2.6. Whether an armor stand ticks (Paper's `ArmorStand.canTick`): 0, it
+            /// neither moves nor falls, only dies. Saved as Paper's `Paper.CanTickOverride`.
+            ARMOR_STAND_TICKS = 57,
+            /// Since 2.6. Whether anything moves an armor stand (Paper's `ArmorStand.canMove`):
+            /// 0, its own motion, pistons and pushes leave it in place. Not saved, as on Paper.
+            ARMOR_STAND_MOVES = 58,
+            /// Since 2.6. A plugin's maximum speed of a minecart in blocks per tick on dry land
+            /// (Bukkit's `maxSpeed`; halved in water, the furnace minecart's share of it) or -1
+            /// (to set: any negative value): Vanilla's (0.4, or the `max_minecart_speed` rule /
+            /// 20 with the minecart experiment). Not saved.
+            MINECART_MAX_SPEED = 59,
+            /// Since 2.6. Whether an empty minecart slows down more than a ridden one (Bukkit's
+            /// `slowWhenEmpty`, true in Vanilla). Not saved.
+            MINECART_SLOW_WHEN_EMPTY = 60,
             /// Players: food level, 0 to 20.
             PLAYER_FOOD = 64,
             /// Players: saturation, 0 to the food level.
@@ -192,6 +213,20 @@ decl! {
             /// Since 2.3. Players: ticks per starvation hit at food level 0 (Vanilla's 80, not
             /// saved).
             PLAYER_STARVATION_RATE = 82,
+            /// Since 2.6. Minecarts: the factor of the X motion off rails on the ground per tick
+            /// (Bukkit's derailed velocity modifier, 0.5 in Vanilla). Not saved.
+            MINECART_DERAILED_X = 96,
+            /// Since 2.6. Minecarts: as [`prop::MINECART_DERAILED_X`] for Y.
+            MINECART_DERAILED_Y = 97,
+            /// Since 2.6. Minecarts: as [`prop::MINECART_DERAILED_X`] for Z.
+            MINECART_DERAILED_Z = 98,
+            /// Since 2.6. Minecarts: the factor of the X motion off rails in the air per tick
+            /// (Bukkit's flying velocity modifier, the air drag 0.95 in Vanilla). Not saved.
+            MINECART_FLYING_X = 99,
+            /// Since 2.6. Minecarts: as [`prop::MINECART_FLYING_X`] for Y.
+            MINECART_FLYING_Y = 100,
+            /// Since 2.6. Minecarts: as [`prop::MINECART_FLYING_X`] for Z.
+            MINECART_FLYING_Z = 101,
         }
         /// How [`prop::ITEM_USE_END`] ends an item use.
         pub mod item_use_end: u32 {
@@ -361,7 +396,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 5), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 6), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

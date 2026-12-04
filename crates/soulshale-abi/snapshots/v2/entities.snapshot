@@ -1,4 +1,4 @@
-abi 2.5
+abi 2.6
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -53,6 +53,12 @@ const prop::COLLIDABLE: u32 = 51
 const prop::AWARE: u32 = 52
 const prop::INCENDIARY: u32 = 53
 const prop::MAX_AIR: u32 = 54
+const prop::MAX_DOMESTICATION: u32 = 55
+const prop::MOB_PICKUP: u32 = 56
+const prop::ARMOR_STAND_TICKS: u32 = 57
+const prop::ARMOR_STAND_MOVES: u32 = 58
+const prop::MINECART_MAX_SPEED: u32 = 59
+const prop::MINECART_SLOW_WHEN_EMPTY: u32 = 60
 const prop::PLAYER_FOOD: u32 = 64
 const prop::PLAYER_SATURATION: u32 = 65
 const prop::PLAYER_EXHAUSTION: u32 = 66
@@ -72,6 +78,12 @@ const prop::PLAYER_WEATHER: u32 = 79
 const prop::PLAYER_SATURATED_REGEN_RATE: u32 = 80
 const prop::PLAYER_UNSATURATED_REGEN_RATE: u32 = 81
 const prop::PLAYER_STARVATION_RATE: u32 = 82
+const prop::MINECART_DERAILED_X: u32 = 96
+const prop::MINECART_DERAILED_Y: u32 = 97
+const prop::MINECART_DERAILED_Z: u32 = 98
+const prop::MINECART_FLYING_X: u32 = 99
+const prop::MINECART_FLYING_Y: u32 = 100
+const prop::MINECART_FLYING_Z: u32 = 101
 const item_use_end::STOP: u32 = 0
 const item_use_end::RELEASE: u32 = 1
 const item_use_end::COMPLETE: u32 = 2

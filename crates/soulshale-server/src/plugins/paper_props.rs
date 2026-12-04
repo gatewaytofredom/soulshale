@@ -1,13 +1,16 @@
-//! The entity properties Paper adds to Vanilla's (entities 2.5): `COLLIDABLE`, `AWARE`,
-//! `INCENDIARY` and `MAX_AIR`, and the collidable exemptions (`COLLIDABLE_EXEMPT`). The game
-//! keeps them in [`soulshale_game::paper_entity`] and gives each its behaviour.
+//! The entity properties Paper adds to Vanilla's: `COLLIDABLE`, `AWARE`, `INCENDIARY`,
+//! `MAX_AIR` and the collidable exemptions (`COLLIDABLE_EXEMPT`, entities 2.5), a horse's
+//! maximum temper, an item's mob pickup, an armor stand's ticking and moving and a minecart's
+//! speed and motion factors (2.6). The game keeps them in [`soulshale_game::paper_entity`] and
+//! gives each its behaviour.
 
 use soulshale_abi::status;
 use soulshale_abi::v2::Value;
 use soulshale_abi::v2::entities::{ActionSpec, prop};
 use soulshale_data::entity::ids;
 use soulshale_game::entities::Entities;
-use soulshale_game::mob::Family;
+use soulshale_game::mob::{Family, Kind};
+use soulshale_game::paper_entity::CartMods;
 use soulshale_game::survival::player::MAX_AIR;
 use soulshale_world::entity::EntityId;
 
@@ -19,8 +22,62 @@ type Result<T> = std::result::Result<T, i32>;
 fn ours(p: u32) -> bool {
     matches!(
         p,
-        prop::COLLIDABLE | prop::AWARE | prop::INCENDIARY | prop::MAX_AIR
+        prop::COLLIDABLE
+            | prop::AWARE
+            | prop::INCENDIARY
+            | prop::MAX_AIR
+            | prop::MAX_DOMESTICATION
+            | prop::MOB_PICKUP
+            | prop::ARMOR_STAND_TICKS
+            | prop::ARMOR_STAND_MOVES
+            | prop::MINECART_MAX_SPEED
+            | prop::MINECART_SLOW_WHEN_EMPTY
+            | prop::MINECART_DERAILED_X
+            | prop::MINECART_DERAILED_Y
+            | prop::MINECART_DERAILED_Z
+            | prop::MINECART_FLYING_X
+            | prop::MINECART_FLYING_Y
+            | prop::MINECART_FLYING_Z
     )
+}
+
+fn horse(entities: &Entities, id: EntityId) -> Option<Kind> {
+    entities
+        .mob(id)
+        .map(|m| m.kind)
+        .filter(|k| k.is_abstract_horse())
+}
+
+fn stand(entities: &Entities, id: EntityId) -> bool {
+    entities.mob(id).is_some_and(|m| m.kind == Kind::ArmorStand)
+}
+
+/// One of the minecart properties, of a minecart.
+fn minecart(entities: &Entities, id: EntityId, p: u32) -> bool {
+    matches!(
+        p,
+        prop::MINECART_MAX_SPEED
+            | prop::MINECART_SLOW_WHEN_EMPTY
+            | prop::MINECART_DERAILED_X
+            | prop::MINECART_DERAILED_Y
+            | prop::MINECART_DERAILED_Z
+            | prop::MINECART_FLYING_X
+            | prop::MINECART_FLYING_Y
+            | prop::MINECART_FLYING_Z
+    ) && entities.minecart(id).is_some()
+}
+
+/// The component of a minecart's motion factors a property names.
+fn cart_factor(c: &mut CartMods, p: u32) -> Option<&mut f64> {
+    Some(match p {
+        prop::MINECART_DERAILED_X => &mut c.derailed.x,
+        prop::MINECART_DERAILED_Y => &mut c.derailed.y,
+        prop::MINECART_DERAILED_Z => &mut c.derailed.z,
+        prop::MINECART_FLYING_X => &mut c.flying.x,
+        prop::MINECART_FLYING_Y => &mut c.flying.y,
+        prop::MINECART_FLYING_Z => &mut c.flying.z,
+        _ => return None,
+    })
 }
 
 fn living(entities: &Entities, id: EntityId) -> bool {
@@ -66,8 +123,27 @@ pub(super) fn get(entities: &Entities, id: EntityId, p: u32) -> Option<Result<f6
             Ok(entities.incendiary(id).map_or(-1.0, flag))
         }
         prop::MAX_AIR => max_air(entities, id).map(f64::from),
+        prop::MAX_DOMESTICATION => match horse(entities, id) {
+            Some(kind) => Ok(f64::from(entities.max_temper(id, kind))),
+            None => Err(status::INVALID_ARGUMENT),
+        },
+        prop::MOB_PICKUP if entities.item(id).is_some() => {
+            Ok(flag(!entities.mob_pickup_blocked(id)))
+        }
+        prop::ARMOR_STAND_TICKS if stand(entities, id) => Ok(flag(paper.is_none_or(|s| s.ticks))),
+        prop::ARMOR_STAND_MOVES if stand(entities, id) => Ok(flag(entities.moves(id))),
+        _ if minecart(entities, id, p) => Ok(cart_get(entities.cart_mods(id), p)),
         _ => Err(status::INVALID_ARGUMENT),
     })
+}
+
+fn cart_get(mods: Option<&CartMods>, p: u32) -> f64 {
+    let mut c = mods.cloned().unwrap_or_default();
+    match p {
+        prop::MINECART_MAX_SPEED => c.max_speed.unwrap_or(-1.0),
+        prop::MINECART_SLOW_WHEN_EMPTY => flag(c.slow_when_empty),
+        _ => cart_factor(&mut c, p).map_or(0.0, |v| *v),
+    }
 }
 
 fn max_air(entities: &Entities, id: EntityId) -> Result<i32> {
@@ -118,6 +194,21 @@ fn set_in(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result<(
                 false
             }
         }
+        prop::MAX_DOMESTICATION if horse(entities, id).is_some() => {
+            entities.set_max_domestication(id, whole(value, 1..=i32::MAX)?)
+        }
+        prop::MOB_PICKUP if entities.item(id).is_some() => {
+            let on = whole(value, 0..=1)? == 1;
+            entities.change_paper(id, |s| s.mob_pickup = on)
+        }
+        prop::ARMOR_STAND_TICKS if stand(entities, id) => {
+            entities.set_stand_ticks(id, whole(value, 0..=1)? == 1)
+        }
+        prop::ARMOR_STAND_MOVES if stand(entities, id) => {
+            let on = whole(value, 0..=1)? == 1;
+            entities.change_paper(id, |s| s.moves = on)
+        }
+        _ if minecart(entities, id, p) => cart_set(entities, id, p, value)?,
         _ => false,
     };
     if done {
@@ -125,6 +216,27 @@ fn set_in(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result<(
     } else {
         Err(status::INVALID_ARGUMENT)
     }
+}
+
+fn cart_set(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result<bool> {
+    if !value.is_finite() {
+        return Err(status::INVALID_ARGUMENT);
+    }
+    Ok(match p {
+        prop::MINECART_MAX_SPEED => {
+            let max = (value >= 0.0).then_some(value);
+            entities.change_paper(id, |s| s.cart.max_speed = max)
+        }
+        prop::MINECART_SLOW_WHEN_EMPTY => {
+            let on = whole(value, 0..=1)? == 1;
+            entities.change_paper(id, |s| s.cart.slow_when_empty = on)
+        }
+        _ => entities.change_paper(id, |s| {
+            if let Some(v) = cart_factor(&mut s.cart, p) {
+                *v = value;
+            }
+        }),
+    })
 }
 
 /// `COLLIDABLE_EXEMPT`: changes the exemptions of a living entity; writes whether anything
