@@ -74,8 +74,11 @@ fn block_flags(block: BlockId) -> u32 {
 /// Whether a block collides in some state: Vanilla's `hasCollision`, which empties the collision
 /// shape of every state of a block without it.
 fn collides(info: &soulshale_data::block::BlockInfo) -> bool {
-    (info.first_state..info.first_state.saturating_add(info.state_count))
-        .any(|s| !soulshale_data::block::BlockState(s).collision_shape().is_empty())
+    (info.first_state..info.first_state.saturating_add(info.state_count)).any(|s| {
+        !soulshale_data::block::BlockState(s)
+            .collision_shape()
+            .is_empty()
+    })
 }
 
 impl DataGlobal for Services {
