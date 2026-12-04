@@ -162,9 +162,12 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
 /// The SHA-256 of `path` in lower-case hex.
 fn sha256_file(path: &Path) -> Result<String> {
     use sha2::Digest as _;
+    use std::fmt::Write as _;
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(sha2::Sha256::digest(&bytes)
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
+        .fold(String::with_capacity(64), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        }))
 }

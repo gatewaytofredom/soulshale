@@ -65,7 +65,7 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     log::debug!(
         "Vanilla data pack: server jar from {source} in {fetched:.0?}, {files} files extracted \
          in {:.0?}",
-        started.elapsed() - fetched
+        started.elapsed().saturating_sub(fetched)
     );
     File::create(tmp.join(COMPLETE)).map_err(io_err(&tmp))?;
     if pack.join(COMPLETE).exists() {
@@ -114,7 +114,7 @@ fn inner_jar(
         match partial::download_entry(SERVER_JAR_URL, &inner_jar_name(), sha256) {
             Ok(inner) => return Ok((format!("{SERVER_JAR_URL} (part)"), inner)),
             Err(e) => {
-                log::debug!("Downloading only the inner server jar failed, so the whole jar: {e}")
+                log::debug!("Downloading only the inner server jar failed, so the whole jar: {e}");
             }
         }
     }

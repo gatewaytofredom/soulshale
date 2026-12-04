@@ -136,8 +136,9 @@ pub(crate) struct GameSystems {
     advancements: RwLock<Option<Arc<Advancements>>>,
     /// The pack directories the advancements are read from.
     advancement_roots: RwLock<Vec<PathBuf>>,
-    /// Held while the advancements are read, so they are read once.
-    advancements_loading: Mutex<()>,
+    /// Held while the advancements are read, so they are read once; `true` once they were
+    /// read, so reading them again after a memory release is not logged at info level.
+    advancements_loading: Mutex<bool>,
     post_reload: AtomicBool,
     /// `function-permission-level`.
     pub(crate) function_level: u8,
@@ -180,7 +181,7 @@ impl GameSystems {
             functions: RwLock::new(Arc::new(FunctionLibrary::default())),
             advancements: RwLock::default(),
             advancement_roots: RwLock::default(),
-            advancements_loading: Mutex::new(()),
+            advancements_loading: Mutex::new(false),
             post_reload: AtomicBool::new(false),
             function_level,
             level_dir,
@@ -376,7 +377,7 @@ impl GameSystems {
         if let Some(set) = self.loaded_advancements() {
             return set;
         }
-        let _loading = lock(&self.advancements_loading);
+        let mut loaded_before = lock(&self.advancements_loading);
         if let Some(set) = self.loaded_advancements() {
             return set;
         }
@@ -386,6 +387,10 @@ impl GameSystems {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         let set = Arc::new(crate::commands::load_advancements_from(&roots));
+        if !*loaded_before {
+            log::info!("Loaded {} advancements", set.len());
+            *loaded_before = true;
+        }
         *self
             .advancements
             .write()

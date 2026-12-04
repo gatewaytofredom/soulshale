@@ -1186,8 +1186,7 @@ pub struct Server {
     /// Ticks until the memory an empty server released is handed back to the system; 0 = no
     /// hand-back is due.
     memory_settle_ticks: u32,
-    /// The worlds' generators are not built (none is at start) or were released: the next
-    /// login has them built ahead.
+    /// The worlds' generators are not built (yet or again): the next login builds them ahead.
     generators_released: bool,
     /// [`Server::warm_up`] ran after the start.
     warmed_up: bool,
