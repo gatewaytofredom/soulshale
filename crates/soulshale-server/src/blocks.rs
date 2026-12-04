@@ -24,16 +24,25 @@ use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 /// Builds the gameplay data from the loaded data packs and installs the registry sizes and
 /// tags the protocol needs to validate client item stacks.
 pub fn game_data(packs: Option<&LoadedPacks>) -> GameData {
+    game_data_with(packs, Vec::new())
+}
+
+/// [`game_data`] with the recipes plugins added (id and recipe file JSON).
+pub(crate) fn game_data_with(
+    packs: Option<&LoadedPacks>,
+    plugin_recipes: Vec<(String, serde_json::Value)>,
+) -> GameData {
     let Some(packs) = packs else {
         return GameData::default();
     };
     // Loot tables and recipes are parsed on threads of their own meanwhile (#325).
-    std::thread::scope(|scope| game_data_of(packs, scope))
+    std::thread::scope(|scope| game_data_of(packs, plugin_recipes, scope))
 }
 
 /// [`game_data`] of loaded packs; parses on threads of `scope`.
 fn game_data_of<'scope, 'env>(
     packs: &'env LoadedPacks,
+    plugin_recipes: Vec<(String, serde_json::Value)>,
     scope: &'scope std::thread::Scope<'scope, 'env>,
 ) -> GameData {
     let loot = scope.spawn(|| LootTables::load(packs.roots()));
@@ -66,9 +75,11 @@ fn game_data_of<'scope, 'env>(
         .unwrap_or_default();
     let recipe_tags = item_tags.clone();
     let recipes = scope.spawn(move || {
-        soulshale_game::recipe::Recipes::load(packs.roots(), &|tag| {
-            recipe_tags.get(tag).cloned().unwrap_or_default()
-        })
+        soulshale_game::recipe::Recipes::load_with(
+            packs.roots(),
+            &|tag| recipe_tags.get(tag).cloned().unwrap_or_default(),
+            &plugin_recipes,
+        )
     });
     let block_tags: HashMap<String, Vec<u16>> = packs
         .tags("minecraft:block")
@@ -359,29 +370,29 @@ fn game_data_of<'scope, 'env>(
         trades.sets.len()
     );
     GameData {
-        trades,
+        trades: std::sync::Arc::new(trades),
         tools,
-        loot,
+        loot: std::sync::Arc::new(loot),
         enchantments,
-        item_tags,
+        item_tags: std::sync::Arc::new(item_tags),
         trial_spawner_configs,
         block_transformers,
         entity_tags,
         enchants,
         enderman_holdable: tag_ids("minecraft:block", "minecraft:enderman_holdable"),
         block_tags,
-        recipes,
-        enchanting,
+        recipes: std::sync::Arc::new(recipes),
+        enchanting: std::sync::Arc::new(enchanting),
         banner_patterns,
-        registry_tags,
+        registry_tags: std::sync::Arc::new(registry_tags),
         instruments,
         painting_variants,
         compostables: soulshale_game::block::composter::load_providers(packs.roots()),
         jukebox_songs,
-        variants,
+        variants: std::sync::Arc::new(variants),
         entity_tag_bits,
         place_tags,
-        environment,
+        environment: std::sync::Arc::new(environment),
     }
 }
 

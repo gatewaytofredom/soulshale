@@ -280,6 +280,36 @@ mod bossbars {
     }
 }
 
+mod recipes {
+    use super::*;
+    use soulshale_abi::v2::recipes::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_recipes!(call_all { root, plugin, ctx, out; });
+    }
+}
+
+mod advancements {
+    use super::*;
+    use soulshale_abi::v2::advancements::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_advancements!(call_all { root, plugin, ctx, out; });
+    }
+}
+
 mod server {
     use super::*;
     use soulshale_abi::v2::server::*;
@@ -475,6 +505,36 @@ mod bedrock {
     }
 }
 
+mod loot {
+    use super::*;
+    use soulshale_abi::v2::loot::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_loot!(call_all { root, plugin, ctx, out; });
+    }
+}
+
+mod raids {
+    use super::*;
+    use soulshale_abi::v2::raids::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_raids!(call_all { root, plugin, ctx, out; });
+    }
+}
+
 static ROOT: OnceLock<(&'static HostRoot, PluginId)> = OnceLock::new();
 static RESULTS: Mutex<String> = Mutex::new(String::new());
 
@@ -498,11 +558,15 @@ fn run(phase: &str, ctx: Ctx) {
     chunks::call(root, plugin, ctx, &mut out);
     items::call(root, plugin, ctx, &mut out);
     inventories::call(root, plugin, ctx, &mut out);
+    recipes::call(root, plugin, ctx, &mut out);
+    advancements::call(root, plugin, ctx, &mut out);
     scheduler::call(root, plugin, ctx, &mut out);
     network::call(root, plugin, ctx, &mut out);
     slots::call(root, plugin, ctx, &mut out);
     hosting::call(root, plugin, ctx, &mut out);
     bedrock::call(root, plugin, ctx, &mut out);
+    loot::call(root, plugin, ctx, &mut out);
+    raids::call(root, plugin, ctx, &mut out);
     let mut results = RESULTS.lock().unwrap_or_else(PoisonError::into_inner);
     for (name, status) in out {
         let _ = writeln!(results, "{phase} {name} {status}");

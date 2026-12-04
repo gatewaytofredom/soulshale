@@ -252,6 +252,31 @@ impl Level {
         }
     }
 
+    /// The block's scheduled tick now (`BlockState.tick`), for plugins.
+    pub fn block_tick_now(&mut self, pos: BlockPos) {
+        let state = self.block(pos);
+        if let Some(tick) = self.behaviours.get(state.block()).tick {
+            tick(self, state, pos);
+        }
+    }
+
+    /// The block's random tick now (`BlockState.randomTick`), for plugins.
+    pub fn block_random_tick_now(&mut self, pos: BlockPos) {
+        let state = self.block(pos);
+        if let Some(random_tick) = self.behaviours.get(state.block()).random_tick {
+            random_tick(self, state, pos);
+        }
+    }
+
+    /// The fluid's scheduled tick now (`FluidState.tick`), for plugins.
+    pub fn fluid_tick_now(&mut self, pos: BlockPos) {
+        let state = self.block(pos);
+        let fluid = state.fluid_state();
+        if !fluid.is_empty() {
+            fluid::tick(self, pos, state, fluid);
+        }
+    }
+
     /// `getBlockRandomPos(x, y, z, mask)`: Vanilla's cheap LCG over `randValue`.
     pub fn block_random_pos(&mut self, x: i32, y: i32, z: i32, mask: i32) -> BlockPos {
         random_pos(&mut self.rand_value, x, y, z, mask)

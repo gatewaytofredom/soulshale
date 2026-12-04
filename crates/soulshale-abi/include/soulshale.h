@@ -35,6 +35,7 @@ typedef struct SsPluginEntry SsPluginEntry;
 typedef struct SsServiceInfo SsServiceInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
 typedef struct SsItemTypeInfo SsItemTypeInfo;
+typedef struct SsBlockStateInfo SsBlockStateInfo;
 typedef struct SsSubscribeSpec SsSubscribeSpec;
 typedef struct SsCustomEvent SsCustomEvent;
 typedef struct SsPlayerJoinEvent SsPlayerJoinEvent;
@@ -121,6 +122,8 @@ typedef struct SsPlayerInfo SsPlayerInfo;
 typedef struct SsClientInfo SsClientInfo;
 typedef struct SsPlayerState SsPlayerState;
 typedef struct SsTeamInfo SsTeamInfo;
+typedef struct SsObjectiveInfo SsObjectiveInfo;
+typedef struct SsScoreInfo SsScoreInfo;
 typedef struct SsBossBarState SsBossBarState;
 typedef struct SsBossBarInfo SsBossBarInfo;
 typedef struct SsServerStats SsServerStats;
@@ -152,6 +155,14 @@ typedef struct SsChunkData SsChunkData;
 typedef struct SsChunkRequestSpec SsChunkRequestSpec;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsRecipeChoice SsRecipeChoice;
+typedef struct SsRecipeIngredient SsRecipeIngredient;
+typedef struct SsPatternKey SsPatternKey;
+typedef struct SsRecipe SsRecipe;
+typedef struct SsAdvancementDisplay SsAdvancementDisplay;
+typedef struct SsAdvancementRequirement SsAdvancementRequirement;
+typedef struct SsAdvancementInfo SsAdvancementInfo;
+typedef struct SsCriterionProgress SsCriterionProgress;
 typedef struct SsTaskSpec SsTaskSpec;
 typedef struct SsPacketSpec SsPacketSpec;
 typedef struct SsPacketOut SsPacketOut;
@@ -165,6 +176,8 @@ typedef struct SsGeneratorSpec SsGeneratorSpec;
 typedef struct SsPopulatorSpec SsPopulatorSpec;
 typedef struct SsHostedPlugin SsHostedPlugin;
 typedef struct SsBedrockPlayer SsBedrockPlayer;
+typedef struct SsLootParams SsLootParams;
+typedef struct SsRaidInfo SsRaidInfo;
 typedef struct SsLifecycle SsLifecycle;
 typedef struct SsData SsData;
 typedef struct SsEvents SsEvents;
@@ -180,11 +193,15 @@ typedef struct SsBlocks SsBlocks;
 typedef struct SsChunks SsChunks;
 typedef struct SsItems SsItems;
 typedef struct SsInventories SsInventories;
+typedef struct SsRecipes SsRecipes;
+typedef struct SsAdvancements SsAdvancements;
 typedef struct SsScheduler SsScheduler;
 typedef struct SsNetwork SsNetwork;
 typedef struct SsSlots SsSlots;
 typedef struct SsHosting SsHosting;
 typedef struct SsBedrock SsBedrock;
+typedef struct SsLoot SsLoot;
+typedef struct SsRaids SsRaids;
 
 typedef int32_t SsStatus;
 typedef uint32_t SsPluginId;
@@ -384,6 +401,9 @@ typedef uint32_t SsBlockState;
 typedef uint64_t SsItemStack;
 
 /** An array the caller passes. */
+typedef struct SsItems_AdvancementRequirement { const SsAdvancementRequirement *ptr; size_t len; } SsItems_AdvancementRequirement;
+
+/** An array the caller passes. */
 typedef struct SsItems_BlockPos { const SsBlockPos *ptr; size_t len; } SsItems_BlockPos;
 
 /** An array the caller passes. */
@@ -405,7 +425,16 @@ typedef struct SsItems_HostedPlugin { const SsHostedPlugin *ptr; size_t len; } S
 typedef struct SsItems_ItemStack { const SsItemStack *ptr; size_t len; } SsItems_ItemStack;
 
 /** An array the caller passes. */
+typedef struct SsItems_PatternKey { const SsPatternKey *ptr; size_t len; } SsItems_PatternKey;
+
+/** An array the caller passes. */
 typedef struct SsItems_PlayerMove { const SsPlayerMove *ptr; size_t len; } SsItems_PlayerMove;
+
+/** An array the caller passes. */
+typedef struct SsItems_RecipeChoice { const SsRecipeChoice *ptr; size_t len; } SsItems_RecipeChoice;
+
+/** An array the caller passes. */
+typedef struct SsItems_RecipeIngredient { const SsRecipeIngredient *ptr; size_t len; } SsItems_RecipeIngredient;
 
 /** An array the caller passes. */
 typedef struct SsItems_SlotItem { const SsSlotItem *ptr; size_t len; } SsItems_SlotItem;
@@ -418,6 +447,9 @@ typedef struct SsItems_Uuid { const SsUuid *ptr; size_t len; } SsItems_Uuid;
 
 /** An array the caller passes. */
 typedef struct SsItems_i32 { const int32_t *ptr; size_t len; } SsItems_i32;
+
+/** An array the caller passes. */
+typedef struct SsItems_u32 { const uint32_t *ptr; size_t len; } SsItems_u32;
 
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_BlockState { SsBlockState *ptr; size_t len; } SsItemsMut_BlockState;
@@ -438,6 +470,9 @@ typedef struct SsItemsMut_u8 { uint8_t *ptr; size_t len; } SsItemsMut_u8;
 typedef struct SsListSink_Aabb { uint32_t size; void *state; void (*push)(void *state, const SsAabb *item); } SsListSink_Aabb;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_AdvancementInfo { uint32_t size; void *state; void (*push)(void *state, const SsAdvancementInfo *item); } SsListSink_AdvancementInfo;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_AttributeModifier { uint32_t size; void *state; void (*push)(void *state, const SsAttributeModifier *item); } SsListSink_AttributeModifier;
 
 /** Receives a list one element after another. */
@@ -450,6 +485,9 @@ typedef struct SsListSink_BossBarInfo { uint32_t size; void *state; void (*push)
 typedef struct SsListSink_ClientInfo { uint32_t size; void *state; void (*push)(void *state, const SsClientInfo *item); } SsListSink_ClientInfo;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_CriterionProgress { uint32_t size; void *state; void (*push)(void *state, const SsCriterionProgress *item); } SsListSink_CriterionProgress;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(void *state, const SsDataValue *item); } SsListSink_DataValue;
 
 /** Receives a list one element after another. */
@@ -459,10 +497,25 @@ typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(
 typedef struct SsListSink_GoalInfo { uint32_t size; void *state; void (*push)(void *state, const SsGoalInfo *item); } SsListSink_GoalInfo;
 
 /** Receives a list one element after another. */
+typedef struct SsListSink_ItemStack { uint32_t size; void *state; void (*push)(void *state, const SsItemStack *item); } SsListSink_ItemStack;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_ObjectiveInfo { uint32_t size; void *state; void (*push)(void *state, const SsObjectiveInfo *item); } SsListSink_ObjectiveInfo;
+
+/** Receives a list one element after another. */
 typedef struct SsListSink_PathPoint { uint32_t size; void *state; void (*push)(void *state, const SsPathPoint *item); } SsListSink_PathPoint;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_RaidInfo { uint32_t size; void *state; void (*push)(void *state, const SsRaidInfo *item); } SsListSink_RaidInfo;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_Recipe { uint32_t size; void *state; void (*push)(void *state, const SsRecipe *item); } SsListSink_Recipe;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_ScoreInfo { uint32_t size; void *state; void (*push)(void *state, const SsScoreInfo *item); } SsListSink_ScoreInfo;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Str { uint32_t size; void *state; void (*push)(void *state, const SsStr *item); } SsListSink_Str;
@@ -990,6 +1043,64 @@ struct SsItemTypeInfo {
      * offhand, feet, legs, chest, head, body, saddle), `u32::MAX` for none.
      */
     uint32_t equip_slot;
+};
+
+/**
+ * Static facts of a block state (`block_state_info`), from Vanilla's block data. Since 2.1.
+ */
+struct SsBlockStateInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Flags from `block_state_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Light it emits, 0 to 15.
+     */
+    uint32_t light_emission;
+    /**
+     * Its map colour id (`MapColor.id`, 0 to 63).
+     */
+    uint32_t map_color;
+    /**
+     * From `push_reaction`.
+     */
+    uint32_t push_reaction;
+    /**
+     * Destroy time (`-1` for unbreakable blocks).
+     */
+    float destroy_speed;
+    /**
+     * Volume of its sound type (`SoundType.volume`).
+     */
+    float sound_volume;
+    /**
+     * Pitch of its sound type (`SoundType.pitch`).
+     */
+    float sound_pitch;
+    /**
+     * Its break sound event.
+     */
+    SsKey break_sound;
+    /**
+     * Its step sound event.
+     */
+    SsKey step_sound;
+    /**
+     * Its place sound event.
+     */
+    SsKey place_sound;
+    /**
+     * Its hit sound event.
+     */
+    SsKey hit_sound;
+    /**
+     * Its fall sound event.
+     */
+    SsKey fall_sound;
 };
 
 /**
@@ -3447,6 +3558,78 @@ struct SsTeamInfo {
 };
 
 /**
+ * An objective of the main scoreboard (`objectives`). Since 2.1.
+ */
+struct SsObjectiveInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Its criterion, e.g. `dummy`.
+     */
+    SsStr criterion;
+    /**
+     * The display name as JSON text.
+     */
+    SsStr display;
+    /**
+     * One of `render_type`.
+     */
+    uint32_t render_type;
+    /**
+     * One of `number_format`.
+     */
+    uint32_t number_format;
+    /**
+     * The number format's value as JSON text; empty for none.
+     */
+    SsStr format_value;
+    /**
+     * The display slots (`display_slot`) that show it.
+     */
+    SsItems_u32 slots;
+};
+
+/**
+ * A score of an objective (`scores`). Since 2.1.
+ */
+struct SsScoreInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The holder.
+     */
+    SsStr holder;
+    /**
+     * The value.
+     */
+    int32_t value;
+    /**
+     * Locked (`trigger` objectives).
+     */
+    SsBool locked;
+    /**
+     * The display name override as JSON text; empty for none.
+     */
+    SsStr display;
+    /**
+     * One of `number_format`.
+     */
+    uint32_t number_format;
+    /**
+     * The number format's value as JSON text; empty for none.
+     */
+    SsStr format_value;
+};
+
+/**
  * A boss bar's state (`get`, `set`).
  */
 struct SsBossBarState {
@@ -4391,9 +4574,234 @@ struct SsMenuSpec {
      */
     SsText title;
     /**
-     * The items.
+     * The items (ignored with a `container`).
      */
     SsItems_SlotItem items;
+    /**
+     * Since 2.1. A container of `create_container` whose slots the menu shows and
+     * changes, shared with every other menu over it; 0: the menu's own `items`.
+     */
+    uint64_t container;
+};
+
+/**
+ * One item or item tag an ingredient accepts.
+ */
+struct SsRecipeChoice {
+    /**
+     * One of `choice_kind`.
+     */
+    uint32_t kind;
+    /**
+     * The item or tag id.
+     */
+    SsStr key;
+};
+
+/**
+ * An ingredient: any of its choices (one tag, or items).
+ */
+struct SsRecipeIngredient {
+    /**
+     * The choices.
+     */
+    SsItems_RecipeChoice choices;
+};
+
+/**
+ * A symbol of a shaped recipe's pattern with its ingredient.
+ */
+struct SsPatternKey {
+    /**
+     * The symbol, a Unicode code point.
+     */
+    uint32_t symbol;
+    /**
+     * The ingredient.
+     */
+    SsRecipeIngredient ingredient;
+};
+
+/**
+ * A recipe (`add`, `info`). The fields a type does not use are empty or zero.
+ */
+struct SsRecipe {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id, `namespace:path`; a plugin's recipes have its id as namespace.
+     */
+    SsStr key;
+    /**
+     * One of `recipe_type`.
+     */
+    uint32_t recipe_type;
+    /**
+     * One of `recipe_category`.
+     */
+    uint32_t category;
+    /**
+     * The recipe book group; empty for none.
+     */
+    SsStr group;
+    /**
+     * The result (the host copies it).
+     */
+    SsItemStack result;
+    /**
+     * The rows of a shaped recipe, at most 3 of at most 3 symbols (space: empty).
+     */
+    SsItems_Str pattern;
+    /**
+     * The symbols of a shaped recipe's pattern.
+     */
+    SsItems_PatternKey keys;
+    /**
+     * The ingredients of the other types, in the order `recipe_type` gives.
+     */
+    SsItems_RecipeIngredient ingredients;
+    /**
+     * Experience of a cooking recipe.
+     */
+    float experience;
+    /**
+     * Ticks of a cooking recipe.
+     */
+    int32_t cooking_time;
+    /**
+     * The toast when a player discovers it.
+     */
+    SsBool show_notification;
+    /**
+     * The trim pattern of a smithing trim recipe, e.g. `minecraft:coast`.
+     */
+    SsStr trim_pattern;
+};
+
+/**
+ * How an advancement shows in the advancement screen.
+ */
+struct SsAdvancementDisplay {
+    /**
+     * The title as JSON text.
+     */
+    SsStr title;
+    /**
+     * The description as JSON text.
+     */
+    SsStr description;
+    /**
+     * The icon (a new handle the caller releases).
+     */
+    SsItemStack icon;
+    /**
+     * The background texture of a root; empty for none.
+     */
+    SsStr background;
+    /**
+     * One of `advancement_frame`.
+     */
+    uint32_t frame;
+    /**
+     * A toast when it is completed.
+     */
+    SsBool show_toast;
+    /**
+     * A chat message when it is completed.
+     */
+    SsBool announce_to_chat;
+    /**
+     * Hidden until it is completed.
+     */
+    SsBool hidden;
+    /**
+     * Its column in the screen.
+     */
+    float x;
+    /**
+     * Its row in the screen.
+     */
+    float y;
+};
+
+/**
+ * One list of `requirements`: any of its criteria completes the list.
+ */
+struct SsAdvancementRequirement {
+    /**
+     * The criteria names.
+     */
+    SsItems_Str criteria;
+};
+
+/**
+ * An advancement (`info`).
+ */
+struct SsAdvancementInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id.
+     */
+    SsStr key;
+    /**
+     * Its parent's id; empty for a root.
+     */
+    SsStr parent;
+    /**
+     * The id of the root of its tree.
+     */
+    SsStr root;
+    /**
+     * Its children's ids.
+     */
+    SsItems_Str children;
+    /**
+     * Its criteria names.
+     */
+    SsItems_Str criteria;
+    /**
+     * All lists must be completed.
+     */
+    SsItems_AdvancementRequirement requirements;
+    /**
+     * Its name as JSON text (the decorated title, or the id).
+     */
+    SsStr name;
+    /**
+     * It shows in the advancement screen; `display` is filled.
+     */
+    SsBool has_display;
+    /**
+     * How it shows.
+     */
+    SsAdvancementDisplay display;
+    /**
+     * Experience its rewards give.
+     */
+    int32_t reward_experience;
+};
+
+/**
+ * A criterion of a player's progress.
+ */
+struct SsCriterionProgress {
+    /**
+     * Its name.
+     */
+    SsStr criterion;
+    /**
+     * It is obtained.
+     */
+    SsBool done;
+    /**
+     * When it was obtained (epoch milliseconds; 0 while it is not).
+     */
+    int64_t obtained;
 };
 
 /**
@@ -4875,6 +5283,87 @@ struct SsBedrockPlayer {
 };
 
 /**
+ * The context of a roll (`LootParams`): a chest-like context at `origin`, an entity's
+ * with `loot_flag::ENTITY`.
+ */
+struct SsLootParams {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The set fields, from `loot_flag`.
+     */
+    uint32_t flags;
+    /**
+     * `origin`.
+     */
+    SsVec3 origin;
+    /**
+     * The looted entity (`loot_flag::ENTITY`).
+     */
+    SsUuid entity;
+    /**
+     * The killing player (`loot_flag::KILLER`).
+     */
+    SsUuid killer;
+    /**
+     * `LootParams.getLuck`.
+     */
+    float luck;
+    /**
+     * The seed (`loot_flag::SEED`); every value is a valid seed.
+     */
+    int64_t seed;
+};
+
+/**
+ * One raid (`list`).
+ */
+struct SsRaidInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id in the world.
+     */
+    uint32_t id;
+    /**
+     * The center (`getCenter`).
+     */
+    SsBlockPos center;
+    /**
+     * One of `raid_status`.
+     */
+    uint32_t status;
+    /**
+     * `raidOmenLevel`.
+     */
+    uint32_t bad_omen_level;
+    /**
+     * `groupsSpawned`.
+     */
+    uint32_t groups_spawned;
+    /**
+     * `numGroups` (without the bonus wave).
+     */
+    uint32_t total_groups;
+    /**
+     * Whether the first wave has been announced (`isStarted`).
+     */
+    SsBool started;
+    /**
+     * `ticksActive`.
+     */
+    int64_t active_ticks;
+    /**
+     * `getHealthOfLivingRaiders`.
+     */
+    float total_health;
+};
+
+/**
  * The plugin's folder, the other plugins and services.
  */
 #define SS_LIFECYCLE_NAME "soulshale.lifecycle"
@@ -4913,7 +5402,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 0
+#define SS_DATA_MINOR 1
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -5002,6 +5491,11 @@ struct SsData {
      * Static facts of an item type; `status::NOT_FOUND` for an unknown item.
      */
     SsStatus (*item_type)(SsPluginId plugin, SsKey item, SsItemTypeInfo *out);
+    /**
+     * Since 2.1. Static facts of a block state (light, map colour, piston reaction,
+     * sounds, flags), as `BlockData` reports them.
+     */
+    SsStatus (*block_state_info)(SsPluginId plugin, SsBlockState state, SsBlockStateInfo *out);
 };
 
 /**
@@ -5199,7 +5693,7 @@ struct SsPlayers {
  */
 #define SS_SCOREBOARD_NAME "soulshale.scoreboard"
 #define SS_SCOREBOARD_MAJOR 2
-#define SS_SCOREBOARD_MINOR 0
+#define SS_SCOREBOARD_MINOR 1
 struct SsScoreboard {
     uint32_t size;
     uint16_t major;
@@ -5262,6 +5756,39 @@ struct SsScoreboard {
      * A team (one element); `status::NOT_FOUND` for an unknown team.
      */
     SsStatus (*team)(SsPluginId plugin, SsStr name, const SsListSink_TeamInfo *out);
+    /**
+     * Every objective. Since 2.1.
+     */
+    SsStatus (*objectives)(SsPluginId plugin, const SsListSink_ObjectiveInfo *out);
+    /**
+     * Changes an objective's display name and `render_type`, as `/scoreboard
+     * objectives modify`. Since 2.1.
+     */
+    SsStatus (*objective_set)(SsPluginId plugin, SsStr name, SsText display, uint32_t render_type);
+    /**
+     * Sets an objective's `number_format` with its value (JSON text). Since 2.1.
+     */
+    SsStatus (*objective_set_format)(SsPluginId plugin, SsStr name, uint32_t format, SsText value);
+    /**
+     * The scores of an objective. Since 2.1.
+     */
+    SsStatus (*scores)(SsPluginId plugin, SsStr objective, const SsListSink_ScoreInfo *out);
+    /**
+     * Every holder with a score. Since 2.1.
+     */
+    SsStatus (*holders)(SsPluginId plugin, const SsListSink_Str *out);
+    /**
+     * Locks or unlocks a score (creating it), as `/scoreboard players enable`. Since 2.1.
+     */
+    SsStatus (*score_set_locked)(SsPluginId plugin, SsStr objective, SsStr holder, SsBool locked);
+    /**
+     * Sets a score's display name (empty: none), creating it. Since 2.1.
+     */
+    SsStatus (*score_set_display)(SsPluginId plugin, SsStr objective, SsStr holder, SsText display);
+    /**
+     * Sets a score's `number_format` with its value (JSON text). Since 2.1.
+     */
+    SsStatus (*score_set_format)(SsPluginId plugin, SsStr objective, SsStr holder, uint32_t format, SsText value);
 };
 
 /**
@@ -5603,7 +6130,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 0
+#define SS_WORLDS_MINOR 1
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -5703,6 +6230,11 @@ struct SsWorlds {
      * border, the step up), the same physics the server's own movement check uses.
      */
     SsStatus (*collide_move)(SsContext *ctx, SsWorldHandle world, const SsMoveQuery *query, SsMoveResult *out);
+    /**
+     * Since 2.1. Strikes a lightning bolt at `pos` (`flags` from `lightning_flag`); writes
+     * the bolt's UUID.
+     */
+    SsStatus (*strike_lightning)(SsContext *ctx, SsWorldHandle world, SsVec3 pos, uint32_t flags, SsUuid *out);
 };
 
 /**
@@ -5712,7 +6244,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 0
+#define SS_BLOCKS_MINOR 1
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -5772,6 +6304,32 @@ struct SsBlocks {
      * The sky and block light at a position.
      */
     SsStatus (*light)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsLight *out);
+    /**
+     * Since 2.1. Destroys the block as Vanilla's `destroyBlock`: it becomes the fluid it
+     * holds; `flags` from `destroy_flag`. The loot is rolled with `tool`
+     * (`item_stack::EMPTY`: none) and `breaker` (nil: none), without a drop event.
+     * Writes whether the block changed; air does not.
+     */
+    SsStatus (*destroy)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsItemStack tool, SsUuid breaker, uint32_t flags, SsBool *out);
+    /**
+     * Since 2.1. The loot the block would drop when broken with `tool` by `breaker`
+     * (`Block.getDrops`), rolled once with a random of its own; nothing changes.
+     */
+    SsStatus (*drops)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsItemStack tool, SsUuid breaker, const SsListSink_ItemStack *out);
+    /**
+     * Since 2.1. A redstone signal at `pos` (`signal_kind`; `face` from `face`,
+     * ignored by `DIRECT_TO` and `NEIGHBOR`), 0 to 15.
+     */
+    SsStatus (*signal)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t face, uint32_t kind, uint32_t *out);
+    /**
+     * Since 2.1. Bone meal on the block (`BoneMealItem.applyBonemeal` without an item or a
+     * player; `face` from `face` for water plants): writes whether it was used.
+     */
+    SsStatus (*bone_meal)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t face, SsBool *out);
+    /**
+     * Since 2.1. Runs one tick of the block now (`tick_kind`).
+     */
+    SsStatus (*tick_block)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t kind);
 };
 
 /**
@@ -5942,7 +6500,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 0
+#define SS_INVENTORIES_MINOR 1
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -5977,6 +6535,111 @@ struct SsInventories {
      * Closes the player's open menu.
      */
     SsStatus (*close_menu)(SsContext *ctx, SsUuid player);
+    /**
+     * Since 2.1. Creates a container of `size` empty slots (at most 54) that plugin menus
+     * show (`MenuSpec::container`): every viewer's menu shows and changes the same slots,
+     * and they stay when the menus close. Returns its handle; it lives until released.
+     */
+    SsStatus (*create_container)(SsPluginId plugin, uint32_t size, uint64_t *out);
+    /**
+     * Since 2.1. Releases a container: menus open over it keep it until they close.
+     */
+    SsStatus (*release_container)(SsPluginId plugin, uint64_t container);
+    /**
+     * Since 2.1. A copy of the stack in a slot of a container.
+     */
+    SsStatus (*container_slot)(SsPluginId plugin, uint64_t container, uint32_t slot, SsItemStack *out);
+    /**
+     * Since 2.1. Puts a copy of a stack into a slot of a container; the menus over it show
+     * it with their next tick. Callable from any thread and inside events.
+     */
+    SsStatus (*set_container_slot)(SsPluginId plugin, uint64_t container, uint32_t slot, SsItemStack stack);
+    /**
+     * Since 2.1. The version of a container's slots: it changes with every change, by
+     * plugins or by clicks.
+     */
+    SsStatus (*container_version)(SsPluginId plugin, uint64_t container, uint64_t *out);
+    /**
+     * Since 2.1. Changes the title of the player's open menu (`InventoryView.setTitle`):
+     * the screen opens again with it and keeps its slots and cursor.
+     */
+    SsStatus (*set_menu_title)(SsContext *ctx, SsUuid player, SsText title);
+    /**
+     * Since 2.1. A copy of the stack on the player's cursor (in its open menu or its own
+     * inventory).
+     */
+    SsStatus (*menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack *out);
+    /**
+     * Since 2.1. Puts a copy of a stack on the player's cursor and sends it.
+     */
+    SsStatus (*set_menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack stack);
+};
+
+/**
+ * Recipes of the data packs and of plugins. Plugin recipes go through the same recipe
+ * manager; after a change every player gets the recipes and the recipe book again
+ * (changes are applied together at the next tick). A plugin's recipes go when it is
+ * disabled. From any thread.
+ */
+#define SS_RECIPES_NAME "soulshale.recipes"
+#define SS_RECIPES_MAJOR 2
+#define SS_RECIPES_MINOR 0
+struct SsRecipes {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The ids of all loaded recipes.
+     */
+    SsStatus (*list)(SsPluginId plugin, const SsListSink_Str *out);
+    /**
+     * A recipe (one element); `status::NOT_FOUND` for an unknown id. Special recipes
+     * report `recipe_type::UNKNOWN` with their result only.
+     */
+    SsStatus (*info)(SsPluginId plugin, SsStr key, const SsListSink_Recipe *out);
+    /**
+     * Adds a recipe of the plugin (a key without a namespace gets the plugin's id); false
+     * when a recipe of that id exists. `status::INVALID_ARGUMENT` for a recipe the
+     * recipe manager rejects.
+     */
+    SsStatus (*add)(SsPluginId plugin, const SsRecipe *recipe, SsBool *out);
+    /**
+     * Removes a recipe a plugin added; false when there is none of that id.
+     */
+    SsStatus (*remove)(SsPluginId plugin, SsStr key, SsBool *out);
+    /**
+     * Discovers (non-zero) or forgets a recipe for a player, as `/recipe give` and
+     * `/recipe take`; false when it changed nothing.
+     */
+    SsStatus (*discover)(SsContext *ctx, SsUuid player, SsStr key, SsBool discovered, SsBool *out);
+    /**
+     * The ids of the recipes a player has discovered.
+     */
+    SsStatus (*discovered)(SsContext *ctx, SsUuid player, const SsListSink_Str *out);
+};
+
+/**
+ * The advancements of the data packs and the progress of players.
+ */
+#define SS_ADVANCEMENTS_NAME "soulshale.advancements"
+#define SS_ADVANCEMENTS_MAJOR 2
+#define SS_ADVANCEMENTS_MINOR 0
+struct SsAdvancements {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The ids of all advancements.
+     */
+    SsStatus (*list)(SsPluginId plugin, const SsListSink_Str *out);
+    /**
+     * An advancement (one element); `status::NOT_FOUND` for an unknown id.
+     */
+    SsStatus (*info)(SsPluginId plugin, SsStr key, const SsListSink_AdvancementInfo *out);
+    /**
+     * A player's progress of an advancement: every criterion.
+     */
+    SsStatus (*progress)(SsContext *ctx, SsUuid player, SsStr key, const SsListSink_CriterionProgress *out);
 };
 
 /**
@@ -6189,6 +6852,54 @@ struct SsBedrock {
 };
 
 /**
+ * Loot tables of the loaded data packs (Vanilla's and those of other packs).
+ */
+#define SS_LOOT_NAME "soulshale.loot"
+#define SS_LOOT_MAJOR 2
+#define SS_LOOT_MINOR 0
+struct SsLoot {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * `LootTable.getRandomItems`: the stacks of a roll of the table `table` (e.g.
+     * `minecraft:chests/simple_dungeon`) in a world, split by max stack size; the handles
+     * are the plugin's. `status::NOT_FOUND` for an unknown table, an entity of
+     * `loot_flag::ENTITY` that is not in the world.
+     */
+    SsStatus (*roll)(SsContext *ctx, SsWorldHandle world, SsKey table, const SsLootParams *params, const SsListSink_ItemStack *out);
+};
+
+/**
+ * The raids of a world.
+ */
+#define SS_RAIDS_NAME "soulshale.raids"
+#define SS_RAIDS_MAJOR 2
+#define SS_RAIDS_MINOR 0
+struct SsRaids {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The raids of a world.
+     */
+    SsStatus (*list)(SsContext *ctx, SsWorldHandle world, const SsListSink_RaidInfo *out);
+    /**
+     * The raiders of a raid, every wave; `status::NOT_FOUND` for an unknown raid.
+     */
+    SsStatus (*raiders)(SsContext *ctx, SsWorldHandle world, uint32_t id, const SsListSink_Uuid *out);
+    /**
+     * The heroes of a raid (players who fought in it); `status::NOT_FOUND` for an
+     * unknown raid.
+     */
+    SsStatus (*heroes)(SsContext *ctx, SsWorldHandle world, uint32_t id, const SsListSink_Uuid *out);
+    /**
+     * Sets a raid's bad omen level (0 to 5); whether the raid exists.
+     */
+    SsStatus (*set_bad_omen)(SsContext *ctx, SsWorldHandle world, uint32_t id, uint32_t level, SsBool *out);
+};
+
+/**
  * Result codes (`Status`).
  */
 #define SS_STATUS_OK 0
@@ -6352,6 +7063,24 @@ struct SsBedrock {
 #define SS_ITEM_TYPE_FLAG_EDIBLE 1u
 #define SS_ITEM_TYPE_FLAG_RECORD 2u
 #define SS_ITEM_TYPE_FLAG_COMPOSTABLE 4u
+
+/**
+ * Flags of `BlockStateInfo`. Since 2.1.
+ */
+#define SS_BLOCK_STATE_FLAG_RANDOM_TICKS 1u
+#define SS_BLOCK_STATE_FLAG_REQUIRES_TOOL 2u
+#define SS_BLOCK_STATE_FLAG_OCCLUDING 4u
+#define SS_BLOCK_STATE_FLAG_SIGNAL_SOURCE 8u
+#define SS_BLOCK_STATE_FLAG_ANALOG_OUTPUT 16u
+#define SS_BLOCK_STATE_FLAG_REDSTONE_CONDUCTOR 32u
+
+/**
+ * How pistons treat a block state (`PushReaction`). Since 2.1.
+ */
+#define SS_PUSH_REACTION_NORMAL 0u
+#define SS_PUSH_REACTION_DESTROY 1u
+#define SS_PUSH_REACTION_BLOCK 2u
+#define SS_PUSH_REACTION_PUSH_ONLY 3u
 
 /**
  * Event kinds (`EventHeader::kind`) with their records.
@@ -6745,6 +7474,20 @@ struct SsBedrock {
 #define SS_DISPLAY_SLOT_SIDEBAR_TEAM_BLACK 3u
 
 /**
+ * How an objective shows its scores (`RenderType`). Since 2.1.
+ */
+#define SS_RENDER_TYPE_INTEGER 0u
+#define SS_RENDER_TYPE_HEARTS 1u
+
+/**
+ * A number format (`NumberFormat`) and what its value is. Since 2.1.
+ */
+#define SS_NUMBER_FORMAT_NONE 0u
+#define SS_NUMBER_FORMAT_BLANK 1u
+#define SS_NUMBER_FORMAT_STYLED 2u
+#define SS_NUMBER_FORMAT_FIXED 3u
+
+/**
  * Team options (`team_set`), as `/team modify` names them.
  */
 #define SS_TEAM_OPTION_DISPLAY_NAME 0u
@@ -6987,6 +7730,11 @@ struct SsBedrock {
 #define SS_MOVE_FLAG_HORIZONTAL_COLLISION 16u
 
 /**
+ * How `strike_lightning` strikes. Since 2.1.
+ */
+#define SS_LIGHTNING_FLAG_VISUAL_ONLY 1u
+
+/**
  * Limits of the physics queries.
  */
 #define SS_QUERY_LIMITS_MAX_EXTENT 64u
@@ -7001,6 +7749,29 @@ struct SsBedrock {
  * Limits of block boxes.
  */
 #define SS_BLOCK_LIMITS_MAX_BOX_VOLUME 16777216u
+
+/**
+ * What `destroy` does besides removing the block. Since 2.1.
+ */
+#define SS_DESTROY_FLAG_DROP_ITEMS 1u
+#define SS_DESTROY_FLAG_DROP_XP 2u
+#define SS_DESTROY_FLAG_EFFECTS 4u
+#define SS_DESTROY_FLAG_CHECK_TOOL 8u
+
+/**
+ * Which redstone signal `signal` reads. Since 2.1.
+ */
+#define SS_SIGNAL_KIND_DIRECT_TO 0u
+#define SS_SIGNAL_KIND_NEIGHBOR 1u
+#define SS_SIGNAL_KIND_SIGNAL 2u
+#define SS_SIGNAL_KIND_DIRECT 3u
+
+/**
+ * Which tick `tick_block` runs. Since 2.1.
+ */
+#define SS_TICK_KIND_SCHEDULED 0u
+#define SS_TICK_KIND_RANDOM 1u
+#define SS_TICK_KIND_FLUID 2u
 
 /**
  * How far a chunk is loaded, Vanilla's `FullChunkStatus`.
@@ -7020,6 +7791,46 @@ struct SsBedrock {
  * Options of `request`.
  */
 #define SS_CHUNK_REQUEST_FLAG_GENERATE 1u
+
+/**
+ * Recipe types, as the recipe files name them.
+ */
+#define SS_RECIPE_TYPE_UNKNOWN 0u
+#define SS_RECIPE_TYPE_SHAPED 1u
+#define SS_RECIPE_TYPE_SHAPELESS 2u
+#define SS_RECIPE_TYPE_TRANSMUTE 3u
+#define SS_RECIPE_TYPE_SMELTING 4u
+#define SS_RECIPE_TYPE_BLASTING 5u
+#define SS_RECIPE_TYPE_SMOKING 6u
+#define SS_RECIPE_TYPE_CAMPFIRE_COOKING 7u
+#define SS_RECIPE_TYPE_STONECUTTING 8u
+#define SS_RECIPE_TYPE_SMITHING_TRANSFORM 9u
+#define SS_RECIPE_TYPE_SMITHING_TRIM 10u
+
+/**
+ * Recipe book categories, as the recipe files name them.
+ */
+#define SS_RECIPE_CATEGORY_UNKNOWN 0u
+#define SS_RECIPE_CATEGORY_BUILDING 1u
+#define SS_RECIPE_CATEGORY_REDSTONE 2u
+#define SS_RECIPE_CATEGORY_EQUIPMENT 3u
+#define SS_RECIPE_CATEGORY_MISC 4u
+#define SS_RECIPE_CATEGORY_FOOD 5u
+#define SS_RECIPE_CATEGORY_BLOCKS 6u
+
+/**
+ * What a `RecipeChoice` names.
+ */
+#define SS_CHOICE_KIND_UNKNOWN 0u
+#define SS_CHOICE_KIND_ITEM 1u
+#define SS_CHOICE_KIND_TAG 2u
+
+/**
+ * Advancement frames (`AdvancementType`).
+ */
+#define SS_ADVANCEMENT_FRAME_TASK 0u
+#define SS_ADVANCEMENT_FRAME_CHALLENGE 1u
+#define SS_ADVANCEMENT_FRAME_GOAL 2u
 
 /**
  * Protocol states of packets.
@@ -7113,6 +7924,21 @@ struct SsBedrock {
  * Limits of forms.
  */
 #define SS_FORM_LIMITS_MAX_FORM_JSON 262144u
+
+/**
+ * Which optional fields of `LootParams` are set (`LootParams::flags`).
+ */
+#define SS_LOOT_FLAG_SEED 1u
+#define SS_LOOT_FLAG_ENTITY 2u
+#define SS_LOOT_FLAG_KILLER 4u
+
+/**
+ * Raid states (`Raid.RaidStatus`, `RaidInfo::status`).
+ */
+#define SS_RAID_STATUS_ONGOING 0u
+#define SS_RAID_STATUS_VICTORY 1u
+#define SS_RAID_STATUS_LOSS 2u
+#define SS_RAID_STATUS_STOPPED 3u
 
 #ifdef __cplusplus
 }

@@ -177,7 +177,7 @@ fn extra_worlds_load_move_players_and_unload() {
 
     // A plugin creates a world: its index now, loaded in the next global phase.
     let services = server.services();
-    let arena = open(&services, "Arena", 0).unwrap();
+    let arena = open(&services, "Arena", world_create_flag::SEED).unwrap();
     let arena = WorldId(u16::try_from(arena.index).unwrap());
     assert!(!dims.is_loaded(arena));
     server.step_until_loaded(arena);

@@ -59,6 +59,7 @@ pub use crate::v1::{
     PluginId, Status, Str, StrBuf, Uuid, Vec3,
 };
 
+pub mod advancements;
 pub mod ai;
 pub mod bedrock;
 pub mod blocks;
@@ -72,8 +73,11 @@ pub mod hosting;
 pub mod inventories;
 pub mod items;
 pub mod lifecycle;
+pub mod loot;
 pub mod network;
 pub mod players;
+pub mod raids;
+pub mod recipes;
 pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
@@ -636,11 +640,15 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("chunks", &chunks::LAYOUT),
     ("items", &items::LAYOUT),
     ("inventories", &inventories::LAYOUT),
+    ("recipes", &recipes::LAYOUT),
+    ("advancements", &advancements::LAYOUT),
     ("scheduler", &scheduler::LAYOUT),
     ("network", &network::LAYOUT),
     ("slots", &slots::LAYOUT),
     ("hosting", &hosting::LAYOUT),
     ("bedrock", &bedrock::LAYOUT),
+    ("loot", &loot::LAYOUT),
+    ("raids", &raids::LAYOUT),
 ];
 
 /// A unit of one interface: its records and constants (the `declared` module of its file) and

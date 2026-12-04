@@ -1217,6 +1217,7 @@ pub(crate) fn exploit_settings(
         headless_pistons: e.headless_pistons,
         break_unbreakable_blocks: e.break_unbreakable_blocks,
         string_duplication: e.string_duplication,
+        gravity_block_duplication: e.gravity_block_duplication,
     }
 }
 

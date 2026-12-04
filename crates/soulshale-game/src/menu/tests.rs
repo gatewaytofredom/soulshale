@@ -122,15 +122,20 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
             },
             None,
         );
+        let item_tags: std::collections::HashMap<String, Vec<u16>> = item_tags;
+        let registry_tags: std::collections::HashMap<
+            String,
+            std::collections::HashMap<String, Vec<u32>>,
+        > = registry_tags;
         crate::player::play::install_game_data(Arc::new(GameData {
-            trades,
-            loot: crate::loot::LootTables::empty(),
-            recipes,
-            enchanting,
+            trades: Arc::new(trades),
+            loot: Arc::new(crate::loot::LootTables::empty()),
+            recipes: Arc::new(recipes),
+            enchanting: Arc::new(enchanting),
             enchantments,
             banner_patterns,
-            item_tags,
-            registry_tags,
+            item_tags: Arc::new(item_tags),
+            registry_tags: Arc::new(registry_tags),
             ..GameData::default()
         }));
     });

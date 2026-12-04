@@ -223,6 +223,10 @@ pub enum TravelRequest {
         entity: EntityId,
         kind: PortalKind,
         entry: BlockPos,
+        /// A falling block kept ticking here after the teleport
+        /// (`forceTickAfterTeleportToDuplicate`) and that tick removed it (it landed, broke or
+        /// dropped): if the teleport does not happen, it is gone all the same.
+        removed_here: bool,
     },
 }
 
@@ -394,6 +398,7 @@ pub fn tick_portal(
             entity: id,
             kind,
             entry,
+            removed_here: false,
         });
         return true;
     }

@@ -199,7 +199,8 @@ impl PlayerAdvancements {
         &self.set
     }
 
-    fn criterion_time(&self, index: u32, criterion: u16) -> Option<i64> {
+    /// When a criterion was obtained (epoch milliseconds); `None` while it is not.
+    pub fn criterion_time(&self, index: u32, criterion: u16) -> Option<i64> {
         self.progress
             .get(&index)
             .and_then(|t| t.get(usize::from(criterion)).copied().flatten())

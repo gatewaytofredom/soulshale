@@ -17,6 +17,24 @@ decl! {
             /// The sidebar of members of black teams (+ colour index up to 15, white).
             SIDEBAR_TEAM_BLACK = 3,
         }
+        /// How an objective shows its scores (`RenderType`). Since 2.1.
+        pub mod render_type: u32 {
+            /// Numbers.
+            INTEGER = 0,
+            /// Hearts.
+            HEARTS = 1,
+        }
+        /// A number format (`NumberFormat`) and what its value is. Since 2.1.
+        pub mod number_format: u32 {
+            /// None (the objective's, or plain numbers).
+            NONE = 0,
+            /// No number.
+            BLANK = 1,
+            /// The number in the style of the value, a JSON text.
+            STYLED = 2,
+            /// The value, a JSON text, instead of the number.
+            FIXED = 3,
+        }
         /// Team options ([`team_set`](Scoreboard::team_set)), as `/team modify` names them.
         pub mod team_option: u32 {
             /// `displayName` (a text).
@@ -67,13 +85,49 @@ decl! {
             /// The members in join order (names, or entity UUIDs as text).
             pub members: Items<Str>,
         }
+        /// An objective of the main scoreboard (`objectives`). Since 2.1.
+        pub struct ObjectiveInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Its name.
+            pub name: Str,
+            /// Its criterion, e.g. `dummy`.
+            pub criterion: Str,
+            /// The display name as JSON text.
+            pub display: Str,
+            /// One of [`render_type`].
+            pub render_type: u32,
+            /// One of [`number_format`].
+            pub number_format: u32,
+            /// The number format's value as JSON text; empty for none.
+            pub format_value: Str,
+            /// The display slots ([`display_slot`]) that show it.
+            pub slots: Items<u32>,
+        }
+        /// A score of an objective (`scores`). Since 2.1.
+        pub struct ScoreInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The holder.
+            pub holder: Str,
+            /// The value.
+            pub value: i32,
+            /// Locked (`trigger` objectives).
+            pub locked: Bool,
+            /// The display name override as JSON text; empty for none.
+            pub display: Str,
+            /// One of [`number_format`].
+            pub number_format: u32,
+            /// The number format's value as JSON text; empty for none.
+            pub format_value: Str,
+        }
     }
 }
 
 interface! {
     /// Objectives, scores and teams of the main scoreboard. A holder is a player name or an
     /// entity UUID as text. From any thread.
-    pub interface Scoreboard = "soulshale.scoreboard" (2, 0), export soulshale_scoreboard {
+    pub interface Scoreboard = "soulshale.scoreboard" (2, 1), export soulshale_scoreboard {
         /// Adds an objective: name, criterion (e.g. `dummy`), display name.
         /// [`status::INVALID_ARGUMENT`] when it exists.
         fn objective_add(plugin: PluginId, name: Str, criterion: Str, display: Text) [global];
@@ -104,6 +158,23 @@ interface! {
         fn teams(plugin: PluginId) -> Each<Str> [global];
         /// A team (one element); [`status::NOT_FOUND`] for an unknown team.
         fn team(plugin: PluginId, name: Str) -> Each<TeamInfo> [global];
+        /// Every objective. Since 2.1.
+        fn objectives(plugin: PluginId) -> Each<ObjectiveInfo> [global];
+        /// Changes an objective's display name and [`render_type`], as `/scoreboard
+        /// objectives modify`. Since 2.1.
+        fn objective_set(plugin: PluginId, name: Str, display: Text, render_type: u32) [global];
+        /// Sets an objective's [`number_format`] with its value (JSON text). Since 2.1.
+        fn objective_set_format(plugin: PluginId, name: Str, format: u32, value: Text) [global];
+        /// The scores of an objective. Since 2.1.
+        fn scores(plugin: PluginId, objective: Str) -> Each<ScoreInfo> [global];
+        /// Every holder with a score. Since 2.1.
+        fn holders(plugin: PluginId) -> Each<Str> [global];
+        /// Locks or unlocks a score (creating it), as `/scoreboard players enable`. Since 2.1.
+        fn score_set_locked(plugin: PluginId, objective: Str, holder: Str, locked: Bool) [global];
+        /// Sets a score's display name (empty: none), creating it. Since 2.1.
+        fn score_set_display(plugin: PluginId, objective: Str, holder: Str, display: Text) [global];
+        /// Sets a score's [`number_format`] with its value (JSON text). Since 2.1.
+        fn score_set_format(plugin: PluginId, objective: Str, holder: Str, format: u32, value: Text) [global];
     }
 }
 

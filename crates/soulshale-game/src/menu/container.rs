@@ -27,8 +27,13 @@ use crate::player::PacketSink;
 use crate::recipe::{CookingKind, CraftingInput};
 
 mod kind;
+mod plugin;
 
 pub use kind::MenuKind;
+pub use plugin::{
+    SharedContainer, SharedItems, click, close_for, cursor, open_menu_item, open_plugin,
+    open_shared, plugin_kind, set_cursor, set_title, with_open_menu,
+};
 
 /// Where a menu's container slots live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +121,10 @@ pub struct ContainerMenu {
     pub player: u128,
     /// The entity of the player it is open for (the source of the container game events).
     pub opener: Option<EntityId>,
+    /// The plugin container whose slots a plugin menu shows (its `local` slots are a copy).
+    pub shared: Option<std::sync::Arc<SharedContainer>>,
+    /// The version of the plugin container's slots `local` holds.
+    pub shared_version: u64,
 }
 
 /// Where a menu slot is stored.
@@ -1301,6 +1310,8 @@ fn open_with(
         plugin,
         player,
         opener: request.player,
+        shared: None,
+        shared_version: 0,
     };
     // The menu's constructor counts the viewer (`container.startOpen`).
     for pos in menu.viewed().into_iter().flatten() {
@@ -1393,23 +1404,6 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
     }
 }
 
-/// The menu type of a plugin menu (`menu_open`) by its `minecraft:menu` name.
-pub fn plugin_kind(name: &str) -> Option<MenuKind> {
-    Some(match name {
-        "minecraft:generic_9x1" => MenuKind::Generic { rows: 1 },
-        "minecraft:generic_9x2" => MenuKind::Generic { rows: 2 },
-        "minecraft:generic_9x3" => MenuKind::Generic { rows: 3 },
-        "minecraft:generic_9x4" => MenuKind::Generic { rows: 4 },
-        "minecraft:generic_9x5" => MenuKind::Generic { rows: 5 },
-        "minecraft:generic_9x6" => MenuKind::Generic { rows: 6 },
-        "minecraft:generic_3x3" => MenuKind::Dispenser,
-        "minecraft:crafter_3x3" => MenuKind::Crafter,
-        "minecraft:hopper" => MenuKind::Hopper,
-        "minecraft:shulker_box" => MenuKind::ShulkerBox,
-        _ => return None,
-    })
-}
-
 /// Runs `f` on a player of the level with its inventory, how it opens menus, its position and
 /// its packet sink; what `f` drops spawns at the player afterwards (as [`open_requests`]).
 /// `None` when the player is not in the level.
@@ -1441,69 +1435,6 @@ fn with_player<R>(
     result
 }
 
-/// Opens a plugin menu (`menu_open`) like `ServerPlayer.openMenu`: the open menu closes, the
-/// screen opens with `title` and the contents are sent. Its container slots are the menu's own
-/// (`items`, padded or cut to the menu's size); nothing is saved and they are gone when it
-/// closes. Returns the container id; `None` when the player is not in the level.
-pub fn open_plugin(
-    level: &mut Level,
-    player: EntityId,
-    kind: MenuKind,
-    title: Component,
-    mut items: Vec<ItemStack>,
-) -> Option<i32> {
-    items.resize(kind.container_slots(), ItemStack::EMPTY);
-    let request = MenuRequest {
-        player: Some(player),
-        menu: kind,
-        storage: Storage::Local,
-        title,
-        pos: BlockPos::default(),
-        block: soulshale_data::block::ids::AIR,
-    };
-    with_player(level, player, |inv, level, who, _, drops, sink| {
-        open_with(inv, level, request, who, drops, sink, Some(items));
-        inv.container.as_ref().map(|m| m.state.container_id)
-    })
-    .flatten()
-}
-
-/// Runs `f` on the slots of a player's open menu (its inventory menu when no container is
-/// open) with its packet sink. `None` when the player is not in the level.
-pub fn with_open_menu<R>(
-    level: &mut Level,
-    player: EntityId,
-    f: impl FnOnce(&mut dyn MenuSlots, &dyn PacketSink) -> R,
-) -> Option<R> {
-    with_player(level, player, |inv, level, _, pos, _, sink| {
-        if inv.container.is_some() {
-            with_view(inv, level, pos, None, None, |view| f(view, sink))
-        } else {
-            Some(f(inv, sink))
-        }
-    })
-    .flatten()
-}
-
-/// The stack in a slot of a player's open menu (its inventory menu when no container is
-/// open); `None` when the player is not in the level or the menu has no such slot.
-pub fn open_menu_item(level: &Level, player: EntityId, slot: usize) -> Option<ItemStack> {
-    let inv = &level.entities.player(player)?.inventory;
-    match inv.container.as_deref() {
-        Some(menu) => (slot < menu.slot_count()).then(|| slot_item(menu, inv, level, slot).clone()),
-        None => (slot < inv.slot_count()).then(|| MenuSlots::item(inv, slot).clone()),
-    }
-}
-
-/// `ServerPlayer.closeContainer`: the server closes a player's open container menu and tells
-/// the client. Returns whether the player is in the level.
-pub fn close_for(level: &mut Level, player: EntityId) -> bool {
-    with_player(level, player, |inv, level, who, _, drops, sink| {
-        close(inv, level, who, drops, Some(sink));
-    })
-    .is_some()
-}
-
 /// Runs `f` on the open container menu with the player's inventory and the level.
 pub fn with_view<R>(
     inv: &mut PlayerInventory,
@@ -1514,6 +1445,7 @@ pub fn with_view<R>(
     f: impl FnOnce(&mut ContainerView<'_>) -> R,
 ) -> Option<R> {
     let mut menu = inv.container.take()?;
+    plugin::pull(&mut menu);
     let result = {
         let mut view = ContainerView {
             menu: &mut menu,

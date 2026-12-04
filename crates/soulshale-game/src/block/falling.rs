@@ -322,16 +322,18 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
     }
 }
 
-/// `FallingBlockEntity.tick`.
+/// `FallingBlockEntity.tick` outside the End, with the portal requests left in `cx`.
 pub fn tick_entity(level: &mut Level, id: EntityId) {
-    if let Some(resume) = tick_until_hurt(level, id) {
-        resume_tick(level, id, resume);
+    let mut cx = crate::mob::MobContext::default();
+    if let Some(resume) = tick_until_hurt(level, id, false, &mut cx) {
+        resume_tick(level, id, resume, false, &mut cx);
     }
 }
 
 /// Where [`tick_until_hurt`] stopped: the rest of the tick after the entities it hurt took
 /// their damage.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[must_use]
 pub struct Resume {
     velocity: Vec3,
     /// The movement `move` was asked for (the velocity, slowed by a cobweb or powder snow).
@@ -345,10 +347,16 @@ pub struct Resume {
 /// `FallingBlockEntity.tick` up to the landing damage: returns `Some` when the falling block
 /// hurt entities ([`crate::level::LevelOutput::falling_hurts`]); the caller applies the damage
 /// (deaths drop their loot before the block lands) and finishes with [`resume_tick`].
-pub fn tick_until_hurt(level: &mut Level, id: EntityId) -> Option<Resume> {
+/// `in_end`: the level is the End; `cx` takes the portal's gateway and travel requests.
+pub fn tick_until_hurt(
+    level: &mut Level,
+    id: EntityId,
+    in_end: bool,
+    cx: &mut crate::mob::MobContext,
+) -> Option<Resume> {
     let resume = tick_move(level, id)?;
     if level.output().falling_hurts.is_empty() {
-        resume_tick(level, id, resume);
+        resume_tick(level, id, resume, in_end, cx);
         return None;
     }
     Some(resume)
@@ -443,8 +451,15 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     })
 }
 
-/// The rest of `FallingBlockEntity.tick` after [`tick_until_hurt`].
-pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
+/// The rest of `FallingBlockEntity.tick` after [`tick_until_hurt`]: the effects of the blocks
+/// on the way, `handlePortal` and the landing.
+pub fn resume_tick(
+    level: &mut Level,
+    id: EntityId,
+    r: Resume,
+    in_end: bool,
+    cx: &mut crate::mob::MobContext,
+) {
     let Resume {
         mut velocity,
         delta,
@@ -503,8 +518,109 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
             return;
         }
     }
-    let Some(data) = level.entities.falling_block(id).cloned() else {
+    // `handlePortal` right after `applyEffectsFromBlocks` (which entered the portals).
+    let Some(duplicate) = handle_portal(level, id, velocity, in_end, cx) else {
         return;
+    };
+    // A gateway moved it: `xo` is the new position too.
+    let now = level.entities.store.get(id).map_or(new_pos, |e| e.pos());
+    let from = if now == new_pos { new_pos - moved } else { now };
+    let landing = Landing {
+        velocity,
+        from,
+        new_pos: now,
+        on_ground,
+        time,
+        keep: duplicate,
+    };
+    let (removed, velocity) = land(level, id, landing);
+    if duplicate {
+        if let Some(crate::portal::TravelRequest::Portal { removed_here, .. }) =
+            cx.travel.last_mut()
+        {
+            *removed_here = removed;
+        }
+        return;
+    }
+    if !removed && let Some(mut entity) = level.entities.store.get_mut(id) {
+        // `scale(getAirDrag())`: the float 0.98F widened to double.
+        let drag = f64::from(0.98_f32);
+        entity.set_velocity(Vec3::new(
+            velocity.x * drag,
+            velocity.y * drag,
+            velocity.z * drag,
+        ));
+        entity.set_flags(EntityFlags::PRECISE_POSITION, horizontal || vertical);
+    }
+}
+
+/// `handlePortal` of a falling block after its move: `None` when it left this world;
+/// `Some(true)` when it went out of or into the End and keeps its landing step here
+/// (`forceTickAfterTeleportToDuplicate`, the gravity block duplication, when the exploit is
+/// allowed).
+fn handle_portal(
+    level: &mut Level,
+    id: EntityId,
+    velocity: Vec3,
+    in_end: bool,
+    cx: &mut crate::mob::MobContext,
+) -> Option<bool> {
+    let mut ents = std::mem::take(&mut level.entities);
+    crate::portal::enter_portals(level, &mut ents, id, &mut cx.gateways);
+    let leaves = crate::portal::tick_portal(level, &mut ents, id, in_end, &mut cx.travel);
+    level.entities = ents;
+    if !leaves {
+        return Some(false);
+    }
+    // `restoreFrom`: the copy in the other world takes the data of now (the world saves it
+    // after the tick; nothing below changes it).
+    if let Some(mut entity) = level.entities.store.get_mut(id) {
+        entity.set_velocity(velocity);
+    }
+    let end = in_end
+        || matches!(
+            cx.travel.last(),
+            Some(crate::portal::TravelRequest::Portal {
+                kind: crate::portal::PortalKind::End,
+                ..
+            })
+        );
+    (end && level.settings.exploits.gravity_block_duplication).then_some(true)
+}
+
+/// The state of a falling block at its landing step.
+#[derive(Clone, Copy)]
+struct Landing {
+    velocity: Vec3,
+    /// `xo, yo, zo`.
+    from: Vec3,
+    new_pos: Vec3,
+    on_ground: bool,
+    time: i32,
+    /// The entity went to another world in `handlePortal`: it is not removed here (its world
+    /// sends it), and the velocity it took along stays.
+    keep: bool,
+}
+
+/// The landing step of `FallingBlockEntity.tick`: places the block, breaks or drops it, or
+/// lets it fall on. Returns whether the entity was removed (with [`Landing::keep`]: would
+/// have been) and its velocity.
+fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
+    let Landing {
+        mut velocity,
+        from,
+        new_pos,
+        on_ground,
+        time,
+        keep,
+    } = l;
+    let remove = |level: &mut Level| {
+        if !keep {
+            level.entities.despawn(id);
+        }
+    };
+    let Some(data) = level.entities.falling_block(id).cloned() else {
+        return (true, velocity);
     };
     let mut block_pos = BlockPos::containing(new_pos.x, new_pos.y, new_pos.z);
     let block = data.state.block();
@@ -513,7 +629,6 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
     let mut stuck_in_water = concrete && fluid::is_water(level.fluid(block_pos));
     if concrete && velocity.length_sqr() > 1.0 {
         // Fast concrete powder solidifies at the first water source it passed.
-        let from = new_pos - moved;
         if let Some((hit, _)) =
             crate::mob::physics::clip_source_fluids(&level.view(), from, new_pos)
             && fluid::is_water(level.fluid(hit))
@@ -529,7 +644,7 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
             if data.drop_item && level.settings.entity_drops {
                 drops::spawn_block_item(level, new_pos, block);
             }
-            level.entities.despawn(id);
+            remove(level);
             removed = true;
         }
     } else {
@@ -538,7 +653,7 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
         if current.is(ids::MOVING_PISTON) {
             // A block moved by a piston: the entity stays for another tick.
         } else if data.cancel_drop {
-            level.entities.despawn(id);
+            remove(level);
             removed = true;
             on_broken_after_fall(level, data.state, block_pos, new_pos, id);
         } else {
@@ -555,7 +670,7 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
                 }
                 if level.set_block_and_update(block_pos, state) {
                     landed_packets(level, id, block_pos);
-                    level.entities.despawn(id);
+                    remove(level);
                     removed = true;
                     on_land(level, block_pos, state, current);
                     if let Some(extra) = &data.block_data {
@@ -563,13 +678,13 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
                     }
                 } else if data.drop_item && level.settings.entity_drops {
                     // A block that could not be set stays an entity unless it drops.
-                    level.entities.despawn(id);
+                    remove(level);
                     removed = true;
                     on_broken_after_fall(level, data.state, block_pos, new_pos, id);
                     drops::spawn_block_item(level, new_pos, block);
                 }
             } else {
-                level.entities.despawn(id);
+                remove(level);
                 removed = true;
                 if data.drop_item && level.settings.entity_drops {
                     on_broken_after_fall(level, data.state, block_pos, new_pos, id);
@@ -578,16 +693,7 @@ pub fn resume_tick(level: &mut Level, id: EntityId, r: Resume) {
             }
         }
     }
-    if !removed && let Some(mut entity) = level.entities.store.get_mut(id) {
-        // `scale(getAirDrag())`: the float 0.98F widened to double.
-        let drag = f64::from(0.98_f32);
-        entity.set_velocity(Vec3::new(
-            velocity.x * drag,
-            velocity.y * drag,
-            velocity.z * drag,
-        ));
-        entity.set_flags(EntityFlags::PRECISE_POSITION, horizontal || vertical);
-    }
+    (removed, velocity)
 }
 
 /// The landing's `blockData` merge: the keys of `TileEntityData` go over the landed block

@@ -65,11 +65,15 @@ tables! {
     chunks: chunks::Chunks;
     items: items::Items;
     inventories: inventories::Inventories;
+    recipes: recipes::Recipes [optional];
+    advancements: advancements::Advancements [optional];
     scheduler: scheduler::Scheduler;
     network: network::Network;
     slots: slots::Slots;
     hosting: hosting::Hosting [optional];
     bedrock: bedrock::Bedrock [optional];
+    loot: loot::Loot [optional];
+    raids: raids::Raids [optional];
 }
 
 /// One interface table from the host, or `None` when it has none of that version.

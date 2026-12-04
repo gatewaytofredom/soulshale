@@ -39,6 +39,8 @@ pub(crate) struct DataPacks {
     /// Reloads load on the calling thread (the parity harness, whose ticks must not depend on
     /// how fast a worker loads); they are still applied at the next global pre-phase.
     synchronous: bool,
+    /// The recipes plugins added (`soulshale.recipes`), loaded with the packs' recipes.
+    pub(crate) plugin_recipes: crate::plugin_recipes::PluginRecipes,
 }
 
 /// The packs selected at start.
@@ -102,6 +104,7 @@ pub(crate) fn select(
             reloading: Mutex::new(()),
             generation: AtomicU64::new(0),
             synchronous: false,
+            plugin_recipes: crate::plugin_recipes::PluginRecipes::default(),
         },
         config,
         opened,
@@ -154,6 +157,28 @@ impl DataPacks {
         }
     }
 
+    /// Held while a reload or a rebuild of the plugin recipes loads, so they apply in order.
+    pub(crate) fn serial(&self) -> MutexGuard<'_, ()> {
+        lock(&self.reloading)
+    }
+
+    /// Whether reloads load on the calling thread (tests).
+    pub(crate) fn is_synchronous(&self) -> bool {
+        self.synchronous
+    }
+
+    /// The folders of the selected packs, in load order.
+    pub(crate) fn roots(&self) -> Vec<PathBuf> {
+        let packs = {
+            let repo = self.repository();
+            repo.packs(repo.selected())
+        };
+        open(&packs, &self.cache)
+            .into_iter()
+            .flat_map(|p| p.layers)
+            .collect()
+    }
+
     /// The packs as loaded at start (`None` without the Vanilla pack).
     pub(crate) fn loaded(&self) -> Option<&Arc<LoadedPacks>> {
         self.loaded.as_ref()
@@ -186,7 +211,8 @@ impl DataPacks {
                 for warning in &reloaded.warnings {
                     log::warn!("{warning}");
                 }
-                let game = crate::blocks::game_data(Some(&reloaded));
+                let game =
+                    crate::blocks::game_data_with(Some(&reloaded), self.plugin_recipes.snapshot());
                 (
                     Some((
                         registry_tags(&reloaded),
@@ -246,6 +272,7 @@ impl DataPacks {
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::clone(&packet);
             global.players.broadcast_shared(&packet, None);
+            crate::plugin_recipes::send_recipe_books(global);
         }
         // `ServerAdvancementManager` reload; `PlayerAdvancements.reload` per online player.
         global
