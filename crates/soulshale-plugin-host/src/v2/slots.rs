@@ -122,7 +122,12 @@ impl Inner {
             .named_generators
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, other, _)) = named.iter().find(|(n, _, _)| n == name) {
+        if let Some((_, other, kept)) = named.iter_mut().find(|(n, _, _)| n == name) {
+            // A restarted plugin registers its generator again: worlds that use it keep it.
+            if *other == plugin.local && self.is_restarting(plugin) {
+                *kept = *table;
+                return Ok(());
+            }
             let other = self
                 .plugin(*other)
                 .map(|p| p.id().to_owned())

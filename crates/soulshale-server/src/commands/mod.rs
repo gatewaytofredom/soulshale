@@ -28,6 +28,7 @@ mod operator;
 mod pack_cmd;
 mod particle;
 mod player_data;
+pub(crate) mod plugin_manager;
 pub(crate) mod plugins_cmd;
 mod schedule;
 mod scores;
@@ -549,10 +550,11 @@ pub(crate) fn permissions_changed(global: &Global, uuid: u128) {
 }
 
 /// Vanilla's two error lines: the message and, for syntax errors, the context with a click
-/// that suggests the command again (`Commands.performCommand`).
+/// that suggests the command again (`Commands.performCommand`). With
+/// `commands.joined-parse-error` both go out as one message.
 fn send_error(source: &CommandSource, global: &Global, error: &CommandError, command: &str) {
-    source.send_failure(global, error_message(error));
     let Some(context) = error.context() else {
+        source.send_failure(global, error_message(error));
         return;
     };
     let mut line = Component::empty()
@@ -577,7 +579,17 @@ fn send_error(source: &CommandSource, global: &Global, error: &CommandError, com
             .color(Color::Named(NamedColor::Red))
             .italic(true),
     );
-    source.send_failure(global, line);
+    if global.chat.joined_parse_error {
+        let joined = Component::empty()
+            .color(Color::Named(NamedColor::Red))
+            .append(error_message(error))
+            .append(Component::text("\n"))
+            .append(line);
+        source.send_failure(global, joined);
+    } else {
+        source.send_failure(global, error_message(error));
+        source.send_failure(global, line);
+    }
 }
 
 /// The error message with Vanilla's primitive translation arguments.

@@ -5779,7 +5779,8 @@ struct SsCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name that already exists is skipped; trees cannot be removed (hide them with a node
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
+     * of an earlier plugin is skipped; trees cannot be removed (hide them with a node
      * permission the permission provider denies).
      */
     SsStatus (*add)(SsPluginId plugin, const SsCommandSpec *spec);
