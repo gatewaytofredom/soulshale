@@ -55,7 +55,7 @@ impl<'a> CustomClickEvent<'a> {
     }
 }
 
-///  `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.2.
+///  `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.3.
 ///
 /// The record of [`PlayerFoodLevelChange`](super::super::PlayerFoodLevelChange).
 #[derive(Debug)]
@@ -107,7 +107,7 @@ impl<'a> FoodLevelEvent<'a> {
     }
 }
 
-///  `PLAYER_BUCKET`. Since 2.2.
+///  `PLAYER_BUCKET`. Since 2.3.
 ///
 /// The record of [`PlayerBucket`](super::super::PlayerBucket).
 #[derive(Debug)]
@@ -184,7 +184,7 @@ impl<'a> BucketEvent<'a> {
     }
 }
 
-///  `PLAYER_LOCALE_CHANGE`. Since 2.2.
+///  `PLAYER_LOCALE_CHANGE`. Since 2.3.
 ///
 /// The record of [`PlayerLocaleChange`](super::super::PlayerLocaleChange).
 #[derive(Debug)]
@@ -226,7 +226,7 @@ impl<'a> LocaleChangeEvent<'a> {
     }
 }
 
-///  `PLAYER_PICKUP_ARROW`. Since 2.2.
+///  `PLAYER_PICKUP_ARROW`. Since 2.3.
 ///
 /// The record of [`PlayerPickupArrow`](super::super::PlayerPickupArrow).
 #[derive(Debug)]
@@ -277,7 +277,7 @@ impl<'a> PickupArrowEvent<'a> {
     }
 }
 
-///  `PLAYER_EGG_THROW`. Since 2.2.
+///  `PLAYER_EGG_THROW`. Since 2.3.
 ///
 /// The record of [`PlayerEggThrow`](super::super::PlayerEggThrow).
 #[derive(Debug)]
@@ -354,7 +354,7 @@ impl<'a> EggThrowEvent<'a> {
     }
 }
 
-///  `PLAYER_RECIPE_BOOK_CLICK`. Since 2.2.
+///  `PLAYER_RECIPE_BOOK_CLICK`. Since 2.3.
 ///
 /// The record of [`PlayerRecipeBookClick`](super::super::PlayerRecipeBookClick).
 #[derive(Debug)]
@@ -406,7 +406,7 @@ impl<'a> RecipeBookClickEvent<'a> {
     }
 }
 
-///  `PLAYER_ADVANCEMENT_CRITERION`. Since 2.2.
+///  `PLAYER_ADVANCEMENT_CRITERION`. Since 2.3.
 ///
 /// The record of [`PlayerAdvancementCriterion`](super::super::PlayerAdvancementCriterion).
 #[derive(Debug)]

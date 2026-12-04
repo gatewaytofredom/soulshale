@@ -5,7 +5,7 @@ use crate::v2::prelude::*;
 decl! {
     types {}
     consts {
-        /// What a player does with a bucket ([`BucketEvent::action`]). Since 2.2.
+        /// What a player does with a bucket ([`BucketEvent::action`]). Since 2.3.
         pub mod bucket_action: u32 {
             /// Empties it: places its fluid or releases its mob.
             EMPTY = 0,
@@ -420,7 +420,7 @@ decl! {
             /// The action's payload as SNBT (a dialog's inputs as a compound); empty without one.
             pub payload: Str,
         }
-        /// `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.2.
+        /// `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.3.
         pub struct FoodLevelEvent {
             /// Header; cancellable: the food level stays.
             pub header: EventHeader,
@@ -432,7 +432,7 @@ decl! {
             /// The food item eaten; empty for exhaustion, the Saturation effect and cake.
             pub item: ItemStack,
         }
-        /// `PLAYER_BUCKET`. Since 2.2.
+        /// `PLAYER_BUCKET`. Since 2.3.
         pub struct BucketEvent {
             /// Header; cancellable: nothing changes and the client is corrected.
             pub header: EventHeader,
@@ -456,7 +456,7 @@ decl! {
             /// host copies, or change this one).
             pub result: ItemStack,
         }
-        /// `PLAYER_LOCALE_CHANGE`. Since 2.2.
+        /// `PLAYER_LOCALE_CHANGE`. Since 2.3.
         pub struct LocaleChangeEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -465,7 +465,7 @@ decl! {
             /// The new language, e.g. `en_us`.
             pub locale: Str,
         }
-        /// `PLAYER_PICKUP_ARROW`. Since 2.2.
+        /// `PLAYER_PICKUP_ARROW`. Since 2.3.
         pub struct PickupArrowEvent {
             /// Header; cancellable: the arrow stays.
             pub header: EventHeader,
@@ -478,7 +478,7 @@ decl! {
             /// The stack the player gets.
             pub item: ItemStack,
         }
-        /// `PLAYER_EGG_THROW`. Since 2.2.
+        /// `PLAYER_EGG_THROW`. Since 2.3.
         pub struct EggThrowEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -496,7 +496,7 @@ decl! {
             /// (another mob hatches as an adult).
             pub hatch_type: Key,
         }
-        /// `PLAYER_RECIPE_BOOK_CLICK`. Since 2.2.
+        /// `PLAYER_RECIPE_BOOK_CLICK`. Since 2.3.
         pub struct RecipeBookClickEvent {
             /// Header; cancellable: nothing is placed.
             pub header: EventHeader,
@@ -507,7 +507,7 @@ decl! {
             /// Whether as many as possible are placed (shift click); changeable.
             pub make_all: Bool,
         }
-        /// `PLAYER_ADVANCEMENT_CRITERION`. Since 2.2.
+        /// `PLAYER_ADVANCEMENT_CRITERION`. Since 2.3.
         pub struct AdvancementCriterionEvent {
             /// Header; cancellable: the criterion stays open.
             pub header: EventHeader,
