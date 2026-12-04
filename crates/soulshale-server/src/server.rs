@@ -1319,6 +1319,7 @@ impl Server {
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
         let mut last_overload_warning = self.next_tick;
+        self.take_startup_messages();
         while self.running {
             let now = clock.now();
             let (sprint_tick, finished, nanos_per_tick) = {
@@ -1367,6 +1368,15 @@ impl Server {
             ]);
         }
         self.shutdown();
+    }
+
+    /// What came in while the server started (console input, RCON commands) is taken before
+    /// the first tick, so it runs in the first tick like Vanilla's console input (a `tick
+    /// freeze` then stops the game from the second tick on).
+    fn take_startup_messages(&mut self) {
+        while let Ok(msg) = self.receiver.try_recv() {
+            self.dispatch(msg);
+        }
     }
 
     /// Vanilla's `tickServer`: pause check, global pre-phase, world phase, global post-phase.

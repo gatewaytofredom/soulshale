@@ -719,14 +719,22 @@ struct Server {
 }
 
 impl Server {
-    fn spawn(mut cmd: Command, dir: &Path) -> Result<Self> {
+    /// Starts the server; `console` is typed into its console at once (then the input ends).
+    fn spawn(mut cmd: Command, dir: &Path, console: Option<&str>) -> Result<Self> {
         let mut child = cmd
             .current_dir(dir)
-            .stdin(Stdio::null())
+            .stdin(if console.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("{:?}: {e}", cmd.get_program()))?;
+        if let (Some(line), Some(mut stdin)) = (console, child.stdin.take()) {
+            writeln!(stdin, "{line}").map_err(|e| format!("console input: {e}"))?;
+        }
         let (tx, rx) = mpsc::channel();
         let streams: [Option<Box<dyn std::io::Read + Send>>; 2] = [
             child.stdout.take().map(|s| Box::new(s) as _),
@@ -870,7 +878,12 @@ fn serve(ctx: &Ctx, kind: Kind, name: &str, phase: Phase) -> Result<()> {
             Phase::LoadRun => "loads and ticks the world",
         }
     );
-    let mut server = Server::spawn(cmd, &dir)?;
+    // Soulshale runs console input given at the start in its first tick, like Vanilla: the
+    // game is frozen from the second tick on, and the first ticks no loaded chunk yet. The
+    // others freeze over RCON as soon as it is up (their first tick takes longer).
+    let soulshale = matches!(kind, Kind::Soulshale(..));
+    let console = (soulshale && phase == Phase::Load).then_some("tick freeze");
+    let mut server = Server::spawn(cmd, &dir, console)?;
     let result = session(
         ctx,
         &mut server,
@@ -935,7 +948,7 @@ fn session(
         let _ = writeln!(rlog, "> {cmd}\n{}", reply.trim());
         Ok(())
     };
-    if phase == Phase::Load {
+    if phase == Phase::Load && !matches!(kind, Kind::Soulshale(..)) {
         rc(server, "tick freeze")?;
     }
     if !server.seen_word("Done (") {

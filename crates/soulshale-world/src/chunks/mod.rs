@@ -251,6 +251,16 @@ impl Default for ChunkSettings {
     }
 }
 
+/// A loaded chunk lit again is saved with its stored status ([`Holder::relit_from`]) until it
+/// reaches it again, like Vanilla, which keeps the status and only lights it again.
+fn keep_stored_status(chunk: &mut Arc<ProtoChunk>, relit_from: Option<ChunkStatus>) {
+    if let Some(stored) = relit_from
+        && stored > chunk.status
+    {
+        Arc::make_mut(chunk).status = stored;
+    }
+}
+
 /// A ticket keeping chunks loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TicketId(u64);
@@ -312,6 +322,10 @@ struct Holder {
     packing: bool,
     /// The last purge a tracked read of the chunk ran in ([`Holders::stamp`], #432).
     read: holders::ReadStamp,
+    /// The stored status of a loaded chunk whose stored light was not trusted (`isLightOn`
+    /// 0): it runs the light steps again, but keeps and saves its stored status like Vanilla,
+    /// which only lights it again, and its spawn step does not spawn the original mobs again.
+    relit_from: Option<ChunkStatus>,
 }
 
 impl Holder {
@@ -1771,6 +1785,17 @@ impl Chunks {
     /// Applies finished jobs and ticket changes, starts new jobs and unloads unneeded chunks.
     /// With an inline executor this runs until nothing can make progress.
     pub fn tick(&mut self) {
+        self.tick_runtime(true);
+    }
+
+    /// [`Chunks::tick`] while the server prepares its levels (`prepareLevels`, before the first
+    /// tick): chunks load and become full, but start ticking only with the first tick, like
+    /// Vanilla's ticking chunks, so their stored ticks join the queues at its game time.
+    pub fn prepare_tick(&mut self) {
+        self.tick_runtime(false);
+    }
+
+    fn tick_runtime(&mut self, start_ticking: bool) {
         self.tick += 1;
         self.generated_full.clear();
         // Everything waiting goes live now.
@@ -1789,7 +1814,9 @@ impl Chunks {
                 break;
             }
         }
-        self.start_ticking();
+        if start_ticking {
+            self.start_ticking();
+        }
         // What changed since the last tick ended (tasks between ticks).
         self.start_relights();
         self.unload();
@@ -2080,8 +2107,11 @@ impl Chunks {
             ),
         }
         let mut dirty = chunk.status == ChunkStatus::Empty;
-        // Stored light that is not trusted is computed again (Vanilla: `isLightOn`).
+        // Stored light that is not trusted is computed again (Vanilla: `isLightOn`): the
+        // chunk runs the light steps again, the holder keeps its stored status.
+        let mut relit_from = None;
         if chunk.status > ChunkStatus::Features && !chunk.light_on {
+            relit_from = Some(chunk.status);
             chunk.status = ChunkStatus::Features;
             dirty = true;
         }
@@ -2094,6 +2124,7 @@ impl Chunks {
             holder.sync_full();
             holder.busy = false;
             holder.entities_stored = entities_stored;
+            holder.relit_from = relit_from;
             if dirty {
                 holder.touch(pos, &mut self.changed);
             }
@@ -2739,6 +2770,8 @@ impl Chunks {
                 {
                     let chunk = Arc::make_mut(chunk);
                     chunk.status = next;
+                    // A loaded chunk lit again had this step before.
+                    let stored = holder.relit_from.is_some_and(|status| status >= next);
                     if next == ChunkStatus::Full {
                         if let Some(generation) = chunk.generation.take()
                             && Arc::strong_count(&generation.0) == 1
@@ -2746,11 +2779,17 @@ impl Chunks {
                             self.dead.other.push(Box::new(generation));
                         }
                         chunk.chunk.pack_blocks();
-                        self.generated_full.push(pos);
+                        if !stored {
+                            self.generated_full.push(pos);
+                        }
+                        holder.relit_from = None;
                     }
                     holder.sync_full();
                     holder.touch(pos, &mut self.changed);
-                    if next == ChunkStatus::Spawn && self.slots.generator.spawns_original_mobs() {
+                    if next == ChunkStatus::Spawn
+                        && !stored
+                        && self.slots.generator.spawns_original_mobs()
+                    {
                         self.generated.push(pos);
                     }
                 }
@@ -3170,6 +3209,7 @@ impl Chunks {
                 if chunk.chunk.is_dense() {
                     Arc::make_mut(&mut chunk).chunk.pack_blocks();
                 }
+                keep_stored_status(&mut chunk, holder.relit_from);
                 save.push(Snapshot {
                     entities: holder.entities_dirty
                         && (holder.entities_stored || !chunk.entities.is_empty()),
@@ -3460,8 +3500,10 @@ impl Chunks {
             chunk.fluid_ticks = self.fluid_ticks.pack(pos, self.game_time);
             chunk.last_update = self.game_time;
         }
+        let mut chunk = Arc::clone(chunk);
+        keep_stored_status(&mut chunk, holder.relit_from);
         Some(Snapshot {
-            chunk: Arc::clone(chunk),
+            chunk,
             blocks,
             entities,
             poi,
