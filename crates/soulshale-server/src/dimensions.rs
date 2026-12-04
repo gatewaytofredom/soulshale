@@ -8,7 +8,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
@@ -37,6 +37,8 @@ struct Dimension {
     /// dimensions of the default world.
     folder: Option<String>,
     loaded: AtomicBool,
+    /// How often the world was unloaded (plugins' world handles).
+    generation: AtomicU32,
 }
 
 type Segment = [OnceLock<Dimension>; SEGMENT];
@@ -191,6 +193,7 @@ impl Dimensions {
             seed: AtomicI64::new(seed),
             folder: folder.map(str::to_owned),
             loaded: AtomicBool::new(folder.is_none()),
+            generation: AtomicU32::new(0),
         });
         self.0.len.store(len + 1, Ordering::Release);
         Ok(world)
@@ -198,9 +201,19 @@ impl Dimensions {
 
     /// Marks an extra world loaded or unloaded.
     pub(crate) fn set_loaded(&self, world: WorldId, loaded: bool) {
-        if let Some(d) = self.get(world) {
-            d.loaded.store(loaded, Ordering::Release);
+        if let Some(d) = self.get(world)
+            && d.loaded.swap(loaded, Ordering::AcqRel)
+            && !loaded
+        {
+            d.generation.fetch_add(1, Ordering::AcqRel);
         }
+    }
+
+    /// The generation of a world slot: it grows each time a loaded world is unloaded, so
+    /// plugins' handles of the earlier load are refused once it is loaded again.
+    pub fn generation(&self, world: WorldId) -> Option<u32> {
+        self.get(world)
+            .map(|d| d.generation.load(Ordering::Acquire))
     }
 
     /// The number of slots, loaded or not: every [`WorldId`] is below it.

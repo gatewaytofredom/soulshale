@@ -1,7 +1,88 @@
-//! `soulshale.chunks` for plugins (ABI 2).
+//! `soulshale.chunks` for plugins (ABI 2): how far chunks are loaded, loading and keeping
+//! them, snapshots for other threads and whole-section batches.
 
-impl soulshale_plugin_host::v2::ChunksGlobal for super::Services {}
-impl soulshale_plugin_host::v2::ChunksRead for super::PluginWorld<'_> {}
-impl soulshale_plugin_host::v2::ChunksWrite for super::PluginWorld<'_> {}
-impl soulshale_plugin_host::v2::ChunksRead for super::LevelView<'_> {}
-impl soulshale_plugin_host::v2::ChunksWrite for super::LevelView<'_> {}
+use soulshale_abi::v2::chunks::ChunkData;
+use soulshale_abi::v2::{WorldHandle, status};
+use soulshale_plugin_host::v2::{
+    Caller, ChunksGlobal, ChunksRead, ChunksWrite, Error, Result, chunks as host_chunks,
+};
+
+use super::{LevelView, PluginWorld, Services, batch_api, world16_api};
+
+/// Whether chunk coordinates are inside the world's coordinate limits.
+fn valid_chunk(x: i32, z: i32) -> Result<()> {
+    if x.unsigned_abs() < 1_875_000 && z.unsigned_abs() < 1_875_000 {
+        Ok(())
+    } else {
+        Err(Error::invalid("the chunk is outside the world"))
+    }
+}
+
+impl ChunksGlobal for Services {
+    fn capture_nbt(&self, _caller: &Caller<'_>, capture: u64) -> Result<Vec<u8>> {
+        let capture = host_chunks::take_capture(capture)
+            .ok_or_else(|| Error::not_found("no such chunk capture"))?;
+        capture
+            .nbt()?
+            .ok_or_else(|| Error::not_found("the chunk was never generated"))
+    }
+}
+
+macro_rules! chunks_read {
+    ($ty:ty) => {
+        impl ChunksRead for $ty {
+            fn state(&self, _world: WorldHandle, x: i32, z: i32) -> Result<u32> {
+                Ok(world16_api::chunk_state(self, x, z)?)
+            }
+
+            fn capture(&self, _world: WorldHandle, x: i32, z: i32) -> Result<u64> {
+                valid_chunk(x, z)?;
+                host_chunks::add_capture(world16_api::chunk_capture(self, x, z)?)
+            }
+        }
+    };
+}
+
+chunks_read!(PluginWorld<'_>);
+chunks_read!(LevelView<'_>);
+
+impl ChunksWrite for PluginWorld<'_> {
+    fn load(&mut self, _world: WorldHandle, x: i32, z: i32) -> Result<()> {
+        valid_chunk(x, z)?;
+        self.0
+            .level_mut()
+            .load_chunk(soulshale_base::ChunkPos::new(x, z));
+        Ok(())
+    }
+
+    fn set_force_loaded(
+        &mut self,
+        _world: WorldHandle,
+        x: i32,
+        z: i32,
+        loaded: bool,
+    ) -> Result<()> {
+        valid_chunk(x, z)?;
+        Ok(world16_api::force_load(self, x, z, loaded)?)
+    }
+
+    fn set_ticket(&mut self, _world: WorldHandle, x: i32, z: i32, held: bool) -> Result<()> {
+        valid_chunk(x, z)?;
+        // The ticket is the calling plugin's: the one whose callback runs on this thread.
+        let plugin = soulshale_plugin_host::crash::current_plugin()
+            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no plugin call"))?;
+        Ok(world16_api::chunk_ticket(self, &plugin, x, z, held)?)
+    }
+
+    fn read(&mut self, _world: WorldHandle, data: &mut ChunkData) -> Result<()> {
+        // SAFETY: the record comes from the plugin's call, its pointers valid for it.
+        unsafe { host_chunks::read_batch(data, |read| Ok(batch_api::read_chunk(self, read)?)) }
+    }
+
+    fn write(&mut self, _world: WorldHandle, data: &mut ChunkData) -> Result<()> {
+        // SAFETY: as in `read`.
+        unsafe { host_chunks::write_batch(data, |write| Ok(batch_api::write_chunk(self, write)?)) }
+    }
+}
+
+impl ChunksWrite for LevelView<'_> {}

@@ -3,8 +3,10 @@
 
 use soulshale_abi::{self as abi, Status, status};
 
-use super::{arg, ctx, done, guard, with, write, write_str};
+use super::worlds::{handle, on_server, v1_status, v1_write};
+use super::{arg, ctx, guard, with, write, write_str};
 use crate::WorldCreator;
+use crate::v2;
 
 macro_rules! server {
     ($inner:expr) => {
@@ -41,14 +43,23 @@ pub(crate) unsafe extern "C" fn world_create(
     spec: *const abi::WorldCreate,
     out: *mut u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(creator) = creator(spec) else {
+    on_server(id, |server, caller| {
+        if creator(spec).is_none() {
             return status::INVALID_ARGUMENT;
-        };
-        match server!(inner).create_world(&creator) {
-            Ok(world) => write(out, world),
-            Err(s) => s,
         }
+        // SAFETY: checked by `creator`.
+        let spec = unsafe { &*spec };
+        // ABI 1 creates the world unless its folder holds one: it has no `EXISTING`.
+        let spec = abi::v2::worlds::WorldCreate {
+            size: v2::table_size::<abi::v2::worlds::WorldCreate>(),
+            name: spec.name,
+            environment: spec.environment,
+            generator: spec.generator,
+            seed: spec.seed,
+            flags: spec.flags & !abi::world_create_flag::EXISTING,
+        };
+        let created = v2::WorldsGlobal::create(server, caller, &spec).map(|h| h.index);
+        v1_write(out, created)
     })
 }
 
@@ -95,25 +106,43 @@ pub(crate) unsafe extern "C" fn world_load(
     name: abi::Str,
     out: *mut u32,
 ) -> Status {
-    with(id, |inner, _| {
-        let Ok(name) = arg(name) else {
+    on_server(id, |server, caller| {
+        if arg(name).is_err() {
             return status::INVALID_ARGUMENT;
-        };
-        match server!(inner).load_world(name) {
-            Ok(world) => write(out, world),
-            Err(s) => s,
         }
+        let spec = abi::v2::worlds::WorldCreate {
+            size: v2::table_size::<abi::v2::worlds::WorldCreate>(),
+            name,
+            environment: abi::environment::NORMAL,
+            generator: abi::Str::new(""),
+            seed: 0,
+            flags: abi::world_create_flag::EXISTING,
+        };
+        let loaded = v2::WorldsGlobal::create(server, caller, &spec).map(|h| h.index);
+        v1_write(out, loaded)
     })
 }
 
 pub(crate) unsafe extern "C" fn world_unload(id: abi::PluginId, world: u32, save: u32) -> Status {
-    with(id, |inner, _| {
-        done(server!(inner).unload_world(world, save != 0))
+    on_server(id, |server, caller| {
+        let Some(world) = handle(server, *caller, world) else {
+            return status::NOT_FOUND;
+        };
+        match v2::WorldsGlobal::unload(server, caller, world, save != 0) {
+            Ok(()) => status::OK,
+            // ABI 1 answered `WRONG_OWNER` for the default world's dimensions.
+            Err(e) if e.code == abi::v2::status::DENIED => status::WRONG_OWNER,
+            Err(e) => v1_status(&e),
+        }
     })
 }
 
 pub(crate) unsafe extern "C" fn world_count(id: abi::PluginId, out: *mut u32) -> Status {
-    with(id, |inner, _| write(out, server!(inner).world_count()))
+    on_server(id, |server, caller| {
+        let mut count = 0_u32;
+        let listed = v2::WorldsGlobal::list(server, caller, &mut |_| count += 1);
+        v1_write(out, listed.map(|()| count))
+    })
 }
 
 pub(crate) unsafe extern "C" fn world_info(
@@ -122,23 +151,32 @@ pub(crate) unsafe extern "C" fn world_info(
     out: *mut abi::WorldDetails,
     folder: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some(info) = server!(inner).world_info(world) else {
+    on_server(id, |server, caller| {
+        let Some(world) = handle(server, *caller, world) else {
             return status::NOT_FOUND;
         };
-        let written = write(
-            out,
-            abi::WorldDetails {
+        let mut found = None;
+        let info = v2::WorldsGlobal::info(server, caller, world, &mut |info| {
+            let details = abi::WorldDetails {
                 size: abi::size_of::<abi::WorldDetails>(),
                 environment: info.environment,
                 flags: info.flags,
                 seed: info.seed,
-            },
-        );
+            };
+            // SAFETY: the server's strings are valid for the call.
+            found = Some((details, unsafe { super::str(info.folder) }.to_owned()));
+        });
+        if let Err(e) = info {
+            return v1_status(&e);
+        }
+        let Some((details, name)) = found else {
+            return status::NOT_FOUND;
+        };
+        let written = write(out, details);
         if written != status::OK || folder.is_null() {
             return written;
         }
-        write_str(folder, &info.folder)
+        write_str(folder, &name)
     })
 }
 
@@ -152,17 +190,14 @@ pub(crate) unsafe extern "C" fn player_move(
         let Some(to) = (unsafe { to.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
+        let server = server!(inner).v2();
         let to = abi::v2::Location {
-            world: abi::v2::WorldHandle {
-                index: to.world,
-                generation: 0,
-            },
+            world: v2::world_handle(server, to.world),
             pos: to.pos,
             yaw: to.yaw,
             pitch: to.pitch,
         };
         let caller = crate::v2::Caller::new(plugin);
-        let server = server!(inner).v2();
         crate::v2::PlayersGlobal::move_to(server, &caller, player, &to)
             .err()
             .map_or(status::OK, |e| e.code)

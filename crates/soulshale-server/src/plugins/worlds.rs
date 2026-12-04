@@ -1,7 +1,623 @@
-//! `soulshale.worlds` for plugins (ABI 2).
+//! `soulshale.worlds` for plugins (ABI 2): the worlds (listing, creating, loading, unloading),
+//! their time, weather and game rules (as `/time`, `/weather` and `/gamerule` change them),
+//! spawn, border, explosions, ray traces and the physics queries of the movement checks.
 
-impl soulshale_plugin_host::v2::WorldsGlobal for super::Services {}
-impl soulshale_plugin_host::v2::WorldsRead for super::PluginWorld<'_> {}
-impl soulshale_plugin_host::v2::WorldsWrite for super::PluginWorld<'_> {}
-impl soulshale_plugin_host::v2::WorldsRead for super::LevelView<'_> {}
-impl soulshale_plugin_host::v2::WorldsWrite for super::LevelView<'_> {}
+use std::sync::Arc;
+
+use soulshale_abi::v2::worlds::{
+    BorderInfo, ExplosionSpec, MoveQuery, MoveResult, RayHit, RaySpec, WeatherInfo, WorldCreate,
+    WorldInfo, collide_flag, environment, explode_flag, move_flag, query_limits, raytrace_flag,
+    weather, world_create_flag, world_flag,
+};
+use soulshale_abi::v2::{Aabb, Location, Str, Vec3, WorldHandle, status};
+use soulshale_game::survival::rules::{Rule, RuleType};
+use soulshale_plugin_host::WorldCreator;
+use soulshale_plugin_host::v2::{
+    Caller, Error, Owned, Result, WorldsGlobal, WorldsRead, WorldsWrite,
+};
+
+use super::owners::{handle_of, world_of};
+use super::{LevelView, PluginWorld, ReadWorld, Services, anticheat_api, world_api, world16_api};
+use crate::global::Global;
+use crate::world::WorldId;
+
+/// The server's shared state while it runs.
+fn global(services: &Services) -> Result<Arc<Global>> {
+    services.global.upgrade().ok_or_else(Error::wrong_phase)
+}
+
+/// The world of a current handle; [`status::NOT_FOUND`] for a stale or unknown one.
+fn current(global: &Global, world: WorldHandle) -> Result<WorldId> {
+    world_of(global, world)
+        .filter(|&id| global.dimensions.name(id).is_some())
+        .ok_or_else(|| Error::not_found("no such world (or it was unloaded since)"))
+}
+
+/// Whether a position is finite and inside the world's coordinate limits.
+fn valid_pos(v: Vec3) -> bool {
+    [v.x, v.y, v.z]
+        .iter()
+        .all(|c| c.is_finite() && c.abs() < 3.0e7)
+}
+
+/// The world a plugin's record describes, checked.
+fn creator(spec: &WorldCreate) -> Result<(WorldCreator<'_>, bool)> {
+    if (spec.size as usize) < size_of::<WorldCreate>() || spec.environment > environment::THE_END {
+        return Err(Error::invalid("invalid world record"));
+    }
+    // SAFETY: the plugin's strings are valid for the call.
+    let (name, generator) = unsafe { (str_of(spec.name), str_of(spec.generator)) };
+    let (Some(name), Some(generator)) = (name, generator) else {
+        return Err(Error::invalid("a world name is not UTF-8"));
+    };
+    let creator = WorldCreator {
+        name,
+        environment: spec.environment,
+        generator,
+        seed: (spec.flags & world_create_flag::SEED != 0).then_some(spec.seed),
+        structures: spec.flags & world_create_flag::NO_STRUCTURES == 0,
+    };
+    Ok((creator, spec.flags & world_create_flag::EXISTING == 0))
+}
+
+/// A string of a plugin's record.
+///
+/// # Safety
+/// `s` points to `len` readable bytes or `len` is 0.
+unsafe fn str_of<'a>(s: Str) -> Option<&'a str> {
+    if s.len == 0 || s.ptr.is_null() {
+        return Some("");
+    }
+    // SAFETY: guaranteed by the caller.
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(s.ptr, s.len) }).ok()
+}
+
+/// The lowest Y and the height of a dimension type (`min_y`, `height`), Vanilla's without the
+/// registry.
+fn bounds(global: &Global, kind: &str) -> (i32, u32) {
+    let json: Option<serde_json::Value> = global
+        .packs
+        .loaded()
+        .and_then(|p| p.registry("minecraft:dimension_type"))
+        .and_then(|r| r.get(kind))
+        .and_then(|e| serde_json::from_str(e.json.get()).ok());
+    let field = |key: &str| json.as_ref()?.get(key)?.as_i64();
+    let vanilla = match kind {
+        "minecraft:the_nether" | "minecraft:the_end" => (0, 256),
+        _ => (-64, 384),
+    };
+    (
+        field("min_y")
+            .and_then(|v| i32::try_from(v).ok())
+            .unwrap_or(vanilla.0),
+        field("height")
+            .and_then(|v| u32::try_from(v).ok())
+            .unwrap_or(vanilla.1),
+    )
+}
+
+impl WorldsGlobal for Services {
+    fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&WorldHandle)) -> Result<()> {
+        let global = global(self)?;
+        for index in 0..global.dimensions.len() {
+            if let Some(handle) = u32::try_from(index)
+                .ok()
+                .and_then(|i| handle_of(&global, i))
+            {
+                out(&handle);
+            }
+        }
+        Ok(())
+    }
+
+    fn info(
+        &self,
+        _caller: &Caller<'_>,
+        world: WorldHandle,
+        out: &mut dyn FnMut(&WorldInfo),
+    ) -> Result<()> {
+        let global = global(self)?;
+        let id = current(&global, world)?;
+        let dims = &global.dimensions;
+        let kind = dims
+            .kind(id)
+            .ok_or_else(|| Error::not_found("no such world"))?;
+        let environment = match crate::dimensions::Environment::of_kind(kind) {
+            Some(crate::dimensions::Environment::Normal) => environment::NORMAL,
+            Some(crate::dimensions::Environment::Nether) => environment::NETHER,
+            Some(crate::dimensions::Environment::TheEnd) => environment::THE_END,
+            None => environment::CUSTOM,
+        };
+        let folder = dims.folder(id);
+        let mut flags = 0;
+        if dims.is_loaded(id) {
+            flags |= world_flag::LOADED;
+        }
+        if folder.is_some() {
+            flags |= world_flag::EXTRA;
+        }
+        let (min_y, height) = bounds(&global, kind);
+        out(&WorldInfo {
+            size: soulshale_plugin_host::v2::table_size::<WorldInfo>(),
+            world,
+            environment,
+            flags,
+            seed: dims.seed(id).unwrap_or(0),
+            dimension: Str::new(dims.name(id).unwrap_or_default()),
+            folder: Str::new(folder.unwrap_or(&self.level_name)),
+            min_y,
+            height,
+        });
+        Ok(())
+    }
+
+    fn find(&self, _caller: &Caller<'_>, name: &str) -> Result<WorldHandle> {
+        let global = global(self)?;
+        let dims = &global.dimensions;
+        let qualified = if name.contains(':') {
+            name.to_owned()
+        } else {
+            format!("minecraft:{name}")
+        };
+        let id = (0..dims.len())
+            .filter_map(|i| u16::try_from(i).ok().map(WorldId))
+            .find(|&id| {
+                dims.name(id) == Some(qualified.as_str())
+                    || dims.folder(id).is_some_and(|f| f == name)
+                    || (dims.folder(id).is_none()
+                        && name == self.level_name
+                        && dims.name(id) == Some("minecraft:overworld"))
+            })
+            .ok_or_else(|| Error::not_found(format!("no world {name}")))?;
+        handle_of(&global, u32::from(id.0)).ok_or_else(|| Error::not_found("no such world"))
+    }
+
+    fn create(&self, _caller: &Caller<'_>, spec: &WorldCreate) -> Result<WorldHandle> {
+        let (creator, create) = creator(spec)?;
+        let world_spec = crate::worlds::WorldSpec::from_creator(&creator)?;
+        let index = self.open_world(world_spec, create)?;
+        handle_of(&*global(self)?, index).ok_or_else(|| Error::not_found("no such world"))
+    }
+
+    fn unload(&self, _caller: &Caller<'_>, world: WorldHandle, save: bool) -> Result<()> {
+        let global = global(self)?;
+        let id = current(&global, world)?;
+        if global.dimensions.folder(id).is_none() {
+            return Err(Error::new(
+                status::DENIED,
+                "the default world's dimensions stay loaded",
+            ));
+        }
+        if global.players.snapshot().iter().any(|p| p.world == id) {
+            return Err(Error::invalid("players are in the world"));
+        }
+        let handle = global.handle.get().ok_or_else(Error::wrong_phase)?;
+        handle.run_global(move |server| {
+            if let Err(e) = server.unload_world(id, save) {
+                log::warn!("Cannot unload a world: {e}");
+            }
+        });
+        Ok(())
+    }
+
+    fn time(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<i64> {
+        let global = global(self)?;
+        let id = current(&global, world)?;
+        world_time(&global, u32::from(id.0)).ok_or_else(|| Error::not_found("no such world"))
+    }
+
+    fn set_time(&self, _caller: &Caller<'_>, world: WorldHandle, time: i64) -> Result<()> {
+        let global = global(self)?;
+        let id = current(&global, world)?;
+        Ok(set_world_time(&global, u32::from(id.0), time)?)
+    }
+
+    fn weather(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<WeatherInfo> {
+        let global = global(self)?;
+        current(&global, world)?;
+        let data = global.level.weather().clone();
+        let kind = match (data.raining, data.thundering) {
+            (true, true) => weather::THUNDER,
+            (true, false) => weather::RAIN,
+            _ => weather::CLEAR,
+        };
+        Ok(WeatherInfo {
+            size: soulshale_plugin_host::v2::table_size::<WeatherInfo>(),
+            weather: kind,
+            rain_time: data.rain_time,
+            thunder_time: data.thunder_time,
+            clear_time: data.clear_weather_time,
+        })
+    }
+
+    fn set_weather(
+        &self,
+        _caller: &Caller<'_>,
+        world: WorldHandle,
+        kind: u32,
+        duration_ticks: i32,
+    ) -> Result<()> {
+        if kind > weather::THUNDER || duration_ticks < -1 {
+            return Err(Error::invalid("unknown weather or negative duration"));
+        }
+        let global = global(self)?;
+        current(&global, world)?;
+        Ok(set_weather(&global, kind, duration_ticks)?)
+    }
+
+    fn game_rule(&self, _caller: &Caller<'_>, world: WorldHandle, rule: &str) -> Result<String> {
+        let global = global(self)?;
+        current(&global, world)?;
+        game_rule(&global, rule).ok_or_else(|| Error::not_found(format!("no game rule {rule}")))
+    }
+
+    fn set_game_rule(
+        &self,
+        _caller: &Caller<'_>,
+        world: WorldHandle,
+        rule: &str,
+        value: &str,
+    ) -> Result<()> {
+        let global = global(self)?;
+        current(&global, world)?;
+        Ok(set_game_rule(&global, rule, value)?)
+    }
+}
+
+/// A box of a query, checked: finite, ordered and at most [`query_limits::MAX_EXTENT`] long on
+/// every side.
+fn area(b: Aabb) -> Result<[f64; 6]> {
+    let a = [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+    let max = f64::from(query_limits::MAX_EXTENT);
+    let valid = a.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+        && (0..3).all(|i| a[i] <= a[i + 3] && a[i + 3] - a[i] <= max);
+    valid
+        .then_some(a)
+        .ok_or_else(|| Error::invalid("the box is not finite, ordered or small enough"))
+}
+
+fn aabb(b: [f64; 6]) -> Aabb {
+    Aabb {
+        min: Vec3 {
+            x: b[0],
+            y: b[1],
+            z: b[2],
+        },
+        max: Vec3 {
+            x: b[3],
+            y: b[4],
+            z: b[5],
+        },
+    }
+}
+
+/// Whether the border counts, from the query flags.
+fn border_flag(flags: u32) -> Result<bool> {
+    if flags & !collide_flag::BORDER != 0 {
+        return Err(Error::invalid("unknown flags"));
+    }
+    Ok(flags & collide_flag::BORDER != 0)
+}
+
+fn border(w: &impl ReadWorld) -> Result<BorderInfo> {
+    let b = world16_api::border(w)?;
+    Ok(BorderInfo {
+        size: soulshale_plugin_host::v2::table_size::<BorderInfo>(),
+        center_x: b.center_x,
+        center_z: b.center_z,
+        diameter: b.diameter,
+        target: b.target,
+        lerp_ticks: b.lerp_ticks,
+        damage_per_block: b.damage_per_block,
+        safe_zone: b.safe_zone,
+        warning_blocks: b.warning_blocks,
+        warning_time: b.warning_time,
+    })
+}
+
+fn raytrace(w: &impl ReadWorld, ray: &RaySpec) -> Result<RayHit> {
+    let (from, to) = (ray.from, ray.to);
+    let distance =
+        ((from.x - to.x).powi(2) + (from.y - to.y).powi(2) + (from.z - to.z).powi(2)).sqrt();
+    let known = raytrace_flag::BLOCKS | raytrace_flag::FLUIDS | raytrace_flag::ENTITIES;
+    // SEC: a ray crosses at most 1024 blocks.
+    if (ray.size as usize) < size_of::<RaySpec>()
+        || !valid_pos(from)
+        || !valid_pos(to)
+        || distance > 1024.0
+        || ray.flags & !known != 0
+    {
+        return Err(Error::invalid("invalid ray"));
+    }
+    let ignore = (!ray.ignore.is_nil()).then(|| ray.ignore.to_u128());
+    let hit = world16_api::raytrace(
+        w,
+        [from.x, from.y, from.z],
+        [to.x, to.y, to.z],
+        ray.flags,
+        ignore,
+    )?;
+    Ok(RayHit {
+        size: soulshale_plugin_host::v2::table_size::<RayHit>(),
+        kind: hit.kind,
+        pos: hit.pos,
+        block: hit.block,
+        face: hit.face,
+        entity: hit.entity,
+    })
+}
+
+fn collision_boxes(
+    w: &impl ReadWorld,
+    query: Aabb,
+    flags: u32,
+    out: &mut dyn FnMut(&Aabb),
+) -> Result<()> {
+    let (query, border) = (area(query)?, border_flag(flags)?);
+    let mut boxes = Vec::new();
+    anticheat_api::collision_boxes(w, query, border, &mut boxes)?;
+    for b in boxes {
+        out(&aabb(b));
+    }
+    Ok(())
+}
+
+fn box_check(w: &impl ReadWorld, query: Aabb, flags: u32) -> Result<u32> {
+    Ok(anticheat_api::box_check(
+        w,
+        area(query)?,
+        border_flag(flags)?,
+    )?)
+}
+
+fn collide_move(w: &impl ReadWorld, q: &MoveQuery) -> Result<MoveResult> {
+    let max = f64::from(query_limits::MAX_EXTENT);
+    let movement = [q.movement.x, q.movement.y, q.movement.z];
+    if (q.size as usize) < size_of::<MoveQuery>()
+        || q.flags & !move_flag::ON_GROUND != 0
+        || !movement.iter().all(|v| v.is_finite() && v.abs() <= max)
+        || !(q.step_height.is_finite() && (0.0..=10.0).contains(&q.step_height))
+    {
+        return Err(Error::invalid("invalid move query"));
+    }
+    let bounds = area(q.bounds)?;
+    let on_ground = q.flags & move_flag::ON_GROUND != 0;
+    let (moved, flags) =
+        anticheat_api::collide_move(w, bounds, movement, q.step_height, on_ground)?;
+    Ok(MoveResult {
+        size: soulshale_plugin_host::v2::table_size::<MoveResult>(),
+        flags,
+        movement: Vec3 {
+            x: moved[0],
+            y: moved[1],
+            z: moved[2],
+        },
+    })
+}
+
+impl WorldsRead for PluginWorld<'_> {
+    fn spawn(&self, _world: WorldHandle) -> Result<Location> {
+        let spawn = world_api::spawn(self);
+        let [x, y, z] = spawn.pos;
+        Ok(Location {
+            world: self.handle(),
+            pos: Vec3 { x, y, z },
+            yaw: spawn.yaw,
+            pitch: spawn.pitch,
+        })
+    }
+
+    fn border(&self, _world: WorldHandle) -> Result<BorderInfo> {
+        border(self)
+    }
+
+    fn raytrace(&self, _world: WorldHandle, ray: &RaySpec) -> Result<RayHit> {
+        raytrace(self, ray)
+    }
+
+    fn collision_boxes(
+        &self,
+        _world: WorldHandle,
+        area: Aabb,
+        flags: u32,
+        out: &mut dyn FnMut(&Aabb),
+    ) -> Result<()> {
+        collision_boxes(self, area, flags, out)
+    }
+
+    fn box_check(&self, _world: WorldHandle, area: Aabb, flags: u32) -> Result<u32> {
+        box_check(self, area, flags)
+    }
+
+    fn collide_move(&self, _world: WorldHandle, query: &MoveQuery) -> Result<MoveResult> {
+        collide_move(self, query)
+    }
+}
+
+impl WorldsRead for LevelView<'_> {
+    /// The spawn is kept beside the level, which a view while the world ticks does not reach.
+    fn spawn(&self, _world: WorldHandle) -> Result<Location> {
+        Err(Error::wrong_owner())
+    }
+
+    fn border(&self, _world: WorldHandle) -> Result<BorderInfo> {
+        border(self)
+    }
+
+    fn raytrace(&self, _world: WorldHandle, ray: &RaySpec) -> Result<RayHit> {
+        raytrace(self, ray)
+    }
+
+    fn collision_boxes(
+        &self,
+        _world: WorldHandle,
+        area: Aabb,
+        flags: u32,
+        out: &mut dyn FnMut(&Aabb),
+    ) -> Result<()> {
+        collision_boxes(self, area, flags, out)
+    }
+
+    fn box_check(&self, _world: WorldHandle, area: Aabb, flags: u32) -> Result<u32> {
+        box_check(self, area, flags)
+    }
+
+    fn collide_move(&self, _world: WorldHandle, query: &MoveQuery) -> Result<MoveResult> {
+        collide_move(self, query)
+    }
+}
+
+impl WorldsWrite for PluginWorld<'_> {
+    fn set_spawn(&mut self, _world: WorldHandle, to: &Location) -> Result<()> {
+        if !valid_pos(to.pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
+            return Err(Error::invalid(
+                "the spawn is not finite or outside the world",
+            ));
+        }
+        world_api::set_spawn(self, [to.pos.x, to.pos.y, to.pos.z], to.yaw, to.pitch);
+        Ok(())
+    }
+
+    fn set_border(&mut self, _world: WorldHandle, b: &BorderInfo) -> Result<()> {
+        let finite = [
+            b.center_x,
+            b.center_z,
+            b.diameter,
+            b.target,
+            b.damage_per_block,
+            b.safe_zone,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if (b.size as usize) < size_of::<BorderInfo>() || !finite || b.lerp_ticks < 0 {
+            return Err(Error::invalid("invalid border record"));
+        }
+        let v1 = soulshale_abi::BorderInfo {
+            size: soulshale_abi::size_of::<soulshale_abi::BorderInfo>(),
+            center_x: b.center_x,
+            center_z: b.center_z,
+            diameter: b.diameter,
+            target: b.target,
+            lerp_ticks: b.lerp_ticks,
+            damage_per_block: b.damage_per_block,
+            safe_zone: b.safe_zone,
+            warning_blocks: b.warning_blocks,
+            warning_time: b.warning_time,
+        };
+        Ok(world16_api::set_border(self, &v1)?)
+    }
+
+    fn explode(&mut self, _world: WorldHandle, spec: &ExplosionSpec) -> Result<()> {
+        let known = explode_flag::BREAK_BLOCKS | explode_flag::FIRE;
+        if (spec.size as usize) < size_of::<ExplosionSpec>()
+            || !valid_pos(spec.center)
+            || !(0.0..=128.0).contains(&spec.radius)
+            || spec.flags & !known != 0
+        {
+            return Err(Error::invalid("invalid explosion"));
+        }
+        let source = (!spec.source.is_nil()).then(|| spec.source.to_u128());
+        let c = spec.center;
+        Ok(world16_api::explode(
+            self,
+            [c.x, c.y, c.z],
+            spec.radius,
+            spec.flags,
+            source,
+        )?)
+    }
+}
+
+impl WorldsWrite for LevelView<'_> {}
+
+// --- Time, weather and game rules (server-wide) -------------------------------------------
+
+/// The default clock of a world (`getDefaultClock`).
+fn world_clock(global: &Global, world: u32) -> Option<usize> {
+    global
+        .dimensions
+        .default_clock(WorldId(u16::try_from(world).ok()?))
+}
+
+/// The total ticks of a world's default clock; 0 for a world whose dimension type has none
+/// (`Level.getDefaultClockTime`: the Nether, the End).
+pub(super) fn world_time(global: &Global, world: u32) -> Option<i64> {
+    global
+        .dimensions
+        .name(WorldId(u16::try_from(world).ok()?))?;
+    let Some(clock) = world_clock(global, world) else {
+        return Some(0);
+    };
+    Some(
+        global
+            .level
+            .clocks()
+            .clocks
+            .get(clock)
+            .map_or(0, |c| c.total_ticks),
+    )
+}
+
+/// `/time set` on a world's default clock.
+pub(super) fn set_world_time(
+    global: &Global,
+    world: u32,
+    time: i64,
+) -> std::result::Result<(), i32> {
+    let clock = world_clock(global, world).ok_or(status::NOT_FOUND)?;
+    global.level.clocks().set_total_ticks(clock, time);
+    crate::commands::clock_changed(global, clock);
+    Ok(())
+}
+
+/// `/weather`.
+pub(super) fn set_weather(
+    global: &Global,
+    kind: u32,
+    duration: i32,
+) -> std::result::Result<(), i32> {
+    use crate::commands::Weather;
+    let kind = match kind {
+        weather::CLEAR => Weather::Clear,
+        weather::RAIN => Weather::Rain,
+        weather::THUNDER => Weather::Thunder,
+        _ => return Err(status::INVALID_ARGUMENT),
+    };
+    crate::commands::set_weather(global, kind, (duration >= 0).then_some(duration));
+    Ok(())
+}
+
+/// A game rule by its name, with or without the `minecraft:` namespace.
+fn rule(name: &str) -> Option<Rule> {
+    Rule::by_name(name.strip_prefix("minecraft:").unwrap_or(name))
+}
+
+/// `/gamerule <rule>`.
+pub(super) fn game_rule(global: &Global, name: &str) -> Option<String> {
+    let rule = rule(name)?;
+    Some(rule.serialize(global.level.rules().get(rule)))
+}
+
+/// `/gamerule <rule> <value>`.
+pub(super) fn set_game_rule(
+    global: &Global,
+    name: &str,
+    value: &str,
+) -> std::result::Result<(), i32> {
+    let rule = rule(name).ok_or(status::NOT_FOUND)?;
+    let value = match rule.info().kind {
+        RuleType::Bool => match value {
+            "true" => 1,
+            "false" => 0,
+            _ => return Err(status::INVALID_ARGUMENT),
+        },
+        RuleType::Int { min, max } => value
+            .parse::<i32>()
+            .ok()
+            .filter(|v| (min..=max).contains(v))
+            .ok_or(status::INVALID_ARGUMENT)?,
+    };
+    global.level.rules_mut().set(rule, value);
+    crate::commands::on_game_rule_changed(global, rule, value);
+    Ok(())
+}

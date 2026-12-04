@@ -34,14 +34,14 @@ impl WorldsHost for HostCall<'_> {
             .filter(|_| spec.size as usize >= size_of::<WorldCreate>())
             .ok_or_else(|| Error::invalid("invalid world spec"))?;
         let create = spec.flags & world_create_flag::EXISTING == 0;
+        let server = self.inner.server().ok_or_else(Error::wrong_phase)?;
         if let Some(worlds) = ctx.worlds.as_deref_mut() {
             return worlds
                 .open_world(&creator, create)
-                .map(world_handle)
+                .map(|index| world_handle(server.v2(), index))
                 .map_err(Error::from);
         }
         // Without the worlds lent: created or loaded by the server in its next phase.
-        let server = self.inner.server().ok_or_else(Error::wrong_phase)?;
         <dyn crate::v2::Server as WorldsGlobal>::create(
             server.v2(),
             &crate::v2::Caller::new(self.plugin),

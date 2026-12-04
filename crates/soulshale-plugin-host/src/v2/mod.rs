@@ -212,7 +212,7 @@ super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, BedrockGlobal, BlocksGlobal, BossBarsGlobal, ChunksGlobal,
         CommandsGlobal, DataGlobal, HostingGlobal, ItemsGlobal, NetworkGlobal, PlayersGlobal,
-        SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal
+        SchedulerGlobal, ScoreboardGlobal, ServerGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
@@ -235,16 +235,24 @@ pub(crate) struct HostCall<'a> {
     pub(crate) plugin: &'a Arc<Plugin>,
 }
 
-/// The handle of the world with index `index` as the host hands it to plugins.
-pub(crate) const fn world_handle(index: u32) -> WorldHandle {
-    WorldHandle {
+/// World handles for the host's own records (commands, the ABI 1 adapter), which know worlds
+/// by index only.
+pub trait WorldHandles {
+    /// The current handle of the world with index `index`; `None` when there is none.
+    fn current_handle(&self, index: u32) -> Option<WorldHandle>;
+}
+
+/// The current handle of the world with index `index`; generation 0 when there is no such world
+/// (refused as unknown wherever it is used).
+pub(crate) fn world_handle(server: &dyn Server, index: u32) -> WorldHandle {
+    server.current_handle(index).unwrap_or(WorldHandle {
         index,
         generation: 0,
-    }
+    })
 }
 
 /// The size of a table as its `size` field.
-pub(crate) const fn table_size<T>() -> u32 {
+pub const fn table_size<T>() -> u32 {
     #[allow(
         clippy::cast_possible_truncation,
         reason = "a function table is far smaller than 4 GiB"

@@ -236,16 +236,14 @@ pub(crate) unsafe extern "C" fn entity_teleport(
     entity: abi::Uuid,
     to: *const abi::Location,
 ) -> Status {
+    // SAFETY: the plugin passes a valid record or null.
+    let Some(to) = (unsafe { to.as_ref() }) else {
+        return status::INVALID_ARGUMENT;
+    };
+    let target = super::worlds::current(raw, to.world);
     on_world(raw, world, |w| {
-        // SAFETY: the plugin passes a valid record or null.
-        let Some(to) = (unsafe { to.as_ref() }) else {
-            return status::INVALID_ARGUMENT;
-        };
         let to = abi::v2::Location {
-            world: abi::v2::WorldHandle {
-                index: to.world,
-                generation: 0,
-            },
+            world: target,
             pos: to.pos,
             yaw: to.yaw,
             pitch: to.pitch,

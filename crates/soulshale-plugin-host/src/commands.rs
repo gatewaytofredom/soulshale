@@ -516,7 +516,7 @@ impl PluginHost {
                 let invocation = v2::CommandInvocation {
                     size: crate::v2::table_size::<v2::CommandInvocation>(),
                     command: number,
-                    sender: encode_sender_v2(sender),
+                    sender: encode_sender_v2(&self.inner, sender),
                     line: abi::Str::new(line),
                     args: abi::v2::Items::new(&raw_args),
                 };
@@ -594,7 +594,7 @@ impl PluginHost {
                 let request = v2::SuggestRequest {
                     size: crate::v2::table_size::<v2::SuggestRequest>(),
                     provider: number,
-                    sender: encode_sender_v2(sender),
+                    sender: encode_sender_v2(&self.inner, sender),
                     remaining: abi::Str::new(remaining),
                     args: abi::v2::Items::new(&raw_args),
                 };
@@ -698,14 +698,15 @@ fn encode_sender(sender: &Sender) -> abi::Sender {
     }
 }
 
-fn encode_sender_v2(sender: &Sender) -> v2::Sender {
+fn encode_sender_v2(inner: &Inner, sender: &Sender) -> v2::Sender {
     let v1 = encode_sender(sender);
     v2::Sender {
         kind: v1.kind,
         entity: v1.player,
-        world: sender
-            .world
-            .map_or(abi::v2::WorldHandle::NONE, crate::v2::world_handle),
+        world: match (sender.world, inner.server()) {
+            (Some(index), Some(server)) => crate::v2::world_handle(server.v2(), index),
+            _ => abi::v2::WorldHandle::NONE,
+        },
         pos: v1.pos,
     }
 }

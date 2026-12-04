@@ -5,20 +5,13 @@
 use soulshale_abi::{self as abi, Status, status};
 use soulshale_nbt::{Compound, Tag};
 
+use super::worlds::{on_v2_world, v1_done, v1_status, v1_write};
 use super::{
-    arg, block_box, block_pos, ctx, data_key, data_tag, done, entities::float_value,
-    goal as v1_goal, guard, name_arg, on_world, opt_arg, snbt, tag_data, text_arg, v2_status,
-    valid_pos, with, write, write_sink, write_snbt, write_str,
+    arg, block_box, data_key, data_tag, done, entities::float_value, goal as v1_goal, guard,
+    name_arg, on_world, opt_arg, snbt, tag_data, text_arg, v2_status, with, write, write_sink,
+    write_snbt, write_str,
 };
 use crate::{Menu, v2};
-
-fn uuid_opt(u: abi::Uuid) -> Option<u128> {
-    (u.to_u128() != 0).then(|| u.to_u128())
-}
-
-fn vec(v: abi::Vec3) -> [f64; 3] {
-    [v.x, v.y, v.z]
-}
 
 pub(crate) unsafe extern "C" fn entity_get(
     raw: *mut abi::Context,
@@ -367,9 +360,9 @@ pub(crate) unsafe extern "C" fn biome_get(
     pos: abi::BlockPos,
     out: *mut abi::StrBuf,
 ) -> Status {
-    on_world(raw, world, |w| match w.biome(block_pos(pos)) {
-        Ok(b) => write_str(out, &b),
-        Err(s) => s,
+    on_v2_world(raw, world, |w, h| match v2::BlocksRead::biome(w, h, pos) {
+        Ok(biome) => write_str(out, v2::keys::name(biome).unwrap_or_default()),
+        Err(e) => v1_status(&e),
     })
 }
 
@@ -379,11 +372,16 @@ pub(crate) unsafe extern "C" fn biome_set(
     area: *const abi::BlockBox,
     biome: abi::Str,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let (Some((area, _)), Ok(biome)) = (block_box(area), name_arg(biome)) else {
+    on_v2_world(raw, world, |w, h| {
+        let (Some(_), Ok(biome)) = (block_box(area), name_arg(biome)) else {
             return status::INVALID_ARGUMENT;
         };
-        done(w.set_biome(area, biome))
+        let Ok(biome) = v2::keys::intern(biome) else {
+            return status::INVALID_ARGUMENT;
+        };
+        // SAFETY: checked by `block_box`.
+        let area = unsafe { *area };
+        v1_done(v2::BlocksWrite::set_biome(w, h, area, biome))
     })
 }
 
@@ -394,16 +392,16 @@ pub(crate) unsafe extern "C" fn light_get(
     sky: *mut u32,
     block: *mut u32,
 ) -> Status {
-    on_world(raw, world, |w| {
+    on_v2_world(raw, world, |w, h| {
         if sky.is_null() || block.is_null() {
             return status::INVALID_ARGUMENT;
         }
-        match w.light(block_pos(pos)) {
-            Ok((s, b)) => match write(sky, s) {
-                status::OK => write(block, b),
+        match v2::BlocksRead::light(w, h, pos) {
+            Ok(light) => match write(sky, light.sky) {
+                status::OK => write(block, light.block),
                 st => st,
             },
-            Err(s) => s,
+            Err(e) => v1_status(&e),
         }
     })
 }
@@ -415,15 +413,9 @@ pub(crate) unsafe extern "C" fn chunk_state(
     z: i32,
     out: *mut u32,
 ) -> Status {
-    on_world(raw, world, |w| match w.chunk_state(x, z) {
-        Ok(state) => write(out, state),
-        Err(s) => s,
+    on_v2_world(raw, world, |w, h| {
+        v1_write(out, v2::ChunksRead::state(w, h, x, z))
     })
-}
-
-/// Whether chunk coordinates are inside the world's coordinate limits.
-pub(crate) fn valid_chunk(x: i32, z: i32) -> bool {
-    x.unsigned_abs() < 1_875_000 && z.unsigned_abs() < 1_875_000
 }
 
 pub(crate) unsafe extern "C" fn chunk_force_load(
@@ -433,11 +425,8 @@ pub(crate) unsafe extern "C" fn chunk_force_load(
     z: i32,
     on: u32,
 ) -> Status {
-    on_world(raw, world, |w| {
-        if !valid_chunk(x, z) {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.force_load(x, z, on != 0))
+    on_v2_world(raw, world, |w, h| {
+        v1_done(v2::ChunksWrite::set_force_loaded(w, h, x, z, on != 0))
     })
 }
 
@@ -448,17 +437,8 @@ pub(crate) unsafe extern "C" fn chunk_ticket(
     z: i32,
     add: u32,
 ) -> Status {
-    guard(|| {
-        // SAFETY: the plugin passes the context of the running callback.
-        let Some(plugin) = (unsafe { ctx(raw) }).map(|c| c.plugin.id().to_owned()) else {
-            return status::INVALID_ARGUMENT;
-        };
-        on_world(raw, world, |w| {
-            if !valid_chunk(x, z) {
-                return status::INVALID_ARGUMENT;
-            }
-            done(w.chunk_ticket(&plugin, x, z, add != 0))
-        })
+    on_v2_world(raw, world, |w, h| {
+        v1_done(v2::ChunksWrite::set_ticket(w, h, x, z, add != 0))
     })
 }
 
@@ -467,15 +447,20 @@ pub(crate) unsafe extern "C" fn border_get(
     world: u32,
     out: *mut abi::BorderInfo,
 ) -> Status {
-    on_world(raw, world, |w| match w.border() {
-        Ok(b) => write(
-            out,
-            abi::BorderInfo {
-                size: abi::size_of::<abi::BorderInfo>(),
-                ..b
-            },
-        ),
-        Err(s) => s,
+    on_v2_world(raw, world, |w, h| {
+        let border = v2::WorldsRead::border(w, h).map(|b| abi::BorderInfo {
+            size: abi::size_of::<abi::BorderInfo>(),
+            center_x: b.center_x,
+            center_z: b.center_z,
+            diameter: b.diameter,
+            target: b.target,
+            lerp_ticks: b.lerp_ticks,
+            damage_per_block: b.damage_per_block,
+            safe_zone: b.safe_zone,
+            warning_blocks: b.warning_blocks,
+            warning_time: b.warning_time,
+        });
+        v1_write(out, border)
     })
 }
 
@@ -484,25 +469,27 @@ pub(crate) unsafe extern "C" fn border_set(
     world: u32,
     border: *const abi::BorderInfo,
 ) -> Status {
-    on_world(raw, world, |w| {
+    on_v2_world(raw, world, |w, h| {
         // SAFETY: the plugin passes a valid record or null.
         let Some(b) = (unsafe { border.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
-        let finite = [
-            b.center_x,
-            b.center_z,
-            b.diameter,
-            b.target,
-            b.damage_per_block,
-            b.safe_zone,
-        ]
-        .iter()
-        .all(|v| v.is_finite());
-        if (b.size as usize) < size_of::<abi::BorderInfo>() || !finite || b.lerp_ticks < 0 {
+        if (b.size as usize) < size_of::<abi::BorderInfo>() {
             return status::INVALID_ARGUMENT;
         }
-        done(w.set_border(b))
+        let b = abi::v2::worlds::BorderInfo {
+            size: v2::table_size::<abi::v2::worlds::BorderInfo>(),
+            center_x: b.center_x,
+            center_z: b.center_z,
+            diameter: b.diameter,
+            target: b.target,
+            lerp_ticks: b.lerp_ticks,
+            damage_per_block: b.damage_per_block,
+            safe_zone: b.safe_zone,
+            warning_blocks: b.warning_blocks,
+            warning_time: b.warning_time,
+        };
+        v1_done(v2::WorldsWrite::set_border(w, h, &b))
     })
 }
 
@@ -514,13 +501,15 @@ pub(crate) unsafe extern "C" fn explode(
     flags: u32,
     source: abi::Uuid,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let center = vec(center);
-        let known = abi::explode_flag::BREAK_BLOCKS | abi::explode_flag::FIRE;
-        if !valid_pos(center) || !(0.0..=128.0).contains(&power) || flags & !known != 0 {
-            return status::INVALID_ARGUMENT;
-        }
-        done(w.explode(center, power, flags, uuid_opt(source)))
+    on_v2_world(raw, world, |w, h| {
+        let spec = abi::v2::worlds::ExplosionSpec {
+            size: v2::table_size::<abi::v2::worlds::ExplosionSpec>(),
+            center,
+            radius: power,
+            flags,
+            source,
+        };
+        v1_done(v2::WorldsWrite::explode(w, h, &spec))
     })
 }
 
@@ -533,30 +522,23 @@ pub(crate) unsafe extern "C" fn raytrace(
     ignore: abi::Uuid,
     out: *mut abi::RayHit,
 ) -> Status {
-    on_world(raw, world, |w| {
-        let (from, to) = (vec(from), vec(to));
-        let distance = from
-            .iter()
-            .zip(&to)
-            .map(|(a, b)| (a - b) * (a - b))
-            .sum::<f64>()
-            .sqrt();
-        let known =
-            abi::raytrace_flag::BLOCKS | abi::raytrace_flag::FLUIDS | abi::raytrace_flag::ENTITIES;
-        // SEC: a ray crosses at most 1024 blocks.
-        if !valid_pos(from) || !valid_pos(to) || distance > 1024.0 || flags & !known != 0 {
-            return status::INVALID_ARGUMENT;
-        }
-        match w.raytrace(from, to, flags, uuid_opt(ignore)) {
-            Ok(hit) => write(
-                out,
-                abi::RayHit {
-                    size: abi::size_of::<abi::RayHit>(),
-                    ..hit
-                },
-            ),
-            Err(s) => s,
-        }
+    on_v2_world(raw, world, |w, h| {
+        let ray = abi::v2::worlds::RaySpec {
+            size: v2::table_size::<abi::v2::worlds::RaySpec>(),
+            from,
+            to,
+            flags,
+            ignore,
+        };
+        let hit = v2::WorldsRead::raytrace(w, h, &ray).map(|hit| abi::RayHit {
+            size: abi::size_of::<abi::RayHit>(),
+            kind: hit.kind,
+            pos: hit.pos,
+            block: hit.block,
+            face: hit.face,
+            entity: hit.entity,
+        });
+        v1_write(out, hit)
     })
 }
 

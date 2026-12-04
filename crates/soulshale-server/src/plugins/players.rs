@@ -65,14 +65,6 @@ fn source(source: u32) -> Result<u8> {
         .ok_or_else(|| Error::invalid("unknown sound source"))
 }
 
-/// A world handle of an index (its generation is not tracked here).
-fn world_handle(index: u32) -> WorldHandle {
-    WorldHandle {
-        index,
-        generation: 0,
-    }
-}
-
 impl PlayersGlobal for Services {
     fn online(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&AbiUuid)) -> Result<()> {
         for p in self.live()?.players.snapshot() {
@@ -100,7 +92,8 @@ impl PlayersGlobal for Services {
         let entry = self.entry(player)?;
         Ok(PlayerInfo {
             size: soulshale_abi::size_of::<PlayerInfo>(),
-            world: world_handle(u32::from(entry.world.0)),
+            world: super::owners::handle_of(&global, u32::from(entry.world.0))
+                .unwrap_or(WorldHandle::NONE),
             game_mode: super::plugin_game_mode(entry.info.game_mode),
             op_level: global
                 .access

@@ -444,6 +444,14 @@ mod v2_fakes {
     use super::{ALEX, ALEX_ID, FakeServer, FakeWorld, STEVE};
 
     impl v2::BedrockGlobal for FakeServer {}
+    impl v2::WorldHandles for FakeServer {
+        fn current_handle(&self, index: u32) -> Option<soulshale_abi::v2::WorldHandle> {
+            Some(soulshale_abi::v2::WorldHandle {
+                index,
+                generation: 0,
+            })
+        }
+    }
     impl v2::BlocksGlobal for FakeServer {}
     impl v2::BossBarsGlobal for FakeServer {}
     impl v2::ChunksGlobal for FakeServer {}
@@ -593,7 +601,6 @@ mod v2_fakes {
         }
     }
     impl v2::PlayersWrite for FakeWorld {}
-    impl v2::WorldsRead for FakeWorld {}
     impl v2::WorldsWrite for FakeWorld {}
 
     impl Owned for FakeWorld {
@@ -606,6 +613,44 @@ mod v2_fakes {
 
         fn owns(&self, _subject: &Subject) -> bool {
             true
+        }
+    }
+}
+
+mod v2_world_fakes {
+    //! The movement queries of the fake world in ABI 2: air above a floor at y = 64.
+
+    use soulshale_abi::v2::worlds::{MoveQuery, MoveResult, move_flag};
+    use soulshale_abi::v2::{Aabb, Vec3, WorldHandle};
+    use soulshale_plugin_host::v2::{self, Result};
+
+    use super::FakeWorld;
+
+    impl v2::WorldsRead for FakeWorld {
+        fn box_check(&self, _: WorldHandle, _: Aabb, _: u32) -> Result<u32> {
+            Ok(0)
+        }
+
+        fn collide_move(&self, _: WorldHandle, q: &MoveQuery) -> Result<MoveResult> {
+            let Vec3 { x, y, z } = q.movement;
+            // The floor's top is y = 64.
+            let (movement, flags) = if q.bounds.min.y + y < 64.0 {
+                (
+                    Vec3 {
+                        x,
+                        y: 64.0 - q.bounds.min.y,
+                        z,
+                    },
+                    move_flag::COLLIDED_Y | move_flag::ON_GROUND,
+                )
+            } else {
+                (q.movement, 0)
+            };
+            Ok(MoveResult {
+                size: 0,
+                flags,
+                movement,
+            })
         }
     }
 }

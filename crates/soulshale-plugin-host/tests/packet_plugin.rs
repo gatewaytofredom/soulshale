@@ -433,6 +433,14 @@ mod v2_fakes {
     use super::{FakeServer, FakeWorld};
 
     impl v2::BedrockGlobal for FakeServer {}
+    impl v2::WorldHandles for FakeServer {
+        fn current_handle(&self, index: u32) -> Option<soulshale_abi::v2::WorldHandle> {
+            Some(soulshale_abi::v2::WorldHandle {
+                index,
+                generation: 0,
+            })
+        }
+    }
     impl v2::BlocksGlobal for FakeServer {}
     impl v2::BossBarsGlobal for FakeServer {}
     impl v2::ChunksGlobal for FakeServer {}

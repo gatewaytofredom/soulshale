@@ -109,8 +109,8 @@ pub(super) fn light(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Result<(u32, u32
 
 /// `ChunkHolder.getFullStatus` of a chunk: unloaded unless it is accessible, then by its
 /// ticket level.
-pub(super) fn chunk_state(w: &PluginWorld<'_>, x: i32, z: i32) -> Result<u32> {
-    let chunks = &w.0.level().chunks;
+pub(super) fn chunk_state(w: &impl ReadWorld, x: i32, z: i32) -> Result<u32> {
+    let chunks = &w.level()?.chunks;
     let pos = ChunkPos::new(x, z);
     if chunks.visibility(pos) == Visibility::Hidden {
         return Ok(chunk_state::UNLOADED);
@@ -127,11 +127,11 @@ pub(super) fn chunk_state(w: &PluginWorld<'_>, x: i32, z: i32) -> Result<u32> {
 
 /// A chunk captured for a plugin's reader on another thread (`chunk_capture`).
 pub(super) fn chunk_capture(
-    w: &PluginWorld<'_>,
+    w: &impl ReadWorld,
     x: i32,
     z: i32,
 ) -> Result<Box<dyn soulshale_plugin_host::ChunkCaptured>> {
-    let chunks = &w.0.level().chunks;
+    let chunks = &w.level()?.chunks;
     Ok(Box::new(Captured {
         capture: chunks.capture_for_reader(ChunkPos::new(x, z)),
         info: chunks.info().clone(),
@@ -263,8 +263,8 @@ pub(super) fn plugin_disabled(global: &crate::global::Global, plugin: &str) {
 
 /// The world border as `/worldborder get` and the border packets show it (the warning time
 /// in whole seconds).
-pub(super) fn border(w: &PluginWorld<'_>) -> Result<abi::BorderInfo> {
-    let border = &w.0.level().border;
+pub(super) fn border(w: &impl ReadWorld) -> Result<abi::BorderInfo> {
+    let border = &w.level()?.border;
     Ok(abi::BorderInfo {
         size: abi::size_of::<abi::BorderInfo>(),
         center_x: border.center_x(),
@@ -669,13 +669,13 @@ fn trace_entities(
 
 /// The nearest hit of a ray: blocks first, then the entities before the block hit.
 pub(super) fn raytrace(
-    w: &PluginWorld<'_>,
+    w: &impl ReadWorld,
     [fx, fy, fz]: [f64; 3],
     [tx, ty, tz]: [f64; 3],
     flags: u32,
     ignore: Option<u128>,
 ) -> Result<abi::RayHit> {
-    let level = w.0.level();
+    let level = w.level()?;
     let (from, to) = (Vec3::new(fx, fy, fz), Vec3::new(tx, ty, tz));
     let blocks = flags & raytrace_flag::BLOCKS != 0;
     let fluids = flags & raytrace_flag::FLUIDS != 0;
