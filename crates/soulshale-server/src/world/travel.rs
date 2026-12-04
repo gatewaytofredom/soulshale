@@ -804,6 +804,10 @@ impl ServerWorld {
                 };
                 (pos, y_rot, x_rot) = (place.vec(), place.yaw, place.pitch);
             }
+            // `ServerPlayer.teleportTo`: `resetFlyingTicks`.
+            if let Some(p) = self.level.entities.player_mut(id) {
+                p.connection.movement.floating.reset_ticks();
+            }
             let Some(mut traveller) = self.take_player(id, Route::Command { pos, y_rot, x_rot })
             else {
                 return;
