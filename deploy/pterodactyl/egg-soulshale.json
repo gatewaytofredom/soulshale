@@ -2073,6 +2073,26 @@
       "field_type": "text"
     },
     {
+      "name": "Commands: Count Refused Commands",
+      "description": "Commands refused for a broken signature count toward `command-spam-threshold-seconds` like any other command (Vanilla counts only the commands that pass the signature check). default: the profile's value (paper profile: true). soulshale.toml: commands.count-refused-commands.",
+      "env_variable": "SOULSHALE_COMMANDS__COUNT_REFUSED_COMMANDS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Commands: Book Resolution For Everyone",
+      "description": "Written books fill in the `nbt`, `score` and `selector` parts of their pages for every player who opens them, like Vanilla. Off, only players with permission level 2 or more get them filled in; for others the pages stay as written. default: the profile's value (paper profile: false). soulshale.toml: commands.book-resolution-for-everyone.",
+      "env_variable": "SOULSHALE_COMMANDS__BOOK_RESOLUTION_FOR_EVERYONE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Chat: Max Pending Messages",
       "description": "Signed messages a player may have received without acknowledging them before it is kicked (`too_many_pending_chats`). Range: 64 to 65536. Empty: the profile's value (paper profile: 4096). soulshale.toml: chat.max-pending-messages.",
       "env_variable": "SOULSHALE_CHAT__MAX_PENDING_MESSAGES",
@@ -2124,7 +2144,7 @@
     },
     {
       "name": "Movement: Flying Kick",
-      "description": "Players floating in the air longer than Vanilla allows are kicked unless `allow-flight` is on. Not enforced yet: it needs block collision (milestone 3). Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: movement.flying-kick.",
+      "description": "Players floating in the air (or steering a vehicle through it) longer than Vanilla allows are kicked unless `allow-flight` is on. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: movement.flying-kick.",
       "env_variable": "SOULSHALE_MOVEMENT__FLYING_KICK",
       "default_value": "default",
       "user_viewable": true,

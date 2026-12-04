@@ -92,7 +92,8 @@ impl WorldPlayers {
             let Some(player) = level.entities.player_mut(id) else {
                 continue;
             };
-            let Some(Kick(reason)) = tick.and_then(|t| player.connection.movement.floating.tick(&t))
+            let Some(Kick(reason)) =
+                tick.and_then(|t| player.connection.movement.floating.tick(&t))
             else {
                 continue;
             };

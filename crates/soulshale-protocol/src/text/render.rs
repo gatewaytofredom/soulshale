@@ -318,7 +318,9 @@ mod tests {
     fn repeated_arguments_stop_at_the_output_budget() {
         let c = bomb(40, 2, "ab");
         assert_eq!(c.to_string_in(&|_| None).len(), MAX_RENDER_BYTES);
-        let legacy = c.color(crate::text::Color::Rgb(0x12_3456)).to_legacy_in(&|_| None);
+        let legacy = c
+            .color(crate::text::Color::Rgb(0x12_3456))
+            .to_legacy_in(&|_| None);
         assert!(legacy.len() <= MAX_RENDER_BYTES);
     }
 

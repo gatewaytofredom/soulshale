@@ -162,10 +162,10 @@ pub fn float_tick(ents: &Entities, id: EntityId) -> Option<FloatTick> {
     let gravity = if entity.flags().contains(EntityFlags::NO_GRAVITY) {
         0.0
     } else {
-        player.survival.effects.attribute(
-            crate::effect::attribute::Attribute::GRAVITY,
-            PLAYER_GRAVITY,
-        )
+        player
+            .survival
+            .effects
+            .attribute(crate::effect::attribute::Attribute::GRAVITY, PLAYER_GRAVITY)
     };
     let mut root = id;
     while let Some(v) = ents.vehicle_of(root) {
@@ -215,7 +215,13 @@ mod tests {
             ..Floating::default()
         };
         for _ in 0..200 {
-            assert!(f.tick(&FloatTick { grounded: true, ..t }).is_none());
+            assert!(
+                f.tick(&FloatTick {
+                    grounded: true,
+                    ..t
+                })
+                .is_none()
+            );
         }
         assert!(!f.active());
     }
@@ -239,7 +245,13 @@ mod tests {
             vehicle: true,
             ..Floating::default()
         };
-        assert!(f.tick(&FloatTick { vehicle_gravity: None, ..t }).is_none());
+        assert!(
+            f.tick(&FloatTick {
+                vehicle_gravity: None,
+                ..t
+            })
+            .is_none()
+        );
         assert!(!f.active());
     }
 }
