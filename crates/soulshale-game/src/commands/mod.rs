@@ -107,6 +107,8 @@ pub mod suggest {
     pub const ADVANCEMENT_CRITERIA: &str = "advancement.criteria";
     /// Names of the server's plugins (`/version <plugin>`).
     pub const PLUGINS: &str = "plugins";
+    /// Plugin files in the plugins folder that are not loaded (`/soulshale plugins load`).
+    pub const PLUGIN_FILES: &str = "plugin.files";
 }
 
 /// Which advancements `/advancement grant|revoke` changes (`AdvancementCommands.Mode`).
@@ -565,12 +567,22 @@ pub enum SoulshaleOp {
     TabListSet,
     /// `soulshale tablist <targets> clear`.
     TabListClear,
+    /// `soulshale plugins [list]`: the plugins with their state and version.
+    Plugins,
+    /// `soulshale plugins reload [<plugin>]`: every hosted (Java) plugin, or one.
+    PluginsReload,
+    /// `soulshale plugins enable <plugin>`.
+    PluginsEnable,
+    /// `soulshale plugins disable <plugin>`.
+    PluginsDisable,
+    /// `soulshale plugins load <file>`: a plugin jar added while the server runs.
+    PluginsLoad,
 }
 
 impl SoulshaleOp {
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 13] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 14] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -648,6 +660,12 @@ impl SoulshaleOp {
             "tablist",
             "soulshale.command.tablist",
             level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Plugins,
+            "plugins",
+            "soulshale.command.plugins",
+            level::OWNERS,
         ),
     ];
 }

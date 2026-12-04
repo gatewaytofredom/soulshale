@@ -132,6 +132,11 @@ pub(crate) fn run(
         }
         SoulshaleOp::Replay => replay(parsed, source, global),
         SoulshaleOp::TabListSet | SoulshaleOp::TabListClear => tab_list(op, parsed, source, env),
+        SoulshaleOp::Plugins
+        | SoulshaleOp::PluginsReload
+        | SoulshaleOp::PluginsEnable
+        | SoulshaleOp::PluginsDisable
+        | SoulshaleOp::PluginsLoad => super::plugin_manager::run(op, parsed, source, global),
     }
 }
 

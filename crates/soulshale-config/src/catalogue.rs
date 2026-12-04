@@ -170,6 +170,13 @@ rules! {
             /// Seconds between further warnings while the server hangs.
             warning_interval: u32 = "warning-interval", Setting, range = [1, 3600], vanilla = 5;
         }
+        /// The server log.
+        logging: LoggingRules = "logging" {
+            /// Also write the console's log lines, without colours, to `logs/latest.log` like
+            /// Vanilla; at the start the previous file is compressed to
+            /// `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it.
+            file: bool = "file", Setting, restart = true, vanilla = true;
+        }
         /// Limits against abuse.
         security: SecurityRules = "security" {
             /// Logins accepted into the game per tick. Protects the tick from join floods.
@@ -244,6 +251,29 @@ rules! {
             query_max_packets_per_second: u32 = "query-max-packets-per-second", Security,
                 range = [1, 10_000], restart = true, vanilla = 20;
         }
+        /// A small web dashboard for the server owner: players online now, a graph of the
+        /// player count (24 hours, 7 days), the players' sessions (who, from when to when),
+        /// the latest chat lines, the server version and uptime. While it is on, a background
+        /// thread writes joins, leaves, the player count (every minute) and chat lines to
+        /// small files in `data-dir`; off, nothing is recorded or opened.
+        dashboard: DashboardRules = "dashboard" {
+            /// Turns the dashboard and its recording on.
+            enabled: bool = "enabled", Setting, restart = true, vanilla = false;
+            /// Address and port the dashboard's web page listens on. Only the local machine
+            /// can open it unless this is changed (e.g. `0.0.0.0:8090`); any other address
+            /// needs a `password`.
+            bind: String = "bind", Security, restart = true,
+                vanilla = String::from("127.0.0.1:8090");
+            /// Password of the web page (HTTP basic authentication, any user name). Empty =
+            /// no password, accepted only when `bind` is a loopback address.
+            password: String = "password", Security, restart = true, vanilla = String::new();
+            /// Folder of the recorded data, relative to the server folder (or absolute).
+            data_dir: String = "data-dir", Setting, restart = true,
+                vanilla = String::from("dashboard");
+            /// Days the recorded data is kept.
+            retention_days: u32 = "retention-days", Setting, range = [1, 3650],
+                restart = true, vanilla = 30;
+        }
         /// Limits of command parsing and tab completion (SEC-04, SEC-11).
         commands: CommandRules = "commands" {
             /// Longest command line that is parsed (Vanilla: the packet's 32767 characters).
@@ -289,6 +319,11 @@ rules! {
             /// level 2 or more get them filled in; for others the pages stay as written.
             book_resolution_for_everyone: bool = "book-resolution-for-everyone", Security,
                 restart = true, vanilla = true, paper = false;
+            /// A command that does not parse gets a single error message: the error and, on
+            /// a second line, where it is in the command (Paper). Vanilla sends them as two
+            /// messages.
+            joined_parse_error: bool = "joined-parse-error", Setting, restart = true,
+                vanilla = false, paper = true;
         }
         /// Survival: time and weather.
         survival: SurvivalRules = "performance.survival" {

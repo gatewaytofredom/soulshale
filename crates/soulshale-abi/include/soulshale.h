@@ -33,6 +33,8 @@ typedef struct SsPluginInfo SsPluginInfo;
 typedef struct SsHostRoot SsHostRoot;
 typedef struct SsPluginEntry SsPluginEntry;
 typedef struct SsServiceInfo SsServiceInfo;
+typedef struct SsEntityTypeInfo SsEntityTypeInfo;
+typedef struct SsAttributeInfo SsAttributeInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
 typedef struct SsItemTypeInfo SsItemTypeInfo;
 typedef struct SsBlockStateInfo SsBlockStateInfo;
@@ -122,13 +124,15 @@ typedef struct SsParticleSpec SsParticleSpec;
 typedef struct SsPlayerInfo SsPlayerInfo;
 typedef struct SsClientInfo SsClientInfo;
 typedef struct SsPlayerState SsPlayerState;
+typedef struct SsBlockChange SsBlockChange;
+typedef struct SsSignSpec SsSignSpec;
+typedef struct SsEquipmentItem SsEquipmentItem;
+typedef struct SsResourcePackSpec SsResourcePackSpec;
 typedef struct SsTeamInfo SsTeamInfo;
 typedef struct SsObjectiveInfo SsObjectiveInfo;
 typedef struct SsScoreInfo SsScoreInfo;
 typedef struct SsBossBarState SsBossBarState;
 typedef struct SsBossBarInfo SsBossBarInfo;
-typedef struct SsEntityBarState SsEntityBarState;
-typedef struct SsEntityBarInfo SsEntityBarInfo;
 typedef struct SsServerStats SsServerStats;
 typedef struct SsAccessEntry SsAccessEntry;
 typedef struct SsDamageSpec SsDamageSpec;
@@ -412,6 +416,9 @@ typedef uint64_t SsItemStack;
 typedef struct SsItems_AdvancementRequirement { const SsAdvancementRequirement *ptr; size_t len; } SsItems_AdvancementRequirement;
 
 /** An array the caller passes. */
+typedef struct SsItems_BlockChange { const SsBlockChange *ptr; size_t len; } SsItems_BlockChange;
+
+/** An array the caller passes. */
 typedef struct SsItems_BlockPos { const SsBlockPos *ptr; size_t len; } SsItems_BlockPos;
 
 /** An array the caller passes. */
@@ -422,6 +429,9 @@ typedef struct SsItems_CommandArg { const SsCommandArg *ptr; size_t len; } SsIte
 
 /** An array the caller passes. */
 typedef struct SsItems_CommandNode { const SsCommandNode *ptr; size_t len; } SsItems_CommandNode;
+
+/** An array the caller passes. */
+typedef struct SsItems_EquipmentItem { const SsEquipmentItem *ptr; size_t len; } SsItems_EquipmentItem;
 
 /** An array the caller passes. */
 typedef struct SsItems_GenChunk { const SsGenChunk *ptr; size_t len; } SsItems_GenChunk;
@@ -449,6 +459,9 @@ typedef struct SsItems_SlotItem { const SsSlotItem *ptr; size_t len; } SsItems_S
 
 /** An array the caller passes. */
 typedef struct SsItems_Str { const SsStr *ptr; size_t len; } SsItems_Str;
+
+/** An array the caller passes. */
+typedef struct SsItems_Text { const SsText *ptr; size_t len; } SsItems_Text;
 
 /** An array the caller passes. */
 typedef struct SsItems_Uuid { const SsUuid *ptr; size_t len; } SsItems_Uuid;
@@ -497,9 +510,6 @@ typedef struct SsListSink_CriterionProgress { uint32_t size; void *state; void (
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(void *state, const SsDataValue *item); } SsListSink_DataValue;
-
-/** Receives a list one element after another. */
-typedef struct SsListSink_EntityBarInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityBarInfo *item); } SsListSink_EntityBarInfo;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityInfo *item); } SsListSink_EntityInfo;
@@ -977,6 +987,62 @@ struct SsServiceInfo {
      * The table (any `repr(C)` record the plugins agree on).
      */
     const void *table;
+};
+
+/**
+ * Static facts of an entity type (`entity_type`). Since 2.3.
+ */
+struct SsEntityTypeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * From `mob_category`.
+     */
+    uint32_t category;
+    /**
+     * From `entity_type_flag`.
+     */
+    uint32_t flags;
+    /**
+     * The width of its default dimensions.
+     */
+    float width;
+    /**
+     * The height of its default dimensions.
+     */
+    float height;
+    /**
+     * The eye height of its default dimensions.
+     */
+    float eye_height;
+};
+
+/**
+ * Static facts of an attribute (`attribute`). Since 2.3.
+ */
+struct SsAttributeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Whether clients get its value (`isClientSyncable`).
+     */
+    uint32_t syncable;
+    /**
+     * The attribute's own default (`Attribute.getDefaultValue`).
+     */
+    double default_value;
+    /**
+     * The lowest value (`RangedAttribute.minValue`).
+     */
+    double min;
+    /**
+     * The highest value (`RangedAttribute.maxValue`).
+     */
+    double max;
 };
 
 /**
@@ -3537,6 +3603,90 @@ struct SsPlayerState {
 };
 
 /**
+ * Since 2.4. A block one player sees instead of the world's (`send_block_changes`).
+ */
+struct SsBlockChange {
+    /**
+     * Where.
+     */
+    SsBlockPos pos;
+    /**
+     * The state it shows.
+     */
+    SsBlockState state;
+};
+
+/**
+ * Since 2.4. A sign one player sees (`send_sign`).
+ */
+struct SsSignSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The lines of the front, up to four (missing ones are empty).
+     */
+    SsItems_Text front;
+    /**
+     * The lines of the back, up to four.
+     */
+    SsItems_Text back;
+    /**
+     * The dye colour of the text of both sides, e.g. `red`; empty for `black`.
+     */
+    SsStr color;
+    /**
+     * `sign_flag` bits.
+     */
+    uint32_t flags;
+};
+
+/**
+ * Since 2.4. An equipment slot as one player sees it (`send_equipment`).
+ */
+struct SsEquipmentItem {
+    /**
+     * One of `equipment_slot`.
+     */
+    uint32_t slot;
+    /**
+     * The stack it shows (the host copies it).
+     */
+    SsItemStack stack;
+};
+
+/**
+ * Since 2.4. A resource pack the client loads (`push_resource_pack`).
+ */
+struct SsResourcePackSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The pack's id: a pack with the same id replaces it.
+     */
+    SsUuid id;
+    /**
+     * Where the client downloads it.
+     */
+    SsStr url;
+    /**
+     * Its SHA-1 as 40 hexadecimal digits; empty for none.
+     */
+    SsStr hash;
+    /**
+     * The text of the prompt; empty for the client's own.
+     */
+    SsText prompt;
+    /**
+     * Non-zero when the player must accept it (declining disconnects).
+     */
+    SsBool required;
+};
+
+/**
  * A team of the main scoreboard (`team`): its options as `/team modify` takes them.
  */
 struct SsTeamInfo {
@@ -3712,58 +3862,6 @@ struct SsBossBarInfo {
      * Its state.
      */
     SsBossBarState state;
-    /**
-     * The players it is shown to.
-     */
-    SsItems_Uuid players;
-};
-
-/**
- * The boss bar of an entity (`entity_bar`, `set_entity_bar`). Since 2.1.
- */
-struct SsEntityBarState {
-    /**
-     * Size of this record in bytes.
-     */
-    uint32_t size;
-    /**
-     * Its progress, 0 to 1.
-     */
-    float progress;
-    /**
-     * One of `bossbar_color`.
-     */
-    uint32_t color;
-    /**
-     * One of `bossbar_style`.
-     */
-    uint32_t style;
-    /**
-     * `bossbar_flag` bits.
-     */
-    uint32_t flags;
-    /**
-     * Visible.
-     */
-    SsBool visible;
-};
-
-/**
- * The boss bar of an entity with its name and players (`entity_bar`). Since 2.1.
- */
-struct SsEntityBarInfo {
-    /**
-     * Size of this record in bytes.
-     */
-    uint32_t size;
-    /**
-     * Its name as JSON text.
-     */
-    SsStr name;
-    /**
-     * Its state.
-     */
-    SsEntityBarState state;
     /**
      * The players it is shown to.
      */
@@ -5693,10 +5791,15 @@ struct SsData {
      */
     SsStatus (*block_state_info)(SsPluginId plugin, SsBlockState state, SsBlockStateInfo *out);
     /**
-     * Since 2.3. The default value of an attribute (`Attribute.getDefaultValue`), e.g.
-     * `minecraft:movement_speed`; `status::NOT_FOUND` for an unknown attribute.
+     * Since 2.3. Static facts of an entity type (`minecraft:entity_type`);
+     * `status::NOT_FOUND` for an unknown type.
      */
-    SsStatus (*attribute_default)(SsPluginId plugin, SsKey attribute, double *out);
+    SsStatus (*entity_type)(SsPluginId plugin, SsKey kind, SsEntityTypeInfo *out);
+    /**
+     * Since 2.3. Static facts of an attribute (`minecraft:attribute`);
+     * `status::NOT_FOUND` for an unknown attribute.
+     */
+    SsStatus (*attribute)(SsPluginId plugin, SsKey attribute, SsAttributeInfo *out);
 };
 
 /**
@@ -5744,7 +5847,8 @@ struct SsCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name that already exists is skipped; trees cannot be removed (hide them with a node
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
+     * of an earlier plugin is skipped; trees cannot be removed (hide them with a node
      * permission the permission provider denies).
      */
     SsStatus (*add)(SsPluginId plugin, const SsCommandSpec *spec);
@@ -5774,7 +5878,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 3
+#define SS_PLAYERS_MINOR 4
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -5883,7 +5987,8 @@ struct SsPlayers {
      * Since 2.1. Hides an entity from the player (non-zero) or shows it again
      * (`Player.hideEntity` / `showEntity`), in any world, also one whose
      * `super::entities::prop::VISIBLE_BY_DEFAULT` is off. Kept with the player while it
-     * is online; the entity leaves or enters the player's view with the next tick.
+     * is online; the entity leaves or enters the player's view with the next tick. Since
+     * 2.4 a hidden player also leaves the viewer's player list, also when it joins later.
      */
     SsStatus (*set_entity_hidden)(SsContext *ctx, SsUuid player, SsUuid entity, SsBool hidden);
     /**
@@ -5903,6 +6008,66 @@ struct SsPlayers {
      * commands; at most 256 characters, without illegal characters.
      */
     SsStatus (*chat)(SsContext *ctx, SsUuid player, SsStr text);
+    /**
+     * Since 2.4. Shows the player other block states than the world's
+     * (`Player.sendBlockChange(s)`), at most 4096 per call; the next real change of a
+     * block, or the chunk sent again, shows the world's again.
+     */
+    SsStatus (*send_block_changes)(SsPluginId plugin, SsUuid player, SsItems_BlockChange changes);
+    /**
+     * Since 2.4. Shows the player a sign's text at a block (`Player.sendSignChange`); its
+     * client shows it only where it sees a sign of that kind.
+     */
+    SsStatus (*send_sign)(SsPluginId plugin, SsUuid player, SsBlockPos pos, const SsSignSpec *sign);
+    /**
+     * Since 2.4. Shows the player other equipment of an entity by its network id
+     * (`super::entities::prop::NETWORK_ID`; `Player.sendEquipmentChange`), until the
+     * entity's equipment changes or it comes into view again.
+     */
+    SsStatus (*send_equipment)(SsPluginId plugin, SsUuid player, int32_t entity, SsItems_EquipmentItem items);
+    /**
+     * Since 2.4. Asks the client to load a resource pack (`Player.addResourcePack`); its
+     * answers come as `PLAYER_RESOURCE_PACK` events.
+     */
+    SsStatus (*push_resource_pack)(SsPluginId plugin, SsUuid player, const SsResourcePackSpec *pack);
+    /**
+     * Since 2.4. Unloads a resource pack by its id from the client, or every one with
+     * `all` non-zero (`Player.removeResourcePack(s)`).
+     */
+    SsStatus (*pop_resource_pack)(SsPluginId plugin, SsUuid player, SsUuid id, SsBool all);
+    /**
+     * Since 2.4. The name the player list shows for the player (`setPlayerListName`), for
+     * every player and those that join later; an empty text shows its name again.
+     */
+    SsStatus (*set_list_name)(SsPluginId plugin, SsUuid player, SsText name);
+    /**
+     * Since 2.4. The player's place in the player list (`setPlayerListOrder`): higher
+     * numbers come first, 0 by default.
+     */
+    SsStatus (*set_list_order)(SsPluginId plugin, SsUuid player, int32_t order);
+    /**
+     * Since 2.4. The ticks left of an item cooldown group (`use_cooldown` group or item id,
+     * e.g. `minecraft:ender_pearl`); 0 for none.
+     */
+    SsStatus (*cooldown)(SsContext *ctx, SsUuid player, SsStr group, int32_t *out);
+    /**
+     * Since 2.4. Starts an item cooldown of a group for that many ticks, or ends it with 0
+     * (`Player.setCooldown`); the client shows it.
+     */
+    SsStatus (*set_cooldown)(SsContext *ctx, SsUuid player, SsStr group, int32_t ticks);
+    /**
+     * Since 2.4. Opens a written or writable book's screen (`Player.openBook`) without
+     * changing the player's items: the client is shown the book in the main hand for the
+     * moment it opens. A written book's texts are resolved for the player first.
+     */
+    SsStatus (*open_book)(SsContext *ctx, SsUuid player, SsItemStack book);
+    /**
+     * Since 2.4. Opens the sign editor at a block for a side (`Player.openSign`). A sign
+     * of the world there accepts the player's edit (with the `SIGN_CHANGE` event);
+     * at a block that is no sign the client only shows its editor (a sign sent with
+     * `send_block_changes` and `send_sign`) and the edit comes only to packet listeners.
+     */
+    SsStatus (*open_sign)(SsContext *ctx, SsUuid player, SsBlockPos pos, SsBool front);
 };
 
 /**
@@ -6015,7 +6180,7 @@ struct SsScoreboard {
  */
 #define SS_BOSS_BARS_NAME "soulshale.bossbars"
 #define SS_BOSS_BARS_MAJOR 2
-#define SS_BOSS_BARS_MINOR 1
+#define SS_BOSS_BARS_MINOR 0
 struct SsBossBars {
     uint32_t size;
     uint16_t major;
@@ -6053,25 +6218,6 @@ struct SsBossBars {
      * unknown key.
      */
     SsStatus (*info)(SsPluginId plugin, SsStr key, const SsListSink_BossBarInfo *out);
-    /**
-     * Since 2.1. The boss bar of an entity (a wither's, the ender dragon's of its fight)
-     * with its name and players (one element); `status::NOT_FOUND` for an entity
-     * without one.
-     */
-    SsStatus (*entity_bar)(SsContext *ctx, SsUuid entity, const SsListSink_EntityBarInfo *out);
-    /**
-     * Since 2.1. Changes the boss bar of an entity. The game changes it on as Vanilla
-     * does: the progress follows the entity's health, the players those near it.
-     */
-    SsStatus (*set_entity_bar)(SsContext *ctx, SsUuid entity, const SsEntityBarState *state);
-    /**
-     * Since 2.1. Renames the boss bar of an entity (until the entity is renamed).
-     */
-    SsStatus (*set_entity_bar_name)(SsContext *ctx, SsUuid entity, SsText name);
-    /**
-     * Since 2.1. Shows (non-zero) or hides the boss bar of an entity for a player.
-     */
-    SsStatus (*show_entity_bar)(SsContext *ctx, SsUuid entity, SsUuid player, SsBool shown);
 };
 
 /**
@@ -6378,7 +6524,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 2
+#define SS_WORLDS_MINOR 3
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -6493,6 +6639,34 @@ struct SsWorlds {
      * of day and the weather).
      */
     SsStatus (*sky_darken)(SsContext *ctx, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. The world's view distance in chunks (`World.getViewDistance`): its
+     * configured one or the last a plugin set; memory pressure
+     * (`performance.overload.memory-percent`) may send less for a while.
+     * `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's view distance in chunks, `distance_limits::MIN` to
+     * `distance_limits::MAX` (`World.setViewDistance`): the players' chunks follow in
+     * the world's next tick and their clients learn it. `status::INVALID_ARGUMENT`
+     * outside the limits, `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*set_view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
+    /**
+     * Since 2.3. The world's simulation distance in chunks (`World.getSimulationDistance`):
+     * its configured one or the last a plugin set; the overload regulator
+     * (`performance.overload`) may tick less for a while. `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's simulation distance in chunks, `distance_limits::MIN`
+     * to `distance_limits::MAX` (`World.setSimulationDistance`), in the world's next
+     * tick. `status::INVALID_ARGUMENT` outside the limits, `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*set_simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
 };
 
 /**
@@ -6502,7 +6676,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 2
+#define SS_BLOCKS_MINOR 1
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -6588,22 +6762,6 @@ struct SsBlocks {
      * Since 2.1. Runs one tick of the block now (`tick_kind`).
      */
     SsStatus (*tick_block)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t kind);
-    /**
-     * Since 2.2. Whether a face of a state gives a support (`isFaceSturdy` on an empty
-     * level; `face` from `face`, `support` from `support_type`).
-     */
-    SsStatus (*face_sturdy)(SsPluginId plugin, SsBlockState state, uint32_t face, uint32_t support, SsBool *out);
-    /**
-     * Since 2.2. The collision boxes of a state at `pos` without an entity
-     * (`getCollisionShape`), relative to the block's corner: the random offset of bamboo
-     * and pointed dripstone at `pos` included.
-     */
-    SsStatus (*state_shape)(SsPluginId plugin, SsBlockState state, SsBlockPos pos, const SsListSink_Aabb *out);
-    /**
-     * Since 2.2. Whether a state could stay at `pos` with the blocks around it now
-     * (`canSurvive`).
-     */
-    SsStatus (*can_survive)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBlockState state, SsBool *out);
 };
 
 /**
@@ -6651,7 +6809,9 @@ struct SsChunks {
      * Reads whole sections of a chunk (`ChunkData`: blocks as palette and indices,
      * biomes, block entities). `status::NOT_LOADED` for a chunk that is not loaded (see
      * `batch_flag::LOAD`), `status::INVALID_ARGUMENT` for a section outside the
-     * world's height.
+     * world's height. A read-only context (an event fired while the world ticks, such as a
+     * chunk's load event) reads a chunk that is loaded too; one that `LOAD` would
+     * have to load first is `status::WRONG_OWNER` there.
      */
     SsStatus (*read)(SsContext *ctx, SsWorldHandle world, SsChunkData *data);
     /**
@@ -7434,6 +7594,26 @@ struct SsMaps {
 #define SS_PUSH_REACTION_PUSH_ONLY 3u
 
 /**
+ * Vanilla's `MobCategory`, in its order. Since 2.3.
+ */
+#define SS_MOB_CATEGORY_MONSTER 0u
+#define SS_MOB_CATEGORY_CREATURE 1u
+#define SS_MOB_CATEGORY_AMBIENT 2u
+#define SS_MOB_CATEGORY_AXOLOTLS 3u
+#define SS_MOB_CATEGORY_UNDERGROUND_WATER_CREATURE 4u
+#define SS_MOB_CATEGORY_WATER_CREATURE 5u
+#define SS_MOB_CATEGORY_WATER_AMBIENT 6u
+#define SS_MOB_CATEGORY_MISC 7u
+
+/**
+ * Flags of `EntityTypeInfo`. Since 2.3.
+ */
+#define SS_ENTITY_TYPE_FLAG_FIRE_IMMUNE 1u
+#define SS_ENTITY_TYPE_FLAG_SUMMONABLE 2u
+#define SS_ENTITY_TYPE_FLAG_FIXED_SIZE 4u
+#define SS_ENTITY_TYPE_FLAG_SPAWNS_FAR 8u
+
+/**
  * Event kinds (`EventHeader::kind`) with their records.
  */
 #define SS_EVENT_PLAYER_JOIN 257u
@@ -7817,6 +7997,25 @@ struct SsMaps {
 #define SS_INPUT_MODE_MOTION_CONTROLLER 4u
 
 /**
+ * Since 2.4. Bits of `SignSpec::flags`.
+ */
+#define SS_SIGN_FLAG_GLOWING 1u
+#define SS_SIGN_FLAG_HANGING 2u
+
+/**
+ * Since 2.4. Equipment slots (`EquipmentItem::slot`), as `EquipmentSlot` numbers
+ * them.
+ */
+#define SS_EQUIPMENT_SLOT_MAINHAND 0u
+#define SS_EQUIPMENT_SLOT_OFFHAND 1u
+#define SS_EQUIPMENT_SLOT_FEET 2u
+#define SS_EQUIPMENT_SLOT_LEGS 3u
+#define SS_EQUIPMENT_SLOT_CHEST 4u
+#define SS_EQUIPMENT_SLOT_HEAD 5u
+#define SS_EQUIPMENT_SLOT_BODY 6u
+#define SS_EQUIPMENT_SLOT_SADDLE 7u
+
+/**
  * Scoreboard display slots, Vanilla's `DisplaySlot` ids; the team sidebars follow as
  * `SIDEBAR_TEAM_BLACK + colour index`.
  */
@@ -7871,13 +8070,6 @@ struct SsMaps {
 #define SS_BOSSBAR_STYLE_NOTCHED_10 2u
 #define SS_BOSSBAR_STYLE_NOTCHED_12 3u
 #define SS_BOSSBAR_STYLE_NOTCHED_20 4u
-
-/**
- * Flags of an entity's boss bar (`EntityBarState::flags`). Since 2.1.
- */
-#define SS_BOSSBAR_FLAG_DARKEN_SCREEN 1u
-#define SS_BOSSBAR_FLAG_PLAY_MUSIC 2u
-#define SS_BOSSBAR_FLAG_CREATE_FOG 4u
 
 /**
  * The server's access lists (`access_set`, `access_get`).
@@ -8122,6 +8314,12 @@ struct SsMaps {
 #define SS_LIGHTNING_FLAG_VISUAL_ONLY 1u
 
 /**
+ * Limits of `set_view_distance` and `set_simulation_distance` in chunks. Since 2.3.
+ */
+#define SS_DISTANCE_LIMITS_MIN 2
+#define SS_DISTANCE_LIMITS_MAX 32
+
+/**
  * Limits of the physics queries.
  */
 #define SS_QUERY_LIMITS_MAX_EXTENT 64u
@@ -8159,13 +8357,6 @@ struct SsMaps {
 #define SS_TICK_KIND_SCHEDULED 0u
 #define SS_TICK_KIND_RANDOM 1u
 #define SS_TICK_KIND_FLUID 2u
-
-/**
- * Which support of a face `face_sturdy` checks (`SupportType`). Since 2.2.
- */
-#define SS_SUPPORT_TYPE_FULL 0u
-#define SS_SUPPORT_TYPE_CENTER 1u
-#define SS_SUPPORT_TYPE_RIGID 2u
 
 /**
  * How far a chunk is loaded, Vanilla's `FullChunkStatus`.
