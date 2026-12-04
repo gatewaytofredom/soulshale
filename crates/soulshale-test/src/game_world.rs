@@ -3161,6 +3161,7 @@ impl GameWorld {
     /// Handles the queued packets of the client players, then their moves and entity actions.
     fn handle_clients(&mut self) -> Result<(), String> {
         use soulshale_config::GameMode;
+        use soulshale_config::{Profile, RuleSet, WorldRules};
         use soulshale_game::player::connection::{ChatContext, Handled, PlayerState};
         use soulshale_game::player::movement::{Body, MoveContext};
         use soulshale_game::player::play::PlayContext;
@@ -3172,11 +3173,7 @@ impl GameWorld {
         let data = soulshale_game::player::play::game_data().ok_or("no game data")?;
         let chat = ChatSettings::default();
         // The scenario world runs the `vanilla` profile.
-        let movement_rules =
-            <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
-                soulshale_config::Profile::Vanilla,
-            )
-            .movement;
+        let movement_rules = WorldRules::for_profile(Profile::Vanilla).movement;
         let ctx = MoveContext {
             runs_normally: true,
             rules: &movement_rules,

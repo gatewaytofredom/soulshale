@@ -42,7 +42,7 @@ use soulshale_protocol::text::Component;
 use soulshale_protocol::{Direction, SharedPacket, State};
 use soulshale_storage::player_data::{self, JsonFile, PlayerDataStore};
 use soulshale_world::chunks::Chunks;
-use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose, Rotation};
+use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, EntityRef, Pose, Rotation};
 use soulshale_world::tracking::{EntityTracker, TrackerOutput};
 
 use crate::blocks::{LevelEffects, WorldLevel};
@@ -740,10 +740,7 @@ impl WorldPlayers {
             rules: &rules.movement,
             no_wrong_move_check: false,
             no_physics: false,
-            dims: soulshale_world::entity::Dimensions {
-                width: 0.6,
-                height: 1.8,
-            },
+            dims: Dimensions::of(soulshale_data::entity::ids::PLAYER),
             blocks: None,
             movement_check,
             elytra_movement_check,
