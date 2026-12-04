@@ -9,6 +9,7 @@
 //! compares chunk by chunk. Results go to `target/worldgen-sweep/` (`target/light-sweep/`),
 //! `summary.md`.
 
+use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
 
@@ -362,12 +363,12 @@ pub fn packs(root: &Path, args: &[&str]) -> Result<()> {
             "--world-seed" => {
                 seed = value("--world-seed")?
                     .parse()
-                    .map_err(|e| format!("--world-seed: {e}"))?
+                    .map_err(|e| format!("--world-seed: {e}"))?;
             }
             "--size" => {
                 size = value("--size")?
                     .parse()
-                    .map_err(|e| format!("--size: {e}"))?
+                    .map_err(|e| format!("--size: {e}"))?;
             }
             "--keep" => keep = true,
             "--area" => {
@@ -392,7 +393,7 @@ pub fn packs(root: &Path, args: &[&str]) -> Result<()> {
     }
     if areas.is_empty() {
         // The origin and one far area (half the size) up to 2000 chunks out.
-        let mut state = seed as u64;
+        let mut state = seed.cast_unsigned();
         let mut far = || (mix(&mut state) % 4_001) as i32 - 2_000;
         let (fx, fz) = (far(), far());
         areas = vec![(-size / 2, -size / 2, size), (fx, fz, (size / 2).max(1))];
@@ -451,11 +452,11 @@ pub fn packs(root: &Path, args: &[&str]) -> Result<()> {
         let packs = (!projects.is_empty()).then_some(folder.as_path());
         let result = compare_areas(root, &sweep, &jobs, &out, packs, &header, keep);
         let summary = std::fs::read_to_string(out.join("summary.md")).unwrap_or_default();
-        let (differing, speeds) = summary_numbers(&summary);
+        let (differing, rates) = summary_numbers(&summary);
         if *set == "vanilla" {
-            baseline.clone_from(&speeds);
+            baseline.clone_from(&rates);
         }
-        let speed: Vec<String> = speeds
+        let rate_list: Vec<String> = rates
             .iter()
             .map(|(kind, v)| match baseline.iter().find(|b| b.0 == *kind) {
                 Some((_, base)) if *set != "vanilla" => {
@@ -464,10 +465,10 @@ pub fn packs(root: &Path, args: &[&str]) -> Result<()> {
                 _ => format!("{kind} {v:.1}"),
             })
             .collect();
-        let speed = if speed.is_empty() {
+        let rate_text = if rate_list.is_empty() {
             "–".to_owned()
         } else {
-            speed.join(", ")
+            rate_list.join(", ")
         };
         let status = match &result {
             Ok(()) => "identical".to_owned(),
@@ -477,10 +478,11 @@ pub fn packs(root: &Path, args: &[&str]) -> Result<()> {
         if let Err(e) = &result {
             failed.push(format!("{name}: {e}"));
         }
-        overview.push_str(&format!(
-            "| {name} | {} | {status} | {differing} | {speed} |\n",
+        let _ = writeln!(
+            overview,
+            "| {name} | {} | {status} | {differing} | {rate_text} |",
             files.join(", ")
-        ));
+        );
         if !keep {
             remove_dir(&folder)?;
         }
@@ -561,7 +563,11 @@ fn modrinth_pack(cache: &Path, project: &str, version: &str) -> Result<std::path
     ) else {
         return Err(format!("{project}: incomplete file entry"));
     };
-    if name.contains(['/', '\\']) || !name.ends_with(".zip") {
+    if name.contains(['/', '\\'])
+        || !Path::new(name)
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("zip"))
+    {
         return Err(format!("{project}: unexpected file name {name}"));
     }
     let path = dir.join(name);

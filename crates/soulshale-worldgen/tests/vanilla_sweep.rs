@@ -210,8 +210,14 @@ fn generator(kind: &str, seed: i64, dir: PathBuf) -> Generators {
             .and_then(|e| serde_json::from_str(e.json.get()).ok())
             .expect("dimension type");
         (
-            ty["min_y"].as_i64().expect("min_y") as i32,
-            ty["height"].as_i64().expect("height") as i32,
+            ty["min_y"]
+                .as_i64()
+                .and_then(|v| i32::try_from(v).ok())
+                .expect("min_y"),
+            ty["height"]
+                .as_i64()
+                .and_then(|v| i32::try_from(v).ok())
+                .expect("height"),
             ty["has_skylight"].as_bool().unwrap_or(false),
         )
     } else {
@@ -970,7 +976,7 @@ fn sweep_matches_vanilla() {
     let mut known_limits = 0;
     let mut gen_time = 0.0;
     let mut gen_chunks = 0u64;
-    let mut per_kind: BTreeMap<String, (u64, f64)> = BTreeMap::new();
+    let mut per_kind: BTreeMap<String, (u32, f64)> = BTreeMap::new();
     for file in &files {
         let data = Compression::Gzip
             .decompress(&std::fs::read(file).expect("read"))
@@ -996,7 +1002,7 @@ fn sweep_matches_vanilla() {
         gen_time += elapsed;
         gen_chunks += chunks.len() as u64;
         let kind_total = per_kind.entry(kind.clone()).or_default();
-        kind_total.0 += chunks.len() as u64;
+        kind_total.0 += u32::try_from(chunks.len()).unwrap_or(u32::MAX);
         kind_total.1 += elapsed;
         let mut vanilla_names = Vec::new();
         let mut vanilla = Vec::new();
@@ -1105,7 +1111,7 @@ fn sweep_matches_vanilla() {
     }
     let speeds: Vec<String> = per_kind
         .iter()
-        .map(|(kind, (chunks, secs))| format!("{kind} {:.1}", *chunks as f64 / secs.max(1e-9)))
+        .map(|(kind, (chunks, secs))| format!("{kind} {:.1}", f64::from(*chunks) / secs.max(1e-9)))
         .collect();
     let summary = format!(
         "# World generation sweep against Vanilla\n\n{} areas, {failed} with differences, {known_limits} more \
