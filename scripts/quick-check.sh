@@ -54,6 +54,10 @@ if [ -n "${QUICK_CHECK_SLOTS:-}" ]; then
     exit $?
 fi
 
+# Fewer parallel jobs when memory is short, and a compile killed by the OOM killer is repeated
+# once instead of failing the check (#519).
+. scripts/mem-guard.sh
+
 status=0
 # Prune this checkout's stale build data first (#391); cheap when nothing is due.
 cargo xtask clean-stale --auto || true
