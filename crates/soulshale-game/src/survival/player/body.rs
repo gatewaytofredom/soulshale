@@ -64,16 +64,20 @@ pub(super) fn hurt_armor(
 
 /// Bukkit's `EntityExhaustionEvent` for the exhaustion a ticking player got since its last
 /// tick (kept while plugins listen), before `FoodData.tick` spends it.
-pub(super) fn exhaustion_events(entity: &EntityMut<'_>, player: &mut PlayerData, env: &Env<'_>) {
+pub(super) fn exhaustion_events(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+) {
     let listen = env
         .hooks
         .wants(soulshale_abi::v2::events::event::ENTITY_EXHAUSTION);
     let pending = player.survival.food.take_pending(listen);
     let uuid = entity.as_ref().uuid();
     for (reason, amount) in pending {
-        if let Some(amount) =
-            crate::gameplay_events::exhaustion(env.hooks, env.hook_world, uuid, reason, amount)
-        {
+        if let Some(amount) = super::event_world(env, entity, player, |hooks, world| {
+            crate::gameplay_events::exhaustion(hooks, world, uuid, reason, amount)
+        }) {
             player.survival.food.add_exhaustion(amount);
         }
     }
