@@ -58,7 +58,7 @@
 "crates/soulshale-server/src/server.rs" = 3187
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1777
-"crates/soulshale-server/src/world.rs" = 1965
+"crates/soulshale-server/src/world.rs" = 1916
 "crates/soulshale-server/src/world/travel.rs" = 2155
 "crates/soulshale-storage/src/datafix/item.rs" = 1773
 "crates/soulshale-storage/src/format.rs" = 2004
