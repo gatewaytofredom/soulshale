@@ -142,8 +142,7 @@ pub(crate) struct EntityTraveller {
     /// `portalCooldown`, which `restoreFrom` takes over.
     cooldown: i32,
     route: Route,
-    /// The stored data of the mobs and other entities riding it: they come along and ride it
-    /// again.
+    /// The stored data of the other entities riding it: they come along and ride it again.
     passengers: Vec<soulshale_nbt::Compound>,
     /// The players riding it: they come along and ride it again.
     riders: Vec<Traveller>,
@@ -373,48 +372,43 @@ impl ServerWorld {
 
     /// `handlePortal`'s teleport of an entity besides players through a nether or end portal
     /// (`teleportCrossDimension`): it leaves this world with its stored data, without its
-    /// passengers, and arrives in the other one.
+    /// passengers, and arrives in the other one. Returns whether it went.
     fn send_entity(
         &mut self,
         ctx: &mut TickContext<'_>,
         id: EntityId,
         kind: PortalKind,
         entry: BlockPos,
-    ) {
+    ) -> bool {
         let Some((target, route)) = self.portal_route(ctx.global, id, kind, entry) else {
-            return;
+            return false;
         };
         // `ThrownEnderpearl.canTeleport`: out of the End to the overworld only once its
         // player owner has seen the credits.
         if self.id == END && target == OVERWORLD {
             let entities = &self.level.entities;
-            let blocked = entities.missile(id).is_some_and(|d| {
+            if entities.missile(id).is_some_and(|d| {
                 d.kind == soulshale_game::mob::missile::MissileKind::EnderPearl
                     && soulshale_game::mob::missile::resolve_owner(entities, d.owner, d.owner_uuid)
                         .and_then(|o| entities.player(o))
                         .is_some_and(|p| !p.survival.portal.seen_credits)
-            });
-            if blocked {
-                return;
+            }) {
+                return false;
             }
         }
         let Some((target, route)) = self.portal_event(ctx.global, id, kind, target, route) else {
-            return;
+            return false;
         };
         let Some(entity) = self.level.entities.store.get(id) else {
-            return;
+            return false;
         };
         let (width, height) = size(&entity.aabb());
         let Some(mut nbt) = self.level.save_entity(id) else {
-            return;
+            return false;
         };
         nbt.remove("Passengers");
-        let cooldown = self
-            .level
-            .entities
-            .portals
-            .get(&id)
-            .map_or(0, |p| p.cooldown);
+        let portals = &self.level.entities.portals;
+        let cooldown = portals.get(&id).map_or(0, |p| p.cooldown);
         // `teleportCrossDimension`: the passengers get off and come along (players by their
         // own teleport), then ride the new entity again.
         let mut passengers = Vec::new();
@@ -443,15 +437,16 @@ impl ServerWorld {
             riders,
         };
         let Some(global) = ctx.global.arc() else {
-            return;
+            return true;
         };
         if target == self.id {
             self.arrive_entity(&global, traveller);
-            return;
+            return true;
         }
         ctx.in_world(target, move |world: &mut ServerWorld| {
             world.arrive_entity(&global, traveller);
         });
+        true
     }
 
     /// An entity reached this world through a portal: it waits here until the chunks its
@@ -1036,7 +1031,12 @@ impl ServerWorld {
                     entity,
                     kind,
                     entry,
-                } => self.send_entity(ctx, entity, kind, entry),
+                    removed_here,
+                } => {
+                    if !self.send_entity(ctx, entity, kind, entry) && removed_here {
+                        self.level.entities.despawn(entity);
+                    }
+                }
                 TravelRequest::PearlOwner { owner, arrival } => {
                     let Some(world) = ctx.global.players.world_of(Uuid(owner)) else {
                         continue;

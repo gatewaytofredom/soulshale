@@ -56,6 +56,7 @@ impl BlockAccess for NoBlocks {
     }
 }
 
+mod gravity;
 mod saved;
 use saved::{FightData, RaidsData, TraderSavedData};
 
@@ -937,24 +938,7 @@ impl WorldMobs {
                     }
                     *left -= 1;
                 }
-                if portal::tick_portal(level, &mut ents, id, in_end, &mut self.cx.travel) {
-                    continue;
-                }
-                level.entities = ents;
-                if kind == ids::FALLING_BLOCK {
-                    // The entities a landing block hurts take the damage before it lands.
-                    if let Some(resume) = soulshale_game::block::falling::tick_until_hurt(level, id)
-                    {
-                        self.apply_explosion_hurts(level, survival, global, dimension);
-                        soulshale_game::block::falling::resume_tick(level, id, resume);
-                    }
-                } else {
-                    soulshale_game::entities::tick_entity(level, id, kind);
-                }
-                self.apply_explosion_hurts(level, survival, global, dimension);
-                self.apply_actions(level, survival, global, dimension);
-                ents = std::mem::take(&mut level.entities);
-                portal::enter_portals(level, &mut ents, id, &mut self.cx.gateways);
+                ents = self.tick_gravity_entity(level, ents, survival, global, dimension, id);
                 continue;
             }
             let is_mob = is_mob_kind(kind);
