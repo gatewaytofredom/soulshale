@@ -14,8 +14,8 @@ use soulshale_protocol::{Inbound, InboundReceiver};
 
 use crate::block::technical;
 
-mod inventory;
 mod client_events;
+mod inventory;
 mod place_recipe;
 pub use client_events::{client_options, client_options_event};
 use soulshale_protocol::packets::play::serverbound::{
