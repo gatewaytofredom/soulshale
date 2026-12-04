@@ -43,12 +43,15 @@
 mod cold;
 mod holders;
 pub mod levels;
+mod light_change;
 pub mod simulation;
 
 use std::collections::{BTreeSet, VecDeque};
 
 use cold::{Slot, ThawLog};
 use holders::Holders;
+pub use light_change::LightChange;
+use light_change::note_light;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -59,7 +62,6 @@ use std::time::{Duration, Instant};
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::light::{ChunkLight, LightNibbles};
-use soulshale_chunk::packet::SectionMask;
 use soulshale_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, DimensionId, LightEngine,
     Neighbours, Priority, RADIUS_AROUND_FULL, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
@@ -759,6 +761,8 @@ pub struct Chunks {
     relighting: FxHashSet<ChunkPos>,
     /// Sections whose sky and block light changed, per full chunk.
     light_changes: FxHashMap<ChunkPos, LightChange>,
+    /// The last [`LightChange::stamp`] given out.
+    light_stamp: u64,
     block_changes: Vec<BlockPos>,
     tick: u64,
     /// Simulation tickets and their levels.
@@ -928,6 +932,7 @@ impl Chunks {
             relight: FxHashMap::default(),
             relighting: FxHashSet::default(),
             light_changes: FxHashMap::default(),
+            light_stamp: 0,
             block_changes: Vec::new(),
             tick: 0,
             simulation: {
@@ -2422,7 +2427,7 @@ impl Chunks {
             let full = current.status == ChunkStatus::Full;
             holder.touch(pos, &mut self.changed);
             if full {
-                self.light_changes.entry(pos).or_default().add(&change);
+                note_light(&mut self.light_changes, &mut self.light_stamp, pos, &change);
             }
         }
     }
@@ -2442,7 +2447,12 @@ impl Chunks {
         let full = current.status == ChunkStatus::Full;
         holder.touch(pos, &mut self.changed);
         if full {
-            self.light_changes.insert(pos, LightChange::ALL);
+            note_light(
+                &mut self.light_changes,
+                &mut self.light_stamp,
+                pos,
+                &LightChange::ALL,
+            );
         }
     }
 
@@ -3020,6 +3030,16 @@ impl Chunks {
         self.holders.get(&pos).is_some_and(Holder::is_full)
     }
 
+    /// Whether a full chunk can go to clients. Vanilla sends a chunk once it ticks
+    /// (`ChunkMap.prepareTickingChunk` -> `onChunkReadyToSend`): its 3 x 3 area is full and
+    /// its post-processing ran, so the light its neighbours' light steps bring into it and the
+    /// blocks post-processing changes are in the chunk packet instead of following it as
+    /// light and block updates.
+    pub fn is_ready_to_send(&self, pos: ChunkPos) -> bool {
+        self.meta(pos).is_some_and(|c| c.post_processing.is_empty())
+            && neighbours_full(&self.holders, pos)
+    }
+
     /// A full chunk for reading anything but its blocks, light and heightmaps (`chunk`): a
     /// cold chunk stays packed.
     fn meta(&self, pos: ChunkPos) -> Option<&ProtoChunk> {
@@ -3269,13 +3289,17 @@ impl Chunks {
                     let full = chunk.status == ChunkStatus::Full;
                     holder.touch(center, &mut self.changed);
                     if full {
-                        self.light_changes
-                            .entry(center)
-                            .or_default()
-                            .add(&LightChange {
-                                sky: restored,
-                                block: restored,
-                            });
+                        let change = LightChange {
+                            sky: restored,
+                            block: restored,
+                            stamp: 0,
+                        };
+                        note_light(
+                            &mut self.light_changes,
+                            &mut self.light_stamp,
+                            center,
+                            &change,
+                        );
                     }
                 }
             }
@@ -4124,6 +4148,14 @@ impl Chunks {
         out.extend(self.light_changes.drain());
     }
 
+    /// The [`LightChange::stamp`] of a chunk's light change not taken yet, 0 without one: a
+    /// chunk packet encoded now holds the light up to it.
+    pub fn light_stamp(&self, pos: ChunkPos) -> u64 {
+        self.light_changes
+            .get(&pos)
+            .map_or(0, |change| change.stamp)
+    }
+
     /// Recomputes the light around changed chunks now and applies the results that are done:
     /// with an inline executor, all of them (scenario worlds observe settled light).
     pub fn flush_light(&mut self) {
@@ -4373,52 +4405,4 @@ fn neighbours_full(holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos) -> bool
                     .is_some_and(Holder::is_full)
         })
     })
-}
-
-/// The light sections of a chunk that changed: bit `i` is light section `i` (one below the
-/// lowest block section first).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LightChange {
-    /// Changed sky light sections.
-    pub sky: SectionMask,
-    /// Changed block light sections.
-    pub block: SectionMask,
-}
-
-impl LightChange {
-    /// Every section changed.
-    pub const ALL: LightChange = LightChange {
-        sky: SectionMask([u64::MAX; 4]),
-        block: SectionMask([u64::MAX; 4]),
-    };
-
-    /// The sections that differ between two light states of a chunk.
-    pub fn between(old: &ChunkLight, new: &ChunkLight) -> LightChange {
-        let diff = |a: &[LightNibbles], b: &[LightNibbles]| {
-            let mut mask = SectionMask::default();
-            for index in 0..a.len().max(b.len()).min(256) {
-                if a.get(index) != b.get(index) {
-                    mask.set(index);
-                }
-            }
-            mask
-        };
-        LightChange {
-            sky: diff(old.sky(), new.sky()),
-            block: diff(old.block(), new.block()),
-        }
-    }
-
-    /// No section changed.
-    pub fn is_empty(&self) -> bool {
-        self.sky.is_empty() && self.block.is_empty()
-    }
-
-    /// Adds the sections of `other`.
-    pub fn add(&mut self, other: &LightChange) {
-        for i in 0..4 {
-            self.sky.0[i] |= other.sky.0[i];
-            self.block.0[i] |= other.block.0[i];
-        }
-    }
 }

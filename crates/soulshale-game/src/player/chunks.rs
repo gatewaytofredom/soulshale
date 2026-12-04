@@ -51,6 +51,13 @@ pub trait ChunkSource {
     fn is_ready(&self, pos: ChunkPos) -> bool {
         self.chunk_packet(pos).is_some()
     }
+
+    /// Which light the packet [`ChunkSource::chunk_packet`] returned last for `pos` holds: the
+    /// stamp of the chunk's light change not broadcast yet at its encoding, 0 for none. A
+    /// player that got it needs no light update with that stamp.
+    fn light_stamp(&self, _pos: ChunkPos) -> u64 {
+        0
+    }
 }
 
 /// `ChunkTrackingView.Positioned`.
@@ -149,6 +156,9 @@ pub struct PlayerChunks {
     still_ticks: u32,
     /// `performance.chunks.fast-view-fill`.
     fast_fill: bool,
+    /// Chunks sent since the last light broadcast whose packet held a light change not
+    /// broadcast yet, with its [`ChunkSource::light_stamp`].
+    sent_light: Vec<(ChunkPos, u64)>,
 }
 
 impl PlayerChunks {
@@ -168,6 +178,7 @@ impl PlayerChunks {
             motion: (0, 0),
             still_ticks: 0,
             fast_fill: false,
+            sent_light: Vec::new(),
         }
     }
 
@@ -299,6 +310,7 @@ impl PlayerChunks {
         self.motion = (0, 0);
         self.pending.clear();
         self.sent_radius = None;
+        self.sent_light.clear();
     }
 
     /// `dropChunk`.
@@ -316,7 +328,8 @@ impl PlayerChunks {
     /// [`set_fast_fill`](Self::set_fast_fill) the first batch and the framing differ.
     pub fn send_next_chunks(&mut self, source: &dyn ChunkSource, sink: &dyn PacketSink) {
         self.still_ticks = self.still_ticks.saturating_add(1);
-        if self.unacknowledged_batches >= self.max_unacknowledged_batches {
+        // A congested connection gets its chunks once it drained, the nearest then.
+        if self.unacknowledged_batches >= self.max_unacknowledged_batches || sink.is_congested() {
             return;
         }
         let max_batch_size = self.desired_chunks_per_tick.max(1.0);
@@ -329,7 +342,9 @@ impl PlayerChunks {
     /// only per tick), so the rate stays the same. It leaves room for the next tick's batch
     /// under the client's limit of unacknowledged batches.
     pub fn send_ready_chunks(&mut self, source: &dyn ChunkSource, sink: &dyn PacketSink) {
-        if self.unacknowledged_batches.saturating_add(1) >= self.max_unacknowledged_batches {
+        if self.unacknowledged_batches.saturating_add(1) >= self.max_unacknowledged_batches
+            || sink.is_congested()
+        {
             return;
         }
         self.send_batch(source, sink);
@@ -378,6 +393,10 @@ impl PlayerChunks {
                 self.pending.remove(&pos);
                 self.sent_radius = None;
                 packets.push(packet);
+                let stamp = source.light_stamp(pos);
+                if stamp != 0 {
+                    self.sent_light.push((pos, stamp));
+                }
             }
         }
         self.scratch = chosen;
@@ -402,6 +421,17 @@ impl PlayerChunks {
         }
         let count = u16::try_from(packets.len()).unwrap_or(u16::MAX);
         self.batch_quota -= f32::from(count);
+    }
+
+    /// Whether the chunk packet sent since the last light broadcast holds the light of the
+    /// light change with `stamp` already: its light update would repeat what the client has.
+    pub fn has_light(&self, pos: ChunkPos, stamp: u64) -> bool {
+        self.sent_light.iter().any(|&(p, s)| p == pos && s == stamp)
+    }
+
+    /// After a light broadcast: the chunks sent until then need no record.
+    pub fn clear_sent_light(&mut self) {
+        self.sent_light.clear();
     }
 
     /// `onChunkBatchReceivedByClient`.

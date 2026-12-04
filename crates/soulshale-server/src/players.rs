@@ -8,7 +8,6 @@
 )]
 
 use soulshale_game::entities::PERSISTENT_DATA;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
 
 use soulshale_base::BlockPos;
@@ -34,14 +33,13 @@ use soulshale_game::player::{
 use soulshale_game::stats::{Stat, StatType, StatsCounter, custom};
 use soulshale_game::survival::player::Survival;
 use soulshale_nbt::{List, Tag};
-use soulshale_net::{Injector, Latency, Outbound};
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::encode_frame;
 use soulshale_protocol::packets::play::clientbound::{
-    BlockChangedAck, Disconnect, SetEquipment, SetHeldSlot, SwingAnimation, TakeItemEntity,
+    BlockChangedAck, SetEquipment, SetHeldSlot, SwingAnimation, TakeItemEntity,
 };
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_protocol::tap::{BatchMark, PacketTap, Stage, Verdict, packet_id};
+use soulshale_protocol::tap::{BatchMark, PacketTap, Stage, Verdict};
 use soulshale_protocol::text::Component;
 use soulshale_protocol::{Direction, SharedPacket, State};
 use soulshale_storage::player_data::{self, JsonFile, PlayerDataStore};
@@ -56,6 +54,7 @@ const PEARLS_TAG: &str = "ender_pearls";
 
 use crate::compute::Compute;
 use crate::global::Global;
+pub(crate) use crate::net_sink::NetSink;
 use crate::player_list::Uuid;
 
 /// Packets handled per player and tick; the rest waits for the next tick (SEC-16).
@@ -332,101 +331,6 @@ impl FanOut {
                 scope.spawn(move || send(index * per_range, part));
             }
         });
-    }
-}
-
-/// A network connection as the game's packet sink.
-pub(crate) struct NetSink {
-    out: Outbound,
-    latency: Latency,
-    injector: Injector,
-    /// The play `login` packet is queued. The player is in the player list before its world
-    /// sends `login` (the world may run on another thread), so broadcasts and plugins can reach
-    /// the connection first: those packets are dropped, like Vanilla, which lists a player only
-    /// after `login`. The client would fail on them without a level (#199).
-    playing: AtomicBool,
-}
-
-impl NetSink {
-    pub(crate) fn new(out: Outbound, latency: Latency, injector: Injector) -> NetSink {
-        NetSink {
-            out,
-            latency,
-            injector,
-            playing: AtomicBool::new(false),
-        }
-    }
-
-    /// Whether a packet may go out now.
-    fn passes(&self, body: &[u8]) -> bool {
-        passes_gate(self.playing.load(AtomicOrdering::Acquire), body)
-    }
-}
-
-/// Whether a packet body may go to a client: all once `login` is queued, before it only
-/// `disconnect`.
-fn passes_gate(playing: bool, body: &[u8]) -> bool {
-    playing || packet_id(body) == Some(<Disconnect as soulshale_protocol::Packet>::ID)
-}
-
-impl PacketSink for NetSink {
-    fn send_body(&self, body: Vec<u8>) -> bool {
-        if !self.passes(&body) {
-            return !self.out.is_closed();
-        }
-        self.out.send_body(body)
-    }
-
-    fn send_shared(&self, packet: &Arc<SharedPacket>) -> bool {
-        if !self.playing.load(AtomicOrdering::Acquire) {
-            return !self.out.is_closed();
-        }
-        self.out.send_shared(packet)
-    }
-
-    fn send_batch(&self, frames: Vec<u8>, threshold: Option<usize>, mark: BatchMark) -> bool {
-        if !self.playing.load(AtomicOrdering::Acquire) {
-            return !self.out.is_closed();
-        }
-        self.out.send_batch(frames, threshold, mark)
-    }
-
-    fn send_untapped(&self, body: Vec<u8>) -> bool {
-        if !self.passes(&body) {
-            return !self.out.is_closed();
-        }
-        self.out.send_untapped(body)
-    }
-
-    fn send_login(&self, body: Vec<u8>) -> bool {
-        // Queued before the flag flips: whoever sees `playing` queues behind `login`.
-        let open = self.out.send_body(body);
-        self.playing.store(true, AtomicOrdering::Release);
-        open
-    }
-
-    fn inject(&self, body: Vec<u8>, skip_listeners: bool) -> bool {
-        self.injector.inject(body, skip_listeners)
-    }
-
-    fn frame_threshold(&self) -> Option<usize> {
-        self.out.threshold()
-    }
-
-    fn flush(&self) {
-        self.out.flush();
-    }
-
-    fn close(&self) {
-        self.out.close();
-    }
-
-    fn is_closed(&self) -> bool {
-        self.out.is_closed()
-    }
-
-    fn latency_ms(&self) -> u32 {
-        self.latency.millis()
     }
 }
 
@@ -2406,9 +2310,9 @@ mod gate_tests {
                 overlay: false,
             },
         );
-        assert!(super::passes_gate(false, &kick));
-        assert!(!super::passes_gate(false, &chat));
-        assert!(super::passes_gate(true, &chat));
-        assert!(super::passes_gate(true, &kick));
+        assert!(crate::net_sink::passes_gate(false, &kick));
+        assert!(!crate::net_sink::passes_gate(false, &chat));
+        assert!(crate::net_sink::passes_gate(true, &chat));
+        assert!(crate::net_sink::passes_gate(true, &kick));
     }
 }
