@@ -43,8 +43,7 @@
 "crates/soulshale-game/src/player/play.rs" = 2963
 "crates/soulshale-game/src/player/play/item_use.rs" = 1554
 "crates/soulshale-game/src/recipe/mod.rs" = 2327
-"crates/soulshale-game/src/survival/player.rs" = 4777
-"crates/soulshale-multiversion/src/legacy.rs" = 1539
+"crates/soulshale-game/src/survival/player.rs" = 4681
 "crates/soulshale-multiversion/src/step.rs" = 2617
 "crates/soulshale-protocol/src/components.rs" = 1615
 "crates/soulshale-protocol/src/components_nbt.rs" = 1953
@@ -53,7 +52,7 @@
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2136
 "crates/soulshale-server/src/mobs.rs" = 2341
-"crates/soulshale-server/src/players.rs" = 2154
+"crates/soulshale-server/src/players.rs" = 2150
 "crates/soulshale-server/src/server.rs" = 3169
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1677
