@@ -51,6 +51,18 @@ Since `soulshale.inventories` 2.1:
 - `set_menu_title` changes the title of an open menu (`InventoryView.setTitle`).
 - `menu_cursor` and `set_menu_cursor` read and set the stack on the player's cursor.
 
+Since `soulshale.inventories` 2.2:
+
+- `open_menu` also opens the workstations `anvil`, `crafting`, `grindstone`, `stonecutter`,
+  `smithing`, `loom` and `cartography_table` without their block: they work as at the block
+  and give their inputs back when they close (they take no `container`).
+- `menu_data` and `set_menu_data` read and change the data slots of any open menu
+  (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an enchanting table's
+  costs, seed and offers, a beacon's levels and powers, a lectern's page, ...). Menus of a block
+  change the block itself. `anvil_text` is the name typed into an open anvil; `anvil` and
+  `set_anvil` read and change its repair item count, the level cost from which it gives no result
+  (40 by default) and whether combined enchantments may exceed their maximum level.
+
 ## What one player sees
 
 Since `soulshale.players` 2.4 a plugin can show a single player something else than the world

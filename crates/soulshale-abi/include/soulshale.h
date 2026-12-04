@@ -162,6 +162,7 @@ typedef struct SsChunkData SsChunkData;
 typedef struct SsChunkRequestSpec SsChunkRequestSpec;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsAnvilState SsAnvilState;
 typedef struct SsRecipeChoice SsRecipeChoice;
 typedef struct SsRecipeIngredient SsRecipeIngredient;
 typedef struct SsPatternKey SsPatternKey;
@@ -4746,7 +4747,9 @@ struct SsMenuSpec {
     uint32_t size;
     /**
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
-     * `crafter_3x3`, `hopper`, `shulker_box`.
+     * `crafter_3x3`, `hopper`, `shulker_box`; since 2.2 also the workstations
+     * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
+     * `cartography_table`, which work as at their block (without a `container`).
      */
     SsStr menu_type;
     /**
@@ -4762,6 +4765,29 @@ struct SsMenuSpec {
      * changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
+};
+
+/**
+ * Since 2.2. The anvil fields of a player's open anvil menu beyond its data slot.
+ */
+struct SsAnvilState {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The items of the repair material the result uses (`repairItemCountCost`).
+     */
+    int32_t repair_item_count_cost;
+    /**
+     * The level cost from which the anvil gives no result outside creative mode
+     * (40 in Vanilla).
+     */
+    int32_t maximum_repair_cost;
+    /**
+     * Whether combined enchantments may exceed their maximum level.
+     */
+    SsBool bypass_enchantment_level_restriction;
 };
 
 /**
@@ -6812,7 +6838,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 1
+#define SS_INVENTORIES_MINOR 2
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -6885,6 +6911,31 @@ struct SsInventories {
      * Since 2.1. Puts a copy of a stack on the player's cursor and sends it.
      */
     SsStatus (*set_menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack stack);
+    /**
+     * Since 2.2. A data slot of the player's open menu as its screen shows it
+     * (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an
+     * enchanting table's costs and seed, a beacon's levels and powers, ...).
+     */
+    SsStatus (*menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t *out);
+    /**
+     * Since 2.2. Changes a data slot of the player's open menu as `ContainerData.set`
+     * does (a furnace's or brewing stand's times, a lectern's page, ... go to the block)
+     * and sends it with the next tick.
+     */
+    SsStatus (*set_menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t value);
+    /**
+     * Since 2.2. The name typed into the player's open anvil menu.
+     */
+    SsStatus (*anvil_text)(SsContext *ctx, SsUuid player, SsStrBuf *out);
+    /**
+     * Since 2.2. The anvil fields of the player's open anvil menu.
+     */
+    SsStatus (*anvil)(SsContext *ctx, SsUuid player, SsAnvilState *out);
+    /**
+     * Since 2.2. Changes the anvil fields of the player's open anvil menu; they count from
+     * its next result.
+     */
+    SsStatus (*set_anvil)(SsContext *ctx, SsUuid player, const SsAnvilState *state);
 };
 
 /**
