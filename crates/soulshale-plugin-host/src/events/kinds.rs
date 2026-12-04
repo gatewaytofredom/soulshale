@@ -142,16 +142,56 @@ const V2_ONLY: &[(u32, u32)] = &[
     (263, v2::PLAYER_SPAWN_LOCATION),
     (264, v2::SERVER_COMMAND),
     (265, v2::UNKNOWN_COMMAND),
+    // Gameplay and entities: 320 to 383.
+    (320, v2::ENTITY_EXHAUSTION),
+    (321, v2::ITEM_DAMAGE),
+    (322, v2::ITEM_BREAK),
+    (323, v2::PLAYER_ITEM_MEND),
+    (324, v2::PLAYER_LEVEL_CHANGE),
+    (325, v2::ENTITY_TOGGLE),
+    (326, v2::ITEM_DESPAWN),
+    (327, v2::ENTITY_MERGE),
+    (328, v2::PRE_CREATURE_SPAWN),
+    (329, v2::ENTITY_POTION_EFFECT),
+    (330, v2::GAMEPLAY_ACTION),
+    (331, v2::ENTITY_AIR_CHANGE),
+    (332, v2::ENTITY_WORLD_CHANGE),
 ];
+
+/// Areas of ABI 2 kinds (`area << 8 | n`) the slot table covers, and kinds per area.
+const AREAS: usize = 16;
+const PER_AREA: usize = 128;
+
+/// [`V2_ONLY`] by ABI 2 kind for [`slot_of_v2_only`]: area times [`PER_AREA`] plus number; 0
+/// for none.
+static SLOT_TABLE: [u16; AREAS * PER_AREA] = {
+    let mut table = [0u16; AREAS * PER_AREA];
+    let mut i = 0;
+    while i < V2_ONLY.len() {
+        let (slot, kind) = V2_ONLY[i];
+        let (area, n) = ((kind >> 8) as usize, (kind & 0xFF) as usize);
+        assert!(area < AREAS && n < PER_AREA && slot > 0 && slot <= u16::MAX as u32);
+        #[allow(clippy::cast_possible_truncation, reason = "checked above")]
+        {
+            table[area * PER_AREA + n] = slot as u16;
+        }
+        i += 1;
+    }
+    table
+};
 
 /// The host's slot of a built-in event of ABI 2 only, by its ABI 2 kind (above the ABI 1
 /// kinds, which end below 256).
 #[inline]
 pub(crate) fn slot_of_v2_only(kind: u32) -> Option<u32> {
-    V2_ONLY
-        .iter()
-        .find(|&&(_, k2)| k2 == kind)
-        .map(|&(slot, _)| slot)
+    let (area, n) = ((kind >> 8) as usize, (kind & 0xFF) as usize);
+    if kind > 0xFFFF || n >= PER_AREA {
+        return None;
+    }
+    SLOT_TABLE
+        .get(area * PER_AREA + n)
+        .filter(|&&slot| slot != 0)
+        .map(|&slot| u32::from(slot))
 }
 
 /// The kind the subscription mask and the slots use: an ABI 1 kind as it is, an event of ABI
