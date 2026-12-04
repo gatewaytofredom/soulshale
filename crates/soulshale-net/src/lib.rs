@@ -21,6 +21,7 @@ pub mod rcon;
 mod sent_log;
 pub mod services;
 mod status;
+mod urgent;
 pub mod velocity;
 
 pub use auth::{

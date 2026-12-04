@@ -217,13 +217,16 @@ fn with_protocol(body: &[u8], protocol: i32) -> Option<Vec<u8>> {
 macro_rules! deliver {
     ($conn:ident, $decode:ident, $body:expr) => {{
         let body: &[u8] = $body;
-        match tap_in(
-            &$conn.shared.config.tap,
-            $conn.peer,
-            $conn.state,
-            body,
-            &$conn.shared.config.multiversion,
-        ) {
+        let tap = &$conn.shared.config.tap;
+        match $conn.out.inbound(tap, || {
+            tap_in(
+                tap,
+                $conn.peer,
+                $conn.state,
+                body,
+                &$conn.shared.config.multiversion,
+            )
+        }) {
             Verdict::Pass => return Ok(Some($decode(body)?)),
             Verdict::Replace(replaced) => return Ok(Some($decode(&replaced)?)),
             Verdict::Drop => {}
