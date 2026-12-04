@@ -47,6 +47,14 @@ Players are entities too: `ctx.player(uuid)` adds their movement state, statisti
 advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
 titles, sounds, particles, kicks, transfers and moves to other worlds (`move_to`).
 
+## Loot and raids
+
+`raw::loot::roll` rolls a loot table of the loaded data packs in a world: a chest-like context
+at an origin with luck, or an entity's with the looted entity and its killer; a seed makes the
+roll reproducible. The stacks are item stack handles of the plugin. `raw::raids` lists a
+world's raids (center, state, waves, bad omen level, health of the raiders), their raiders
+and heroes, and sets a raid's bad omen level.
+
 ## AI
 
 Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds

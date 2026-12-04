@@ -70,6 +70,8 @@ tables! {
     slots: slots::Slots;
     hosting: hosting::Hosting [optional];
     bedrock: bedrock::Bedrock [optional];
+    loot: loot::Loot [optional];
+    raids: raids::Raids [optional];
 }
 
 /// One interface table from the host, or `None` when it has none of that version.
