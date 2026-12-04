@@ -365,7 +365,7 @@ pub fn check(scenario: &Scenario, factory: WorldFactory) -> Result<(), String> {
             }
         }
     }
-    if scenario.world.generated {
+    if scenario.world.unordered_ticks {
         expected.iter_mut().for_each(Trace::sort_ticks);
         serial.sort_ticks();
     }

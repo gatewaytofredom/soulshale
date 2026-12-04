@@ -276,6 +276,7 @@ fn take(chunk: &slots::ProtoChunk) -> ProtoChunk {
                 sections,
                 chunk.status >= ChunkStatus::Terrain,
             );
+            proto.defer_wg_heightmaps();
             for tick in &chunk.block_ticks {
                 proto
                     .block_ticks_mut()

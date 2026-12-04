@@ -85,7 +85,9 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
  * with the noise settings of that name), {@code inline} (the data pack dimension of the file in the system
  * property {@code soulshale.inline.dimension}) and {@code flat} (the default flat preset, {@code
  * FlatLevelGeneratorSettings.getDefault}: classic layers, villages and strongholds). Each job
- * writes {@code <out>/<kind>_<seed>_<x>_<z>_<size>.bin.gz}.
+ * writes {@code <out>/<kind>_<seed>_<x>_<z>_<size>.bin.gz}. With the system property {@code
+ * soulshale.datapacks} (a {@code datapacks} folder), its packs are loaded after Vanilla like a new
+ * world's, and their dimensions replace the built-in overworld, nether and end.
  *
  * <p>Pipeline (structures on, no blending), as {@link StructureGoldens}' decoration areas: fresh
  * proto chunks get starts, references, biomes and terrain on demand, and {@code
@@ -222,7 +224,7 @@ public final class WorldSweep {
 
     Sweep(String kind, long seed) throws Exception {
       this.seed = seed;
-      this.dimension = switch (kind) {
+      this.dimension = FeatureGoldens.withPacks(switch (kind) {
         case "overworld" -> FeatureGoldens.OVERWORLD;
         case "nether" -> FeatureGoldens.NETHER;
         case "end" -> FeatureGoldens.END;
@@ -231,7 +233,7 @@ public final class WorldSweep {
         case "flat" -> FLAT;
         case "inline" -> INLINE;
         default -> throw new IllegalArgumentException("unknown kind " + kind);
-      };
+      });
       this.level = switch (kind) {
         case "nether" -> Level.NETHER;
         case "end" -> Level.END;

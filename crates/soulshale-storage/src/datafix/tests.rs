@@ -513,3 +513,128 @@ fn escape_room_entities_upgrade() {
     }
     assert!(boats > 0);
 }
+
+/// A 1.16.5 structure template (data packs ship such files): block renames, the cauldron split,
+/// the sign text format, a spawner's spawn data and a painting's fields reach the current format.
+#[test]
+fn old_structure_template_upgrades() {
+    let state = |name: &str, properties: Option<Compound>| {
+        let mut c = Compound::new().with("Name", name);
+        if let Some(p) = properties {
+            c.insert("Properties", p);
+        }
+        Tag::Compound(c)
+    };
+    let mut template = Compound::new()
+        .with("DataVersion", 2586)
+        .with(
+            "palette",
+            list_of(vec![
+                state("minecraft:grass_path", None),
+                state(
+                    "minecraft:cauldron",
+                    Some(Compound::new().with("level", "2")),
+                ),
+                state(
+                    "minecraft:cauldron",
+                    Some(Compound::new().with("level", "0")),
+                ),
+                state("minecraft:grass", None),
+            ]),
+        )
+        .with(
+            "blocks",
+            list_of(vec![
+                Tag::Compound(
+                    Compound::new().with(
+                        "nbt",
+                        Compound::new()
+                            .with("id", "minecraft:sign")
+                            .with("Text1", "{\"text\":\"hi\"}")
+                            .with("Color", "red"),
+                    ),
+                ),
+                Tag::Compound(
+                    Compound::new().with(
+                        "nbt",
+                        Compound::new()
+                            .with("id", "minecraft:mob_spawner")
+                            .with("SpawnData", Compound::new().with("id", "minecraft:zombie")),
+                    ),
+                ),
+            ]),
+        )
+        .with(
+            "entities",
+            list_of(vec![Tag::Compound(
+                Compound::new().with(
+                    "nbt",
+                    Compound::new()
+                        .with("id", "minecraft:painting")
+                        .with("Motive", "minecraft:kebab"),
+                ),
+            )]),
+        );
+    upgrade_structure_template(&mut template);
+    let palette: Vec<String> = list(&template, "palette")
+        .iter()
+        .map(|s| {
+            let s = s.as_compound().unwrap();
+            format!(
+                "{} {:?}",
+                get_str(s, "id").unwrap(),
+                s.get("properties").map(|p| p.as_compound().unwrap().len())
+            )
+        })
+        .collect();
+    assert_eq!(
+        palette,
+        [
+            "minecraft:dirt_path None",
+            "minecraft:water_cauldron Some(1)",
+            "minecraft:cauldron None",
+            "minecraft:short_grass None"
+        ]
+    );
+    let blocks = list(&template, "blocks");
+    let sign = blocks[0]
+        .as_compound()
+        .unwrap()
+        .get("nbt")
+        .unwrap()
+        .as_compound()
+        .unwrap();
+    let front = sign.get("front_text").unwrap().as_compound().unwrap();
+    assert_eq!(get_str(front, "color"), Some("red"));
+    assert_eq!(list(front, "messages").len(), 4);
+    assert!(sign.get("Text1").is_none() && sign.get("_filtered_correct").is_none());
+    let spawner = blocks[1]
+        .as_compound()
+        .unwrap()
+        .get("nbt")
+        .unwrap()
+        .as_compound()
+        .unwrap();
+    let entity = spawner
+        .get("SpawnData")
+        .unwrap()
+        .as_compound()
+        .unwrap()
+        .get("entity");
+    assert_eq!(
+        entity
+            .and_then(Tag::as_compound)
+            .and_then(|e| get_str(e, "id")),
+        Some("minecraft:zombie")
+    );
+    let painting = list(&template, "entities")[0]
+        .as_compound()
+        .unwrap()
+        .get("nbt")
+        .unwrap();
+    assert!(painting.as_compound().unwrap().get("variant").is_some());
+    assert_eq!(
+        template.get("DataVersion").and_then(Tag::as_i64),
+        Some(i64::from(DATA_VERSION))
+    );
+}

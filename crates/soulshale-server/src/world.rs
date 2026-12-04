@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
-use soulshale_config::{TrackingRules, WorldRules};
+use soulshale_config::WorldRules;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
 use soulshale_game::level::tiles::{Phases, TileRun};
@@ -51,8 +51,10 @@ pub(crate) mod overload;
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
 mod raids;
+mod tracker_overload;
 mod travel;
 mod viewers;
+use tracker_overload::Overload;
 
 /// A world (dimension) of this server: its index in Vanilla's tick order (overworld, nether,
 /// end, then others).
@@ -1811,67 +1813,6 @@ impl ServerWorld {
             }
             self.data.save();
             self.level.save(flush);
-        }
-    }
-}
-
-/// Overload protection of the entity tracker (`performance.entity-tracking.overload-*`):
-/// scales the movement update intervals with the smoothed world tick time.
-#[derive(Debug)]
-struct Overload {
-    /// Smoothed world tick time in milliseconds.
-    average_millis: f64,
-    /// The factor on the update intervals (1 = Vanilla).
-    scale: i32,
-    /// Ticks since the scale last changed.
-    since_change: u32,
-}
-
-impl Default for Overload {
-    fn default() -> Overload {
-        Overload {
-            average_millis: 0.0,
-            scale: 1,
-            since_change: 0,
-        }
-    }
-}
-
-impl Overload {
-    /// Ticks between two steps of the scale.
-    const STEP_TICKS: u32 = 20;
-
-    fn update(&mut self, elapsed: Duration, rules: &TrackingRules, world: &str) {
-        let millis = elapsed.as_secs_f64() * 1000.0;
-        self.average_millis = self.average_millis * 0.9 + millis * 0.1;
-        self.since_change = self.since_change.saturating_add(1);
-        let Some(target) = rules.overload_tick_millis.get() else {
-            self.scale = 1;
-            return;
-        };
-        let max = i32::try_from(rules.overload_max_interval_scale)
-            .unwrap_or(1)
-            .max(1);
-        let target = f64::from(target);
-        let scale = if self.average_millis > target && self.scale < max {
-            self.scale + 1
-        } else if self.average_millis < target * 0.6 && self.scale > 1 {
-            self.scale - 1
-        } else {
-            self.scale.min(max)
-        };
-        if scale != self.scale && self.since_change >= Self::STEP_TICKS {
-            if scale > self.scale {
-                log::warn!(
-                    "{world} is overloaded ({:.1} ms per tick): entity movement updates are sent \
-                     every {scale}x their interval",
-                    self.average_millis
-                );
-            } else {
-                log::info!("{world}: entity movement updates every {scale}x their interval");
-            }
-            self.scale = scale;
-            self.since_change = 0;
         }
     }
 }
