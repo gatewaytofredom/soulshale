@@ -14,10 +14,60 @@ static EDITING: AtomicBool = AtomicBool::new(false);
 /// The terminal settings before the line editor, restored on exit.
 static SAVED: Mutex<Option<Mode>> = Mutex::new(None);
 
+/// Plain console input (no line editor) read from the start of the process on, like Vanilla's
+/// console thread, which starts before the levels load: lines given at once wait for the server
+/// and run in its first tick instead of racing it.
+pub struct EarlyConsole(Option<mpsc::Receiver<String>>);
+
+/// Starts reading plain console input (Docker, Pterodactyl, systemd, pipes) before the server
+/// starts; with a person at the terminal [`spawn_console`] starts the line editor later.
+pub fn read_early() -> EarlyConsole {
+    if interactive() {
+        return EarlyConsole(None);
+    }
+    let (tx, rx) = mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("Server console handler".to_owned())
+        .spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                let Ok(line) = line else {
+                    return;
+                };
+                if tx.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+    match spawned {
+        Ok(_) => EarlyConsole(Some(rx)),
+        Err(e) => {
+            log::warn!("Cannot start the console reader: {e}");
+            EarlyConsole(None)
+        }
+    }
+}
+
 /// Reads console commands. With a person at the terminal: a line editor with a `> ` prompt,
 /// history, and log lines printed above the input line. Otherwise (Docker, Pterodactyl, systemd,
-/// pipes) plain stdin lines; that thread ends with stdin, the server keeps running.
-pub fn spawn_console(handle: ServerHandle) {
+/// pipes) plain stdin lines, read since [`read_early`]: the lines read so far go to the server
+/// now, for its first tick; that thread ends with stdin, the server keeps running.
+pub fn spawn_console(handle: ServerHandle, early: EarlyConsole) {
+    if let EarlyConsole(Some(lines)) = early {
+        while let Ok(line) = lines.try_recv() {
+            handle.console(line);
+        }
+        let spawned = std::thread::Builder::new()
+            .name("Server console forwarder".to_owned())
+            .spawn(move || {
+                for line in lines {
+                    handle.console(line);
+                }
+            });
+        if let Err(e) = spawned {
+            log::warn!("Cannot start the console reader: {e}");
+        }
+        return;
+    }
     let (ready, editor) = mpsc::channel();
     let interactive = interactive();
     let spawned = std::thread::Builder::new()

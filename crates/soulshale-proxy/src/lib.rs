@@ -19,6 +19,7 @@ mod backend;
 mod bungee;
 mod client;
 pub mod config;
+mod haproxy;
 mod link;
 mod session;
 mod zlib;
@@ -26,7 +27,7 @@ mod zlib;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use soulshale_net::{
     Authenticator, ConnectionLimiter, KeyPair, SessionServer, StatusCache, StatusInfo,
@@ -35,7 +36,14 @@ use soulshale_protocol::text::Component;
 use soulshale_protocol::types::Uuid;
 use tokio::sync::Semaphore;
 
+use config::PingPassthrough;
 pub use config::ProxyConfig;
+
+/// How long a backend's server list answer is reused (ping pass-through).
+const PING_CACHE: Duration = Duration::from_secs(1);
+
+/// Time a connection has to send its PROXY protocol header.
+const HAPROXY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A player on the proxy.
 #[derive(Debug, Clone)]
@@ -56,12 +64,15 @@ pub(crate) enum Control {
     Chat(Component),
     /// Disconnect with this reason.
     Kick(Component),
-    /// Send this BungeeCord plugin message to the player's current server.
+    /// Send this `BungeeCord` plugin message to the player's current server.
     Payload(Vec<u8>),
 }
 
 /// Orders queued per session; more are dropped.
 pub(crate) const CONTROL_QUEUE: usize = 64;
+
+/// A backend's server list answer and when it was asked.
+type Ping = (Instant, Option<Arc<str>>);
 
 /// State shared by all connections.
 pub(crate) struct Shared {
@@ -78,6 +89,12 @@ pub(crate) struct Shared {
     /// Server list values of the Bedrock frontend.
     bedrock_status: Arc<soulshale_bedrock::Status>,
     pub(crate) session_id: Uuid,
+    /// Backends' server list answers by server name, with the time they were asked.
+    pings: Mutex<HashMap<String, Ping>>,
+    /// Connections still sending their PROXY protocol header (bounded like connections).
+    header_permits: Arc<Semaphore>,
+    /// Player names for the query listener, when it runs.
+    query: Option<Arc<soulshale_net::query::QueryPlayers>>,
 }
 
 impl Shared {
@@ -116,6 +133,7 @@ impl Shared {
                 "bedrock",
                 format!("{:?}", old.bedrock) != format!("{:?}", new.bedrock),
             ),
+            ("query", old.query != new.query),
         ];
         for (key, changed) in restart {
             if changed {
@@ -196,7 +214,7 @@ impl Shared {
         self.bedrock_status
             .set_online(u32::try_from(players.len()).unwrap_or(u32::MAX));
         self.status.update(&StatusInfo {
-            description: Component::text(config.motd.clone()),
+            description: Component::text(admin::legacy_colors(&config.motd)),
             max_players: config.max_players,
             online_players: i32::try_from(players.len()).unwrap_or(i32::MAX),
             sample: players
@@ -209,6 +227,64 @@ impl Shared {
         });
     }
 
+    /// The server list answer for a client that connected with `host`: the proxy's own, or
+    /// with ping pass-through what the first server of the host's try order answers.
+    pub(crate) async fn status_json(&self, host: &str) -> Arc<str> {
+        let own = self.status.get();
+        let config = self.config();
+        if config.ping_passthrough == PingPassthrough::Disabled {
+            return own;
+        }
+        let server = config
+            .forced_hosts
+            .get(host)
+            .and_then(|list| list.first())
+            .or(config.try_order.first());
+        let Some((server, address)) = server.and_then(|s| config.servers.get_key_value(s)) else {
+            return own;
+        };
+        let Some(backend) = self
+            .backend_status(server, address, config.limits.connect_timeout)
+            .await
+        else {
+            return own;
+        };
+        match config.ping_passthrough {
+            PingPassthrough::All => backend,
+            PingPassthrough::Disabled | PingPassthrough::Description => {
+                merge_description(&own, &backend).map_or(own, Arc::from)
+            }
+        }
+    }
+
+    /// A backend's server list answer, reused for [`PING_CACHE`]. While one is being asked,
+    /// other requests get the previous answer, so a flood of pings does not reach backends.
+    async fn backend_status(
+        &self,
+        server: &str,
+        address: &str,
+        timeout: Duration,
+    ) -> Option<Arc<str>> {
+        let now = Instant::now();
+        {
+            let mut pings = self.pings.lock().ok()?;
+            match pings.get_mut(server) {
+                Some((at, json)) if now.saturating_duration_since(*at) < PING_CACHE => {
+                    return json.clone();
+                }
+                Some((at, _)) => *at = now,
+                None => {
+                    pings.insert(server.to_owned(), (now, None));
+                }
+            }
+        }
+        let json: Option<Arc<str>> = backend::status(address, timeout).await.map(Arc::from);
+        if let Ok(mut pings) = self.pings.lock() {
+            pings.insert(server.to_owned(), (Instant::now(), json.clone()));
+        }
+        json
+    }
+
     /// Records the server a player is on.
     pub(crate) fn set_server(&self, id: Uuid, server: Option<Arc<str>>) {
         if let Ok(mut players) = self.players.lock()
@@ -217,6 +293,19 @@ impl Shared {
             p.server = server;
         }
     }
+}
+
+/// The proxy's server list answer with the description (and mod list) of a backend's.
+fn merge_description(own: &str, backend: &str) -> Option<String> {
+    let mut own: serde_json::Value = serde_json::from_str(own).ok()?;
+    let backend: serde_json::Value = serde_json::from_str(backend).ok()?;
+    let own_map = own.as_object_mut()?;
+    for key in ["description", "modinfo", "forgeData"] {
+        if let Some(v) = backend.get(key) {
+            own_map.insert(key.to_owned(), v.clone());
+        }
+    }
+    Some(own.to_string())
 }
 
 /// The running proxy.
@@ -274,6 +363,12 @@ impl Proxy {
                 u32::try_from(config.max_players).unwrap_or(0),
             )),
             session_id: Uuid(u128::from_be_bytes(soulshale_net::rand_bytes())),
+            pings: Mutex::new(HashMap::new()),
+            header_permits: Arc::new(Semaphore::new(config.limits.max_connections)),
+            query: config
+                .query
+                .enabled
+                .then(|| Arc::new(soulshale_net::query::QueryPlayers::default())),
             config: RwLock::new(Arc::new(config)),
         });
         shared.update_status(&HashMap::new());
@@ -285,6 +380,9 @@ impl Proxy {
         } else {
             None
         };
+        if let Some(names) = shared.query.clone() {
+            start_query(&runtime, &shared, &config, names)?;
+        }
         runtime.spawn(accept_loop(listener, Arc::clone(&shared)));
         log::info!("Proxy listening on {local_addr}");
         Ok(Self {
@@ -312,14 +410,64 @@ impl Proxy {
             .map(soulshale_bedrock::Frontend::local_addr)
     }
 
-    /// Closes all connections and stops.
+    /// Disconnects every player with a message and stops.
     pub fn shutdown(self) {
+        let reason = || Control::Kick(Component::text("The proxy is shutting down."));
+        if self.shared.control_all(|_| true, reason) > 0 {
+            // Sessions send the reason and leave the table.
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(2)
+                && self.shared.players.lock().is_ok_and(|p| !p.is_empty())
+            {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         if let Some(frontend) = self.bedrock {
             frontend.shutdown();
         }
         self.runtime
             .shutdown_timeout(std::time::Duration::from_secs(1));
     }
+}
+
+/// Starts the `GameSpy4` query listener and keeps its player names current.
+fn start_query(
+    runtime: &tokio::runtime::Runtime,
+    shared: &Arc<Shared>,
+    config: &ProxyConfig,
+    names: Arc<soulshale_net::query::QueryPlayers>,
+) -> std::io::Result<()> {
+    let host_ip = match config.bind.ip() {
+        ip if ip.is_unspecified() => "127.0.0.1".to_owned(),
+        ip => ip.to_string(),
+    };
+    let query = soulshale_net::query::QueryConfig {
+        bind: config.query.bind,
+        motd: admin::legacy_colors(&config.motd),
+        level_name: config.query.map.clone(),
+        max_players: config.max_players,
+        server_port: config.bind.port(),
+        host_ip,
+        max_packets_per_second: 20,
+    };
+    runtime.block_on(soulshale_net::query::bind(query, Arc::clone(&names)))?;
+    // Once a second instead of on every join, so logins stay O(1).
+    let shared = Arc::downgrade(shared);
+    runtime.spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            tick.tick().await;
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            let list: Vec<String> = match shared.players.lock() {
+                Ok(players) => players.values().map(|p| p.name.clone()).collect(),
+                Err(_) => continue,
+            };
+            names.set(list);
+        }
+    });
+    Ok(())
 }
 
 /// Starts the Bedrock frontend: each Bedrock player becomes a virtual connection that the proxy
@@ -383,10 +531,52 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
                 continue;
             }
         };
+        if shared.config().haproxy_protocol {
+            // The limits apply to the address in the header: read it first, bounded.
+            let Ok(permit) = Arc::clone(&shared.header_permits).try_acquire_owned() else {
+                continue;
+            };
+            tokio::spawn(haproxy_connection(
+                Arc::clone(&shared),
+                socket,
+                addr,
+                permit,
+            ));
+            continue;
+        }
         let Some(guard) = shared.limiter.admit(addr.ip()) else {
             // Over the total or per-IP limit (SEC-18): close without reading anything.
             continue;
         };
-        tokio::spawn(client::handle(Arc::clone(&shared), socket, addr, guard));
+        tokio::spawn(client::handle(
+            Arc::clone(&shared),
+            socket,
+            addr,
+            guard,
+            Vec::new(),
+        ));
     }
+}
+
+/// A connection through a load balancer: the PROXY protocol header names the player's address.
+async fn haproxy_connection(
+    shared: Arc<Shared>,
+    mut socket: tokio::net::TcpStream,
+    peer: SocketAddr,
+    permit: tokio::sync::OwnedSemaphorePermit,
+) {
+    let header = tokio::time::timeout(HAPROXY_TIMEOUT, haproxy::read(&mut socket)).await;
+    drop(permit);
+    let (source, rest) = match header {
+        Ok(Ok((source, rest))) => (source.unwrap_or(peer), rest),
+        Ok(Err(e)) => {
+            log::debug!("{peer}: no valid PROXY protocol header: {e}");
+            return;
+        }
+        Err(_) => return,
+    };
+    let Some(guard) = shared.limiter.admit(source.ip()) else {
+        return;
+    };
+    Box::pin(client::handle(shared, socket, source, guard, rest)).await;
 }

@@ -1,0 +1,122 @@
+abi 2.0
+const prop::HEALTH: u32 = 1
+const prop::MAX_HEALTH: u32 = 2
+const prop::ABSORPTION: u32 = 3
+const prop::FIRE_TICKS: u32 = 4
+const prop::FREEZE_TICKS: u32 = 5
+const prop::AIR: u32 = 6
+const prop::FALL_DISTANCE: u32 = 7
+const prop::NO_GRAVITY: u32 = 8
+const prop::SILENT: u32 = 9
+const prop::GLOWING: u32 = 10
+const prop::INVULNERABLE: u32 = 11
+const prop::NO_AI: u32 = 12
+const prop::PERSISTENT: u32 = 13
+const prop::CUSTOM_NAME_VISIBLE: u32 = 14
+const prop::INVISIBLE: u32 = 15
+const prop::ON_GROUND: u32 = 16
+const prop::AGE: u32 = 17
+const prop::TICKS_LIVED: u32 = 18
+const prop::PORTAL_COOLDOWN: u32 = 19
+const prop::SNEAKING: u32 = 20
+const prop::SPRINTING: u32 = 21
+const prop::NETWORK_ID: u32 = 22
+const prop::WIDTH: u32 = 23
+const prop::HEIGHT: u32 = 24
+const prop::YAW: u32 = 25
+const prop::PITCH: u32 = 26
+const prop::HEAD_YAW: u32 = 27
+const prop::BODY_YAW: u32 = 28
+const prop::POSE: u32 = 29
+const prop::NPC_AI: u32 = 30
+const prop::NAVIGATING: u32 = 31
+const prop::JUMP: u32 = 32
+const prop::NPC_LISTED: u32 = 33
+const prop::ITEM_USE_HAND: u32 = 34
+const prop::ITEM_USE_REMAINING: u32 = 35
+const prop::ITEM_USE_START: u32 = 36
+const prop::ITEM_USE_END: u32 = 37
+const prop::NO_DAMAGE_TICKS: u32 = 38
+const prop::PLAYER_FOOD: u32 = 64
+const prop::PLAYER_SATURATION: u32 = 65
+const prop::PLAYER_EXHAUSTION: u32 = 66
+const prop::PLAYER_XP_LEVEL: u32 = 67
+const prop::PLAYER_XP_PROGRESS: u32 = 68
+const prop::PLAYER_XP_TOTAL: u32 = 69
+const prop::PLAYER_GAME_MODE: u32 = 70
+const prop::PLAYER_FLYING: u32 = 71
+const prop::PLAYER_MAY_FLY: u32 = 72
+const prop::PLAYER_FLY_SPEED: u32 = 73
+const prop::PLAYER_WALK_SPEED: u32 = 74
+const prop::PLAYER_SELECTED_SLOT: u32 = 75
+const prop::PLAYER_SLEEPING_IGNORED: u32 = 76
+const prop::PLAYER_TIME: u32 = 77
+const prop::PLAYER_TIME_FIXED: u32 = 78
+const prop::PLAYER_WEATHER: u32 = 79
+const item_use_end::STOP: u32 = 0
+const item_use_end::RELEASE: u32 = 1
+const item_use_end::COMPLETE: u32 = 2
+const effect_flag::AMBIENT: u32 = 1
+const effect_flag::HIDE_PARTICLES: u32 = 2
+const effect_flag::HIDE_ICON: u32 = 4
+const attribute_op::ADD_VALUE: u32 = 0
+const attribute_op::ADD_MULTIPLIED_BASE: u32 = 1
+const attribute_op::ADD_MULTIPLIED_TOTAL: u32 = 2
+const entity_limits::MAX_BOX_SIDE: u32 = 2048
+struct SpawnSpec size=56 align=8
+  size: u32 @0
+  kind: Key @4
+  pos: Vec3 @8
+  yaw: f32 @32
+  pitch: f32 @36
+  nbt: Str @40
+struct EntityInfo size=56 align=8
+  uuid: Uuid @0
+  pos: Vec3 @16
+  yaw: f32 @40
+  pitch: f32 @44
+  kind: Key @48
+struct AttributeValue size=16 align=8
+  base: f64 @0
+  value: f64 @8
+struct AttributeModifier size=32 align=8
+  id: Str @0
+  amount: f64 @16
+  operation: u32 @24
+struct EffectSpec size=20 align=4
+  size: u32 @0
+  effect: Key @4
+  duration_ticks: i32 @8
+  amplifier: i32 @12
+  flags: u32 @16
+struct Entities size=248 align=8
+  location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
+  kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
+  teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
+  set_velocity(ctx:Ctx,entity:Uuid,velocity:Vec3) [write(entity)] @32
+  spawn(ctx:Ctx,world:WorldHandle,spec:In<SpawnSpec>)->Uuid [write(world)] @40
+  remove(ctx:Ctx,entity:Uuid) [write(entity)] @48
+  near(ctx:Ctx,world:WorldHandle,center:Vec3,radius:f64,kind:Key)->Each<Uuid> [read(world)] @56
+  in_box(ctx:Ctx,world:WorldHandle,area:Aabb,kind:Key)->Each<EntityInfo> [read(world)] @64
+  get(ctx:Ctx,entity:Uuid,prop:u32)->Value [read(entity)] @72
+  set(ctx:Ctx,entity:Uuid,prop:u32,value:In<Value>) [write(entity)] @80
+  name(ctx:Ctx,entity:Uuid)->Str [read(entity)] @88
+  set_name(ctx:Ctx,entity:Uuid,name:Text) [write(entity)] @96
+  passengers(ctx:Ctx,entity:Uuid)->Each<Uuid> [read(entity)] @104
+  vehicle(ctx:Ctx,entity:Uuid)->Uuid [read(entity)] @112
+  mount(ctx:Ctx,entity:Uuid,vehicle:Uuid) [write(entity)] @120
+  dismount(ctx:Ctx,entity:Uuid) [write(entity)] @128
+  attribute(ctx:Ctx,entity:Uuid,attribute:Key)->AttributeValue [read(entity)] @136
+  set_attribute_base(ctx:Ctx,entity:Uuid,attribute:Key,base:f64) [write(entity)] @144
+  modifiers(ctx:Ctx,entity:Uuid,attribute:Key)->Each<AttributeModifier> [read(entity)] @152
+  add_modifier(ctx:Ctx,entity:Uuid,attribute:Key,modifier:In<AttributeModifier>) [write(entity)] @160
+  remove_modifier(ctx:Ctx,entity:Uuid,attribute:Key,id:Str) [write(entity)] @168
+  add_effect(ctx:Ctx,entity:Uuid,effect:In<EffectSpec>) [write(entity)] @176
+  remove_effect(ctx:Ctx,entity:Uuid,effect:Key) [write(entity)] @184
+  nbt(ctx:Ctx,entity:Uuid)->Str [read(entity)] @192
+  merge_nbt(ctx:Ctx,entity:Uuid,snbt:Str) [write(entity)] @200
+  data(ctx:Ctx,entity:Uuid,key:Str)->Each<DataValue> [read(entity)] @208
+  set_data(ctx:Ctx,entity:Uuid,key:Str,value:In<DataValue>) [write(entity)] @216
+  remove_data(ctx:Ctx,entity:Uuid,key:Str) [write(entity)] @224
+  data_keys(ctx:Ctx,entity:Uuid)->Each<Str> [read(entity)] @232
+  viewers(ctx:Ctx,entity:Uuid)->Each<Uuid> [read(entity)] @240

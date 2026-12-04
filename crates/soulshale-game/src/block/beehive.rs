@@ -357,7 +357,12 @@ fn release_occupant(
     flower: Option<BlockPos>,
 ) -> Option<EntityId> {
     let emergency = status == ReleaseStatus::Emergency;
-    if level.spawner_env.env.bees_stay_in_hive && !emergency {
+    let stay = level.bool_attribute_at(
+        crate::environment::attr::BEES_STAY_IN_HIVE,
+        crate::level::attributes::center(pos),
+        level.spawner_env.env.bees_stay_in_hive,
+    );
+    if stay && !emergency {
         return None;
     }
     let facing = state.direction("facing").unwrap_or(Direction::North);

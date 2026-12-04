@@ -50,6 +50,7 @@ pub(crate) mod overload;
 /// ([`ServerWorld::pump_chunks`]).
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
+mod raids;
 mod tracker_overload;
 mod travel;
 use tracker_overload::Overload;
@@ -181,9 +182,7 @@ pub struct ServerWorld {
     kept_tickets: Vec<soulshale_nbt::Tag>,
     /// The portal tickets changed since the last save.
     tickets_dirty: bool,
-    /// The generator is not built: the world is new in this run (it is built when first used,
-    /// so a weak machine does not build every world's tables at start) or
-    /// [`ServerWorld::release_memory`] ran and no player has been here since.
+    /// The generator is not built: not used yet, or [`ServerWorld::release_memory`] ran.
     memory_released: bool,
     /// Players arriving from other worlds or respawning, waiting for their destination.
     arrivals: Vec<travel::Waiting>,
@@ -297,7 +296,7 @@ impl ServerWorld {
         }
         let mut packets = ChunkPackets::default();
         packets.set_anti_xray(&rules.anti_xray, &dimension);
-        packets.set_recompression(rules.chunks.packet_recompression);
+        packets.set_rules(&rules.chunks);
         let rule_simulation_distance =
             u8::try_from(level.chunks.settings().simulation_distance).unwrap_or(10);
         let rule_view_distance = u8::try_from(level.chunks.settings().view_distance).unwrap_or(10);
@@ -760,7 +759,7 @@ impl ServerWorld {
                 &self
                     .packets
                     .source(&self.level.chunks, &self.level.block_entities),
-                self.rules.chunks.fast_view_fill,
+                (self.rules.chunks.fast_view_fill, self.rules.chunks.min_rate),
             );
         }
     }
@@ -866,8 +865,7 @@ impl ServerWorld {
         self.mobs.set_rules(&rules);
         self.packets
             .set_anti_xray(&rules.anti_xray, &self.dimension);
-        self.packets
-            .set_recompression(rules.chunks.packet_recompression);
+        self.packets.set_rules(&rules.chunks);
         self.rules = rules;
     }
 
@@ -1209,15 +1207,7 @@ impl ServerWorld {
             ctx.global,
             &self.dimension,
         );
-        soulshale_game::raid::start_pending_raids(
-            &mut self.level.entities,
-            ctx.global
-                .level
-                .rules()
-                .bool(soulshale_game::survival::rules::Rule::RAIDS),
-            crate::mobs::dimension_facts(ctx.global, &self.dimension).can_start_raid,
-            ctx.global.level.difficulty(),
-        );
+        self.start_pending_raids(ctx.global);
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
             soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
@@ -1663,7 +1653,17 @@ impl ServerWorld {
         self.viewers.clear();
         self.entity_updates.clear();
         self.moved_viewers.clear();
-        for (entity, player) in self.level.entities.players.iter_mut() {
+        let ents = &mut self.level.entities;
+        for (entity, player) in ents.players.iter_mut() {
+            // What `ServerPlayer.broadcastToPlayer` reads of the player.
+            if let Some(mut e) = ents.store.get_mut(entity) {
+                let spectator = player.game_mode == soulshale_config::GameMode::Spectator;
+                e.set_flags(soulshale_world::entity::EntityFlags::SPECTATOR, spectator);
+                e.set_flags(
+                    soulshale_world::entity::EntityFlags::CAMERA_ELSEWHERE,
+                    spectator && player.connection.camera.is_some(),
+                );
+            }
             let view_center = player.chunk_view.center;
             self.viewers.push(Viewer {
                 entity,
@@ -1690,8 +1690,7 @@ impl ServerWorld {
         self.level.entities.store.clear_sync_flags();
     }
 
-    /// Builds the generator ahead, off the tick, if it is not built yet or
-    /// [`Self::release_memory`] freed it.
+    /// Builds the generator ahead, off the tick, if it is not built (yet or again).
     pub(crate) fn prepare_generator(&mut self) {
         if std::mem::take(&mut self.memory_released) {
             self.level.chunks.prepare_generator();
@@ -1730,7 +1729,7 @@ impl ServerWorld {
     /// One step of `prepareLevels` for the saved tickets: runs the chunk system without a game
     /// tick and returns how many ticketed chunks are not full yet.
     pub(crate) fn prepare_step(&mut self) -> usize {
-        self.level.chunks.tick();
+        self.level.chunks.prepare_tick();
         self.level.chunks.pending_full()
     }
 

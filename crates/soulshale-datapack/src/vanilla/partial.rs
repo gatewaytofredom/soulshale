@@ -43,9 +43,9 @@ pub(super) fn download_entry(url: &str, name: &str, sha256: &str) -> Result<Vec<
         .map_err(|e| fail(format!("{name}: {e}")))?;
     let actual = Sha256::digest(&bytes)
         .iter()
-        .fold(String::new(), |mut hex, b| {
-            let _ = write!(hex, "{b:02x}");
-            hex
+        .fold(String::with_capacity(64), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
         });
     if actual != sha256 {
         return Err(fail(format!(
@@ -204,14 +204,6 @@ mod tests {
 
     use super::*;
 
-    fn byte_at(i: u32) -> u8 {
-        u8::try_from(i * 7 % 251).expect("below 251")
-    }
-
-    fn index(offset: u64) -> usize {
-        usize::try_from(offset).expect("a test jar fits in memory")
-    }
-
     #[test]
     fn reads_an_entry_from_the_downloaded_ranges_only() {
         let mut jar = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -219,19 +211,22 @@ mod tests {
             .compression_method(zip::CompressionMethod::Deflated);
         for (name, len) in [("a.txt", 5000), ("inner.jar", 70_000), ("z.txt", 3000)] {
             jar.start_file(name, options).expect("start entry");
-            let data: Vec<u8> = (0..len).map(byte_at).collect();
+            let data: Vec<u8> = (0..len)
+                .map(|i: u32| u8::try_from(i * 7 % 251).unwrap_or(0))
+                .collect();
             jar.write_all(&data).expect("write entry");
         }
         let file = jar.finish().expect("finish jar").into_inner();
         let total = file.len() as u64;
         let tail_start = total.saturating_sub(400);
-        let tail = file[index(tail_start)..].to_vec();
+        let at = |pos: u64| usize::try_from(pos).expect("test jar fits in memory");
+        let tail = file[at(tail_start)..].to_vec();
         let (offset, compressed) = find_entry(&tail, tail_start, "inner.jar").expect("entry");
         let end = (offset + LOCAL_HEADER + 9 + MAX_EXTRA + compressed).min(total);
         let ranges = Ranges {
             len: total,
             parts: vec![
-                (offset, file[index(offset)..index(end)].to_vec()),
+                (offset, file[at(offset)..at(end)].to_vec()),
                 (tail_start, tail),
             ],
             pos: 0,
@@ -242,7 +237,9 @@ mod tests {
             .expect("inner entry")
             .read_to_end(&mut bytes)
             .expect("read inner entry");
-        let expected: Vec<u8> = (0..70_000).map(byte_at).collect();
+        let expected: Vec<u8> = (0..70_000u32)
+            .map(|i| u8::try_from(i * 7 % 251).unwrap_or(0))
+            .collect();
         assert_eq!(bytes, expected);
         assert!(
             zip.by_name("a.txt")

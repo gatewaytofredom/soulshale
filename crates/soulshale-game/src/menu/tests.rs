@@ -770,6 +770,47 @@ fn stonecutter_selects_and_cuts() {
     });
 }
 
+/// `AnvilMenu.createResult` compares the new name with `getHoverName().getString()`: the
+/// item's English name costs nothing and adds no custom name.
+#[test]
+fn anvil_name_equal_to_the_item_name_is_free() {
+    crate::player::language::install_language(Arc::new(
+        soulshale_protocol::text::Language::from_json(
+            r#"{"item.minecraft.diamond_sword":"Diamond Sword"}"#,
+        )
+        .unwrap_or_default(),
+    ));
+    let (mut inv, mut level) = workstation(MenuKind::Anvil, blocks::ANVIL);
+    let mut xp = crate::survival::player::Experience {
+        level: 30,
+        ..Default::default()
+    };
+    let mut drops = Vec::new();
+    super::container::with_view(
+        &mut inv,
+        &mut level,
+        Vec3::default(),
+        Some(&mut xp),
+        None,
+        |view| {
+            let mut sword = stack("diamond_sword", 1);
+            crate::item::set_damage(&mut sword, 1500);
+            view.menu.state.carried = sword;
+            super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            view.menu.state.carried = stack("diamond", 2);
+            super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            assert_eq!(view.menu.data[0], 2);
+            assert!(view.rename("Diamond Sword"));
+            assert_eq!(view.menu.data[0], 2, "no naming cost");
+            assert!(
+                view.item(2)
+                    .component(soulshale_protocol::components::ids::CUSTOM_NAME)
+                    .is_none()
+            );
+        },
+    );
+}
+
 #[test]
 fn anvil_repairs_renames_and_combines() {
     let (mut inv, mut level) = workstation(MenuKind::Anvil, blocks::ANVIL);

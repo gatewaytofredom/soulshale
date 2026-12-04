@@ -1,4 +1,5 @@
 use super::*;
+use crate::mob::fam::SpawnReason;
 use crate::survival::rules::Difficulty;
 
 #[test]

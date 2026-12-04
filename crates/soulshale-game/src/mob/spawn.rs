@@ -12,7 +12,7 @@
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use soulshale_chunk::{HeightmapKind, ProtoChunk};
 use soulshale_data::block::{BlockState, flags, ids};
@@ -258,7 +258,7 @@ impl SpawnTable {
 
 /// The spawn table of the loaded data packs for code without a world's table at hand (spawn
 /// rules that check the biome); data packs are frozen for the process.
-static INSTALLED: std::sync::OnceLock<std::sync::Arc<SpawnTable>> = std::sync::OnceLock::new();
+pub(crate) static INSTALLED: OnceLock<Arc<SpawnTable>> = OnceLock::new();
 
 /// Installs the process' spawn table (later calls are ignored).
 pub fn install_table(table: std::sync::Arc<SpawnTable>) {
@@ -963,14 +963,14 @@ fn prefetch_starts(level: &Level, chunk: &ProtoChunk, pos: ChunkPos, attempts: u
 /// `NaturalSpawner.createState`: the non-persistent mobs per category, globally and per
 /// player, and the charges of the mobs with a spawn cost.
 fn create_state(
-    level: &Level,
+    level: &mut Level,
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
 ) -> SpawnState {
     let mut state = SpawnState {
-        // `getNaturalSpawnChunkCount`: chunks within 8 of a player chunk.
-        spawnable_chunks: i32::try_from(spawner.nearby.chunk_count()).unwrap_or(i32::MAX),
+        // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]).
+        spawnable_chunks: spawner.nearby.spawn_chunk_count(level),
         counts: [0; 7],
         local: LocalCaps::default(),
     };

@@ -7,7 +7,12 @@ cd "$(dirname "$0")/.."
 status=0
 # Prune this checkout's stale build data first (#391); cheap when nothing is due.
 cargo xtask clean-stale --auto || true
-step() { echo "== $*"; "$@" || status=1; }
+step() {
+    local start=$SECONDS
+    echo "== $*"
+    "$@" || status=1
+    echo "   ($((SECONDS - start)) s)"
+}
 # Formatting needs no build: it runs beside the other checks, its output comes last (#400).
 fmt_log=$(mktemp)
 {

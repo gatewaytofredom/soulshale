@@ -1,3 +1,4 @@
+//! Unit tests of the effects on living entities.
 use super::*;
 
 /// `InfestedMobEffect.spawnSilverfish`: each silverfish comes with its hurt sound (S-12 of

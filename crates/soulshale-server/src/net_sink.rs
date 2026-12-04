@@ -1,5 +1,4 @@
-//! The network connection as the game's packet sink, with the gate that holds back packets
-//! until the play `login` is queued.
+//! A network connection as the game's packet sink.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
@@ -40,7 +39,7 @@ impl NetSink {
 
 /// Whether a packet body may go to a client: all once `login` is queued, before it only
 /// `disconnect`.
-fn passes_gate(playing: bool, body: &[u8]) -> bool {
+pub(crate) fn passes_gate(playing: bool, body: &[u8]) -> bool {
     playing || packet_id(body) == Some(<Disconnect as soulshale_protocol::Packet>::ID)
 }
 
@@ -64,6 +63,10 @@ impl PacketSink for NetSink {
             return !self.out.is_closed();
         }
         self.out.send_batch(frames, threshold, mark)
+    }
+
+    fn is_congested(&self) -> bool {
+        self.out.is_congested()
     }
 
     fn send_untapped(&self, body: Vec<u8>) -> bool {
@@ -102,31 +105,5 @@ impl PacketSink for NetSink {
 
     fn latency_ms(&self) -> u32 {
         self.latency.millis()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use soulshale_protocol::frame::encode_body;
-    use soulshale_protocol::packets::play::clientbound::Disconnect;
-    use soulshale_protocol::text::Component;
-
-    /// #199: before `login` a client has no level; a broadcast `set_time` that reached it there
-    /// ended in "Network Protocol Error". Only a kick passes the gate before `login`.
-    #[test]
-    fn only_disconnect_reaches_a_client_before_login() {
-        let kick = encode_body(&Disconnect {
-            reason: Component::text("bye"),
-        });
-        let chat = encode_body(
-            &soulshale_protocol::packets::play::clientbound::SystemChat {
-                content: Component::text("hi"),
-                overlay: false,
-            },
-        );
-        assert!(super::passes_gate(false, &kick));
-        assert!(!super::passes_gate(false, &chat));
-        assert!(super::passes_gate(true, &chat));
-        assert!(super::passes_gate(true, &kick));
     }
 }

@@ -899,7 +899,7 @@ fn follow_nearby_player(
     let player = following?;
     let entity = level.entities.store.get(player)?;
     let at = entity.pos();
-    let eye = crate::survival::player::eye_height(entity.dims().height);
+    let eye = crate::player::player_eye_height(&level.entities, player);
     let delta = Vec3::new(at.x - pos.x, at.y + eye / 2.0 - pos.y, at.z - pos.z);
     let length_sqr = delta.length_sqr();
     let power = 1.0 - length_sqr.sqrt() / 8.0;

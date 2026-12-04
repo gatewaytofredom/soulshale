@@ -141,7 +141,7 @@ fn living_eye(level: &Level, id: EntityId) -> Option<Vec3> {
     if p.game_mode == soulshale_config::GameMode::Spectator || p.survival.health <= 0.0 {
         return None;
     }
-    let eye = crate::survival::player::eye_height(e.dims().height);
+    let eye = crate::player::player_eye_height(&level.entities, id);
     Some(Vec3::new(pos.x, pos.y + eye, pos.z))
 }
 

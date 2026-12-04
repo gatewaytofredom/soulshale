@@ -1,0 +1,34 @@
+abi 2.0
+const chunk_state::UNLOADED: u32 = 0
+const chunk_state::FULL: u32 = 1
+const chunk_state::BLOCK_TICKING: u32 = 2
+const chunk_state::ENTITY_TICKING: u32 = 3
+const batch_flag::LOAD: u32 = 1
+const batch_flag::UPDATE: u32 = 2
+struct ChunkSection size=64 align=8
+  size: u32 @0
+  y: i32 @4
+  palette: ItemsMut<BlockState> @8
+  palette_len: u32 @24
+  indices: ItemsMut<u16> @32
+  biomes: ItemsMut<u32> @48
+struct ChunkData size=64 align=8
+  size: u32 @0
+  x: i32 @4
+  z: i32 @8
+  flags: u32 @12
+  sections: ItemsMut<ChunkSection> @16
+  block_entities_out: *constByteSink @32
+  block_entities_in: Bytes @40
+  changed: u32 @56
+struct Chunks size=88 align=8
+  state(ctx:Ctx,world:WorldHandle,x:i32,z:i32)->u32 [read(world)] @8
+  load(ctx:Ctx,world:WorldHandle,x:i32,z:i32) [write(world)] @16
+  set_force_loaded(ctx:Ctx,world:WorldHandle,x:i32,z:i32,loaded:Bool) [write(world)] @24
+  set_ticket(ctx:Ctx,world:WorldHandle,x:i32,z:i32,held:Bool) [write(world)] @32
+  capture(ctx:Ctx,world:WorldHandle,x:i32,z:i32)->u64 [read(world)] @40
+  capture_nbt(plugin:PluginId,capture:u64)->Bytes [global] @48
+  read(ctx:Ctx,world:WorldHandle,data:InOut<ChunkData>) [write(world)] @56
+  write(ctx:Ctx,world:WorldHandle,data:InOut<ChunkData>) [write(world)] @64
+  read_queued(plugin:PluginId,world:WorldHandle,data:InOut<ChunkData>) [host] @72
+  write_queued(plugin:PluginId,world:WorldHandle,data:InOut<ChunkData>) [host] @80

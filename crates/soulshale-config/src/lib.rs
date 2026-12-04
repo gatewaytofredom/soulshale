@@ -23,7 +23,7 @@ pub use properties::{
     Difficulty, GameMode, PropertyInfo, PropertyKind, RegionFileCompression, ServerProperties,
 };
 pub use rule::{
-    AntiXrayMode, ColdChunks, DisabledOr, GeneratorEngine, Kind, PluginRuntime, Profile,
+    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, Kind, PluginRuntime, Profile,
     RedstoneImplementation, RuleInfo, RuleSet, RuleValue, StorageLayout, ValueShape, ValueType,
     VanillaOr, WorldFormat,
 };
@@ -298,9 +298,12 @@ impl Config {
         mut table: toml::Table,
         env: &EnvOverrides,
     ) -> Result<Config, String> {
+        // The file's `profile` is always taken out of the table, so it is never reported as an
+        // unknown key; `SOULSHALE_PROFILE` wins over it.
+        let file_profile = table.remove("profile");
         let profile_name = match env.profile.as_deref() {
             Some(name) => Some(name.to_owned()),
-            None => match table.remove("profile") {
+            None => match file_profile {
                 Some(toml::Value::String(name)) => Some(name),
                 Some(other) => return Err(format!("profile: expected a string, found {other}")),
                 None => None,

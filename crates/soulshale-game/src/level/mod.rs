@@ -11,6 +11,7 @@
 //! - [`Level::tick`] runs the world's simulation phases in Vanilla's order (scheduled block and
 //!   fluid ticks, random ticks, block events); entities tick in the world's entity phase.
 
+pub mod attributes;
 pub mod block_entity;
 pub mod border;
 pub mod difficulty;
@@ -18,6 +19,7 @@ mod entity_storage;
 pub mod explosion;
 pub mod forced;
 pub mod game_event;
+mod generation;
 pub mod locate;
 pub mod mob_env;
 mod neighbors;
@@ -64,6 +66,7 @@ pub use neighbors::NeighborUpdater;
 
 mod settings;
 
+pub use generation::Generation;
 pub use settings::{ExploitSettings, LevelSettings, SpawnProtection};
 
 /// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).
@@ -236,32 +239,6 @@ pub struct LevelOutput {
     )>,
 }
 
-/// The terrain generator of a world (`getChunkSource().getGenerator()`).
-#[derive(Clone)]
-pub struct Generation {
-    /// Released while the server is empty; [`Generation::terrain`] builds it again.
-    pub shared: soulshale_worldgen::SharedTerrain,
-    /// The dimension it generates.
-    pub dimension: String,
-    /// `WorldOptions.generateStructures`.
-    pub structures: bool,
-}
-
-impl Generation {
-    /// The generator.
-    pub fn terrain(&self) -> Arc<soulshale_worldgen::generator::TerrainGenerator> {
-        self.shared.get()
-    }
-}
-
-impl std::fmt::Debug for Generation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Generation")
-            .field("structures", &self.structures)
-            .finish_non_exhaustive()
-    }
-}
-
 /// The game state of one world.
 pub struct Level {
     /// Chunks, tickets, scheduled ticks.
@@ -374,6 +351,9 @@ pub struct Level {
     seed: i64,
     /// What spawner blocks read of this tick's rules and sky (set by the world each tick).
     pub spawner_env: crate::block::spawner::SpawnerEnv,
+    /// What the environment attribute layers read this tick besides the position (set by
+    /// the world with [`Self::spawner_env`]).
+    pub attribute_inputs: attributes::LevelEnvironment,
     /// The plugin hooks of this world; `None` without plugins, so hook sites cost one
     /// branch ([`Level::hooks_for`]).
     hooks: Option<Arc<dyn crate::hooks::GameHooks + Send>>,
@@ -506,6 +486,7 @@ impl Level {
             max_y,
             seed,
             spawner_env: crate::block::spawner::SpawnerEnv::default(),
+            attribute_inputs: attributes::LevelEnvironment::default(),
             command_runner: None,
             loot_access: None,
             hooks: None,

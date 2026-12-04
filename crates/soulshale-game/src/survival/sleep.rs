@@ -164,7 +164,7 @@ fn use_bed(level: &mut Level, player: EntityId, pos: BlockPos, hooks: &dyn GameH
     if !bed::is_bed(state) {
         return;
     }
-    let rule = bed::bed_rule(level, state).clone();
+    let rule = bed::bed_rule(level, state, pos).into_owned();
     if rule.destroy_on_use {
         if let Some(message) = rule.error_message.clone() {
             send_overlay(level, player, message);
@@ -498,7 +498,7 @@ pub fn stop_sleep_in_bed(
     let state = level.block(bed_pos);
     if level.is_loaded(bed_pos) && bed::is_bed(state) {
         level.set_block_and_update(bed_pos, state.set_flag("occupied", false));
-        if bed::bed_rule(level, state).destroy_on_leave && bed::is_straw_bed(state) {
+        if bed::bed_rule(level, state, bed_pos).destroy_on_leave && bed::is_straw_bed(state) {
             destroy_straw_bed(level, bed_pos);
         }
         let dims = soulshale_world::entity::Dimensions::of(soulshale_data::entity::ids::PLAYER);
@@ -582,9 +582,10 @@ pub fn tick_players(level: &mut Level, hooks: &dyn GameHooks) {
         let Some(at) = level.entities.store.get(id).map(|e| e.pos()) else {
             continue;
         };
-        let inside = level.block(BlockPos::containing(at.x, at.y, at.z));
+        let inside_pos = BlockPos::containing(at.x, at.y, at.z);
+        let inside = level.block(inside_pos);
         if bed::is_bed(inside)
-            && !bed::bed_rule(level, inside)
+            && !bed::bed_rule(level, inside, inside_pos)
                 .can_sleep
                 .test(bed::is_dark_outside(level))
         {

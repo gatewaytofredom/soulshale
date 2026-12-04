@@ -214,6 +214,9 @@ pub struct Entities {
     /// The mobs given a `waypoint_transmit_range` (base value or modifier) since they were
     /// added: the locator bar looks at these only and drops those gone or not transmitting.
     pub waypoint_mobs: soulshale_base::hash::FxHashSet<EntityId>,
+    /// The mobs whose `waypoint_transmit_range` was updated since the last locator bar update
+    /// (`onAttributeUpdated`: `trackWaypoint` remakes their connections).
+    pub waypoint_retrack: soulshale_base::hash::FxHashSet<EntityId>,
     /// Projectile kind data besides arrows (every type of [`crate::mob::missile::MissileKind`]).
     pub missiles: Dense<crate::mob::missile::MissileData>,
     /// Minecart kind data (every type of [`crate::minecart::MinecartKind`]).

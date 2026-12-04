@@ -11,6 +11,7 @@
 //!   it is distribution-equal like Vanilla's.
 
 pub mod siege;
+mod snapshot;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, SectionPos, Vec3};
@@ -32,6 +33,7 @@ use crate::mob::fam::SpawnReason;
 use crate::mob::fam::illager::{self, raider};
 use crate::mob::spawn::{self, SpawnTable};
 use crate::mob::{Environment, Kind, MobData};
+use crate::raid::snapshot::RaidSnapshot;
 use crate::survival::Effect;
 use crate::survival::rules::Difficulty;
 
@@ -508,8 +510,9 @@ impl Raid {
     }
 
     /// `updatePlayers`: the bar shows to the living players whose closest raid is this one.
-    fn update_players(&mut self, valid: &[EntityId], out: &mut Vec<Effect>) {
-        self.bar.sync_players(valid, out);
+    fn update_players(&mut self, level: &Level, raids: &RaidSnapshot, out: &mut Vec<Effect>) {
+        let valid = raids.valid_players(level, self.center, self.active);
+        self.bar.sync_players(&valid, out);
     }
 
     /// `getDefaultNumSpawns`.
@@ -592,6 +595,15 @@ impl Default for Raids {
 }
 
 impl Raids {
+    /// `Raids.tick` without raids to tick: only the counter (saved as `tick`) moves, marking
+    /// the data for saving every 200 ticks.
+    pub fn tick_counter(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        if self.tick % 200 == 0 {
+            self.dirty = true;
+        }
+    }
+
     /// `getNearbyRaid(pos, maxDistSqr)`: the closest active raid.
     pub fn nearby_raid(&self, pos: BlockPos, max_dist_sqr: i32) -> Option<(i32, &Raid)> {
         let mut best: Option<(i32, &Raid)> = None;
@@ -641,7 +653,7 @@ impl Raids {
     /// `Raids.tick` (the level's raids taken out of its entities while they tick).
     pub fn tick(level: &mut Level, cx: &mut RaidTick<'_>) {
         let mut raids = std::mem::take(&mut level.entities.raids);
-        raids.tick += 1;
+        raids.tick = raids.tick.wrapping_add(1);
         let mut i = 0;
         while i < raids.raids.len() {
             if !cx.raids_rule {
@@ -653,26 +665,12 @@ impl Raids {
                 continue;
             }
             let id = raids.raids[i].0;
-            // The players whose closest raid is this one (`validPlayer`).
-            let valid: Vec<EntityId> = level
-                .entities
-                .players
-                .iter()
-                .filter(|(pid, p)| {
-                    !p.survival.is_dead_or_dying() && {
-                        level.entities.store.get(*pid).is_some_and(|e| {
-                            let pos = e.pos();
-                            raids.raid_id_at(BlockPos::containing(pos.x, pos.y, pos.z)) == Some(id)
-                        })
-                    }
-                })
-                .map(|(pid, _)| pid)
-                .collect();
+            let snapshot = RaidSnapshot::of(&raids, id);
             // Borrowed in place: a placeholder `Raid` would draw an entity seed.
             let Raids {
                 raids: list, dirty, ..
             } = &mut raids;
-            list[i].1.tick_raid(level, id, &valid, cx, dirty);
+            list[i].1.tick_raid(level, id, &snapshot, cx, dirty);
             i += 1;
         }
         if raids.tick % 200 == 0 {
@@ -862,7 +860,7 @@ impl Raid {
         &mut self,
         level: &mut Level,
         raid_id: i32,
-        valid: &[EntityId],
+        valid: &RaidSnapshot,
         cx: &mut RaidTick<'_>,
         dirty: &mut bool,
     ) {
@@ -917,7 +915,7 @@ impl Raid {
                         self.wave_spawn_pos = self.find_random_spawn_pos(level, 8);
                     }
                     if self.raid_cooldown_ticks == 300 || self.raid_cooldown_ticks % 20 == 0 {
-                        self.update_players(valid, cx.out);
+                        self.update_players(level, valid, cx.out);
                     }
                     self.raid_cooldown_ticks -= 1;
                     #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
@@ -927,7 +925,7 @@ impl Raid {
                 }
             }
             if self.ticks_active % 20 == 0 {
-                self.update_players(valid, cx.out);
+                self.update_players(level, valid, cx.out);
                 self.update_raiders(level, raid_id, cx.out);
                 let name = if alive > 0 && alive <= 2 {
                     raid_name()
@@ -1008,7 +1006,7 @@ impl Raid {
                 return;
             }
             if self.celebration_ticks % 20 == 0 {
-                self.update_players(valid, cx.out);
+                self.update_players(level, valid, cx.out);
                 self.bar.set_visible(true, cx.out);
                 if self.is_victory() {
                     self.bar.set_progress(0.0, cx.out);
@@ -1415,7 +1413,7 @@ pub struct PlayerOmen {
 pub fn start_pending_raids(
     ents: &mut Entities,
     raids_rule: bool,
-    can_start: bool,
+    can_start: &dyn Fn(BlockPos) -> bool,
     difficulty: Difficulty,
 ) {
     let pending: Vec<(EntityId, BlockPos, i32)> = ents
@@ -1434,7 +1432,7 @@ pub fn start_pending_raids(
             pos,
             Some(amplifier),
             raids_rule,
-            can_start,
+            can_start(pos),
             difficulty,
         );
         ents.raids = raids;
@@ -1475,59 +1473,4 @@ pub fn update_omen_views(ents: &mut Entities) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn groups_by_difficulty_and_bonus_wave() {
-        assert_eq!(num_groups(Difficulty::Easy), 3);
-        assert_eq!(num_groups(Difficulty::Hard), 7);
-        let mut r = Raid::new(BlockPos::ZERO, Difficulty::Easy);
-        assert!(r.has_more_waves());
-        r.groups_spawned = 3;
-        assert!(!r.has_more_waves());
-        r.raid_omen_level = 2;
-        assert!(r.has_more_waves());
-        assert!(r.should_spawn_bonus_group());
-        r.groups_spawned = 4;
-        assert!(!r.has_more_waves());
-    }
-
-    #[test]
-    fn raid_omen_absorbs_up_to_five() {
-        let mut r = Raid::new(BlockPos::ZERO, Difficulty::Normal);
-        assert!(!r.absorb_raid_omen(None));
-        assert!(r.absorb_raid_omen(Some(3)));
-        assert_eq!(r.raid_omen_level, 4);
-        r.absorb_raid_omen(Some(3));
-        assert_eq!(r.raid_omen_level, 5);
-        assert!((r.enchant_odds() - 0.75).abs() < 1e-6);
-    }
-
-    #[test]
-    fn saved_data_round_trip() {
-        let mut raids = Raids::default();
-        let mut r = Raid::new(BlockPos::new(1, 64, -3), Difficulty::Hard);
-        r.status = RaidStatus::Victory;
-        r.heroes.push(0x1234_5678_9abc_def0_0fed_cba9_8765_4321);
-        r.total_health = 12.5;
-        raids.raids.push((2, r));
-        raids.next_id = 2;
-        let saved = raids.save();
-        let back = Raids::load(&saved);
-        assert_eq!(back.save(), saved);
-        assert_eq!(back.get(2).map(|r| r.num_groups), Some(7));
-    }
-
-    #[test]
-    fn nearby_raid_needs_active_within_range() {
-        let mut raids = Raids::default();
-        raids
-            .raids
-            .push((2, Raid::new(BlockPos::new(0, 64, 0), Difficulty::Normal)));
-        assert!(raids.raid_at(BlockPos::new(50, 64, 0)).is_some());
-        assert!(raids.raid_at(BlockPos::new(97, 64, 0)).is_none());
-        raids.raids[0].1.active = false;
-        assert!(!raids.is_raided(BlockPos::new(0, 64, 0)));
-    }
-}
+mod tests;

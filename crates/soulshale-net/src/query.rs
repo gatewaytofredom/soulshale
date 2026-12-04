@@ -237,10 +237,7 @@ fn put(out: &mut Vec<u8>, s: &str) {
 }
 
 /// Binds the socket and starts answering on the current tokio runtime.
-pub(crate) async fn bind(
-    config: QueryConfig,
-    players: Arc<QueryPlayers>,
-) -> std::io::Result<SocketAddr> {
+pub async fn bind(config: QueryConfig, players: Arc<QueryPlayers>) -> std::io::Result<SocketAddr> {
     let socket = UdpSocket::bind(config.bind).await?;
     let local = socket.local_addr()?;
     log::info!("Query running on {local}");

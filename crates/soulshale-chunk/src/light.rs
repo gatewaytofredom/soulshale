@@ -116,6 +116,24 @@ pub struct ChunkLight {
 }
 
 impl ChunkLight {
+    /// Copies the layer arrays nothing else shares into new allocations
+    /// ([`crate::chunk::Chunk::compact`]).
+    pub fn compact(&mut self) {
+        let copy = |layers: &[LightNibbles]| -> Box<[LightNibbles]> {
+            layers
+                .iter()
+                .map(|layer| match layer {
+                    LightNibbles::Data(data) if Arc::strong_count(data) == 1 => {
+                        LightNibbles::Data(Arc::new(**data))
+                    }
+                    other => other.clone(),
+                })
+                .collect()
+        };
+        self.sky = copy(&self.sky);
+        self.block = copy(&self.block);
+    }
+
     /// Heap bytes of the light arrays (shared arrays count fully; `/soulshale memory`).
     pub fn heap_bytes(&self) -> usize {
         let layer = |n: &LightNibbles| match n {

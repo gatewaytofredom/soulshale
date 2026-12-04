@@ -95,7 +95,7 @@ pub fn publish(entities: &crate::entities::Entities, tick: u64) {
             continue;
         };
         let pos = e.pos();
-        let eye = crate::survival::player::eye_height(e.dims().height);
+        let eye = crate::player::player_eye_height(entities, id);
         p.connection.presence.publish(
             tick,
             RemotePlayer {

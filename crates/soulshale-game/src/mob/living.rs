@@ -933,7 +933,10 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    if t.mob_ref().kind.burns_in_daylight() && t.mob_ref().is_alive() && is_sun_burn_tick(t) {
+    if t.mob_ref().kind.burns_in_daylight()
+        && t.mob_ref().is_alive()
+        && sun_burn::is_sun_burn_tick(t)
+    {
         // `burnUndead`: a helmet takes the sun (and wears), else `igniteForSeconds(8)`.
         // `sunProtectionSlot`: the body armour of zombie horses and zombie nautiluses.
         let head = if matches!(
@@ -3251,26 +3254,6 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     m.jump = false;
 }
 
-/// `Mob.isSunBurnTick`.
-fn is_sun_burn_tick(t: &mut Tick<'_, '_>) -> bool {
-    if !t.cx.env.monsters_burn || !t.cx.env.has_sky_light {
-        return false;
-    }
-    let br = t.light_magic_value();
-    let p = t.pos();
-    let rounded = BlockPos::containing(p.x, t.eye_y(), p.z);
-    let rain = (t.env.raining_at)(t.block_pos())
-        || (t.env.raining_at)(BlockPos::containing(p.x, t.aabb().max_y, p.z));
-    // `isInNonBurnableBlock`: water, rain or powder snow (this tick or the last).
-    let m = t.mob_ref();
-    let wet = m.fluids.in_water() || rain || m.in_powder_snow || m.was_in_powder_snow;
-    // The roll is only drawn in bright light.
-    br > 0.5
-        && t.mob().random.next_float() * 30.0 < (br - 0.4) * 2.0
-        && !wet
-        && super::can_see_sky(t.level, rounded)
-}
-
 /// `Mob.checkDespawn`.
 pub fn check_despawn(t: &mut Tick<'_, '_>) {
     // `Mob.checkDespawn`: armor stands and mannequins are no `Mob`.
@@ -3376,5 +3359,6 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     can_see
 }
 
+mod sun_burn;
 #[cfg(test)]
 mod tests;

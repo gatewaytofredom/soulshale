@@ -602,7 +602,7 @@ fn compare(out: &Path, legs: &[&str], allow: &Allow, failures: &mut Vec<String>)
             new.len()
         );
         if !new.is_empty() {
-            let _ = write!(details, "\n### {name}: {}\n\n```\n", pair.what);
+            let _ = writeln!(details, "\n### {name}: {}\n\n```", pair.what);
             for n in &new {
                 details.push_str(n);
                 details.push('\n');
@@ -721,14 +721,22 @@ struct Server {
 }
 
 impl Server {
-    fn spawn(mut cmd: Command, dir: &Path) -> Result<Self> {
+    /// Starts the server; `console` is typed into its console at once (then the input ends).
+    fn spawn(mut cmd: Command, dir: &Path, console: Option<&str>) -> Result<Self> {
         let mut child = cmd
             .current_dir(dir)
-            .stdin(Stdio::null())
+            .stdin(if console.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("{}: {e}", cmd.get_program().display()))?;
+        if let (Some(line), Some(mut stdin)) = (console, child.stdin.take()) {
+            writeln!(stdin, "{line}").map_err(|e| format!("console input: {e}"))?;
+        }
         let (tx, rx) = mpsc::channel();
         let streams: [Option<Box<dyn std::io::Read + Send>>; 2] = [
             child.stdout.take().map(|s| Box::new(s) as _),
@@ -872,7 +880,12 @@ fn serve(ctx: &Ctx, kind: Kind, name: &str, phase: Phase) -> Result<()> {
             Phase::LoadRun => "loads and ticks the world",
         }
     );
-    let mut server = Server::spawn(cmd, &dir)?;
+    // Soulshale runs console input given at the start in its first tick, like Vanilla: the
+    // game is frozen from the second tick on, and the first ticks no loaded chunk yet. The
+    // others freeze over RCON as soon as it is up (their first tick takes longer).
+    let soulshale = matches!(kind, Kind::Soulshale(..));
+    let console = (soulshale && phase == Phase::Load).then_some("tick freeze");
+    let mut server = Server::spawn(cmd, &dir, console)?;
     let result = session(
         ctx,
         &mut server,
@@ -937,7 +950,7 @@ fn session(
         let _ = writeln!(rlog, "> {cmd}\n{}", reply.trim());
         Ok(())
     };
-    if phase == Phase::Load {
+    if phase == Phase::Load && !matches!(kind, Kind::Soulshale(..)) {
         rc(server, "tick freeze")?;
     }
     if !server.seen_word("Done (") {
@@ -1045,8 +1058,8 @@ impl Rcon {
     fn send(&mut self, kind: i32, body: &str) -> Result<()> {
         self.id += 1;
         let mut p = Vec::with_capacity(body.len() + 14);
-        let len = i32::try_from(body.len() + 10).map_err(|_| "RCON: command too long")?;
-        p.extend_from_slice(&len.to_le_bytes());
+        let size = i32::try_from(body.len() + 10).map_err(|_| "RCON: command too long")?;
+        p.extend_from_slice(&size.to_le_bytes());
         p.extend_from_slice(&self.id.to_le_bytes());
         p.extend_from_slice(&kind.to_le_bytes());
         p.extend_from_slice(body.as_bytes());
@@ -1059,8 +1072,7 @@ impl Rcon {
         self.stream
             .read_exact(&mut len)
             .map_err(|e| format!("RCON: {e}"))?;
-        let len = usize::try_from(i32::from_le_bytes(len).clamp(10, 1 << 20))
-            .map_err(|e| format!("RCON: {e}"))?;
+        let len = usize::try_from(i32::from_le_bytes(len).clamp(10, 1 << 20)).unwrap_or(10);
         let mut buf = vec![0u8; len];
         self.stream
             .read_exact(&mut buf)

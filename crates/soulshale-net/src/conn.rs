@@ -142,12 +142,69 @@ pub(crate) struct Conn {
 
 /// The packet tap's verdict on a received body: one load and branch without listeners.
 #[inline]
-fn tap_in(tap: &PacketTap, peer: Peer, state: State, body: &[u8]) -> Verdict<Vec<u8>> {
-    if tap.active(Direction::Serverbound) {
-        tap.serverbound(peer, state, body)
-    } else {
+fn tap_in(
+    tap: &PacketTap,
+    peer: Peer,
+    state: State,
+    body: &[u8],
+    accepted: &soulshale_multiversion::Accepted,
+) -> Verdict<Vec<u8>> {
+    if !tap.active(Direction::Serverbound) {
         Verdict::Pass
+    } else if state == State::Handshake {
+        tap_handshake(tap, peer, body, accepted)
+    } else {
+        tap.serverbound(peer, state, body)
     }
+}
+
+/// The handshake of a client the multi-version layer translates reaches the listeners with the
+/// server's protocol version: they see all its later packets in the server's version as well,
+/// so a listener that reads packets by the client's version (`PacketEvents`) or translates them
+/// itself (`ViaVersion`) treats it as a client of the server's version. A handshake they replace
+/// keeps the client's real version; other clients' handshakes reach them unchanged.
+#[cold]
+fn tap_handshake(
+    tap: &PacketTap,
+    peer: Peer,
+    body: &[u8],
+    accepted: &soulshale_multiversion::Accepted,
+) -> Verdict<Vec<u8>> {
+    let native = soulshale_protocol::PROTOCOL_VERSION;
+    let Some(client) =
+        handshake_protocol(body).filter(|p| *p != native && accepted.version(*p).is_some())
+    else {
+        return tap.serverbound(peer, State::Handshake, body);
+    };
+    let Some(view) = with_protocol(body, native) else {
+        return tap.serverbound(peer, State::Handshake, body);
+    };
+    match tap.serverbound(peer, State::Handshake, &view) {
+        Verdict::Replace(b) if b == view => Verdict::Pass,
+        Verdict::Replace(b) if handshake_protocol(&b) == Some(native) => {
+            with_protocol(&b, client).map_or(Verdict::Replace(b), Verdict::Replace)
+        }
+        other => other,
+    }
+}
+
+/// The protocol version of a handshake body (`id` + fields).
+fn handshake_protocol(body: &[u8]) -> Option<i32> {
+    let mut r = soulshale_protocol::Reader::new(body);
+    r.varint().ok()?;
+    r.varint().ok()
+}
+
+/// A handshake body with another protocol version.
+fn with_protocol(body: &[u8], protocol: i32) -> Option<Vec<u8>> {
+    let mut r = soulshale_protocol::Reader::new(body);
+    let id = r.varint().ok()?;
+    r.varint().ok()?;
+    let mut out = Vec::with_capacity(body.len().saturating_add(5));
+    soulshale_protocol::codec::write_varint(&mut out, id);
+    soulshale_protocol::codec::write_varint(&mut out, protocol);
+    out.extend_from_slice(r.take_rest());
+    Some(out)
 }
 
 /// Decodes a received body and returns it from `recv_packet`, unless a packet listener
@@ -155,7 +212,13 @@ fn tap_in(tap: &PacketTap, peer: Peer, state: State, body: &[u8]) -> Verdict<Vec
 macro_rules! deliver {
     ($conn:ident, $decode:ident, $body:expr) => {{
         let body: &[u8] = $body;
-        match tap_in(&$conn.shared.config.tap, $conn.peer, $conn.state, body) {
+        match tap_in(
+            &$conn.shared.config.tap,
+            $conn.peer,
+            $conn.state,
+            body,
+            &$conn.shared.config.multiversion,
+        ) {
             Verdict::Pass => return Ok($decode(body)?),
             Verdict::Replace(replaced) => return Ok($decode(&replaced)?),
             Verdict::Drop => {}
@@ -1181,4 +1244,98 @@ pub fn rand_bytes<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
     rsa::rand_core::UnwrapErr(getrandom::SysRng).fill_bytes(&mut b);
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_protocol::tap::{Interceptor, Mask, Stage};
+    use std::sync::Mutex;
+
+    /// Records the protocol of the handshakes it sees and replaces them when asked to.
+    #[derive(Default)]
+    struct Listener {
+        seen: Mutex<Vec<i32>>,
+        replace: bool,
+    }
+
+    impl Interceptor for Listener {
+        fn broadcast(&self, _: State, _: i32, _: &[u8]) -> Verdict<Vec<u8>> {
+            Verdict::Pass
+        }
+
+        fn clientbound(&self, _: Peer, _: State, _: i32, _: &[u8]) -> Verdict<Vec<u8>> {
+            Verdict::Pass
+        }
+
+        fn serverbound(&self, _: Peer, _: State, _: i32, body: &[u8]) -> Verdict<Vec<u8>> {
+            if let (Ok(mut seen), Some(p)) = (self.seen.lock(), handshake_protocol(body)) {
+                seen.push(p);
+            }
+            if self.replace {
+                let mut b = body.to_vec();
+                b.push(0);
+                Verdict::Replace(b)
+            } else {
+                Verdict::Pass
+            }
+        }
+    }
+
+    fn tapped(listener: &Arc<Listener>) -> PacketTap {
+        let tap = PacketTap::new();
+        let interceptor: Arc<dyn Interceptor> = listener.clone();
+        tap.install(interceptor);
+        let mut mask = Mask::default();
+        mask.set_all(Stage::Serverbound, State::Handshake);
+        tap.store(&mask);
+        tap
+    }
+
+    fn handshake(protocol: i32) -> Vec<u8> {
+        let mut b = vec![0];
+        soulshale_protocol::codec::write_varint(&mut b, protocol);
+        b.extend_from_slice(&[
+            9, b'l', b'o', b'c', b'a', b'l', b'h', b'o', b's', b't', 0x63, 0xdd, 2,
+        ]);
+        b
+    }
+
+    #[test]
+    fn listeners_see_translated_clients_with_the_servers_version() {
+        let native = soulshale_protocol::PROTOCOL_VERSION;
+        let accepted = soulshale_multiversion::Accepted::all();
+        let Some(old) = accepted.versions().first().map(|v| v.protocol) else {
+            return;
+        };
+        let listener = Arc::new(Listener::default());
+        let tap = tapped(&listener);
+        let peer = Peer::default();
+        assert_eq!(
+            tap_in(&tap, peer, State::Handshake, &handshake(old), &accepted),
+            Verdict::Pass
+        );
+        // A version the server does not translate reaches them as it is.
+        assert_eq!(
+            tap_in(&tap, peer, State::Handshake, &handshake(5), &accepted),
+            Verdict::Pass
+        );
+        assert_eq!(
+            listener.seen.lock().map(|s| s.clone()).ok(),
+            Some(vec![native, 5])
+        );
+
+        // A handshake they replace keeps the client's version.
+        let replacing = Arc::new(Listener {
+            replace: true,
+            ..Listener::default()
+        });
+        let tap = tapped(&replacing);
+        let mut expected = handshake(old);
+        expected.push(0);
+        assert_eq!(
+            tap_in(&tap, peer, State::Handshake, &handshake(old), &accepted),
+            Verdict::Replace(expected)
+        );
+    }
 }

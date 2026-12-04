@@ -199,6 +199,7 @@ impl DataPacks {
         };
         let functions = functions::load(global, &opened);
         let advancements = crate::commands::load_advancements(&opened);
+        log::info!("Loaded {} advancements", advancements.len());
         let roots: Vec<std::path::PathBuf> = opened
             .iter()
             .flat_map(|p| p.layers.iter().cloned())

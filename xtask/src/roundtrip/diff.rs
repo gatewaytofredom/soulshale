@@ -2,6 +2,13 @@
 //! chunks, entities and POI of the region files, `.dat` files and JSON files (stats,
 //! advancements), grouped by a normalised path (list items by UUID, position, slot or id).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "the Anvil and NBT binary formats: sizes, offsets, signed bytes and packed words"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Read as _;
@@ -102,7 +109,7 @@ impl Reader<'_> {
         Ok(a)
     }
     fn len(&mut self) -> Result<usize> {
-        Ok(usize::try_from(i32::from_be_bytes(self.arr()?)).unwrap_or(0))
+        Ok(i32::from_be_bytes(self.arr()?).max(0) as usize)
     }
     fn string(&mut self) -> Result<String> {
         let n = u16::from_be_bytes(self.arr()?) as usize;
@@ -118,7 +125,7 @@ impl Reader<'_> {
             6 => Tag::Double(f64::from_be_bytes(self.arr()?)),
             7 => {
                 let n = self.len()?;
-                Tag::ByteArray(self.take(n)?.iter().map(|&b| b.cast_signed()).collect())
+                Tag::ByteArray(self.take(n)?.iter().map(|&b| b as i8).collect())
             }
             8 => Tag::String(self.string()?),
             9 => {
@@ -195,15 +202,15 @@ fn load_dat(p: &Path) -> Result<Tag> {
 }
 
 /// The chunks (or entity/POI records) of a region file by position.
-fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
+fn load_region(path: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
     let mut out = BTreeMap::new();
-    let bytes = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if bytes.len() < 8192 {
         return Ok(out);
     }
-    let name = p
+    let name = path
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+        .map(|len| len.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut parts = name.split('.').skip(1);
     let (Some(rx), Some(rz)) = (
@@ -212,8 +219,7 @@ fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
     ) else {
         return Ok(out);
     };
-    let cells = (0..32).flat_map(|dz| (0..32).map(move |dx| (dx, dz)));
-    for (i, (dx, dz)) in cells.enumerate() {
+    for i in 0..1024usize {
         let off = u32::from_be_bytes([
             bytes[i * 4],
             bytes[i * 4 + 1],
@@ -223,37 +229,37 @@ fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
         if off == 0 {
             continue;
         }
-        let (cx, cz) = (rx * 32 + dx, rz * 32 + dz);
+        let (cx, cz) = (rx * 32 + (i % 32) as i32, rz * 32 + (i / 32) as i32);
         let start = (off >> 8) as usize * 4096;
         let Some(head) = bytes.get(start..start + 5) else {
             out.insert((cx, cz), Tag::String("truncated".into()));
             continue;
         };
-        let n = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
-        let mut c = head[4];
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let mut compression = head[4];
         let external;
-        let data: &[u8] = if c & 128 != 0 {
-            c &= 127;
-            let ext = p.with_file_name(format!("c.{cx}.{cz}.mcc"));
+        let data: &[u8] = if compression & 128 != 0 {
+            compression &= 127;
+            let ext = path.with_file_name(format!("compression.{cx}.{cz}.mcc"));
             external = std::fs::read(&ext).map_err(|e| format!("{}: {e}", ext.display()))?;
             &external
         } else {
             bytes
-                .get(start + 5..start + 4 + n)
-                .ok_or(format!("{}: truncated chunk", p.display()))?
+                .get(start + 5..start + 4 + len)
+                .ok_or(format!("{}: truncated chunk", path.display()))?
         };
-        let raw = match c {
+        let raw = match compression {
             1 => inflate(data, true)?,
             2 => inflate(data, false)?,
             3 => data.to_vec(),
-            c => {
-                out.insert((cx, cz), Tag::String(format!("compression {c}")));
+            compression => {
+                out.insert((cx, cz), Tag::String(format!("compression {compression}")));
                 continue;
             }
         };
         out.insert(
             (cx, cz),
-            nbt_root(&raw).map_err(|e| format!("{} {cx},{cz}: {e}", p.display()))?,
+            nbt_root(&raw).map_err(|e| format!("{} {cx},{cz}: {e}", path.display()))?,
         );
     }
     Ok(out)
@@ -460,8 +466,8 @@ fn unpack(m: &BTreeMap<String, Tag>, (cells, min_bits): (usize, u32)) -> Option<
     let mask = (1u64 << bits) - 1;
     (0..cells)
         .map(|i| {
-            let word = data.get(i / per_long)?.cast_unsigned();
-            let index = (word >> (u32::try_from(i % per_long).ok()? * bits)) & mask;
+            let word = *data.get(i / per_long)? as u64;
+            let index = (word >> ((i % per_long) as u32 * bits)) & mask;
             palette.get(usize::try_from(index).ok()?).copied()
         })
         .collect()
@@ -657,13 +663,6 @@ pub(super) fn diff_worlds(a: &Path, b: &Path) -> Result<Groups> {
     Ok(d.groups)
 }
 
-/// Whether the file `name` ends in `.ext`, in any case.
-fn has_extension(name: &str, ext: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
-}
-
 pub(super) fn render(groups: &Groups) -> String {
     let mut s = String::new();
     let mut total = 0;
@@ -677,6 +676,11 @@ pub(super) fn render(groups: &Groups) -> String {
     }
     let _ = writeln!(s, "{total} differences in {} groups", groups.len());
     s
+}
+
+/// Whether a file name has this extension (world files are named in lower case).
+fn has_extension(name: &str, extension: &str) -> bool {
+    Path::new(name).extension().is_some_and(|e| e == extension)
 }
 
 #[cfg(test)]
@@ -706,7 +710,7 @@ mod tests {
 
     #[test]
     fn block_states_compare_by_cell() {
-        let string = |v: &str| Tag::String(v.to_owned());
+        let text = |v: &str| Tag::String(v.to_owned());
         let container = |palette: Vec<Tag>, word: i64| {
             Tag::Compound(BTreeMap::from([
                 ("palette".to_owned(), Tag::List(palette)),
@@ -714,15 +718,15 @@ mod tests {
             ]))
         };
         // Cells alternate a, b (4 bits each): 0x10 repeated, and with the palette swapped 0x01.
-        let a = container(vec![string("a"), string("b")], 0x1010_1010_1010_1010);
-        let b = container(vec![string("b"), string("a")], 0x0101_0101_0101_0101);
-        let mut diff = Diff {
+        let a = container(vec![text("a"), text("b")], 0x1010_1010_1010_1010);
+        let b = container(vec![text("b"), text("a")], 0x0101_0101_0101_0101);
+        let mut d = Diff {
             groups: Groups::new(),
         };
-        diff.tag(Some(&a), Some(&b), "x/block_states", "x/block_states");
-        assert!(diff.groups.is_empty());
-        let c = container(vec![string("a"), string("c")], 0x1010_1010_1010_1010);
-        diff.tag(Some(&a), Some(&c), "x/block_states", "x/block_states");
-        assert_eq!(diff.groups.len(), 1);
+        d.tag(Some(&a), Some(&b), "x/block_states", "x/block_states");
+        assert!(d.groups.is_empty());
+        let c = container(vec![text("a"), text("c")], 0x1010_1010_1010_1010);
+        d.tag(Some(&a), Some(&c), "x/block_states", "x/block_states");
+        assert_eq!(d.groups.len(), 1);
     }
 }

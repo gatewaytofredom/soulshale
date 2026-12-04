@@ -515,8 +515,8 @@ impl FamilyHooks for Hooks {
     }
 
     fn pick_up_items(t: &mut Tick<'_, '_>) {
-        // `Pillager.pickUpItem`: only banners (white banners of a raid go to the inventory,
-        // which is not modelled).
+        // `Pillager.pickUpItem`: only banners, as equipment (its `wantsItem` branch into the
+        // inventory would need a white banner, which the banner branch takes first).
         let rules = if t.mob_ref().kind == Kind::Pillager {
             super::super::equipment::PickupRules {
                 wants: |_, s| crate::item::item_id(s).name().ends_with("_banner"),

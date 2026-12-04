@@ -54,10 +54,8 @@ const PEARLS_TAG: &str = "ender_pearls";
 
 use crate::compute::Compute;
 use crate::global::Global;
+pub(crate) use crate::net_sink::NetSink;
 use crate::player_list::Uuid;
-
-mod net_sink;
-pub(crate) use net_sink::NetSink;
 
 /// Packets handled per player and tick; the rest waits for the next tick (SEC-16).
 const PACKETS_PER_TICK: usize = 128;
@@ -1165,17 +1163,17 @@ impl WorldPlayers {
     }
 
     /// Writes what was queued for a player just placed (it may be placed between ticks). With
-    /// `fast_fill` (`performance.chunks.fast-view-fill`) its first chunk batch goes out with
-    /// it instead of with the world's next tick (the spawn chunks are full).
+    /// `fast_fill` (`performance.chunks.fast-view-fill`) its first chunk batch goes out with it,
+    /// not with the world's next tick; `min_rate`: `performance.chunks.min-chunks-per-tick`.
     pub(crate) fn send_first_chunks(
         entities: &mut Entities,
         player: EntityId,
         source: &dyn ChunkSource,
-        fast_fill: bool,
+        (fast_fill, min_rate): (bool, u8),
     ) {
         if let Some(player) = entities.player_mut(player) {
             let connection = &mut player.connection;
-            connection.chunks.set_fast_fill(fast_fill);
+            connection.chunks.set_pacing(fast_fill, min_rate);
             if fast_fill {
                 connection
                     .chunks
@@ -2172,14 +2170,10 @@ pub(crate) fn info_entry(arrival: &Arrival) -> InfoEntry {
 /// `Player.remove` for a player that leaves or a dead player that respawns: open menus close,
 /// the carried stack and the crafting grid drop (`player.drop(stack, false)`).
 pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
-    let Some((pos, rot, height)) = level
-        .entities
-        .store
-        .get(id)
-        .map(|e| (e.pos(), e.rot(), e.dims().height))
-    else {
+    let Some((pos, rot)) = level.entities.store.get(id).map(|e| (e.pos(), e.rot())) else {
         return;
     };
+    let eye = soulshale_game::player::player_eye_height(&level.entities, id);
     let Some(player) = level.entities.player_mut(id) else {
         return;
     };
@@ -2191,7 +2185,6 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
         return;
     };
     player.inventory = inv;
-    let eye = soulshale_game::survival::player::eye_height(height);
     // The entity's random, which the death drops (`Inventory.dropAll`) drew from before.
     let mut state = player.survival.random.state();
     let throws: Vec<_> = drops
@@ -2290,5 +2283,31 @@ fn touch_orb(
                 1.0,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod gate_tests {
+    use soulshale_protocol::frame::encode_body;
+    use soulshale_protocol::packets::play::clientbound::Disconnect;
+    use soulshale_protocol::text::Component;
+
+    /// #199: before `login` a client has no level; a broadcast `set_time` that reached it there
+    /// ended in "Network Protocol Error". Only a kick passes the gate before `login`.
+    #[test]
+    fn only_disconnect_reaches_a_client_before_login() {
+        let kick = encode_body(&Disconnect {
+            reason: Component::text("bye"),
+        });
+        let chat = encode_body(
+            &soulshale_protocol::packets::play::clientbound::SystemChat {
+                content: Component::text("hi"),
+                overlay: false,
+            },
+        );
+        assert!(crate::net_sink::passes_gate(false, &kick));
+        assert!(!crate::net_sink::passes_gate(false, &chat));
+        assert!(crate::net_sink::passes_gate(true, &chat));
+        assert!(crate::net_sink::passes_gate(true, &kick));
     }
 }

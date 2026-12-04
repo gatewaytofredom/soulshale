@@ -19,6 +19,7 @@ pub mod encode;
 pub mod item_use;
 pub mod items;
 pub mod join;
+pub mod language;
 pub mod movement;
 pub mod play;
 pub mod sink;
@@ -244,11 +245,11 @@ pub fn dimensions(pose: Pose) -> Dimensions {
     Dimensions { width, height }
 }
 
-/// `LivingEntity.getDimensions`: the pose's size scaled by `minecraft:scale` (sleeping keeps
-/// its own).
+/// `LivingEntity.getDimensions`: the pose's size scaled by `minecraft:scale` (sleeping and
+/// dying are fixed).
 pub fn scaled_dimensions(pose: Pose, scale: f64) -> Dimensions {
     let d = dimensions(pose);
-    if scale == 1.0 || pose == Pose::Sleeping {
+    if matches!(pose, Pose::Sleeping | Pose::Dying) {
         return d;
     }
     #[allow(
@@ -261,6 +262,39 @@ pub fn scaled_dimensions(pose: Pose, scale: f64) -> Dimensions {
         width: d.width * s,
         height: d.height * s,
     }
+}
+
+/// `Player.getEyeHeight(pose)`: the `EntityDimensions.eyeHeight` of the pose (`Avatar.POSES`)
+/// scaled by `minecraft:scale` (`scale`); sleeping and dying have fixed dimensions.
+pub fn eye_height(pose: Pose, scale: f64) -> f64 {
+    let eye: f32 = match pose {
+        Pose::Sleeping => return f64::from(0.2f32),
+        Pose::Dying => return f64::from(1.62f32),
+        Pose::Crouching => 1.27,
+        Pose::Swimming | Pose::FallFlying | Pose::SpinAttack => 0.4,
+        _ => 1.62,
+    };
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::as_conversions,
+        reason = "Java's (float) getScale()"
+    )]
+    let s = scale as f32;
+    f64::from(eye * s)
+}
+
+/// [`eye_height`] of the player `id` in its current pose and scale (0 without the entity).
+pub fn player_eye_height(
+    ents: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+) -> f64 {
+    let Some(e) = ents.store.get(id) else {
+        return 0.0;
+    };
+    let scale = ents.player(id).map_or(1.0, |p| {
+        crate::effect::attribute_map::scale_of(&p.survival.effects.modifiers)
+    });
+    eye_height(e.pose(), scale)
 }
 
 /// Fires a player event of `kind` (`soulshale_abi::event`; `entity` the player) when a plugin
@@ -285,4 +319,21 @@ pub fn player_event(
     fill(&mut event);
     hooks.event(world, &mut event);
     Some(event)
+}
+
+#[cfg(test)]
+mod eye_tests {
+    use super::*;
+
+    /// `getEyeHeight` scales with `minecraft:scale` instead of falling into a smaller pose's
+    /// eye height; sleeping and dying keep their fixed eyes (#479).
+    #[test]
+    fn eye_height_follows_pose_and_scale() {
+        assert_eq!(eye_height(Pose::Standing, 1.0), f64::from(1.62f32));
+        assert_eq!(eye_height(Pose::Standing, 0.5), f64::from(1.62f32 * 0.5));
+        assert_eq!(eye_height(Pose::Crouching, 2.0), f64::from(1.27f32 * 2.0));
+        assert_eq!(eye_height(Pose::Swimming, 0.25), f64::from(0.4f32 * 0.25));
+        assert_eq!(eye_height(Pose::Sleeping, 3.0), f64::from(0.2f32));
+        assert_eq!(eye_height(Pose::Dying, 0.5), f64::from(1.62f32));
+    }
 }
