@@ -9,7 +9,8 @@ use soulshale_command::Parsed;
 use soulshale_command::error::CommandError;
 use soulshale_game::commands::{CommandId, SoulshaleOp};
 use soulshale_plugin_host::{PluginEntry, RestartDone, manager_op};
-use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, NamedColor};
+use soulshale_protocol::text::style;
+use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
 
 use super::source::CommandSource;
 use crate::global::Global;
@@ -24,12 +25,8 @@ fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
         .fallback(fallback)
 }
 
-fn colored(c: Component, color: NamedColor) -> Component {
-    c.color(Color::Named(color))
-}
-
 fn value(text: impl Into<String>) -> Arg {
-    Arg::Component(Box::new(colored(Component::text(text), NamedColor::Aqua)))
+    Arg::Component(Box::new(style::value(text)))
 }
 
 fn err(key: &str, fallback: &str, args: Vec<Arg>) -> CommandError {
@@ -48,7 +45,7 @@ pub(crate) fn run(
 ) -> Result<i32, CommandError> {
     let name = |arg: &str| parsed.args.string(arg).map(|s| s.trim().to_owned());
     let (code, target) = match op {
-        SoulshaleOp::Plugins => return Ok(list(source, global)),
+        SoulshaleOp::Plugins => return Ok(list(source, global, super::admin_cmd::page(parsed))),
         SoulshaleOp::PluginsReload => match name("plugin") {
             Some(plugin) => (manager_op::RELOAD, plugin),
             None => return reload_all(source, global),
@@ -70,63 +67,108 @@ pub(crate) fn run(
     Ok(1)
 }
 
-/// `soulshale plugins [list]`: a line per plugin, native ones first, then the hosted ones by
-/// group; enabled ones green, the others red.
-fn list(source: &CommandSource, global: &Global) -> i32 {
+/// Plugins per page of the list.
+const PER_PAGE: usize = 10;
+
+/// `soulshale plugins [list [<page>]]`: a line per plugin, native ones first, then the hosted
+/// ones by group, each with version and state.
+fn list(source: &CommandSource, global: &Global, page: usize) -> i32 {
     let entries = global.plugins.list();
-    for line in list_lines(&entries, global.plugins.plugin_manager().is_some()) {
+    for line in list_lines(&entries, global.plugins.plugin_manager().is_some(), page) {
         source.send_system(global, line);
     }
     i32::try_from(entries.len()).unwrap_or(i32::MAX)
 }
 
-fn list_lines(entries: &[PluginEntry], managed: bool) -> Vec<Component> {
+fn list_lines(entries: &[PluginEntry], managed: bool, page: usize) -> Vec<Component> {
     let mut sorted: Vec<&PluginEntry> = entries.iter().collect();
     sorted.sort_by_key(|e| (e.group.clone(), e.name.to_lowercase()));
-    let mut lines = vec![colored(
+    let (shown, page, pages) = style::page(&sorted, page, PER_PAGE);
+    let mut lines = vec![style::header_page(
         t(
             "list",
-            "Plugins (%s):",
-            vec![value(entries.len().to_string())],
+            "Plugins: %s",
+            vec![Arg::String(entries.len().to_string())],
         ),
-        NamedColor::Gold,
+        page,
+        pages,
     )];
-    for entry in sorted {
-        let (state, color) = if entry.enabled {
-            (t("enabled", "enabled", vec![]), NamedColor::Green)
+    if entries.is_empty() {
+        lines.push(style::text(t(
+            "list.none",
+            "No plugins are installed",
+            vec![],
+        )));
+    }
+    for entry in shown {
+        let state = if entry.enabled {
+            style::success(t("enabled", "enabled", vec![]))
         } else {
-            (t("disabled", "disabled", vec![]), NamedColor::Red)
+            style::error(t("disabled", "disabled", vec![]))
         };
+        let mut hover = entry.name.clone();
+        if !entry.description.is_empty() {
+            hover.push('\n');
+            hover.push_str(&entry.description);
+        }
+        if !entry.authors.is_empty() {
+            hover.push_str("\nBy ");
+            hover.push_str(&entry.authors.join(", "));
+        }
+        if !entry.reason.is_empty() {
+            hover.push_str("\nDisabled: ");
+            hover.push_str(&entry.reason);
+        }
         lines.push(
-            Component::text(" - ")
-                .append(colored(Component::text(entry.name.clone()), color))
-                .append(colored(
-                    Component::text(format!(" {} ", entry.version)),
-                    NamedColor::Gray,
-                ))
-                .append(colored(state, color))
-                .append(colored(
-                    Component::text(format!(
-                        " ({})",
-                        entry.group.as_deref().unwrap_or("Soulshale")
+            style::item(
+                style::name(entry.name.clone())
+                    .append(Component::text(" "))
+                    .append(style::value(entry.version.clone()))
+                    .append(style::separator())
+                    .append(state)
+                    .append(style::separator())
+                    .append(style::colored(
+                        entry.group.as_deref().unwrap_or("Soulshale"),
+                        style::TEXT,
                     )),
-                    NamedColor::DarkGray,
-                )),
+            )
+            .hover(HoverEvent::ShowText(Component::text(hover))),
         );
     }
+    lines.extend(style::pager("/soulshale plugins list", page, pages));
     if managed {
-        let command = "/soulshale plugins reload";
-        lines.push(colored(
-            t(
-                "hint",
-                "%s loads all Java plugins anew; enable, disable, reload or load one with /soulshale plugins <action> <plugin>",
-                vec![Arg::Component(Box::new(
-                    colored(Component::text(command), NamedColor::Aqua)
-                        .click(ClickEvent::SuggestCommand(command.to_owned())),
-                ))],
-            ),
-            NamedColor::Gray,
-        ));
+        let button = |label: &str, command: &str, what: &str| {
+            style::button(
+                Component::text(label),
+                Component::text(format!("{command}\n{what}")),
+                ClickEvent::SuggestCommand(format!("{command} ")),
+            )
+        };
+        lines.push(
+            button(
+                "Reload all",
+                "/soulshale plugins reload",
+                "Loads all Java plugins anew",
+            )
+            .append(Component::text(" "))
+            .append(button(
+                "Enable",
+                "/soulshale plugins enable",
+                "Enables a plugin",
+            ))
+            .append(Component::text(" "))
+            .append(button(
+                "Disable",
+                "/soulshale plugins disable",
+                "Disables a plugin",
+            ))
+            .append(Component::text(" "))
+            .append(button(
+                "Load",
+                "/soulshale plugins load",
+                "Loads a new jar from plugins/",
+            )),
+        );
     }
     lines
 }
@@ -149,10 +191,7 @@ fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandErr
     handle.run_global(move |server: &mut Server| {
         source.send_system(
             &source.global,
-            colored(
-                t("reloading", "Reloading all Java plugins...", vec![]),
-                NamedColor::Gray,
-            ),
+            style::text(t("reloading", "Reloading all Java plugins...", vec![])),
         );
         let to = source.clone();
         let reply: Reply = Box::new(move |global, lines| {
@@ -178,14 +217,19 @@ fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandErr
 pub(crate) fn reload_summary(done: &RestartDone, entries: &[PluginEntry]) -> Vec<Component> {
     let seconds = format!("{:.1}", done.elapsed.as_secs_f64());
     if let Err(e) = &done.result {
-        return vec![colored(
-            t(
+        return vec![
+            style::error(t(
                 "reload_broken",
-                "Reloading the Java plugins failed after %s s: %s. They stay off until the next reload or restart; see the server log",
-                vec![value(seconds), Arg::String(e.clone())],
-            ),
-            NamedColor::Red,
-        )];
+                "Reloading the Java plugins failed after %s s:",
+                vec![value(seconds)],
+            )),
+            style::item(style::value(e.clone())),
+            style::text(t(
+                "reload_broken.hint",
+                "They stay off until the next reload or restart",
+                vec![],
+            )),
+        ];
     }
     let hosted: Vec<&PluginEntry> = entries.iter().filter(|e| e.group.is_some()).collect();
     let off: Vec<&str> = hosted
@@ -193,26 +237,20 @@ pub(crate) fn reload_summary(done: &RestartDone, entries: &[PluginEntry]) -> Vec
         .filter(|e| !e.enabled)
         .map(|e| e.name.as_str())
         .collect();
-    let mut lines = vec![colored(
-        t(
-            "reloaded",
-            "Reloaded %s Java plugins in %s s",
-            vec![
-                value((hosted.len() - off.len()).to_string()),
-                value(seconds),
-            ],
-        ),
-        NamedColor::Green,
-    )];
+    let mut lines = vec![style::success(t(
+        "reloaded",
+        "Reloaded %s Java plugins in %s s",
+        vec![
+            value((hosted.len() - off.len()).to_string()),
+            value(seconds),
+        ],
+    ))];
     if !off.is_empty() {
-        lines.push(colored(
-            t(
-                "reloaded_off",
-                "Not running: %s (disabled or failed; see the server log)",
-                vec![Arg::String(off.join(", "))],
-            ),
-            NamedColor::Red,
+        lines.push(style::hover(
+            style::error(t("reloaded_off", "Not running:", vec![])),
+            Component::text("Disabled or failed; see the server log"),
         ));
+        lines.extend(off.iter().map(|name| style::item(style::name(*name))));
     }
     lines
 }
@@ -278,7 +316,8 @@ mod tests {
             lines,
             [
                 "Reloaded 1 Java plugins in 2.3 s",
-                "Not running: Broken (disabled or failed; see the server log)",
+                "Not running:",
+                " • Broken",
             ]
         );
     }

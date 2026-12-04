@@ -351,3 +351,41 @@ mod tests {
         assert_eq!(bomb(5, 2, "a").to_string_in(&|_| None), "a".repeat(32));
     }
 }
+
+#[cfg(test)]
+mod string_tests {
+    use super::super::{Arg, Component};
+
+    #[test]
+    fn fills_templates_like_vanilla() {
+        let lang = |key: &str| match key {
+            "commands.list.players" => {
+                Some("There are %s of a max of %s players online: %s".to_owned())
+            }
+            "swap" => Some("%2$s then %1$s, 100%%".to_owned()),
+            "bad" => Some("%d".to_owned()),
+            _ => None,
+        };
+        let list = Component::translatable_args(
+            "commands.list.players",
+            vec![Arg::Int(0), Arg::Int(20), Arg::String(String::new())],
+        );
+        assert_eq!(
+            list.to_string_in(&lang),
+            "There are 0 of a max of 20 players online: "
+        );
+        let swap = Component::translatable_args(
+            "swap",
+            vec![Arg::String("a".into()), Arg::String("b".into())],
+        );
+        assert_eq!(swap.to_string_in(&lang), "b then a, 100%");
+        assert_eq!(
+            Component::translatable("bad", vec![]).to_string_in(&lang),
+            "%d"
+        );
+        assert_eq!(
+            Component::translatable("missing", vec![]).to_string_in(&lang),
+            "missing"
+        );
+    }
+}

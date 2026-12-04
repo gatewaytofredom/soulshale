@@ -109,6 +109,12 @@ pub mod suggest {
     pub const PLUGINS: &str = "plugins";
     /// Plugin files in the plugins folder that are not loaded (`/soulshale plugins load`).
     pub const PLUGIN_FILES: &str = "plugin.files";
+    /// Common durations in seconds (`/soulshale profile`, `/soulshale restart`).
+    pub const SOULSHALE_SECONDS: &str = "soulshale.seconds";
+    /// Common radii in blocks (`/soulshale pregen <world> <radius>`).
+    pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
+    /// The actions of `/soulshale replay`.
+    pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
 }
 
 /// Which advancements `/advancement grant|revoke` changes (`AdvancementCommands.Mode`).
@@ -535,7 +541,7 @@ pub enum WaypointOp {
 /// The subcommands of Soulshale's own `soulshale` (`soul`) command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SoulshaleOp {
-    /// `soulshale`: the subcommands the source may use.
+    /// `soulshale [help [<page>]]`: the subcommands the source may use, in pages.
     Help,
     /// `soulshale version`.
     Version,
@@ -597,7 +603,7 @@ pub enum SoulshaleOp {
     BackupList,
     /// `soulshale save [status]`: what the worlds still have to write.
     SaveStatus,
-    /// `soulshale players`.
+    /// `soulshale players [<page>]`.
     Players,
     /// `soulshale ping [<player>]`.
     Ping,

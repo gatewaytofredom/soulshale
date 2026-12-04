@@ -37,6 +37,8 @@ mod scores;
 mod select;
 mod slot_source;
 mod soulshale_cmd;
+mod soulshale_debug;
+mod soulshale_help;
 pub(crate) mod sound;
 mod source;
 mod survival;
@@ -556,6 +558,16 @@ pub(crate) fn permissions_changed(global: &Global, uuid: u128) {
 /// that suggests the command again (`Commands.performCommand`). With
 /// `commands.joined-parse-error` both go out as one message.
 fn send_error(source: &CommandSource, global: &Global, error: &CommandError, command: &str) {
+    send_vanilla_error(source, global, error, command);
+    soulshale_help::send_usage_hint(source, global, command);
+}
+
+fn send_vanilla_error(
+    source: &CommandSource,
+    global: &Global,
+    error: &CommandError,
+    command: &str,
+) {
     let Some(context) = error.context() else {
         source.send_failure(global, error_message(error));
         return;
