@@ -199,16 +199,6 @@ These apply to the whole server.
 | `query-bind` | security | yes | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | Address Query listens on. Vanilla listens on `server-ip`; Soulshale listens on the loopback interface unless this is changed (set `0.0.0.0` for public server lists). Empty = `server-ip` like Vanilla. Environment: `SOULSHALE_ADMIN__QUERY_BIND`. |
 | `query-max-packets-per-second` | security | yes | `20` | `20` | `20` | `20` | `20` | `20` | Query packets answered per IP address and second; more are dropped (Vanilla: no limit). Keeps the UDP listener from being used for reflection. Integer from 1 to 10000. Environment: `SOULSHALE_ADMIN__QUERY_MAX_PACKETS_PER_SECOND`. |
 
-#### `[dashboard]`
-
-| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
-|---|---|---|---|---|---|---|---|---|---|
-| `enabled` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Turns the dashboard and its recording on. Environment: `SOULSHALE_DASHBOARD__ENABLED`. |
-| `bind` | security | yes | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | `"127.0.0.1:8090"` | Address and port the dashboard's web page listens on. Only the local machine can open it unless this is changed (e.g. `0.0.0.0:8090`); any other address needs a `password`. Environment: `SOULSHALE_DASHBOARD__BIND`. |
-| `password` | security | yes | `""` | `""` | `""` | `""` | `""` | `""` | Password of the web page (HTTP basic authentication, any user name). Empty = no password, accepted only when `bind` is a loopback address. Environment: `SOULSHALE_DASHBOARD__PASSWORD`. |
-| `data-dir` | setting | yes | `"dashboard"` | `"dashboard"` | `"dashboard"` | `"dashboard"` | `"dashboard"` | `"dashboard"` | Folder of the recorded data, relative to the server folder (or absolute). Environment: `SOULSHALE_DASHBOARD__DATA_DIR`. |
-| `retention-days` | setting | yes | `30` | `30` | `30` | `30` | `30` | `30` | Days the recorded data is kept. Integer from 1 to 3650. Environment: `SOULSHALE_DASHBOARD__RETENTION_DAYS`. |
-
 #### `[commands]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

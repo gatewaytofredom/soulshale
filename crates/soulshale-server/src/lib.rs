@@ -18,7 +18,6 @@ mod clock;
 mod command_state;
 mod commands;
 pub mod compute;
-mod dashboard;
 mod diagnostics;
 mod dimensions;
 pub mod eula;
