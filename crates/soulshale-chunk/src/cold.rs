@@ -69,6 +69,13 @@ thread_local! {
         const { RefCell::new(None) };
 }
 
+/// Frees this thread's zstd contexts; the next packing or unpacking makes them again. For idle
+/// points, when the server hands memory back.
+pub fn release_thread_contexts() {
+    let _ = ZSTD_PACK.try_with(|context| context.try_borrow_mut().map(|mut c| *c = None));
+    let _ = ZSTD_UNPACK.try_with(|context| context.try_borrow_mut().map(|mut c| *c = None));
+}
+
 #[allow(
     clippy::expect_used,
     reason = "packs this process's own chunk in memory: zstd fails only when allocation fails"

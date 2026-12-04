@@ -1,6 +1,6 @@
-//! What the chunks do while no job is in flight: free the job buffers (#291) and move the data
-//! of the loaded chunks into fresh memory once many chunks unloaded (#508); and unloading a
-//! chunk early on a plugin's request.
+//! What the chunks do while no job is in flight: free the job buffers (#291), pack the blocks of
+//! chunks left below full (#591) and move the data of the loaded chunks into fresh memory once
+//! many chunks unloaded (#508); and unloading a chunk early on a plugin's request.
 
 use std::sync::Arc;
 
@@ -17,6 +17,10 @@ const IDLE_TRIM_TICKS: u64 = 30 * 20;
 /// millisecond however many chunks are loaded.
 const COMPACT_PER_TICK: usize = 32;
 
+/// Chunks below full whose dense blocks are packed per tick: packing a chunk builds the
+/// palettes of all its sections, so a few per tick keep the round well under a millisecond.
+const PACK_PER_TICK: usize = 4;
+
 /// The idle state of a world's chunks.
 #[derive(Debug, Default)]
 pub(super) struct Idle {
@@ -28,6 +32,8 @@ pub(super) struct Idle {
     pub(super) unloaded: usize,
     /// Chunks the running compaction round has still to copy.
     queue: Vec<ChunkPos>,
+    /// Chunks below full whose dense blocks the running round has still to pack.
+    pack: Vec<ChunkPos>,
 }
 
 impl Chunks {
@@ -73,6 +79,16 @@ impl Chunks {
             return;
         }
         if !self.idle.trimmed || idle.is_multiple_of(IDLE_TRIM_TICKS) {
+            if !self.idle.trimmed {
+                self.idle.pack.extend(
+                    self.holders
+                        .iter()
+                        .filter(|(_, holder)| {
+                            matches!(&holder.chunk, Slot::Live(chunk) if chunk.chunk.is_dense())
+                        })
+                        .map(|(pos, _)| *pos),
+                );
+            }
             self.idle.trimmed = true;
             self.slots.generator.trim_idle();
             self.slots.light.release_memory();
@@ -81,7 +97,38 @@ impl Chunks {
                 self.idle.queue.extend(self.holders.keys().copied());
             }
         }
+        self.pack_some();
         self.compact_some();
+    }
+
+    /// Packs the dense blocks of the next [`PACK_PER_TICK`] chunks of the running round:
+    /// chunks waiting below full for their neighbours (the edge of the generated area) keep
+    /// a dense array per section (8 KiB) until generation goes on, which may be never. Packed,
+    /// the next generation step runs on their paletted sections, as for chunks from storage.
+    /// When the round ends, the arrays the chunks handed back to the generator's pool are freed.
+    fn pack_some(&mut self) {
+        if self.idle.pack.is_empty() {
+            return;
+        }
+        let at = self.idle.pack.len().saturating_sub(PACK_PER_TICK);
+        let batch: Vec<ChunkPos> = self.idle.pack.drain(at..).collect();
+        let holders = self.holders.map_mut();
+        for pos in batch {
+            let Some(holder) = holders.get_mut(&pos) else {
+                continue;
+            };
+            if holder.busy {
+                continue;
+            }
+            if let Slot::Live(chunk) = &mut holder.chunk
+                && let Some(chunk) = Arc::get_mut(chunk)
+            {
+                chunk.chunk.pack_blocks();
+            }
+        }
+        if self.idle.pack.is_empty() {
+            self.slots.generator.trim_idle();
+        }
     }
 
     /// Compacts the next [`COMPACT_PER_TICK`] chunks of the running round. Chunks a job or a

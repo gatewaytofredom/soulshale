@@ -19,7 +19,7 @@
 //! Only *when* work runs changes, never its result: the `vanilla` profile stays exact.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Below this many cores, background work runs only in the tick's spare time.
@@ -245,6 +245,7 @@ impl Budget {
             && let Some(release) = self.thread_release.get()
         {
             RELEASED_ROUND.set(self.release_round.load(Ordering::Relaxed));
+            release_thread_caches();
             release();
         }
     }
@@ -551,4 +552,37 @@ mod cgroup {
             (limit < 1 << 60).then_some(limit)
         })
     }
+}
+
+/// Frees what the calling thread keeps for compression (packet, cold chunk and storage
+/// contexts, a few hundred KiB to a few MiB each); the next use makes them again, which costs
+/// far less than the work it serves. Runs with every per-thread release
+/// ([`Budget::release_thread_memory`]).
+pub(crate) fn release_thread_caches() {
+    soulshale_protocol::compress::release_thread_compressors();
+    soulshale_chunk::cold::release_thread_contexts();
+    soulshale_storage::compression::release_thread_contexts();
+}
+
+/// Has the storage IO threads and the file writer thread hand back what they keep with every
+/// [`Budget::release_memory`] ([`Budget::release_thread_memory`]).
+pub(crate) fn hook_storage_threads(
+    budget: &Arc<Budget>,
+    io: &soulshale_storage::service::IoPool,
+    writer: &soulshale_storage::writer::FileWriter,
+) {
+    let Some(release) = budget.thread_release() else {
+        return;
+    };
+    let hook = Arc::clone(budget);
+    io.set_idle_hook(Box::new(move || hook.release_thread_memory()));
+    let wake = io.clone();
+    budget.add_idle_waker(Box::new(move || wake.wake_idle()));
+    let writer = writer.clone();
+    budget.add_idle_waker(Box::new(move || {
+        writer.submit(move || {
+            release_thread_caches();
+            release();
+        });
+    }));
 }
