@@ -52,7 +52,6 @@
 "crates/soulshale-multiversion/src/step.rs" = 2617
 "crates/soulshale-plugin-host/src/api.rs" = 3539
 "crates/soulshale-plugin-host/src/lib.rs" = 2491
-"crates/soulshale-plugin/src/server.rs" = 1701
 "crates/soulshale-protocol/src/components.rs" = 1615
 "crates/soulshale-protocol/src/components_nbt.rs" = 1971
 "crates/soulshale-protocol/src/packets/play/world.rs" = 1532
@@ -1834,64 +1833,6 @@
 [lints."crates/soulshale-plugin-host/tests/packet_plugin.rs"]
 "clippy::too_many_lines" = 1
 
-[lints."crates/soulshale-plugin/src/command.rs"]
-"clippy::cast_ptr_alignment" = 1
-
-[lints."crates/soulshale-plugin/src/events.rs"]
-"clippy::cast_ptr_alignment" = 1
-
-[lints."crates/soulshale-plugin/src/ffi.rs"]
-"clippy::borrow_as_ptr" = 2
-
-[lints."crates/soulshale-plugin/src/game.rs"]
-"clippy::cast_ptr_alignment" = 1
-
-[lints."crates/soulshale-plugin/src/generator.rs"]
-"clippy::cast_possible_wrap" = 1
-"clippy::cast_ptr_alignment" = 1
-"clippy::redundant_closure_for_method_calls" = 1
-
-[lints."crates/soulshale-plugin/src/packet.rs"]
-"clippy::assert_is_empty" = 1
-"clippy::borrow_as_ptr" = 5
-"clippy::doc_markdown" = 8
-"clippy::needless_pass_by_value" = 1
-"clippy::return_self_not_must_use" = 5
-
-[lints."crates/soulshale-plugin/src/registrar.rs"]
-"clippy::borrow_as_ptr" = 4
-"clippy::cast_ptr_alignment" = 19
-"clippy::missing_fields_in_debug" = 1
-
-[lints."crates/soulshale-plugin/src/server.rs"]
-"clippy::borrow_as_ptr" = 35
-"clippy::unused_self" = 1
-
-[lints."crates/soulshale-plugin/src/server/v16.rs"]
-"clippy::borrow_as_ptr" = 20
-
-[lints."crates/soulshale-plugin/src/server/v18.rs"]
-"clippy::borrow_as_ptr" = 6
-
-[lints."crates/soulshale-plugin/src/server/v26.rs"]
-"clippy::borrow_as_ptr" = 3
-"clippy::struct_excessive_bools" = 1
-
-[lints."crates/soulshale-plugin/src/server/v27.rs"]
-"clippy::borrow_as_ptr" = 3
-
-[lints."crates/soulshale-plugin/src/server/v28.rs"]
-"clippy::borrow_as_ptr" = 11
-"clippy::items_after_statements" = 3
-"clippy::return_self_not_must_use" = 2
-"clippy::struct_excessive_bools" = 3
-
-[lints."crates/soulshale-plugin/src/server/v30.rs"]
-"clippy::float_cmp" = 1
-
-[lints."crates/soulshale-plugin/src/types.rs"]
-"clippy::format_push_string" = 1
-
 [lints."crates/soulshale-protocol/src/client.rs"]
 "clippy::default_trait_access" = 1
 "clippy::semicolon_if_nothing_returned" = 1
@@ -3292,14 +3233,6 @@
 
 [lints."crates/soulshale/src/terminal.rs"]
 "clippy::borrow_as_ptr" = 1
-
-[lints."examples/anticheat-plugin/src/lib.rs"]
-"clippy::assigning_clones" = 1
-"clippy::redundant_closure_for_method_calls" = 2
-
-[lints."examples/hello-plugin/src/lib.rs"]
-"clippy::cast_possible_truncation" = 4
-"clippy::too_many_lines" = 1
 
 [lints."tools/loadbot/src/bot.rs"]
 "clippy::cast_possible_truncation" = 21

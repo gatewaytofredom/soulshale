@@ -1,4 +1,4 @@
-//! Builds the anti-cheat example plugin (`examples/anticheat-plugin`) as a real `cdylib` and
+//! Builds the 1.x anti-cheat test plugin (`crates/soulshale-plugin-host/tests/v1/anticheat`) as a real `cdylib` and
 //! drives the anti-cheat interface of ABI 1.28 through the C ABI: transactions put around a
 //! knockback for the pushed player only and answered through the packet tap (and never seen
 //! by anyone else), the timer check on movement packets as they arrive, a ground claim in the
@@ -205,7 +205,7 @@ fn build_example() -> PathBuf {
             "build",
             "-q",
             "-p",
-            "soulshale-example-anticheat",
+            "soulshale-v1-anticheat",
             "--target-dir",
         ])
         .arg(&target)
@@ -214,7 +214,7 @@ fn build_example() -> PathBuf {
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("soulshale_example_anticheat"))
+        .join(loader::library_file("soulshale_v1_anticheat"))
 }
 
 fn peer(player: u128) -> Peer {
@@ -278,7 +278,9 @@ fn anticheat_plugin_uses_transactions_and_the_servers_physics() {
     std::fs::create_dir_all(&package).unwrap();
     for file in ["plugin.toml", "config.toml"] {
         std::fs::copy(
-            root().join("examples/anticheat-plugin").join(file),
+            root()
+                .join("crates/soulshale-plugin-host/tests/v1/anticheat")
+                .join(file),
             package.join(file),
         )
         .unwrap();

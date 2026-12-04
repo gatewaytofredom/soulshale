@@ -1,0 +1,39 @@
+# Commands and permissions
+
+[Plugin development](plugins.md) › Commands and permissions
+
+Commands are Brigadier trees: literal words and typed arguments, each node with optional
+requirements, an action and suggestions. They run on the owner of their sender.
+
+```rust
+load.command(
+    Command::<Self>::literal("warp")
+        .requires("warps.use")
+        .then(
+            Command::<Self>::argument("name", ArgType::Word)
+                .suggests(|this, _ctx, _req| Ok(this.warps.keys().cloned().collect()))
+                .executes(|this, ctx, inv| {
+                    let to = this.warps.get(inv.string("name").unwrap_or_default());
+                    // ...
+                    Ok(1)
+                }),
+        ),
+)?;
+```
+
+- Callbacks that use the plugin's state name the plugin type on their node
+  (`Command::<Self>::literal`), so the compiler knows what `this` is.
+- `executes` returns the command's result; an error's message is sent to the sender.
+- Arguments: `inv.string`, `int`, `float`, `bool`, `players`, `entities`, `block_pos`, `vec3`;
+  `inv.sender()` tells who runs it (console, player, command block, entity), `inv.player()`
+  fails for anything but a player.
+- `requires_level(2)` asks for an operator level, `requires("node")` for a permission node.
+- `soulshale_plugin::run_console("say hi")` runs any command as the console.
+
+## Permissions
+
+`load.permission("myplugin.use", PermissionDefault::True)` registers a node with its default
+(`False`, `True`, `Op`, `NotOp`). `Player::has_permission(node)` checks it; a permission plugin
+answers checks as the server's permission provider ([Providers](plugins-providers.md)). After a
+player's permissions change, `soulshale_plugin::update(player)` sends the player its command
+tree again.

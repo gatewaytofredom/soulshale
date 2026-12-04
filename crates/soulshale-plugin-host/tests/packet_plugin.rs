@@ -1,4 +1,4 @@
-//! Builds the packet example plugin (`examples/packet-plugin`) as a real `cdylib` and drives
+//! Builds the 1.x packet test plugin (`crates/soulshale-plugin-host/tests/v1/packet`) as a real `cdylib` and drives
 //! its packet listeners through the C ABI and the packet tap, the way the network layer does:
 //! the bit mask follows the listeners (also added and removed at run time), a listener per
 //! receiver copies the packet for that receiver only, a listener per broadcast runs once and
@@ -146,20 +146,14 @@ fn build_example() -> PathBuf {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root())
-        .args([
-            "build",
-            "-q",
-            "-p",
-            "soulshale-example-packets",
-            "--target-dir",
-        ])
+        .args(["build", "-q", "-p", "soulshale-v1-packets", "--target-dir"])
         .arg(&target)
         .status()
         .expect("run cargo");
     assert!(status.success(), "building the example plugin failed");
     target
         .join("debug")
-        .join(loader::library_file("soulshale_example_packets"))
+        .join(loader::library_file("soulshale_v1_packets"))
 }
 
 fn decode<P: Packet>(body: &[u8]) -> P {
@@ -202,15 +196,17 @@ fn packet_plugin_listens_rewrites_and_cancels() {
     let package = dir.join("plugins/packets");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::copy(
-        root().join("examples/packet-plugin/plugin.toml"),
+        root().join("crates/soulshale-plugin-host/tests/v1/packet/plugin.toml"),
         package.join("plugin.toml"),
     )
     .unwrap();
     std::fs::copy(&library, package.join(library.file_name().unwrap())).unwrap();
-    let config = std::fs::read_to_string(root().join("examples/packet-plugin/config.toml"))
-        .unwrap()
-        .replace("prefix = \"\"", "prefix = \"[Server] \"")
-        .replace("read-only = false", "read-only = true");
+    let config = std::fs::read_to_string(
+        root().join("crates/soulshale-plugin-host/tests/v1/packet/config.toml"),
+    )
+    .unwrap()
+    .replace("prefix = \"\"", "prefix = \"[Server] \"")
+    .replace("read-only = false", "read-only = true");
     std::fs::write(package.join("config.toml"), config).unwrap();
 
     let host = PluginHost::load(

@@ -1,7 +1,7 @@
-//! Plugin SDK: a safe Rust API over the Soulshale plugin C ABI.
+//! Plugin SDK for Soulshale: a safe Rust API over the plugin C ABI 2.
 //!
 //! A plugin is a `cdylib` with a `plugin.toml` next to it. Its main type implements [`Plugin`]
-//! and is exported with [`export_plugin!`]:
+//! (or [`ConcurrentPlugin`]) and is exported with [`export_plugin!`]:
 //!
 //! ```no_run
 //! use soulshale_plugin::prelude::*;
@@ -9,16 +9,14 @@
 //! struct Hello;
 //!
 //! impl Plugin for Hello {
-//!     fn load(registrar: &mut Registrar<Self>) -> Result<Self, Error> {
-//!         registrar.on_join(priority::NORMAL, |_, ctx, event| {
-//!             let _ = ctx.server().send_message(event.player(), format!("Welcome, {}!", event.name()));
-//!         });
-//!         registrar.command(
-//!             Command::literal("hello").executes(|_, ctx, invocation| {
-//!                 invocation.reply(ctx, "Hello!");
-//!                 Ok(1)
-//!             }),
-//!         );
+//!     fn load(load: &mut Load<Self>) -> Result<Self> {
+//!         load.on::<event::PlayerJoin>().handle(|_, _ctx, e| {
+//!             Player::new(e.player()).send(text!("<gold>Welcome, {}!", e.name()))
+//!         })?;
+//!         load.command(Command::literal("hello").executes(|_, _ctx, inv| {
+//!             inv.reply(&Text::plain("Hello!"))?;
+//!             Ok(1)
+//!         }))?;
 //!         Ok(Hello)
 //!     }
 //! }
@@ -28,144 +26,185 @@
 //!
 //! # Model
 //!
-//! - **Lifecycle**: [`Plugin::load`] registers events, commands and providers (registries are
-//!   writable only there); [`Plugin::enable`] runs when the worlds exist, [`Plugin::disable`]
-//!   at shutdown. Plugins are never unloaded; in development mode a reload loads the new build
-//!   next to the old one and moves the state with [`Plugin::save_state`] and
-//!   [`Plugin::restore_state`].
-//! - **Threads**: there is no main thread. Event handlers and commands run on the thread that
-//!   owns the player or world (one per dimension when dimensions tick in parallel). By default
-//!   (`threading = "serialized"` in `plugin.toml`) the host never calls a plugin on two threads
-//!   at once. Work on another owner is scheduled there with [`Server::schedule`]; slow work
-//!   (I/O) runs in [`Server::run_async`].
-//! - **Contexts**: a handler gets a [`Ctx`] that is valid only during the call. World access
-//!   (blocks, positions) goes through it and only works on the owner of that world; everything
-//!   else is on [`Server`], which may be used from any thread and kept.
-//! - **Panics** are contained: every entry point catches them. A plugin that panics in a handler
-//!   is disabled and the server keeps running; a panicking provider stops the server in order.
-//!   Plugins must be built with `panic = "unwind"` (the default); the host refuses others.
-//! - **Identity**: players and entities are identified by [`Uuid`], worlds by [`World`],
-//!   blocks by their state text (`minecraft:oak_log[axis=y]`), never by numeric protocol ids,
-//!   so plugins keep working across Minecraft updates. Providers are the exception: they work
-//!   with numeric block state ids resolved through [`Server::block_state_id`].
-//! - **Packets**: [`packet`] lets a plugin observe, cancel, rewrite and send packets, as raw
-//!   bodies or, with the feature `packets`, as the typed packets of `soulshale-protocol`.
+//! - **Lifecycle**: [`Plugin::load`] registers handlers, commands and providers (most
+//!   registrations work only there); [`Plugin::enable`] runs once the worlds exist,
+//!   [`Plugin::disable`] at shutdown. In development mode a reload loads the new build next to
+//!   the old one and moves the state with [`Plugin::save_state`] and [`Plugin::restore_state`].
+//! - **Owners, no main thread**: handlers run on the owner of their subject (the world of a
+//!   player, block or entity); their [`Ctx`] owns that subject. State of another owner is
+//!   reached by scheduling a task there ([`scheduler::run_on`]). `enable` runs on the global
+//!   owner, which owns no world.
+//! - **Threading**: a [`Plugin`] (`threading = "serialized"`) is never called on two threads at
+//!   once and its handlers get `&mut Self`; a [`ConcurrentPlugin`]
+//!   (`threading = "concurrent"`) is called from every owner at once and its handlers get
+//!   `&Self` (state in atomics, locks or [`OwnerLocal`]).
+//! - **Values**: players and entities are [`Uuid`]s, worlds [`World`] handles, types of
+//!   blocks, items and entities [`Key`]s, item stacks [`ItemStack`] handles; text is [`Text`].
+//! - **Errors**: calls return [`Result`]; a failed host call carries the host's message.
+//!   Handlers return `Result` too: an error is logged under the plugin's name, a panic
+//!   disables the plugin.
+//! - **Everything else**: [`raw`] has one function per function of the ABI.
 
 mod command;
-mod events;
-mod ffi;
-mod game;
-mod generator;
-pub mod packet;
-mod registrar;
-mod server;
-mod types;
+mod ctx;
+mod data;
+mod entity;
+mod entry;
+mod error;
+pub mod event;
+mod item;
+mod key;
+mod load;
+pub mod network;
+mod owner_local;
+mod player;
+pub mod raw;
+pub mod scheduler;
+pub mod server;
+pub mod slots;
+mod text;
+mod value;
+mod world;
 
-pub use command::{ArgType, Command, Invocation, Sender, SuggestRequest};
-pub use events::{
-    AdvancementDone, BlockChange, CustomEvent, EntityDamage, EntityDeath, GameModeChange, Interact,
-    Login, LoginReason, PlayerDeath, PlayerJoin, PlayerLeave, PlayerText, PlayerWorld,
-    PlayersMoved, PluginMessage,
+pub use command::{ArgType, Command, Invocation, Sender, SuggestRequest, run_console, update};
+pub use ctx::{Ctx, Owner};
+pub use data::{
+    Config, block_type, data_dir, find_service, in_tag, item_type, plugins, provide_service,
+    registry_entries, registry_entry, registry_tags, server_rule, tag_entries, withdraw_service,
 };
-pub use game::{ChunkPopulator, GameEvent, Goal, GoalAction, GoalMob};
-pub use generator::{
-    ChunkBlocks, ChunkGenerator, ChunkGeneratorProvider, GenSteps, Steps, WorldInfo,
-};
-pub use registrar::{Permission, PermissionDefault, Registrar};
-pub use server::{
-    Aabb, Batch, BossBar, BoxCheck, ChunkSection, ChunkSnapshot, ClientInfo, Collided, Ctx,
-    Edition, Environment, Input, InputMode, Npc, Owner, PlayerDetails, PlayerState, RayHit, Server,
-    TaskId, Transaction, TransactionHandler, WorldBorder, WorldCreator, WorldDetails,
-};
-pub use soulshale_abi as abi;
-pub use soulshale_abi::priority;
+pub use entity::{EntityMut, Goal};
+pub use entry::{Concurrent, Mode, Serialized};
+pub use error::{Error, ErrorCode, Result};
+pub use event::{Event, EventKind, ItemRef};
+pub use item::ItemStack;
+pub use key::Key;
+pub use load::{Load, On, PermissionDefault, Priority, Subscription};
+pub use owner_local::OwnerLocal;
+pub use player::{Menu, Player, PlayerMut};
+pub use soulshale_abi::size_of as record_size;
+pub use soulshale_abi::v2 as abi;
+pub use soulshale_abi::v2::entities::prop;
+pub use soulshale_abi::v2::{Aabb, BlockBox, BlockPos, Location, Uuid, Vec3, WorldHandle};
 /// The protocol library behind typed packets (feature `packets`): packet types, codecs and
 /// text components of the Minecraft version this plugin is built for.
 #[cfg(feature = "packets")]
 pub use soulshale_protocol as protocol;
-pub use types::{
-    AccessList, BlockBox, BlockPos, DataValue, Effect, Error, GameMode, Hand, Location, NO_BLOCK,
-    Particle, PlayerInfo, ServerStats, SetMode, Sound, Text, Uuid, Vec3, Weather, World,
-};
+pub use text::Text;
+pub use value::Value;
+pub use world::{BlockState, World, WorldMut};
 
 /// The usual imports of a plugin.
 pub mod prelude {
     pub use crate::{
-        ArgType, BlockBox, BlockPos, Command, Ctx, DataValue, Effect, Error, GameMode, Location,
-        Owner, Particle, Permission, PermissionDefault, Plugin, Registrar, Server, SetMode, Sound,
-        Text, Uuid, Vec3, World, priority,
+        ArgType, BlockPos, Command, ConcurrentPlugin, Ctx, Error, ItemStack, Key, Load, Location,
+        Menu, Owner, PermissionDefault, Player, Plugin, Priority, Result, Text, Uuid, Value, Vec3,
+        World, WorldHandle, event, event::Event as _, prop, scheduler, text,
     };
 }
 
-/// The main type of a plugin.
+/// The main type of a serialized plugin (`threading = "serialized"`, the default): the host
+/// never calls it on two threads at once, so handlers get `&mut Self`.
 pub trait Plugin: Send + Sized + 'static {
-    /// Creates the plugin and registers its events, commands and providers. Called once per
-    /// loaded build, before the worlds exist.
-    fn load(registrar: &mut Registrar<Self>) -> Result<Self, Error>;
+    /// Whether `enable` and `disable` run on the exclusive owner (every world, nothing ticks)
+    /// instead of the global owner. Only for what needs it.
+    const EXCLUSIVE_LIFECYCLE: bool = false;
 
-    /// Starts the plugin after the worlds exist, on the server thread.
-    fn enable(&mut self, _ctx: &mut Ctx<'_>) {}
+    /// Creates the plugin and registers its handlers, commands and providers. Called once per
+    /// loaded build, before the worlds exist.
+    fn load(load: &mut Load<Self>) -> Result<Self>;
+
+    /// Starts the plugin once the worlds exist.
+    fn enable(&mut self, _ctx: &Ctx<'_>) -> Result<()> {
+        Ok(())
+    }
 
     /// Stops the plugin at shutdown or before a development reload.
-    fn disable(&mut self, _ctx: &mut Ctx<'_>) {}
+    fn disable(&mut self, _ctx: &Ctx<'_>) -> Result<()> {
+        Ok(())
+    }
 
-    /// Development reload: the state the next build takes over (any format the plugin likes).
+    /// Development reload: the state the next build takes over.
     fn save_state(&mut self) -> Vec<u8> {
         Vec::new()
     }
 
-    /// Development reload: takes over the state of the previous build, after [`Plugin::load`]
-    /// and before [`Plugin::enable`].
+    /// Development reload: takes over the previous build's state, after `load`.
     fn restore_state(&mut self, _state: &[u8]) {}
 }
 
-/// Exports a [`Plugin`] type as the library's entry point (`soulshale_plugin_abi`).
+/// The main type of a concurrent plugin (`threading = "concurrent"`): the host calls it from
+/// every owner at once, so handlers get `&Self`.
+pub trait ConcurrentPlugin: Send + Sync + Sized + 'static {
+    /// As [`Plugin::EXCLUSIVE_LIFECYCLE`].
+    const EXCLUSIVE_LIFECYCLE: bool = false;
+
+    /// As [`Plugin::load`].
+    fn load(load: &mut Load<Self, Concurrent>) -> Result<Self>;
+
+    /// As [`Plugin::enable`].
+    fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    /// As [`Plugin::disable`].
+    fn disable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    /// As [`Plugin::save_state`].
+    fn save_state(&self) -> Vec<u8> {
+        Vec::new()
+    }
+
+    /// As [`Plugin::restore_state`].
+    fn restore_state(&self, _state: &[u8]) {}
+}
+
+/// Exports a plugin type as the library's entry point: `export_plugin!(MyPlugin)` for a
+/// [`Plugin`], `export_plugin!(concurrent MyPlugin)` for a [`ConcurrentPlugin`].
 #[macro_export]
 macro_rules! export_plugin {
+    (concurrent $plugin:ty) => {
+        /// The plugin's entry point.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn soulshale_plugin_abi() -> *const $crate::abi::PluginInfo {
+            $crate::__private::info::<$crate::__private::AsConcurrent<$plugin>>()
+        }
+    };
     ($plugin:ty) => {
         /// The plugin's entry point.
         #[unsafe(no_mangle)]
         pub extern "C" fn soulshale_plugin_abi() -> *const $crate::abi::PluginInfo {
-            $crate::__private::info::<$plugin>()
+            $crate::__private::info::<$crate::__private::AsSerialized<$plugin>>()
         }
     };
 }
 
-/// Logs a message at `info` level under the plugin's name (`format!` arguments).
+/// Logs at `info` level under the plugin's name (`format!` arguments).
 #[macro_export]
 macro_rules! info {
-    ($($arg:tt)*) => { $crate::log($crate::abi::log_level::INFO, &format!($($arg)*)) };
+    ($($arg:tt)*) => { $crate::raw::log($crate::abi::log_level::INFO, &format!($($arg)*)) };
 }
 
-/// Logs a message at `warn` level under the plugin's name (`format!` arguments).
+/// Logs at `warn` level under the plugin's name (`format!` arguments).
 #[macro_export]
 macro_rules! warn {
-    ($($arg:tt)*) => { $crate::log($crate::abi::log_level::WARN, &format!($($arg)*)) };
+    ($($arg:tt)*) => { $crate::raw::log($crate::abi::log_level::WARN, &format!($($arg)*)) };
 }
 
-/// Logs a message at `error` level under the plugin's name (`format!` arguments).
+/// Logs at `error` level under the plugin's name (`format!` arguments).
 #[macro_export]
 macro_rules! error {
-    ($($arg:tt)*) => { $crate::log($crate::abi::log_level::ERROR, &format!($($arg)*)) };
+    ($($arg:tt)*) => { $crate::raw::log($crate::abi::log_level::ERROR, &format!($($arg)*)) };
 }
 
-/// Logs a message at `debug` level under the plugin's name (`format!` arguments).
+/// Logs at `debug` level under the plugin's name (`format!` arguments).
 #[macro_export]
 macro_rules! debug {
-    ($($arg:tt)*) => { $crate::log($crate::abi::log_level::DEBUG, &format!($($arg)*)) };
-}
-
-/// Logs a message under the plugin's name (`level` from [`abi::log_level`]). Before `load` the
-/// message goes to standard error.
-pub fn log(level: u32, message: &str) {
-    match ffi::host() {
-        // SAFETY: the host table lives as long as the process; the string is valid for the call.
-        Some(host) => unsafe { (host.api.log)(host.id, level, abi::Str::new(message)) },
-        None => eprintln!("{message}"),
-    }
+    ($($arg:tt)*) => { $crate::raw::log($crate::abi::log_level::DEBUG, &format!($($arg)*)) };
 }
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::ffi::info;
+    pub use crate::entry::{AsConcurrent, AsSerialized, info};
 }

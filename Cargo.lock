@@ -1823,6 +1823,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-example-commands"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-generator"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulshale-example-hello"
 version = "0.1.0-beta.6"
 dependencies = [
@@ -1830,7 +1844,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-example-npc"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulshale-example-packets"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-protect"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-service"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-shop-menu"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-example-world-edit"
 version = "0.1.0-beta.6"
 dependencies = [
  "soulshale-plugin",
@@ -1929,12 +1978,12 @@ dependencies = [
 name = "soulshale-packet-bench"
 version = "0.1.0-beta.6"
 dependencies = [
- "soulshale-plugin",
+ "soulshale-plugin-v1",
 ]
 
 [[package]]
 name = "soulshale-plugin"
-version = "0.1.0-beta.6"
+version = "2.0.0"
 dependencies = [
  "soulshale-abi",
  "soulshale-protocol",
@@ -1957,6 +2006,14 @@ dependencies = [
  "soulshale-protocol",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "soulshale-plugin-v1"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-abi",
+ "soulshale-protocol",
 ]
 
 [[package]]
@@ -2063,6 +2120,34 @@ dependencies = [
  "soulshale-worldgen",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "soulshale-v1-anticheat"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin-v1",
+]
+
+[[package]]
+name = "soulshale-v1-hello"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin-v1",
+]
+
+[[package]]
+name = "soulshale-v1-packets"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-plugin-v1",
+]
+
+[[package]]
+name = "soulshale-v2-conformance"
+version = "0.1.0-beta.6"
+dependencies = [
+ "soulshale-abi",
 ]
 
 [[package]]
