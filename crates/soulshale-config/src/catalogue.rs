@@ -5,7 +5,7 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, PluginRuntime,
+    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass, PluginRuntime,
     RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
@@ -60,6 +60,28 @@ rules! {
             /// Memory in MiB the server should stay far below; caches are sized from it. 0 =
             /// detect: the cgroup memory limit (`memory.max`), none without a container.
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
+        }
+        /// Weak hardware: at startup the server measures the speed of one core (a short
+        /// calibration of about 10 to 40 ms, cached in `cache/hardware.toml` and measured again
+        /// when the CPU, the cores or the limits change) and combines it with the cores, the
+        /// CPU quota, the steal time and the memory. On weak hardware (a Raspberry Pi, a small
+        /// VPS, one core, less than 1.5 GiB) it lowers the defaults the operator did not set
+        /// in `soulshale.toml` or an environment variable: view distance at most 8, simulation
+        /// distance at most 6, `performance.chunks.max-jobs` 16 and `packet-recompression` 0,
+        /// `network.compression-level` 2, the activation ranges to three quarters,
+        /// `performance.mobs.path-nodes-per-tick` at most 20000, `storage.autosave.tick-budget`
+        /// 250, `pregen.max-chunks-in-flight` 16, and it turns the overload regulator on
+        /// (`performance.overload` `tick-millis` 45, `memory-percent` 85). The startup log
+        /// names the class and every change. Normal and strong hardware keep the profile.
+        hardware: HardwareRules = "performance.hardware" {
+            /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
+            /// profiles) keeps the profile's values; the log then only names the class.
+            auto_adapt: bool = "auto-adapt", Performance, restart = true, vanilla = false,
+                paper = true, spigot = true, performance = true;
+            /// The hardware class: "auto" measures it at startup; "weak", "normal" or "strong"
+            /// skip the measurement.
+            class: HardwareClass = "class", Setting, restart = true,
+                vanilla = HardwareClass::Auto;
         }
         /// Memory of an empty server.
         memory: MemoryRules = "performance.memory" {
@@ -681,6 +703,15 @@ rules! {
             /// wrongly") or that move into a block are teleported back, like Vanilla's
             /// `handleMovePlayer`. Off accepts every move that passes the other checks.
             wrong_movement_check: bool = "wrong-movement-check", Security, vanilla = true;
+            /// Players that try to move into a chunk the server has not sent them yet (still
+            /// loading or generating) are held where they are (teleported back) until it is
+            /// there, so a fast flight (elytra, riptide) or a client that stopped waiting for
+            /// its terrain never falls through the missing ground into the void or ends up
+            /// inside the terrain once it arrives. Spectators are not held. Off in the `vanilla`
+            /// and `technical` profiles: Vanilla accepts such moves, and its client glides on
+            /// through chunks it does not have.
+            unsent_chunk_check: bool = "unsent-chunk-check", Fix,
+                vanilla = false, paper = true, spigot = true;
             /// Players floating in the air (or steering a vehicle through it) longer than
             /// Vanilla allows are kicked unless `allow-flight` is on.
             flying_kick: bool = "flying-kick", Security, vanilla = true;
@@ -743,20 +774,20 @@ rules! {
             /// border in the last 2 seconds without a teleport), like Paper's
             /// `player-max-chunk-send-rate`; a joining, teleported or standing player gets its
             /// view at full speed. Deviation: a player flying faster than the limit carries
-            /// meets the edge of its chunks sooner and waits there. "disabled" = Vanilla.
+            /// meets the edge of its chunks sooner and waits there. "disabled" (every profile)
+            /// = Vanilla.
             max_send_rate: DisabledOr<u16> = "player-max-send-rate", Performance,
-                range = [1, 10000], vanilla = DisabledOr::Disabled,
-                paper = DisabledOr::Value(75), performance = DisabledOr::Value(75);
+                range = [1, 10000], vanilla = DisabledOr::Disabled;
             /// Most chunks per second a moving player's view may newly load or generate, like
             /// Paper's `player-max-chunk-load-rate`: the player's load and simulation tickets
             /// follow it one chunk at a time, each step once the chunks entering its loaded
             /// area fit into the rate (up to one second of it kept); a joining or teleported
-            /// player loads at once. Deviation: a player flying faster than the limit carries waits at the edge
-            /// of its loaded chunks, and the chunks behind it stay loaded and ticking a moment
-            /// longer. "disabled" = Vanilla.
+            /// player loads at once. Deviation: a player flying faster than the limit carries
+            /// waits at the edge of its loaded chunks, new chunks appear row by row at that
+            /// edge instead of nearest first, and the chunks behind the player stay loaded and
+            /// ticking a moment longer. "disabled" (every profile) = Vanilla.
             max_load_rate: DisabledOr<u16> = "player-max-load-rate", Performance,
-                range = [1, 10000], vanilla = DisabledOr::Disabled,
-                paper = DisabledOr::Value(100), performance = DisabledOr::Value(100);
+                range = [1, 10000], vanilla = DisabledOr::Disabled;
             /// Decorates neighbouring chunks in Vanilla's order (features of chunks that must
             /// become full by ticket level, then position), so trees and leaf litter at chunk
             /// borders come out as on a Vanilla server that generated the same chunks in the
@@ -1112,9 +1143,10 @@ rules! {
         }
         /// Overload regulator: while a world tick takes longer than `tick-millis` (smoothed),
         /// the world sheds load one level at a time, at most one level every `step-seconds`:
-        /// natural spawn rounds `spawn-interval-scale` times rarer
-        /// (`performance.spawning.*-interval`), then no wake-ups of inactive mobs
-        /// (`performance.activation-range.wake-up-inactive`), then the path finding budget
+        /// the players' chunk load rate divided by `load-rate-divisor`, then natural spawn
+        /// rounds `spawn-interval-scale` times rarer (`performance.spawning.*-interval`), then
+        /// no wake-ups of inactive mobs (`performance.activation-range.wake-up-inactive`), then
+        /// the path finding budget
         /// (`performance.mobs.path-nodes-per-tick`, when limited) divided by
         /// `path-budget-divisor`, then the simulation distance one chunk lower per level down
         /// to `min-simulation-distance`. Once ticks take less than `recover-percent` of
@@ -1131,6 +1163,11 @@ rules! {
                 vanilla = 70;
             /// Seconds between two levels of the regulator.
             step_seconds: u16 = "step-seconds", Performance, range = [1, 600], vanilla = 5;
+            /// Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`,
+            /// when limited) under overload, the first step: new chunks are loaded and
+            /// generated more slowly; 1 = no step.
+            load_rate_divisor: u16 = "load-rate-divisor", Performance, range = [1, 100],
+                vanilla = 2;
             /// Factor on the natural spawn intervals under overload; 1 = no step.
             spawn_interval_scale: u16 = "spawn-interval-scale", Performance, range = [1, 100],
                 vanilla = 4;

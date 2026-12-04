@@ -6,7 +6,8 @@ mod common;
 use serde_json::json;
 use soulshale_base::ChunkPos;
 use soulshale_worldgen::{
-    DimensionSpec, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator, TerrainJob,
+    DimensionSpec, FlatSettings, NeighbourBiomes, ProtoChunk, ReferencedStarts, TerrainGenerator,
+    TerrainJob,
 };
 
 fn generator(
@@ -76,4 +77,32 @@ fn all_dimensions_parse_and_decorate() {
         256,
     );
     decorate_one(&end, ChunkPos::new(0, 0));
+}
+
+/// A flat world whose layers start with air (an old flat world upgraded by Vanilla adds 64 air
+/// layers below it) builds: the air layers become `fill_layer` features.
+#[test]
+fn flat_with_air_layers_builds() {
+    let packs = common::packs();
+    let settings = FlatSettings::from_json(&json!({
+        "biome": "minecraft:plains",
+        "layers": [
+            {"block": "minecraft:air", "height": 64},
+            {"block": "minecraft:bedrock", "height": 1},
+            {"block": "minecraft:grass_block", "height": 1},
+        ],
+    }))
+    .expect("flat settings");
+    TerrainGenerator::flat_with_templates(
+        packs,
+        &settings,
+        -64,
+        384,
+        true,
+        12345,
+        std::sync::Arc::new(soulshale_worldgen::template::StructureTemplateManager::new(
+            packs,
+        )),
+    )
+    .expect("flat generator with air layers");
 }

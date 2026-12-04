@@ -9,10 +9,12 @@ use std::time::{Duration, SystemTime};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Parsed, Source as _};
 use soulshale_game::commands::{CommandId, SoulshaleOp};
-use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
+use soulshale_protocol::text::style;
+use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 
 use super::Env;
-use super::soulshale_cmd::{err, field, header, named, not_running, plain, t, value, world_arg};
+use super::soulshale_cmd::{arg, count, err, name, not_running, plain, short, t, value, world_arg};
+use super::soulshale_debug::{client_short, client_text, ping_value};
 use super::source::CommandSource;
 use crate::global::Global;
 use crate::operator::{maintenance, pregen, restart, vanish};
@@ -29,7 +31,7 @@ pub(crate) fn run(
 ) -> Result<i32, CommandError> {
     let global = env.global;
     match op {
-        SoulshaleOp::Players => Ok(players(source, global)),
+        SoulshaleOp::Players => Ok(players(source, global, page(parsed))),
         SoulshaleOp::Ping => ping(parsed, source, env),
         SoulshaleOp::Worlds => worlds(source, global),
         SoulshaleOp::SaveStatus => save_status(source, global),
@@ -42,7 +44,7 @@ pub(crate) fn run(
             restart_cmd(op, parsed, source, global)
         }
         SoulshaleOp::BackupStatus | SoulshaleOp::BackupNow | SoulshaleOp::BackupList => {
-            backup_cmd(op, source, global)
+            backup_cmd(op, page(parsed), source, global)
         }
         SoulshaleOp::PregenStart
         | SoulshaleOp::PregenStatus
@@ -70,65 +72,93 @@ fn reply(source: &CommandSource, line: Component) {
     source.send_system(&source.global, line);
 }
 
-fn green(c: Component) -> Component {
-    c.color(Color::Named(NamedColor::Green))
+/// Entries per page of `players` and `backup list`.
+const PER_PAGE: usize = 10;
+
+/// The `page` argument, 1 without one.
+pub(super) fn page(parsed: &Parsed<CommandId>) -> usize {
+    parsed
+        .args
+        .int("page")
+        .and_then(|p| usize::try_from(*p).ok())
+        .unwrap_or(1)
 }
 
-fn red(c: Component) -> Component {
-    c.color(Color::Named(NamedColor::Red))
+/// A file name in a line (its full path on hover, a click copies it).
+fn file(path: &std::path::Path) -> Component {
+    let shown = path.display().to_string();
+    let file_name = path
+        .file_name()
+        .map_or_else(|| shown.clone(), |n| n.to_string_lossy().into_owned());
+    style::name(file_name)
+        .hover(HoverEvent::ShowText(Component::text(format!(
+            "{shown}\nClick to copy the path"
+        ))))
+        .click(ClickEvent::CopyToClipboard(shown))
 }
 
-fn ping_value(ms: u32) -> Component {
-    let color = match ms {
-        ..150 => NamedColor::Green,
-        150..300 => NamedColor::Yellow,
-        _ => NamedColor::Red,
-    };
-    named(format!("{ms} ms"), color)
-}
-
-fn short(dimension: &str) -> &str {
-    dimension.strip_prefix("minecraft:").unwrap_or(dimension)
-}
-
-/// `soulshale players`: every player with ping, client and world; a click shows its debug.
-fn players(source: &CommandSource, global: &Global) -> i32 {
-    let list = global.players.snapshot();
+/// `soulshale players [<page>]`: the players with ping, client and world, by name; a click
+/// shows a player's debug.
+fn players(source: &CommandSource, global: &Global, page: usize) -> i32 {
+    let mut list = global.players.snapshot();
+    list.sort_by_key(|p| p.name.to_lowercase());
     // Addresses only for those who may see them in `debug` too.
     let addresses = source.permission_level() >= soulshale_game::commands::level::OWNERS;
+    let (entries, page, pages) = style::page(&list, page, PER_PAGE);
     reply(
         source,
-        header(t(
-            "players",
-            "Players online: %s",
-            vec![value(list.len().to_string())],
-        )),
+        style::header_page(
+            t(
+                "players",
+                "Players online: %s/%s",
+                vec![
+                    plain(list.len().to_string()),
+                    plain(global.players.max_players().to_string()),
+                ],
+            ),
+            page,
+            pages,
+        ),
     );
-    for p in &list {
+    if list.is_empty() {
+        reply(
+            source,
+            style::text(t("players.none", "Nobody is online", vec![])),
+        );
+    }
+    for p in entries {
         let world = global.dimensions.name_or_overworld(p.world);
-        let client = super::soulshale_cmd::client_text(p.bedrock, p.details.as_deref());
-        let mut hover = format!("{}\n{}\n{client}", p.name, p.uuid);
+        let mut hover = format!(
+            "{}\n{}\n{}",
+            p.uuid,
+            client_text(p.bedrock, p.details.as_deref()),
+            world
+        );
         if addresses {
             let _ = write!(hover, "\n{}", p.ip);
         }
-        let mut line = named(format!(" {}", p.name), NamedColor::Yellow)
-            .append(named(" · ", NamedColor::DarkGray))
+        hover.push_str("\nClick for details");
+        let mut line = style::item(style::name(p.name.clone()))
+            .append(style::separator())
             .append(ping_value(p.sink.latency_ms()))
-            .append(named(" · ", NamedColor::DarkGray))
-            .append(named(client, NamedColor::Aqua))
-            .append(named(" · ", NamedColor::DarkGray))
-            .append(named(short(world).to_owned(), NamedColor::Gray));
+            .append(style::separator())
+            .append(style::value(client_short(p.bedrock, p.details.as_deref())))
+            .append(style::separator())
+            .append(style::colored(short(world), style::TEXT));
         if global.players.is_vanished(p.uuid.0) {
-            line = line.append(named(" (vanished)", NamedColor::DarkGray));
+            line = line.append(style::colored(" (vanished)", style::DECOR));
         }
         reply(
             source,
-            line.hover(HoverEvent::ShowText(Component::text(hover)))
-                .click(ClickEvent::RunCommand(format!(
-                    "/soulshale debug {}",
-                    p.name
-                ))),
+            style::run(
+                line,
+                &format!("/soulshale debug {}", p.name),
+                Component::text(hover),
+            ),
         );
+    }
+    if let Some(pager) = style::pager("/soulshale players", page, pages) {
+        reply(source, pager);
     }
     i32::try_from(list.len()).unwrap_or(i32::MAX)
 }
@@ -172,12 +202,11 @@ fn ping(
     let ms = entry.sink.latency_ms();
     reply(
         source,
-        t(
+        style::text(t(
             "ping",
             "Ping of %s: %s",
-            vec![plain(entry.name), super::soulshale_cmd::arg(ping_value(ms))],
-        )
-        .color(Color::Named(NamedColor::Gray)),
+            vec![name(entry.name), arg(ping_value(ms))],
+        )),
     );
     Ok(i32::try_from(ms).unwrap_or(i32::MAX))
 }
@@ -213,14 +242,14 @@ fn world_facts(w: &mut crate::world::ServerWorld) -> WorldFacts {
 
 fn save_text(save: (usize, Option<usize>, usize)) -> String {
     let (changed, round, backlog) = save;
-    let mut text = format!("{changed} changed chunks");
+    let mut text = format!("{} changed chunks", style::number(changed as u64));
     if let Some(left) = round {
-        let _ = write!(text, ", saving ({left} chunks left)");
+        let _ = write!(text, ", {} saving", style::number(left as u64));
     }
     if backlog > 0 {
         let _ = write!(
             text,
-            ", {} waiting for the disk",
+            ", {} queued",
             crate::diagnostics::bytes(u64::try_from(backlog).unwrap_or(u64::MAX))
         );
     }
@@ -236,35 +265,43 @@ fn worlds(source: &CommandSource, global: &Global) -> Result<i32, CommandError> 
                 let global = Arc::clone(&source.global);
                 reply(
                     &source,
-                    header(t(
+                    style::header(t(
                         "worlds",
                         "Worlds: %s",
-                        vec![value(facts.len().to_string())],
+                        vec![plain(facts.len().to_string())],
                     )),
                 );
                 for f in facts {
                     let kind = global.dimensions.kind(f.id).unwrap_or("?").to_owned();
                     let (view, simulation) = global.dimensions.distances(f.id).unwrap_or((0, 0));
                     let hover = format!(
-                        "{}\nType {kind}\nView distance {view}, simulation distance \
-                         {simulation}\n{}\nClick to teleport to its center",
+                        "{}\nType: {kind}\nFull chunks: {}\nView distance: {view}, simulation \
+                         distance: {simulation}\nSaving: {}\nClick to teleport to its center",
                         f.dimension,
+                        style::number(f.full_chunks as u64),
                         save_text(f.save)
                     );
-                    let line = named(format!(" {}", short(&f.dimension)), NamedColor::Yellow)
-                        .append(named(
-                            format!(
-                                ": {} chunks ({} full), {} entities, {} players",
-                                f.chunks, f.full_chunks, f.entities, f.players
-                            ),
-                            NamedColor::Gray,
-                        ))
-                        .hover(HoverEvent::ShowText(Component::text(hover)))
-                        .click(ClickEvent::RunCommand(format!(
-                            "/execute in {} run tp @s {} ~ {}",
-                            f.dimension, f.center.0, f.center.1
+                    let line =
+                        style::item(style::name(short(&f.dimension))).append(style::text(t(
+                            "worlds.entry",
+                            ": %s chunks, %s entities, %s players",
+                            vec![
+                                count(f.chunks as u64),
+                                count(f.entities as u64),
+                                value(f.players.to_string()),
+                            ],
                         )));
-                    reply(&source, line);
+                    reply(
+                        &source,
+                        style::run(
+                            line,
+                            &format!(
+                                "/execute in {} run tp @s {} ~ {}",
+                                f.dimension, f.center.0, f.center.1
+                            ),
+                            Component::text(hover),
+                        ),
+                    );
                 }
             }
         });
@@ -282,16 +319,26 @@ fn save_status(source: &CommandSource, global: &Global) -> Result<i32, CommandEr
         let next = Duration::from_millis(
             u64::try_from(server.ticks_until_autosave().max(0)).unwrap_or(0) * 50,
         );
-        let first = if auto {
-            t(
-                "save.auto",
-                "Autosave: on, next round in %s",
-                vec![value(restart::duration_text(next.as_secs()))],
-            )
-        } else {
-            t("save.off", "Autosave: off (save-off)", vec![])
-        };
-        reply(source, header(first));
+        reply(source, style::header(t("save", "Save status", vec![])));
+        let autosave = t("save.autosave", "Autosave", vec![]);
+        reply(
+            source,
+            if auto {
+                style::field(
+                    autosave,
+                    style::success(Component::text("on")).append(style::text(t(
+                        "save.next",
+                        ", next round in %s",
+                        vec![value(restart::duration_text(next.as_secs()))],
+                    ))),
+                )
+            } else {
+                style::hover(
+                    style::field(autosave, style::warning(Component::text("off"))),
+                    Component::text("/save-on turns it on"),
+                )
+            },
+        );
         server.gather_worlds(world_facts, {
             let source = source.clone();
             move |facts| {
@@ -300,27 +347,28 @@ fn save_status(source: &CommandSource, global: &Global) -> Result<i32, CommandEr
                     pending |= f.save.1.is_some() || f.save.2 > 0;
                     reply(
                         &source,
-                        named(
-                            format!(" {}: {}", short(&f.dimension), save_text(f.save)),
-                            NamedColor::Gray,
-                        ),
+                        style::item(style::name(short(&f.dimension)).append(style::colored(
+                            format!(": {}", save_text(f.save)),
+                            style::TEXT,
+                        ))),
                     );
                 }
                 reply(
                     &source,
                     if pending {
-                        t(
-                            "save.pending",
-                            "Saves are being written; a stop waits for them",
-                            vec![],
+                        style::hover(
+                            style::warning(t("save.pending", "Saves are being written", vec![])),
+                            Component::text("A stop waits for them"),
                         )
-                        .color(Color::Named(NamedColor::Yellow))
                     } else {
-                        green(t(
-                            "save.idle",
-                            "Nothing is being written; changed chunks are saved by the next round or a stop",
-                            vec![],
-                        ))
+                        style::hover(
+                            style::success(t(
+                                "save.idle",
+                                "Nothing is waiting for the disk",
+                                vec![],
+                            )),
+                            Component::text("Changed chunks are saved by the next round or a stop"),
+                        )
                     },
                 );
             }
@@ -335,7 +383,7 @@ fn vanish_cmd(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    let (uuid, name) = if let Some(selector) = parsed.args.selector("player") {
+    let (uuid, who) = if let Some(selector) = parsed.args.selector("player") {
         let target = super::select::single(env, source, selector)?;
         if target.uuid != source.uuid().unwrap_or(0) && !source.meets(&vanish::others_requirement())
         {
@@ -353,10 +401,10 @@ fn vanish_cmd(
         let vanished = !global.players.is_vanished(uuid);
         let line = match vanish::set(global, uuid, vanished) {
             vanish::Outcome::Cancelled => {
-                red(t("vanish.cancelled", "A plugin prevented it", vec![]))
+                style::error(t("vanish.cancelled", "A plugin prevented it", vec![]))
             }
-            _ if vanished => green(t("vanish.on", "%s is vanished", vec![plain(name)])),
-            _ => green(t("vanish.off", "%s is visible again", vec![plain(name)])),
+            _ if vanished => style::success(t("vanish.on", "%s is vanished", vec![name(who)])),
+            _ => style::success(t("vanish.off", "%s is visible again", vec![name(who)])),
         };
         reply(source, line);
     })
@@ -370,18 +418,41 @@ fn maintenance_cmd(
     global: &Global,
 ) -> Result<i32, CommandError> {
     if op == SoulshaleOp::Maintenance {
-        let line = match global.operator.maintenance() {
-            Some(reason) if reason.is_empty() => {
-                t("maintenance.on", "Maintenance mode: on", vec![])
-            }
-            Some(reason) => t(
-                "maintenance.reason",
-                "Maintenance mode: on (%s)",
-                vec![plain(reason)],
+        let on = global.operator.maintenance();
+        let label = t("maintenance", "Maintenance mode", vec![]);
+        reply(source, style::header(label.clone()));
+        let (state, button) = match &on {
+            Some(_) => (
+                style::warning(Component::text("on")),
+                style::button(
+                    Component::text("Turn off"),
+                    Component::text("/soulshale maintenance off"),
+                    ClickEvent::SuggestCommand("/soulshale maintenance off".to_owned()),
+                ),
             ),
-            None => t("maintenance.off", "Maintenance mode: off", vec![]),
+            None => (
+                style::success(Component::text("off")),
+                style::button(
+                    Component::text("Turn on"),
+                    Component::text("/soulshale maintenance on [<reason>]"),
+                    ClickEvent::SuggestCommand("/soulshale maintenance on ".to_owned()),
+                ),
+            ),
         };
-        reply(source, header(line));
+        reply(
+            source,
+            style::field(t("maintenance.state", "State", vec![]), state),
+        );
+        if let Some(reason) = on.filter(|r| !r.is_empty()) {
+            reply(
+                source,
+                style::field(
+                    t("maintenance.reason", "Reason", vec![]),
+                    style::value(reason),
+                ),
+            );
+        }
+        reply(source, button);
         return Ok(i32::from(global.operator.maintenance_on()));
     }
     let reason = (op != SoulshaleOp::MaintenanceOff)
@@ -391,20 +462,28 @@ fn maintenance_cmd(
         let on = reason.is_some();
         let line = match maintenance::set(server, reason.as_deref(), kick) {
             maintenance::Outcome::Cancelled => {
-                red(t("maintenance.cancelled", "A plugin prevented it", vec![]))
+                style::error(t("maintenance.cancelled", "A plugin prevented it", vec![]))
             }
-            maintenance::Outcome::Unchanged => t(
-                "maintenance.unchanged",
-                "Maintenance mode already is so",
+            maintenance::Outcome::Unchanged if on => style::warning(t(
+                "maintenance.already_on",
+                "Maintenance mode is already on",
                 vec![],
-            ),
-            maintenance::Outcome::Changed(kicked) if on => green(t(
-                "maintenance.enabled",
-                "Maintenance mode is on; %s players were kicked",
+            )),
+            maintenance::Outcome::Unchanged => style::warning(t(
+                "maintenance.already_off",
+                "Maintenance mode is already off",
+                vec![],
+            )),
+            maintenance::Outcome::Changed(kicked) if on && kicked > 0 => style::success(t(
+                "maintenance.kicked",
+                "Maintenance mode is on, %s players kicked",
                 vec![value(kicked.to_string())],
             )),
+            maintenance::Outcome::Changed(_) if on => {
+                style::success(t("maintenance.enabled", "Maintenance mode is on", vec![]))
+            }
             maintenance::Outcome::Changed(_) => {
-                green(t("maintenance.disabled", "Maintenance mode is off", vec![]))
+                style::success(t("maintenance.disabled", "Maintenance mode is off", vec![]))
             }
         };
         reply(source, line);
@@ -421,8 +500,10 @@ fn restart_cmd(
     if op == SoulshaleOp::RestartCancel {
         return on_server(global, source, |server, source| {
             let line = match restart::cancel(server.global()) {
-                Some(_) => green(t("restart.cancelled", "The restart was cancelled", vec![])),
-                None => red(t("restart.none", "No restart is scheduled", vec![])),
+                Some(_) => {
+                    style::success(t("restart.cancelled", "The restart was cancelled", vec![]))
+                }
+                None => style::error(t("restart.none", "No restart is scheduled", vec![])),
             };
             reply(source, line);
         });
@@ -435,16 +516,25 @@ fn restart_cmd(
             |s| u64::try_from(s).unwrap_or(0),
         );
         let line = if restart::schedule(server.global(), seconds, &reason) {
-            green(t(
-                "restart.scheduled",
-                "The server restarts in %s (exit code %s)",
-                vec![
-                    value(restart::duration_text(seconds)),
-                    plain(server.config().server.restart.exit_code.to_string()),
-                ],
+            style::hover(
+                style::success(t(
+                    "restart.scheduled",
+                    "The server restarts in %s",
+                    vec![value(restart::duration_text(seconds))],
+                )),
+                Component::text(format!(
+                    "Exit code: {}",
+                    server.config().server.restart.exit_code
+                )),
+            )
+            .append(Component::text(" "))
+            .append(style::button(
+                Component::text("Cancel"),
+                Component::text("/soulshale restart cancel"),
+                ClickEvent::RunCommand("/soulshale restart cancel".to_owned()),
             ))
         } else {
-            red(t(
+            style::error(t(
                 "restart.prevented",
                 "A plugin prevented the restart",
                 vec![],
@@ -461,9 +551,10 @@ fn age_text(at: SystemTime) -> String {
     format!("{} ago", restart::duration_text(secs))
 }
 
-/// `soulshale backup [status | now | list]`.
+/// `soulshale backup [status | now | list [<page>]]`.
 fn backup_cmd(
     op: SoulshaleOp,
+    page: usize,
     source: &CommandSource,
     global: &Global,
 ) -> Result<i32, CommandError> {
@@ -475,29 +566,28 @@ fn backup_cmd(
                 .operator
                 .backups
                 .wait(Box::new(move |result| backup_result(&waiter, result)));
-            if server.backup_running() {
-                reply(
-                    source,
-                    t(
-                        "backup.running",
-                        "A backup is running; you are told when it is written",
-                        vec![],
-                    ),
-                );
+            let line = if server.backup_running() {
+                style::text(t(
+                    "backup.running",
+                    "A backup is running; you are told when it is written",
+                    vec![],
+                ))
             } else if server.start_backup() {
-                reply(source, t("backup.started", "Backup started", vec![]));
+                style::success(t(
+                    "backup.started",
+                    "Backup started; you are told when it is written",
+                    vec![],
+                ))
             } else {
-                reply(
-                    source,
-                    red(t(
-                        "backup.prevented",
-                        "A plugin prevented the backup",
-                        vec![],
-                    )),
-                );
-            }
+                style::error(t(
+                    "backup.prevented",
+                    "A plugin prevented the backup",
+                    vec![],
+                ))
+            };
+            reply(source, line);
         }),
-        SoulshaleOp::BackupList => on_server(global, source, |server, source| {
+        SoulshaleOp::BackupList => on_server(global, source, move |server, source| {
             let rules = &server.config().server.backup;
             let dir = server.global().operator.dir().join(&rules.directory);
             let name = server.config().properties.level_name.clone();
@@ -505,7 +595,7 @@ fn backup_cmd(
             // Reading the folder may take a moment on slow disks.
             let spawned = std::thread::Builder::new()
                 .name("Backup list".to_owned())
-                .spawn(move || backup_list(&source, &dir, &name));
+                .spawn(move || backup_list(&source, &dir, &name, page));
             if let Err(e) = spawned {
                 log::error!("Cannot list the backups: {e}");
             }
@@ -513,46 +603,61 @@ fn backup_cmd(
         _ => on_server(global, source, |server, source| {
             let (running, last) = server.global().operator.backups.status();
             let interval = server.config().server.backup.interval.get();
-            reply(source, header(t("backup", "Backups:", vec![])));
+            reply(source, style::header(t("backup", "Backups", vec![])));
             if let Some(since) = running {
                 reply(
                     source,
-                    field(
-                        "backup.since",
-                        "Running since: %s",
-                        named(age_text(since), NamedColor::Aqua),
+                    style::field(
+                        t("backup.since", "Running since", vec![]),
+                        style::value(age_text(since)),
                     ),
                 );
             }
             if let Some(last) = last {
                 let text = match &last.archive {
-                    Ok(path) => format!(
-                        "{} ({}, {:.1}s)",
-                        path.display(),
+                    Ok(path) => file(path).append(style::text(Component::text(format!(
+                        " ({}, {:.1} s)",
                         age_text(last.at),
                         last.took.as_secs_f64()
-                    ),
-                    Err(e) => format!("failed: {e} ({})", age_text(last.at)),
+                    )))),
+                    Err(e) => style::hover(
+                        style::error(Component::text("failed")),
+                        Component::text(e.clone()),
+                    )
+                    .append(style::text(Component::text(format!(
+                        " ({})",
+                        age_text(last.at)
+                    )))),
                 };
-                reply(
-                    source,
-                    field("backup.last", "Last: %s", named(text, NamedColor::Aqua)),
-                );
+                reply(source, style::field(t("backup.last", "Last", vec![]), text));
             }
             let auto = match (interval, server.next_backup_in()) {
-                (Some(minutes), Some(next)) => format!(
-                    "every {minutes} minutes, next in {}",
+                (Some(minutes), Some(next)) => style::value(format!(
+                    "every {minutes} min, next in {}",
                     restart::duration_text(next.as_secs())
+                )),
+                _ => style::hover(
+                    style::warning(Component::text("off")),
+                    Component::text("backup.interval in soulshale.toml"),
                 ),
-                _ => "off (backup.interval)".to_owned(),
             };
             reply(
                 source,
-                field(
-                    "backup.auto",
-                    "Automatic: %s",
-                    named(auto, NamedColor::Aqua),
-                ),
+                style::field(t("backup.auto", "Automatic", vec![]), auto),
+            );
+            reply(
+                source,
+                style::button(
+                    Component::text("Back up now"),
+                    Component::text("/soulshale backup now"),
+                    ClickEvent::SuggestCommand("/soulshale backup now".to_owned()),
+                )
+                .append(Component::text(" "))
+                .append(style::button(
+                    Component::text("List"),
+                    Component::text("/soulshale backup list"),
+                    ClickEvent::RunCommand("/soulshale backup list".to_owned()),
+                )),
             );
         }),
     }
@@ -560,18 +665,15 @@ fn backup_cmd(
 
 fn backup_result(source: &CommandSource, result: &crate::operator::BackupResult) {
     let line = match &result.archive {
-        Ok(path) => green(t(
+        Ok(path) => style::success(t(
             "backup.done",
             "Backup written: %s (%s)",
             vec![
-                super::soulshale_cmd::arg(
-                    named(path.display().to_string(), NamedColor::Aqua)
-                        .click(ClickEvent::CopyToClipboard(path.display().to_string())),
-                ),
-                plain(format!("{:.1}s", result.took.as_secs_f64())),
+                arg(file(path)),
+                plain(format!("{:.1} s", result.took.as_secs_f64())),
             ],
         )),
-        Err(e) => red(t(
+        Err(e) => style::error(t(
             "backup.failed",
             "The backup failed: %s",
             vec![plain(e.clone())],
@@ -580,8 +682,8 @@ fn backup_result(source: &CommandSource, result: &crate::operator::BackupResult)
     reply(source, line);
 }
 
-/// The archives of `name` in `dir`, newest first.
-fn backup_list(source: &CommandSource, dir: &std::path::Path, name: &str) {
+/// The archives of `name` in `dir`, newest first, the page `page`.
+fn backup_list(source: &CommandSource, dir: &std::path::Path, name: &str, page: usize) {
     let prefix = format!("{name}-");
     let mut archives: Vec<(String, u64, Option<SystemTime>)> = std::fs::read_dir(dir)
         .map(|entries| {
@@ -601,27 +703,56 @@ fn backup_list(source: &CommandSource, dir: &std::path::Path, name: &str) {
         .unwrap_or_default();
     archives.sort_by(|a, b| b.0.cmp(&a.0));
     let total: u64 = archives.iter().map(|a| a.1).sum();
+    let (entries, page, pages) = style::page(&archives, page, PER_PAGE);
     reply(
         source,
-        header(t(
-            "backup.list",
-            "Backups in %s: %s (%s)",
-            vec![
-                plain(dir.display().to_string()),
-                value(archives.len().to_string()),
-                plain(crate::diagnostics::bytes(total)),
-            ],
-        )),
+        style::hover(
+            style::header_page(
+                t(
+                    "backup.list",
+                    "Backups: %s, %s",
+                    vec![
+                        plain(archives.len().to_string()),
+                        plain(crate::diagnostics::bytes(total)),
+                    ],
+                ),
+                page,
+                pages,
+            ),
+            Component::text(dir.display().to_string()),
+        ),
     );
-    for (file, size, modified) in archives {
-        let age = modified.map(age_text).unwrap_or_default();
+    if archives.is_empty() {
         reply(
             source,
-            named(format!(" {file}"), NamedColor::Yellow).append(named(
-                format!(" · {} · {age}", crate::diagnostics::bytes(size)),
-                NamedColor::Gray,
-            )),
+            style::text(t("backup.none", "No backups yet", vec![])),
         );
+    }
+    for (file_name, size, modified) in entries {
+        let age = modified.map(age_text).unwrap_or_default();
+        // `world-2026-12-04_22-00-00.zip` shows as its time.
+        let stamp = file_name
+            .strip_prefix(&prefix)
+            .and_then(|f| f.strip_suffix(".zip"))
+            .unwrap_or(file_name);
+        let path = dir.join(file_name).display().to_string();
+        reply(
+            source,
+            style::item(
+                style::name(stamp)
+                    .append(style::separator())
+                    .append(style::value(crate::diagnostics::bytes(*size)))
+                    .append(style::separator())
+                    .append(style::colored(age, style::TEXT)),
+            )
+            .hover(HoverEvent::ShowText(Component::text(format!(
+                "{path}\nClick to copy the path"
+            ))))
+            .click(ClickEvent::CopyToClipboard(path)),
+        );
+    }
+    if let Some(pager) = style::pager("/soulshale backup list", page, pages) {
+        reply(source, pager);
     }
 }
 
@@ -634,54 +765,85 @@ fn pregen_cmd(
 ) -> Result<i32, CommandError> {
     let world = world_arg(parsed, global)?;
     let jobs = &global.operator.pregen;
+    let none = || style::text(t("pregen.none", "No pregeneration is running", vec![]));
     match op {
         SoulshaleOp::PregenStart => pregen_start(parsed, source, global, world),
         SoulshaleOp::PregenPause | SoulshaleOp::PregenResume => {
             let pause = op == SoulshaleOp::PregenPause;
             let n = jobs.set_paused(world, pause);
             jobs.save(global.operator.dir());
-            let line = if pause {
-                t(
+            let line = if n == 0 {
+                none()
+            } else if pause {
+                style::success(t(
                     "pregen.paused",
                     "Paused %s pregenerations",
                     vec![value(n.to_string())],
-                )
+                ))
             } else {
-                t(
+                style::success(t(
                     "pregen.resumed",
                     "Resumed %s pregenerations",
                     vec![value(n.to_string())],
-                )
+                ))
             };
             reply(source, line);
             Ok(i32::try_from(n).unwrap_or(i32::MAX))
         }
         SoulshaleOp::PregenCancel => {
             let n = jobs.cancel(world);
-            reply(
-                source,
-                t(
+            let line = if n == 0 {
+                none()
+            } else {
+                style::success(t(
                     "pregen.cancelling",
                     "Cancelling %s pregenerations",
                     vec![value(n.to_string())],
-                ),
-            );
+                ))
+            };
+            reply(source, line);
             Ok(i32::try_from(n).unwrap_or(i32::MAX))
         }
         _ => {
             let list = jobs.list();
+            reply(source, style::header(t("pregen", "Pregeneration", vec![])));
             if list.is_empty() {
-                reply(
-                    source,
-                    t("pregen.none", "No pregeneration is running", vec![]),
-                );
+                reply(source, none());
             }
             for job in &list {
-                reply(source, named(pregen::progress_text(job), NamedColor::Gray));
+                reply(source, pregen_line(job));
             }
             Ok(i32::try_from(list.len()).unwrap_or(i32::MAX))
         }
     }
+}
+
+/// A running pregeneration: world, percent and chunks; rate and time left on hover.
+fn pregen_line(job: &pregen::Job) -> Component {
+    use std::sync::atomic::Ordering;
+    let done = job.done.load(Ordering::Relaxed).min(job.total);
+    let permille = done.saturating_mul(1000) / job.total.max(1);
+    let mut line = style::item(
+        style::name(short(&job.dimension))
+            .append(style::colored(": ", style::TEXT))
+            .append(style::value(format!(
+                "{}.{}%",
+                permille / 10,
+                permille % 10
+            )))
+            .append(style::colored(
+                format!(
+                    " ({}/{} chunks)",
+                    style::number(done),
+                    style::number(job.total)
+                ),
+                style::TEXT,
+            )),
+    );
+    if job.paused.load(Ordering::Relaxed) {
+        line = line.append(style::colored(" paused", style::WARNING));
+    }
+    style::hover(line, Component::text(pregen::progress_text(job)))
 }
 
 /// `soulshale pregen <world> (<radius> | border) [<center>]`: radius in blocks around the
@@ -742,23 +904,24 @@ fn pregen_start(
         };
         handle.run_global(move |server| {
             let line = match pregen::start(server, spec, Some(source.clone())) {
-                Ok(job) => green(t(
-                    "pregen.started",
-                    "Pregenerating %s chunks of %s (radius %s chunks around chunk %s %s)",
-                    vec![
-                        value(job.total.to_string()),
-                        plain(job.dimension.clone()),
-                        plain(job.radius.to_string()),
-                        plain(job.center.0.to_string()),
-                        plain(job.center.1.to_string()),
-                    ],
-                )),
-                Err(pregen::StartError::Running) => red(t(
+                Ok(job) => style::hover(
+                    style::success(t(
+                        "pregen.started",
+                        "Pregenerating %s chunks of %s",
+                        vec![count(job.total), name(short(&job.dimension))],
+                    )),
+                    Component::text(format!(
+                        "Radius {} chunks around chunk {} {}\n/soulshale pregen status shows \
+                         the progress",
+                        job.radius, job.center.0, job.center.1
+                    )),
+                ),
+                Err(pregen::StartError::Running) => style::error(t(
                     "pregen.running",
                     "This world is being pregenerated already",
                     vec![],
                 )),
-                Err(pregen::StartError::Cancelled) => red(t(
+                Err(pregen::StartError::Cancelled) => style::error(t(
                     "pregen.prevented",
                     "A plugin prevented the pregeneration",
                     vec![],
@@ -773,24 +936,30 @@ fn pregen_start(
 /// `soulshale dump`: a zip for bug reports in `dumps/`.
 fn dump(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
     on_server(global, source, |server, source| {
-        reply(source, t("dump.writing", "Writing the dump...", vec![]));
+        reply(
+            source,
+            style::text(t("dump.writing", "Writing the dump...", vec![])),
+        );
         let source = source.clone();
-        crate::operator::dump::create(server, move |result| {
-            let line = match result {
-                Ok(path) => {
-                    let shown = path.display().to_string();
-                    green(t(
-                        "dump.done",
-                        "Dump written: %s (passwords and secrets are redacted; check it before sharing)",
-                        vec![super::soulshale_cmd::arg(
-                            named(shown.clone(), NamedColor::Aqua)
-                                .click(ClickEvent::CopyToClipboard(shown)),
-                        )],
-                    ))
-                }
-                Err(e) => red(t("dump.failed", "The dump failed: %s", vec![plain(e)])),
-            };
-            reply(&source, line);
+        crate::operator::dump::create(server, move |result| match result {
+            Ok(path) => {
+                reply(
+                    &source,
+                    style::success(t("dump.done", "Dump written: %s", vec![arg(file(&path))])),
+                );
+                reply(
+                    &source,
+                    style::warning(t(
+                        "dump.check",
+                        "Secrets are redacted; check it before sharing",
+                        vec![],
+                    )),
+                );
+            }
+            Err(e) => reply(
+                &source,
+                style::error(t("dump.failed", "The dump failed: %s", vec![plain(e)])),
+            ),
         });
     })
 }

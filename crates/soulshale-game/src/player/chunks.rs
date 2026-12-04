@@ -142,6 +142,8 @@ fn distance_squared(a: ChunkPos, b: ChunkPos) -> i32 {
 pub struct PlayerChunks {
     view: Option<ChunkView>,
     pending: FxHashSet<ChunkPos>,
+    /// Pending chunks the client still has from an earlier send ([`PlayerChunks::resend`]).
+    refreshing: FxHashSet<ChunkPos>,
     memory_connection: bool,
     desired_chunks_per_tick: f32,
     batch_quota: f32,
@@ -189,6 +191,7 @@ impl PlayerChunks {
         PlayerChunks {
             view: None,
             pending: FxHashSet::default(),
+            refreshing: FxHashSet::default(),
             memory_connection,
             desired_chunks_per_tick: START_CHUNKS_PER_TICK,
             batch_quota: 0.0,
@@ -260,6 +263,15 @@ impl PlayerChunks {
         self.pending.contains(&pos)
     }
 
+    /// Whether the client has no terrain at `pos`: the chunk is outside the view or was not
+    /// sent yet. False before the first view (nothing known).
+    pub fn lacks_terrain(&self, pos: ChunkPos) -> bool {
+        self.view.is_some_and(|view| {
+            !view.contains(pos, true)
+                || (self.pending.contains(&pos) && !self.refreshing.contains(&pos))
+        })
+    }
+
     /// A plugin's `World.refreshChunk`: a chunk in view goes out again with a later batch.
     /// Whether it is in view.
     pub fn resend(&mut self, pos: ChunkPos) -> bool {
@@ -267,7 +279,9 @@ impl PlayerChunks {
             return false;
         }
         self.sent_radius = None;
-        self.pending.insert(pos);
+        if self.pending.insert(pos) {
+            self.refreshing.insert(pos);
+        }
         true
     }
 
@@ -355,6 +369,7 @@ impl PlayerChunks {
         self.view = None;
         self.motion = (0, 0);
         self.pending.clear();
+        self.refreshing.clear();
         self.sent_radius = None;
         self.sent_light.clear();
     }
@@ -362,7 +377,9 @@ impl PlayerChunks {
     /// `dropChunk`.
     fn drop_chunk(&mut self, pos: ChunkPos, sink: &dyn PacketSink) {
         self.sent_radius = None;
-        if !self.pending.remove(&pos) {
+        // A chunk waiting to go out again is still on the client.
+        let refreshing = !self.refreshing.is_empty() && self.refreshing.remove(&pos);
+        if !self.pending.remove(&pos) || refreshing {
             sink.send(&ForgetLevelChunk { pos: pos.as_long() });
         }
     }
@@ -441,6 +458,9 @@ impl PlayerChunks {
         for &pos in &chosen {
             if let Some(packet) = source.chunk_packet(pos) {
                 self.pending.remove(&pos);
+                if !self.refreshing.is_empty() {
+                    self.refreshing.remove(&pos);
+                }
                 self.sent_radius = None;
                 packets.push(packet);
                 let stamp = source.light_stamp(pos);

@@ -45,8 +45,10 @@ use crate::structure::{
 use crate::template::{BoundingBox, StructureTemplateManager};
 use crate::volume::DensityVolume;
 
+mod column;
 mod memo;
 mod regions;
+pub use column::NoiseColumn;
 pub use memo::{TerrainMemo, memo_key};
 
 /// A generation step of Vanilla's chunk pyramid that this crate implements.
@@ -1216,6 +1218,7 @@ impl TerrainGenerator {
         self.dense_pool.release_memory();
         self.corners.clear();
         self.material.release_scratch();
+        self.carver_plans.clear();
     }
 
     /// `ChunkGeneratorStructureState.ensureStructuresGenerated`: computes the ring positions of
@@ -1557,25 +1560,6 @@ impl TerrainGenerator {
                 }
             }
         });
-    }
-}
-
-/// `NoiseColumn`: the blocks of one column as `getBaseColumn` returns them.
-#[derive(Clone, Debug)]
-pub struct NoiseColumn {
-    min_y: i32,
-    /// States bottom-up from `min_y`.
-    states: Vec<BlockState>,
-}
-
-impl NoiseColumn {
-    /// `getBlock(pos)`: air outside the column.
-    pub fn block(&self, y: i32) -> BlockState {
-        usize::try_from(y - self.min_y)
-            .ok()
-            .and_then(|i| self.states.get(i))
-            .copied()
-            .unwrap_or(BlockState::AIR)
     }
 }
 

@@ -9,6 +9,8 @@
 
 mod command;
 mod store;
+mod text;
+pub(crate) mod tree;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +22,7 @@ use soulshale_protocol::types::Uuid;
 use crate::config::{Action, OnDemand, Worlds as Settings};
 use crate::ondemand::{self, State};
 
-pub(crate) use command::{Me, Outcome, SUBCOMMANDS, run as command};
+pub(crate) use command::{Me, Outcome, run as command};
 use store::World;
 
 /// Prefix of the server name of a world.

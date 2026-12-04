@@ -42,7 +42,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.9+mc26.3" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.10+mc26.3" }
 ```
 
 `src/lib.rs`:
@@ -167,6 +167,17 @@ The static Linux builds (release archives, Docker image) cannot load libraries. 
 `plugins/` holds packages or Bukkit jars (`plugins.runtime`: `auto`, `gnu` or `static`). Both
 must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
 or another build, the server starts without plugins and says why.
+
+### Voice chat plugins
+
+Proximity voice chat plugins such as Simple Voice Chat and Plasmo Voice send the voice over UDP,
+on their own port next to the game's TCP port. Players hear each other only when that UDP port is
+reachable from their clients: open it in the firewall and, in Docker, publish it as UDP (for
+example `-p 24454:24454/udp`).
+
+- Simple Voice Chat: UDP port `24454` by default (`port` in
+  `plugins/voicechat/voicechat-server.properties`).
+- Plasmo Voice: by default the UDP port with the same number as the server's port.
 
 ### Reloading Paper and Spigot plugins
 

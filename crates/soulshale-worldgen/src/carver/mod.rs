@@ -367,6 +367,12 @@ impl CarverPlans {
         self.plans.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Drops every cached plan (and the map's memory): they are recomputed from their source
+    /// position when needed again.
+    pub fn clear(&self) {
+        *self.lock() = PlanCache::default();
+    }
+
     /// The plan of `source` with `carvers` for carving `chunk`; `None` if it depends on more
     /// than the source (a carver drew a Gaussian, whose cache `WorldgenRandom` keeps across
     /// sources).

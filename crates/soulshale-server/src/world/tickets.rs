@@ -100,6 +100,10 @@ pub(super) struct LoadRates {
     budgets: FxHashMap<EntityId, (f32, bool)>,
     /// Chunks per second; `None` = off.
     rate: Option<f32>,
+    /// The limit of the rules, before the overload regulator's divisor.
+    limit: Option<f32>,
+    /// The overload regulator's divisor of the limit (0 counts as 1).
+    divisor: u16,
 }
 
 impl LoadRates {
@@ -112,7 +116,19 @@ impl LoadRates {
 
     /// Takes the limit of `performance.chunks.player-max-load-rate`.
     pub(super) fn set_rules(&mut self, rules: &WorldRules) {
-        self.rate = rules.chunks.max_load_rate.get().map(f32::from);
+        self.limit = rules.chunks.max_load_rate.get().map(f32::from);
+        self.update_rate();
+    }
+
+    /// Takes the overload regulator's divisor of the limit.
+    pub(super) fn set_divisor(&mut self, divisor: u16) {
+        self.divisor = divisor;
+        self.update_rate();
+    }
+
+    fn update_rate(&mut self) {
+        let divisor = f32::from(self.divisor.max(1));
+        self.rate = self.limit.map(|limit| limit / divisor);
         if self.rate.is_none() {
             self.budgets.clear();
         }
