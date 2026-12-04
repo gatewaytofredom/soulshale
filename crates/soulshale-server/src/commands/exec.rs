@@ -247,7 +247,7 @@ pub(crate) fn teleport_local(
         let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
         let Some(place) = soulshale_game::player::movement::teleport_event(
             Some(hooks),
-            &level.entities,
+            soulshale_game::hooks::HookWorld::of(level),
             id,
             cause,
             to,

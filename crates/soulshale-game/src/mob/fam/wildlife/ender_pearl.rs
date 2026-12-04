@@ -348,7 +348,7 @@ fn pearl_event(
     let place = crate::hooks::Place::looking(to, rot.y_rot, rot.x_rot);
     let landing = crate::player::movement::teleport_event(
         Some(t.env.hooks),
-        t.ents,
+        crate::hooks::HookWorld::split(t.level, t.ents),
         player,
         soulshale_abi::teleport_cause::ENDER_PEARL,
         place,

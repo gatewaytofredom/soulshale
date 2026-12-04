@@ -977,10 +977,11 @@ pub fn checked_place(place: &crate::hooks::Place) -> Option<(Vec3, f32, f32)> {
 /// `id` going to `to`, `cause` from `soulshale_abi::teleport_cause`: `None` when a plugin
 /// cancelled it, else the destination: a handler's checked and clamped ([`checked_place`];
 /// `world` set for another world, which only callers that can move players between worlds
-/// honour). Without hooks or a listener `to` comes back at once.
+/// honour). Without hooks or a listener `to` comes back at once. Handlers read `world` (the
+/// player's world: its blocks too where the site lends its level, as Paper's handlers may).
 pub fn teleport_event(
     hooks: Option<&dyn crate::hooks::GameHooks>,
-    ents: &crate::entities::Entities,
+    world: crate::hooks::HookWorld<'_>,
     id: soulshale_world::entity::EntityId,
     cause: u32,
     to: crate::hooks::Place,
@@ -989,7 +990,11 @@ pub fn teleport_event(
     let Some(hooks) = hooks.filter(|h| h.wants(kind)) else {
         return Some(to);
     };
-    let Some(entity) = ents.store.get(id) else {
+    let Some(entity) = world
+        .entities
+        .or(world.level.map(|l| &l.entities))
+        .and_then(|ents| ents.store.get(id))
+    else {
         return Some(to);
     };
     let rot = entity.rot();
@@ -1001,7 +1006,7 @@ pub fn teleport_event(
         to,
         ..crate::hooks::Event::new(kind)
     };
-    hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
+    hooks.event(world, &mut ev);
     if ev.cancelled {
         return None;
     }

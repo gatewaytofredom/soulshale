@@ -9438,7 +9438,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 8
+#define SS_ENTITIES_MINOR 9
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -11960,6 +11960,7 @@ struct SsMaps {
 #define SS_PROP_ARMOR_STAND_MOVES 58u
 #define SS_PROP_MINECART_MAX_SPEED 59u
 #define SS_PROP_MINECART_SLOW_WHEN_EMPTY 60u
+#define SS_PROP_SAVED 61u
 #define SS_PROP_PLAYER_FOOD 64u
 #define SS_PROP_PLAYER_SATURATION 65u
 #define SS_PROP_PLAYER_EXHAUSTION 66u

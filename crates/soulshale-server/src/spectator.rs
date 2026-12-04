@@ -159,7 +159,7 @@ pub(crate) fn spectate(
             let to = soulshale_game::hooks::Place::looking(pos, rot.y_rot, rot.x_rot);
             if soulshale_game::player::movement::teleport_event(
                 Some(hooks),
-                entities,
+                soulshale_game::hooks::HookWorld::entities(entities),
                 player,
                 soulshale_abi::teleport_cause::SPECTATE,
                 to,

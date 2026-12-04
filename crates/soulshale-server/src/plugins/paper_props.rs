@@ -1,8 +1,8 @@
 //! The entity properties Paper adds to Vanilla's (entities 2.7): `COLLIDABLE`, `AWARE`,
 //! `INCENDIARY`, `MAX_AIR` and the collidable exemptions (`COLLIDABLE_EXEMPT`), a horse's
 //! maximum temper, an item's mob pickup, an armor stand's ticking and moving and a minecart's
-//! speed and motion factors. The game keeps them in [`soulshale_game::paper_entity`] and gives
-//! each its behaviour.
+//! speed and motion factors, and whether an entity is saved with its chunk (`SAVED`, 2.9). The
+//! game keeps them in [`soulshale_game::paper_entity`] and gives each its behaviour.
 
 use soulshale_abi::status;
 use soulshale_abi::v2::Value;
@@ -38,6 +38,7 @@ fn ours(p: u32) -> bool {
             | prop::MINECART_FLYING_X
             | prop::MINECART_FLYING_Y
             | prop::MINECART_FLYING_Z
+            | prop::SAVED
     )
 }
 
@@ -132,6 +133,7 @@ pub(super) fn get(entities: &Entities, id: EntityId, p: u32) -> Option<Result<f6
         }
         prop::ARMOR_STAND_TICKS if stand(entities, id) => Ok(flag(paper.is_none_or(|s| s.ticks))),
         prop::ARMOR_STAND_MOVES if stand(entities, id) => Ok(flag(entities.moves(id))),
+        prop::SAVED => Ok(flag(entities.saved(id))),
         _ if minecart(entities, id, p) => Ok(cart_get(entities.cart_mods(id), p)),
         _ => Err(status::INVALID_ARGUMENT),
     })
@@ -207,6 +209,10 @@ fn set_in(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result<(
         prop::ARMOR_STAND_MOVES if stand(entities, id) => {
             let on = whole(value, 0..=1)? == 1;
             entities.change_paper(id, |s| s.moves = on)
+        }
+        prop::SAVED => {
+            let on = whole(value, 0..=1)? == 1;
+            entities.change_paper(id, |s| s.saved = on)
         }
         _ if minecart(entities, id, p) => cart_set(entities, id, p, value)?,
         _ => false,

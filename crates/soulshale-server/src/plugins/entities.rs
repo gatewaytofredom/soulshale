@@ -149,7 +149,8 @@ fn prop_tag(p: u32) -> u32 {
         | prop::MOB_PICKUP
         | prop::ARMOR_STAND_TICKS
         | prop::ARMOR_STAND_MOVES
-        | prop::MINECART_SLOW_WHEN_EMPTY => value_tag::BOOL,
+        | prop::MINECART_SLOW_WHEN_EMPTY
+        | prop::SAVED => value_tag::BOOL,
         prop::FIRE_TICKS
         | prop::FREEZE_TICKS
         | prop::AIR
