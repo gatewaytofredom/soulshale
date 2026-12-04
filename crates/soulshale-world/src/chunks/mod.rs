@@ -308,6 +308,8 @@ struct Holder {
     warm_since: u64,
     /// A job packs the chunk.
     packing: bool,
+    /// The last purge a tracked read of the chunk ran in ([`Holders::stamp`], #432).
+    read: holders::ReadStamp,
 }
 
 impl Holder {
@@ -573,14 +575,16 @@ impl ChunkView<'_> {
     /// The block state at `pos`, `None` outside full chunks and the build height.
     #[inline(always)]
     pub fn block(&self, pos: BlockPos) -> Option<BlockStateId> {
-        self.holders.full_block(pos).map(|(state, _)| state)
+        self.holders
+            .full_block::<false>(pos)
+            .map(|(state, _)| state)
     }
 
     /// [`ChunkView::block`] of every position in the box from `min` to `max` (inclusive), in
     /// X, then Z, then Y order (Y varies fastest), with one chunk lookup per chunk.
     #[inline]
     pub fn blocks_in(&self, min: BlockPos, max: BlockPos, f: impl FnMut(Option<BlockStateId>)) {
-        full_blocks_in(self.holders, min, max, f);
+        full_blocks_in::<false>(self.holders, min, max, f);
     }
 
     /// The summary of section `section_y` of the full chunk at `chunk`, `None` outside full
@@ -625,7 +629,7 @@ impl ChunkView<'_> {
 /// The block states of the full chunks in the box from `min` to `max` (inclusive), in X, then
 /// Z, then Y order, with one chunk lookup per chunk; `None` outside full chunks and the build
 /// height.
-fn full_blocks_in(
+fn full_blocks_in<const TRACK: bool>(
     holders: &Holders,
     min: BlockPos,
     max: BlockPos,
@@ -643,6 +647,9 @@ fn full_blocks_in(
                             .chunk
                             .as_ref()
                             .filter(|c| c.status == ChunkStatus::Full)?;
+                        if TRACK && holder.level <= FULL_LEVEL {
+                            holders.stamp(holder);
+                        }
                         Some(&**chunk)
                     });
                     last = Some((chunk_pos, chunk));
@@ -1284,12 +1291,45 @@ impl Chunks {
         // Moving a generation ticket reports more changes; apply them too.
         while !self.level_changes.is_empty() {
             let mut changes = std::mem::take(&mut self.level_changes);
+            self.keep_read_chunks(&changes);
             for change in &changes {
                 self.apply_level_change(change.pos);
             }
             changes.clear();
             if self.level_changes.is_empty() {
                 self.level_changes = changes;
+            }
+        }
+    }
+
+    /// Vanilla's reads of accessible chunks (`ServerChunkCache.getChunk(x, z, FULL, true)`)
+    /// reset an `unknown` ticket at full level on every chunk they touch (#432). The ticket
+    /// changes no level while the chunk's other tickets keep it at most full, so reads only
+    /// stamp their chunks ([`Holders::stamp`]) and the ticket is made here, once a chunk read
+    /// in the last two purges would leave full level without it.
+    fn keep_read_chunks(&mut self, changes: &[LevelChange]) {
+        for change in changes {
+            // The level can only leave full level through a source that leaves it.
+            if change.old > FULL_LEVEL || change.new <= FULL_LEVEL {
+                continue;
+            }
+            let pos = change.pos;
+            let Some(read) = self
+                .holders
+                .get(&pos)
+                .filter(|h| h.level <= FULL_LEVEL)
+                .and_then(|h| self.holders.recent_read(h))
+            else {
+                continue;
+            };
+            // An existing ticket (also one made for an earlier change) keeps it at full level.
+            if self.levels.level(pos).min(self.generation.level(pos)) <= FULL_LEVEL {
+                continue;
+            }
+            let id = self.insert_ticket(pos, FULL_LEVEL);
+            self.unknown.insert(pos, (id, AtomicBool::new(read)));
+            if !read {
+                *self.unread.get_mut() += 1;
             }
         }
     }
@@ -1520,9 +1560,7 @@ impl Chunks {
     /// caller that knows what the blocks are (from section palettes) skips the reads and keeps
     /// their effects (#422).
     pub fn note_reads(&self, positions: impl IntoIterator<Item = BlockPos>, accessible_only: bool) {
-        if self.reads_are_pure() {
-            return;
-        }
+        let pure = self.reads_are_pure();
         let mut last = None;
         for pos in positions {
             let chunk = pos.chunk();
@@ -1530,15 +1568,47 @@ impl Chunks {
                 continue;
             }
             last = Some(chunk);
+            if pure {
+                self.holders.stamp_chunk(chunk, accessible_only);
+                continue;
+            }
             if accessible_only && !self.is_accessible(chunk) {
                 continue;
             }
-            if self
-                .holders
-                .get(&chunk)
-                .is_some_and(|h| h.is_full() && h.level <= FULL_LEVEL)
+            if let Some(holder) = self.holders.get(&chunk)
+                && holder.is_full()
+                && holder.level <= FULL_LEVEL
             {
+                self.holders.stamp(holder);
                 self.mark_read(chunk);
+            }
+        }
+    }
+
+    /// [`Chunks::note_reads`] of every position in the box from `min` to `max` (inclusive):
+    /// one check per chunk instead of one per position.
+    pub fn note_box_reads(&self, min: BlockPos, max: BlockPos, accessible_only: bool) {
+        if min.x > max.x || min.y > max.y || min.z > max.z {
+            return;
+        }
+        let pure = self.reads_are_pure();
+        for cx in min.x >> 4..=max.x >> 4 {
+            for cz in min.z >> 4..=max.z >> 4 {
+                let chunk = ChunkPos::new(cx, cz);
+                if pure {
+                    self.holders.stamp_chunk(chunk, accessible_only);
+                    continue;
+                }
+                if accessible_only && !self.is_accessible(chunk) {
+                    continue;
+                }
+                if let Some(holder) = self.holders.get(&chunk)
+                    && holder.is_full()
+                    && holder.level <= FULL_LEVEL
+                {
+                    self.holders.stamp(holder);
+                    self.mark_read(chunk);
+                }
             }
         }
     }
@@ -1566,7 +1636,11 @@ impl Chunks {
     /// allowed).
     #[inline]
     pub fn load_now(&mut self, pos: ChunkPos) -> bool {
-        if self.is_full_at(pos) {
+        if let Some(holder) = self.holders.get(&pos)
+            && holder.level <= FULL_LEVEL
+            && holder.status() == Some(ChunkStatus::Full)
+        {
+            self.holders.stamp(holder);
             self.note_read(pos);
             return false;
         }
@@ -1668,6 +1742,7 @@ impl Chunks {
     /// per world tick at the start of the chunk source tick while the game runs normally.
     /// A ticket read since the last purge (ticks left 1) stays, the others go.
     pub fn purge_stale_tickets(&mut self) {
+        self.holders.next_purge();
         if self.unknown.is_empty() {
             return;
         }
@@ -3620,7 +3695,7 @@ impl Chunks {
     #[inline(always)]
     pub fn block(&self, pos: BlockPos) -> Option<BlockStateId> {
         if self.reads_are_pure() {
-            return self.holders.full_block(pos).map(|(state, _)| state);
+            return self.holders.full_block::<true>(pos).map(|(state, _)| state);
         }
         self.tracked_block(pos)
     }
@@ -3632,7 +3707,7 @@ impl Chunks {
     #[cold]
     #[inline(never)]
     fn tracked_block(&self, pos: BlockPos) -> Option<BlockStateId> {
-        let (state, loaded_now) = self.holders.full_block(pos)?;
+        let (state, loaded_now) = self.holders.full_block::<true>(pos)?;
         if loaded_now {
             self.mark_read(pos.chunk());
         }
@@ -3647,7 +3722,7 @@ impl Chunks {
         if !self.reads_are_pure() {
             return None;
         }
-        match self.holders.full_block(pos) {
+        match self.holders.full_block::<true>(pos) {
             Some((state, true)) => Some(state),
             _ => None,
         }
@@ -3668,7 +3743,7 @@ impl Chunks {
             }
             return;
         }
-        full_blocks_in(&self.holders, min, max, f);
+        full_blocks_in::<true>(&self.holders, min, max, f);
     }
 
     /// [`Chunks::block`] of an accessible chunk ([`Chunks::is_accessible`]) with one map
@@ -3682,6 +3757,7 @@ impl Chunks {
         }
         let chunk = holder.chunk.as_ref().filter(|_| holder.is_full())?;
         if holder.level <= FULL_LEVEL {
+            self.holders.stamp(holder);
             self.note_read(chunk_pos);
         }
         chunk

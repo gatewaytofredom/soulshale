@@ -9,7 +9,7 @@ parity, so pick it by the Vanilla call it models.
 
 | Path | API | Vanilla | Side effect | Threads |
 |---|---|---|---|---|
-| Tick view | `Level::block`, `Level::fluid`, `Chunks::block`, `impl Blocks for Level` | `Level.getBlockState` (`getChunk(x, z, FULL, true)`) | Keeps the `unknown` ticket of a synchronously loaded chunk alive (order-independent, see below) | World thread; tile jobs of the tile region mode share it read-only (`region-threading.md`) |
+| Tick view | `Level::block`, `Level::fluid`, `Chunks::block`, `impl Blocks for Level` | `Level.getBlockState` (`getChunk(x, z, FULL, true)`) | Resets the `unknown` ticket of every chunk it reads (order-independent, see below) | World thread; tile jobs of the tile region mode share it read-only (`region-threading.md`) |
 | Read view | `Level::view()` → `LevelView`, `Chunks::view()` → `ChunkView` | `getChunkForCollisions`, `getChunkNow`, `PathNavigationRegion` | None | `Copy + Send + Sync`, shareable while the world thread does not write |
 
 - Collision (`mob::physics::{collide, collide_for, block_boxes, no_collision}`,
@@ -26,6 +26,13 @@ parity, so pick it by the Vanilla call it models.
   keeps that as one atomic flag per ticket (`Chunks::unknown`), so reads may run in any order
   and on any thread. Once every ticket was read in a tick, reads have no side effect at all
   (`Chunks::reads_are_pure`) and memos and palette shortcuts may skip them (#427).
+- Vanilla adds that ticket on every such read, also of chunks that are accessible already.
+  It changes no level while other tickets keep the chunk at full level, so reads only stamp
+  their chunk with the current purge (on a miss of the per-thread section cache, whose
+  tracked entries change with every purge) and the real ticket is made once a chunk read in
+  the last two purges would leave full level without it (`Chunks::keep_read_chunks`, #432).
+  Memos and palette shortcuts that skip reads while reads are pure skip these stamps too;
+  that only matters for a chunk nothing else read in the tick that loses its other tickets.
 - Known difference: Vanilla's collision reads and `getChunkNow` put the chunk into the chunk
   cache, so a following `getBlockState` of that chunk does not reset its `unknown` ticket.
   The cache is not modelled. This only matters for chunks held by nothing but a synchronous
@@ -71,4 +78,5 @@ region mode need. Do not hand an entity tick `&mut Level`.
 - Counter: `Chunks::sync_loads` (count and time waited); every load is logged at debug level
   with its chunk and wait, and a world with loads in the last minute logs one info line.
 - Scenarios: `redstone_border_chunk_load` (the `unknown` ticket keeps the chunk for one tick
-  and a second read resets it), `falling_block_lazy_chunk`.
+  and a second read resets it), `falling_block_lazy_chunk`, `chunk_unknown_ticket_reads`
+  (chunks written before `/forceload remove` stay accessible a tick longer).
