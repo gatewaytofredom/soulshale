@@ -1,6 +1,11 @@
 //! Lightning: `ServerLevel.tickThunder` (where a strike lands) and the `LightningBolt` entity
 //! (fire, lightning rods, copper, and the entities it hits).
 
+#![allow(
+    clippy::cast_possible_wrap,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -203,7 +208,6 @@ fn find_lightning_rod(level: &Level, center: BlockPos) -> Option<BlockPos> {
             let min_y = chunk.chunk.min_y();
             for z in 0..16u32 {
                 for x in 0..16u32 {
-                    #[allow(clippy::cast_possible_wrap, clippy::as_conversions)]
                     let pos = BlockPos::new(
                         cx * 16 + x as i32,
                         heights.get(x, z) as i32 + min_y - 1,

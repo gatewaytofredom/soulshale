@@ -394,8 +394,10 @@ fn md5(input: &[u8]) -> [u8; 16] {
     let k: Vec<u32> = (0..64u32)
         .map(|i| {
             let v = (f64::from(i) + 1.0).sin().abs() * 4_294_967_296.0;
-            // Truncation to u32 is the definition of the MD5 constants.
-            #[allow(clippy::as_conversions)]
+            #[allow(
+                clippy::as_conversions,
+                reason = "truncation to u32 is the definition of the MD5 constants"
+            )]
             let k = v as u64 as u32;
             k
         })
@@ -546,7 +548,10 @@ const LP_MIN: f64 = 3.051_944_088_384_301E-5;
 
 // Float/integer conversions below follow Java's casts and `Math.round` exactly; the values are
 // clamped first, so they stay in range.
-#[allow(clippy::as_conversions)]
+#[allow(
+    clippy::as_conversions,
+    reason = "follows Java's casts and `Math.round`; the values are clamped first"
+)]
 impl Encode for LpVec3 {
     fn encode(&self, out: &mut Vec<u8>) {
         let sanitize = |v: f64| {
@@ -577,7 +582,10 @@ impl Encode for LpVec3 {
     }
 }
 
-#[allow(clippy::as_conversions)]
+#[allow(
+    clippy::as_conversions,
+    reason = "follows Java's casts and `Math.round`; the values are clamped first"
+)]
 impl Decode for LpVec3 {
     fn decode(r: &mut Reader<'_>) -> Result<Self> {
         let lowest = r.u8()?;

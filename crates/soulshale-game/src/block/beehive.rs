@@ -7,6 +7,12 @@
 //! `IGNORED_BEE_TAGS`) and leaves the world; leaving creates a new bee from that data in front
 //! of the hive.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -634,7 +640,6 @@ pub fn anger_nearby_bees(level: &mut Level, pos: BlockPos) {
     }
     for id in bees {
         if level.entities.mob(id).is_some_and(|m| m.target.is_none()) {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
             let i = level.random().next_int_bounded(players.len() as i32);
             let target = players[usize::try_from(i).unwrap_or(0)];
             if let Some(m) = level.entities.mob_mut(id) {

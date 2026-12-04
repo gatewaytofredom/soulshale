@@ -21,6 +21,10 @@ impl TickOrder {
 
     /// Appends an id and returns its slot.
     pub(super) fn push(&mut self, id: EntityId) -> u32 {
+        #[allow(
+            clippy::expect_used,
+            reason = "u32 rows: four billion live entries exceed any memory first"
+        )]
         let slot = u32::try_from(self.list.len()).expect("tick order full");
         self.list.push(Some(id));
         slot

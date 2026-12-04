@@ -1,7 +1,17 @@
 //! The dragon's flight graph: 24 fixed nodes around the main island (`EnderDragon.nodes`,
 //! `nodeAdjacency`) and Vanilla's A* over them (`findPath` with `BinaryHeap`).
 
-#![allow(clippy::neg_cmp_op_on_partial_ord)] // Vanilla's `!(a < b)` keeps NaN costs in place.
+#![allow(
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "Vanilla's `!(a < b)` keeps NaN costs in place"
+)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
 
 use soulshale_base::BlockPos;
 
@@ -26,7 +36,6 @@ impl Node {
     }
 
     /// `distanceTo` in float arithmetic.
-    #[allow(clippy::cast_precision_loss)]
     pub fn distance_to(self, to: Node) -> f32 {
         let (xd, yd, zd) = (
             (to.x - self.x) as f32,
@@ -37,7 +46,6 @@ impl Node {
     }
 
     /// `distanceToSqr` in float arithmetic.
-    #[allow(clippy::cast_precision_loss)]
     pub fn distance_to_sqr(self, to: Node) -> f32 {
         let (xd, yd, zd) = (
             (to.x - self.x) as f32,

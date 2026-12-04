@@ -264,7 +264,6 @@ impl Decode for SeenAdvancements {
 pub struct SeenAdvancementsPacket(pub SeenAdvancements);
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 

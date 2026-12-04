@@ -13,6 +13,12 @@
 //! `damage_source_properties`, `all_of`, `any_of`, `inverted`, `random_chance` and
 //! `match_tool` (by item only, for the item effects); other ones never hold.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use serde_json::Value;
 use soulshale_base::random::RandomSource;
 
@@ -55,7 +61,6 @@ pub enum LevelBased {
 impl LevelBased {
     /// Parses a level based value (a number is a constant).
     pub fn parse(v: &Value) -> Option<LevelBased> {
-        #[allow(clippy::cast_possible_truncation)]
         let f = |v: &Value| v.as_f64().map(|x| x as f32);
         if let Some(c) = f(v) {
             return Some(LevelBased::Constant(c));
@@ -101,7 +106,6 @@ impl LevelBased {
 
     /// `calculate(level)`.
     pub fn calculate(&self, level: i32) -> f32 {
-        #[allow(clippy::cast_precision_loss)]
         let lf = level as f32;
         match self {
             LevelBased::Constant(c) => *c,
@@ -124,10 +128,7 @@ impl LevelBased {
                 .and_then(|i| values.get(i).copied())
                 .unwrap_or_else(|| fallback.calculate(level)),
             LevelBased::Exponent { base, power } => {
-                #[allow(clippy::cast_possible_truncation)]
-                let v =
-                    f64::from(base.calculate(level)).powf(f64::from(power.calculate(level))) as f32;
-                v
+                f64::from(base.calculate(level)).powf(f64::from(power.calculate(level))) as f32
             }
         }
     }
@@ -187,9 +188,8 @@ impl ValueEffect {
                 // `(float) (inputValue * Math.pow(base, exponent))` in double.
                 let pow =
                     f64::from(base.calculate(level)).powf(f64::from(exponent.calculate(level)));
-                #[allow(clippy::cast_possible_truncation)]
-                let v = (f64::from(value) * pow) as f32;
-                v
+
+                (f64::from(value) * pow) as f32
             }
             ValueEffect::AllOf(list) => list.iter().fold(value, |v, e| e.process(level, random, v)),
         }
@@ -200,10 +200,8 @@ impl ValueEffect {
 /// sides of the split are at least 20) one Gaussian draw, else one float draw per point that
 /// removes it below `p`.
 #[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::as_conversions,
-    clippy::neg_cmp_op_on_partial_ord
+    clippy::neg_cmp_op_on_partial_ord,
+    reason = "Java's negated comparison, which lets NaN through like Vanilla"
 )]
 pub fn remove_binomial(p: f32, random: &mut dyn FloatRandom, n: f32) -> f32 {
     let mut drop: i32 = 0;
@@ -456,7 +454,6 @@ impl Requirement {
             "table_bonus" => {
                 let chances: Option<Vec<f32>> =
                     o.get("chances").and_then(Value::as_array).map(|a| {
-                        #[allow(clippy::cast_possible_truncation)]
                         a.iter()
                             .filter_map(Value::as_f64)
                             .map(|c| c as f32)
@@ -1361,9 +1358,7 @@ impl Enchantments {
         stack: &ItemStack,
         random: &mut dyn FloatRandom,
     ) -> i32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let v = self.run_item(stack, |e| &e.trident_return_acceleration, None, random, 0.0) as i32;
-        v
+        self.run_item(stack, |e| &e.trident_return_acceleration, None, random, 0.0) as i32
     }
 
     /// `EnchantmentHelper.getFishingTimeReduction` (Lure), in seconds.
@@ -1374,7 +1369,6 @@ impl Enchantments {
 
     /// `EnchantmentHelper.getFishingLuckBonus` (Luck of the Sea).
     pub fn fishing_luck_bonus(&self, rod: &ItemStack, random: &mut dyn FloatRandom) -> i32 {
-        #[allow(clippy::cast_possible_truncation)]
         let v = self.run_item(rod, |e| &e.fishing_luck_bonus, None, random, 0.0) as i32;
         v.max(0)
     }
@@ -1451,7 +1445,6 @@ impl Enchantments {
         random: &mut dyn FloatRandom,
         count: i32,
     ) -> i32 {
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
         let v = self.run_item(weapon, |e| &e.projectile_count, None, random, count as f32) as i32;
         v.max(0)
     }
@@ -1463,9 +1456,7 @@ impl Enchantments {
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-        let v = self.run_item(tool, |e| &e.block_experience, None, random, amount as f32) as i32;
-        v
+        self.run_item(tool, |e| &e.block_experience, None, random, amount as f32) as i32
     }
 
     /// Whether any enchantment has a `mob_experience` effect (skips the killer's equipment
@@ -1484,7 +1475,6 @@ impl Enchantments {
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
-        #[allow(clippy::cast_precision_loss)]
         let mut value = amount as f32;
         for &(slot, stack) in equipment {
             for (e, level) in self.of(stack) {
@@ -1501,9 +1491,8 @@ impl Enchantments {
                 }
             }
         }
-        #[allow(clippy::cast_possible_truncation)]
-        let v = value as i32;
-        v
+
+        value as i32
     }
 
     /// Whether any enchantment has an `equipment_drops` effect.
@@ -1563,7 +1552,6 @@ impl Enchantments {
         ammo: &ItemStack,
         random: &mut dyn FloatRandom,
     ) -> i32 {
-        #[allow(clippy::cast_possible_truncation)]
         let v = self.run_item(weapon, |e| &e.projectile_piercing, Some(ammo), random, 0.0) as i32;
         v.max(0)
     }
@@ -1576,15 +1564,13 @@ impl Enchantments {
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-        let v = self.run_item(
+        self.run_item(
             stack,
             |e| &e.item_damage,
             Some(stack),
             random,
             amount as f32,
-        ) as i32;
-        v
+        ) as i32
     }
 
     /// `EnchantmentHelper.processAmmoUse(weapon, ammo, amount)`.
@@ -1595,9 +1581,7 @@ impl Enchantments {
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-        let v = self.run_item(weapon, |e| &e.ammo_use, Some(ammo), random, amount as f32) as i32;
-        v
+        self.run_item(weapon, |e| &e.ammo_use, Some(ammo), random, amount as f32) as i32
     }
 
     /// `EnchantmentHelper.modifyDamage`.

@@ -450,7 +450,7 @@ pub fn attack(
 }
 
 /// `interact(player, hand, location)` of a decoration.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn interact(
     level: &Level,
     ents: &mut Entities,
@@ -812,10 +812,10 @@ pub(crate) fn int(nbt: &Compound, name: &str) -> Option<i32> {
 pub(crate) fn float(nbt: &Compound, name: &str) -> Option<f32> {
     match nbt.get(name) {
         Some(Tag::Float(v)) => Some(*v),
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         Some(Tag::Double(v)) => Some(*v as f32),
         Some(t) => t.as_i64().map(|v| {
-            #[allow(clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let f = v as f32;
             f
         }),

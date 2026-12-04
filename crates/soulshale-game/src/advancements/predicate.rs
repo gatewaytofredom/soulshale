@@ -1690,7 +1690,11 @@ impl DistancePredicate {
     }
 
     /// `matches(x0, y0, z0, x1, y1, z1)` with float differences.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::as_conversions,
+        reason = "Java's primitive cast"
+    )]
     pub fn matches(&self, a: Vec3, b: Vec3) -> bool {
         let (dx, dy, dz) = ((a.x - b.x) as f32, (a.y - b.y) as f32, (a.z - b.z) as f32);
         self.x.matches(f64::from(dx.abs()))
@@ -2530,7 +2534,6 @@ pub fn block_matches(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use serde_json::json;

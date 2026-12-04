@@ -1,6 +1,11 @@
 //! Hunger: `FoodData` (food level, saturation, exhaustion, the regeneration timer) and the
 //! `minecraft:food` item component (`FoodProperties`).
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, Tag};
 
 use super::rules::Difficulty;
@@ -63,13 +68,11 @@ impl FoodData {
     fn add(&mut self, food: i32, saturation: f32) {
         self.food_level = food.saturating_add(self.food_level).clamp(0, MAX_FOOD);
         // `Mth.clamp(saturation + this.saturationLevel, 0.0F, (float)this.foodLevel)`.
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let max = self.food_level as f32;
         self.saturation = (saturation + self.saturation).clamp(0.0, max);
     }
 
     /// `eat(food, saturationModifier)` (the Saturation effect).
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     pub fn eat_with_modifier(&mut self, food: i32, modifier: f32) {
         // `FoodConstants.saturationByModifier`.
         self.add(food, food as f32 * modifier * 2.0);

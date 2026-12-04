@@ -5,6 +5,12 @@
 //! the fangs' warmup, `ints[1]` the bullet's flight steps or the fangs' life, `ints[2]` the
 //! fangs' spike event flag; `vec` the bullet's target deltas.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -174,10 +180,8 @@ fn place(ents: &mut Entities, me: EntityId, pos: Vec3, v: Vec3) {
         return;
     };
     let mut rot = e.as_ref().rot();
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot = atan2_deg(v.x, v.z) as f32;
     let hd = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let x_rot = atan2_deg(v.y, hd) as f32;
     rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
     rot.y_rot = lerp_rotation(rot.y_rot, y_rot);
@@ -326,7 +330,6 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
     if d.kind == MissileKind::Fireball {
         // `LargeFireball.onHit`: the explosion (`ExplosionInteraction.MOB`), with fire when
         // mobs may grief.
-        #[allow(clippy::cast_precision_loss)]
         let radius = d.explosion_power as f32;
         let fire = t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING);
         t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
@@ -859,7 +862,6 @@ fn splash(t: &mut MissileTick<'_, '_>, d: &MissileData, p: Potion, at: Vec3) {
             ) {
                 instant(t, d, owner_id, target, effect, scale);
             } else {
-                #[allow(clippy::cast_possible_truncation)]
                 let duration = (scale * f64::from(effect.duration) + 0.5) as i32;
                 if duration > 20 {
                     // `getEffectSource()`: the owner, else the potion.
@@ -896,7 +898,6 @@ fn instant(
         .is_some_and(|m| effects::inverted_heal_and_harm(m.kind.type_id()));
     let amp = u32::from(effect.amplifier.min(20));
     if harm == undead {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let amount = (scale * f64::from(4u32 << amp) + 0.5) as i32 as f32;
         if let Some(m) = t.ents.mob_mut(target) {
             if m.health > 0.0 {
@@ -919,7 +920,6 @@ fn instant(
         if owner_id == Some(target) {
             return;
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let amount = (scale * f64::from(6u32 << amp) + 0.5) as i32 as f32;
         let src = source(t.ents, t.env.types.indirect_magic, t.id, d);
         combat::hurt(t.level, t.ents, t.env, t.cx, target, src, amount);
@@ -951,7 +951,6 @@ pub fn save(d: &MissileData, out: &mut Compound) {
         }
         MissileKind::ShulkerBullet => {
             if let Some(u) = d.target_uuid {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
                 let ints = vec![
                     (u >> 96) as i32,
                     (u >> 64) as i32,

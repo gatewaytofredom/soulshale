@@ -96,6 +96,10 @@ impl RandomState {
     }
 
     /// `getOrCreateNoise(id)`. Panics for ids that are not in the data pack (Vanilla throws).
+    #[allow(
+        clippy::panic,
+        reason = "resolved while the generator is built at startup: a data pack with an unknown noise fails the world load like in Vanilla"
+    )]
     pub fn noise(&self, id: &str) -> Arc<Noise> {
         self.noises
             .get(id)

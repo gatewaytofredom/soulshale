@@ -532,7 +532,7 @@ fn enchantment_list(items: &Items<'_>, r: &mut Reader<'_>) -> Result<List> {
     Ok(List(list))
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, reason = "one arm per text component kind")]
 fn component_to_nbt(
     items: &Items<'_>,
     name: &str,

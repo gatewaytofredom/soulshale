@@ -1,6 +1,12 @@
 //! Evokers and illusioners (`SpellcasterIllager`): their spells (vexes, fangs, wololo,
 //! mirror images, blindness).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::{EntityId, Rotation};
@@ -328,14 +334,12 @@ fn cast_fangs(t: &mut Tick<'_, '_>) {
     let p = t.pos();
     let min_y = o.pos.y.min(p.y);
     let max_y = o.pos.y.max(p.y) + 1.0;
-    #[allow(clippy::cast_possible_truncation)]
     let angle = soulshale_base::math::atan2(o.pos.z - p.z, o.pos.x - p.x) as f32;
     let pi = std::f32::consts::PI;
     let cos = |a: f32| f64::from(soulshale_base::math::cos(f64::from(a)));
     let sin = |a: f32| f64::from(soulshale_base::math::sin(f64::from(a)));
     if p.distance_to_sqr(o.pos) < 9.0 {
         for i in 0..5 {
-            #[allow(clippy::cast_precision_loss)]
             let a = angle + i as f32 * pi * 0.4;
             fang(
                 t,
@@ -348,7 +352,6 @@ fn cast_fangs(t: &mut Tick<'_, '_>) {
             );
         }
         for i in 0..8 {
-            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
             let a = angle + i as f32 * pi * 2.0 / 8.0 + (std::f64::consts::PI * 2.0 / 5.0) as f32;
             fang(
                 t,

@@ -76,7 +76,7 @@ macro_rules! abi {
         $( $(#[$tmeta])* pub type $tname = $tty; )*
         $(
             $(#[$cmeta])* pub mod $cmod {
-                #[allow(unused_imports)]
+                #[allow(unused_imports, reason = "not every constant module uses the parent's items")]
                 use super::*;
                 $( $(#[$vmeta])* pub const $cname: $cty = $cvalue; )*
             }

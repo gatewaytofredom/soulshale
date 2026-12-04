@@ -396,7 +396,7 @@ impl DesertPyramidPiece {
     }
 
     /// `placeCollapsedRoof(level, chunkBB, x0, y0, z0, x1, z1)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn place_collapsed_roof(
         &mut self,
         level: &mut WorldGenRegion<'_>,

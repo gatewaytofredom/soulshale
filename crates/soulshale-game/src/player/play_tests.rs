@@ -1,7 +1,5 @@
 //! Exploit tests of the block handlers: fast break, reach and hit position checks.
 
-#![allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

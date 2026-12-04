@@ -2,7 +2,10 @@
 //! row in its kind store (none aliases another entity's data), and removing a thrown potion
 //! leaves the other stores alone.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
+)]
 
 use std::collections::BTreeSet;
 

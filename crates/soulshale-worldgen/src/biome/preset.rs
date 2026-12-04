@@ -51,6 +51,10 @@ impl Preset {
         static OVERWORLD: OnceLock<Vec<(ParameterPoint, String)>> = OnceLock::new();
         match self {
             Self::Nether => NETHER.get_or_init(nether),
+            #[allow(
+                clippy::expect_used,
+                reason = "the embedded Vanilla report, parsed by the unit tests"
+            )]
             Self::Overworld => OVERWORLD.get_or_init(|| {
                 parse_report(OVERWORLD_JSON).expect("embedded overworld biome parameters")
             }),

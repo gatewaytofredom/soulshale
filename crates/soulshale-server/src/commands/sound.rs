@@ -1,6 +1,11 @@
 //! The client effect commands: `playsound`, `stopsound` and `posteffect` (Vanilla's
 //! `PlaySoundCommand`, `StopSoundCommand` and `PostEffectCommand`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::RandomSource as _;
 use soulshale_command::Args;
 use soulshale_command::error::CommandError;
@@ -120,7 +125,6 @@ pub(crate) fn play_sound(
             local_volume = min_volume;
         }
         // `(int)(x * 8.0)`: Java's saturating cast.
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let eighths = |v: f64| (v * 8.0) as i32;
         let packet = SoundDirect {
             sound: sound.clone(),

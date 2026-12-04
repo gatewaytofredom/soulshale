@@ -1,6 +1,11 @@
 //! Cushions (`Cushion`, 26.x): placed on top faces, players sit on them, they break in fire,
 //! lava and lightning and drop when their anchor goes away.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
@@ -236,7 +241,7 @@ pub fn can_be_placed_at(level: &Level, b: &Aabb) -> bool {
 
 /// `CushionItem.useOn`: the clicked top face (blocks of `#cushion_uses_collision_shape` by
 /// their collision top), `click_y` the y of the click.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn use_on(
     level: &mut Level,
     pos: BlockPos,
@@ -304,7 +309,6 @@ pub fn use_on(
     decor.name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
-    #[allow(clippy::cast_precision_loss)]
     let yaw = (super::data_2d(super::from_y_rot(y_rot)) * 90) as f32;
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let uuid = crate::mob::new_uuid();

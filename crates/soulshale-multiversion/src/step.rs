@@ -577,7 +577,7 @@ impl Cx<'_, '_> {
     }
 
     /// The play packets this step rewrites. `None`: copy the rest unless the shape changed.
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, reason = "one arm per rewritten packet")]
     fn play(&mut self, kind: Cb, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<Option<bool>> {
         let t = self.t;
         if t.protocol < V1_20_5
@@ -1576,7 +1576,7 @@ impl Cx<'_, '_> {
         if let Some(bytes) = knockback {
             let mut kr = Reader::new(bytes);
             for v in &mut k {
-                #[allow(clippy::as_conversions)] // Knockback is small.
+                #[allow(clippy::as_conversions, reason = "knockback is small")]
                 {
                     *v = kr.f64()? as f32;
                 }
@@ -1916,7 +1916,7 @@ impl Cx<'_, '_> {
             if relatives & 7 != 7 || !(-32768.0..=32767.0).contains(&scaled) {
                 return Ok(false);
             }
-            #[allow(clippy::as_conversions)] // In range, checked above.
+            #[allow(clippy::as_conversions, reason = "in range, checked above")]
             let v = scaled as i16;
             *d = v;
         }
@@ -2139,7 +2139,7 @@ fn skip_profile(r: &mut Reader<'_>) -> Result<()> {
 /// Degrees as a byte angle.
 fn angle(deg: f32) -> u8 {
     let v = (deg * 256.0 / 360.0).rem_euclid(256.0).floor();
-    #[allow(clippy::as_conversions)] // 0..256 after rem_euclid.
+    #[allow(clippy::as_conversions, reason = "0..256 after rem_euclid")]
     let v = v as u32;
     u8::try_from(v & 0xff).unwrap_or(0)
 }
@@ -2306,7 +2306,7 @@ impl Serverbound {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines, reason = "one arm per rewritten packet")]
     fn packet(
         &mut self,
         state: State,
@@ -2590,15 +2590,18 @@ fn write_lp_vec3(out: &mut Vec<u8>, v: [f64; 3]) {
         out.push(0);
         return;
     }
-    #[allow(clippy::as_conversions)] // A positive, finite ceiling below 2^34.
+    #[allow(
+        clippy::as_conversions,
+        reason = "A positive, finite ceiling below 2^34"
+    )]
     let scale = max.ceil().min(1.7e10) as u64;
     let big = scale & 3 != scale;
     let low = if big { (scale & 3) | 4 } else { scale };
-    #[allow(clippy::as_conversions)] // Exact for these magnitudes.
+    #[allow(clippy::as_conversions, reason = "exact for these magnitudes")]
     let s = scale as f64;
     let pack = |c: f64| -> u64 {
         let q = ((c / s) * 0.5 + 0.5) * 32766.0;
-        #[allow(clippy::as_conversions)] // 0..=32766 after the clamp.
+        #[allow(clippy::as_conversions, reason = "0..=32766 after the clamp")]
         let q = q.round().clamp(0.0, 32766.0) as u64;
         q
     };

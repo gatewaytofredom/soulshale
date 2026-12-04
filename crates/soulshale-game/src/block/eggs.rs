@@ -1,6 +1,11 @@
 //! Blocks that hatch into mobs: turtle eggs (`TurtleEggBlock`), sniffer eggs
 //! (`SnifferEggBlock`) and frogspawn (`FrogspawnBlock`).
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -323,7 +328,6 @@ fn frogspawn_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         let mut tadpole = MobData::new(Kind::Tadpole, crate::mob::new_entity_seed());
         let x = f64::from(pos.x) + tadpole_offset(level);
         let z = f64::from(pos.z) + tadpole_offset(level);
-        #[allow(clippy::cast_precision_loss)]
         let y_rot = level.random().next_int_between(1, 361) as f32;
         tadpole.persistent = true;
         add_hatchling(

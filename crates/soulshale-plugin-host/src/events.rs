@@ -95,7 +95,6 @@ impl Events {
             .cloned()
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn add(
         &self,
         plugin: u32,
@@ -441,7 +440,7 @@ impl PluginHost {
 
     /// An entity is about to take `amount` damage. Returns the damage to apply, `None` when a
     /// plugin cancelled it.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn entity_damage(
         &self,
         access: Option<&mut dyn WorldAccess>,
@@ -813,7 +812,7 @@ impl PluginHost {
 
     /// A player died; `message` is its death message as JSON (empty when none is shown) and
     /// `access` its world as far as the hook site lends it. `None` when no plugin listens.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn player_death(
         &self,
         access: Option<&mut dyn WorldAccess>,
@@ -930,7 +929,7 @@ impl PluginHost {
     /// A player uses `item` in `hand` (from [`abi::hand`]) on a block or in the air, hits a
     /// block or the air, or steps on a block; `action` is one of [`abi::interact`]. Returns
     /// `false` when a plugin cancelled it.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn player_interact(
         &self,
         access: Option<&mut dyn WorldAccess>,

@@ -227,7 +227,7 @@ fn stored_number(global: &crate::global::Global, id: &str, path: &NbtPath) -> Op
 /// with `this` as `THIS_ENTITY` at `origin` (`LootContextParamSets.COMMAND` and `SELECTOR`);
 /// `weather` is the level's (raining, thundering); `chunks` are the level's blocks for
 /// `location_check` (without them a block predicate holds).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn test_predicate(
     entities: &soulshale_game::entities::Entities,
     level: Option<&soulshale_game::level::Level>,

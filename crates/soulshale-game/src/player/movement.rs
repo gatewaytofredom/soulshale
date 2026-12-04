@@ -527,7 +527,7 @@ impl Movement {
     }
 
     /// `handlePlayerPositionChange` without vehicles and sleeping.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn position_change(
         &mut self,
         requested: Vec3,
@@ -991,7 +991,7 @@ pub fn teleport_within_world(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
+#[allow(clippy::arithmetic_side_effects, reason = "tests build input by hand")]
 mod tests {
     use std::cell::Cell;
     use std::sync::{Arc, Mutex};

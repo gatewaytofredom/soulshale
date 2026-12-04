@@ -1,6 +1,11 @@
 //! `Rabbit`: hopping movement (`RabbitMoveControl`, `RabbitJumpControl`), biome variants,
 //! carrot raids and the killer bunny.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
@@ -240,7 +245,6 @@ pub fn after_jump(t: &mut Tick<'_, '_>) {
 /// `face_point`.
 fn face_point(t: &mut Tick<'_, '_>, x: f64, z: f64) {
     let p = t.pos();
-    #[allow(clippy::cast_possible_truncation)]
     let y = (crate::mob::atan2_deg(z - p.z, x - p.x) as f32) - 90.0;
     let mut rot = t.core().rot();
     rot.y_rot = y;

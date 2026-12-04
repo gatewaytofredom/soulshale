@@ -2,6 +2,13 @@
 //! `AbstractHurtingProjectile`'s flight) and the dragon's breath clouds (`AreaEffectCloud`
 //! with [`crate::effect::cloud`]).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::ids;
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
@@ -345,7 +352,6 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
     let block_hit = physics::clip(t.level as &dyn Blocks, pos, to);
     let end = block_hit.map_or(to, |(_, p)| p);
     // `getEntityHitResult` with the margin of young projectiles.
-    #[allow(clippy::cast_precision_loss)]
     let margin = f64::from(((tick_count - 2) as f32 / 20.0).clamp(0.0, 0.3));
     let area = aabb.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);
     let mut candidates = Vec::new();
@@ -388,7 +394,6 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
         // `rotateTowardsMovement(0.2)`.
         let mut rot = e.as_ref().rot();
         let hd = (v.x * v.x + v.z * v.z).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         {
             let x_rot = crate::mob::atan2_deg(v.y, hd) as f32;
             let y_rot = crate::mob::atan2_deg(v.x, v.z) as f32;
@@ -487,7 +492,6 @@ pub fn entity_data(out: &mut Vec<u8>, d: &SpecialData, all: bool) {
 }
 
 fn uuid_tag(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation)]
     Tag::IntArray(vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,

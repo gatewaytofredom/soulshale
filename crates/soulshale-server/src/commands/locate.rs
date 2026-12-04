@@ -5,6 +5,12 @@
 //! finds nothing. `place` generates on a copy of the live chunks and replays the result on the
 //! world (`soulshale_game::level::place`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::time::Instant;
 
 use soulshale_base::{BlockPos, ChunkPos};
@@ -185,7 +191,7 @@ pub(super) fn locate(
 }
 
 /// `LocateCommand.showLocateResult`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn show_result(
     source: &CommandSource,
     env: &Env<'_>,
@@ -203,7 +209,6 @@ fn show_result(
     let dx = found.x.wrapping_sub(origin.x);
     let dy = found.y.wrapping_sub(origin.y);
     let dz = found.z.wrapping_sub(origin.z);
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let distance = if include_y {
         let sqr = f64::from(dx) * f64::from(dx)
             + f64::from(dy) * f64::from(dy)

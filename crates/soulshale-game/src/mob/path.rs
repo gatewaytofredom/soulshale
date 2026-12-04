@@ -2,6 +2,14 @@
 //! nodes with path type costs, jumping up one block, falling down to the ground and diagonal
 //! moves.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::OnceLock;
 
 use soulshale_base::hash::FxHashMap;
@@ -574,7 +582,6 @@ impl Path {
             return Vec3::ZERO;
         };
         // `(int)(width + 1.0F) * 0.5`.
-        #[allow(clippy::cast_possible_truncation)]
         let half = f64::from((width + 1.0) as i32) * 0.5;
         Vec3::new(f64::from(n.x) + half, f64::from(n.y), f64::from(n.z) + half)
     }
@@ -633,7 +640,6 @@ impl Node {
 
     fn distance_to(&self, x: i32, y: i32, z: i32) -> f32 {
         // `float xd = to.x - this.x`: int to float conversions.
-        #[allow(clippy::cast_precision_loss)]
         let (dx, dy, dz) = (
             (x - self.x) as f32,
             (y - self.y) as f32,
@@ -643,15 +649,12 @@ impl Node {
     }
 
     fn distance_to_xz(&self, x: i32, z: i32) -> f32 {
-        #[allow(clippy::cast_precision_loss)]
         let (dx, dz) = ((x - self.x) as f32, (z - self.z) as f32);
         (dx * dx + dz * dz).sqrt()
     }
 
     fn manhattan(&self, x: i32, y: i32, z: i32) -> f32 {
-        #[allow(clippy::cast_precision_loss)]
-        let d = ((x - self.x).abs() + (y - self.y).abs() + (z - self.z).abs()) as f32;
-        d
+        ((x - self.x).abs() + (y - self.y).abs() + (z - self.z).abs()) as f32
     }
 }
 
@@ -701,7 +704,6 @@ impl NodeIndex {
 
     #[inline]
     fn slot(key: i64, mask: usize) -> usize {
-        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
         let hash = ((key as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as usize;
         hash & mask
     }
@@ -780,9 +782,7 @@ impl StateCache {
 
     #[inline]
     fn slot(pos: BlockPos) -> usize {
-        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-        let index = ((pos.as_long() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 52) as usize;
-        index
+        ((pos.as_long() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 52) as usize
     }
 
     /// [`path_type_static`] once per position and search.
@@ -892,7 +892,6 @@ impl WorldView<'_> {
     #[inline]
     fn cell(&self, x: i32, y: i32, z: i32) -> Option<&std::cell::Cell<u16>> {
         let number = self.find_cached(BlockPos::new(x >> 4, y >> 4, z >> 4).as_long())?;
-        #[allow(clippy::cast_sign_loss)]
         let offset = (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize;
         self.cells.get((number as usize - 1) * 4096 + offset)
     }
@@ -940,7 +939,6 @@ impl WorldView<'_> {
     #[inline(never)]
     fn find(&self, key: i64) -> Option<u32> {
         let mask = self.table.len() - 1;
-        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
         let mut i = ((key as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as usize & mask;
         loop {
             let (k, number) = self.table[i].get();
@@ -1108,7 +1106,10 @@ impl PathFinder {
         }
     }
 
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    #[allow(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "Java's negated comparison, which lets NaN through like Vanilla"
+    )]
     fn up_heap(&mut self, mut idx: usize) {
         let node = self.heap[idx];
         let cost = self.n(node).f;
@@ -1126,7 +1127,10 @@ impl PathFinder {
         self.nm(node).heap_idx = idx as i32;
     }
 
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    #[allow(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "Java's negated comparison, which lets NaN through like Vanilla"
+    )]
     fn down_heap(&mut self, mut idx: usize) {
         let node = self.heap[idx];
         let cost = self.n(node).f;
@@ -1214,7 +1218,7 @@ impl PathFinder {
         path
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn find_path_in(
         &mut self,
         blocks: &dyn Blocks,
@@ -1319,7 +1323,6 @@ impl PathFinder {
             self.nm(current).closed = true;
             self.visited += 1;
             let range = eval.search.reach_range;
-            #[allow(clippy::cast_precision_loss)]
             let range = range as f32;
             for t in targets.iter_mut() {
                 if self.n(current).manhattan(t.x, t.y, t.z) <= range {
@@ -1412,10 +1415,7 @@ impl PathFinder {
         }
         nodes.reverse();
         let dist = nodes.last().map_or(f32::MAX, |n| {
-            #[allow(clippy::cast_precision_loss)]
-            let d =
-                ((target.x - n.x).abs() + (target.y - n.y).abs() + (target.z - n.z).abs()) as f32;
-            d
+            ((target.x - n.x).abs() + (target.y - n.y).abs() + (target.z - n.z).abs()) as f32
         });
         Path {
             nodes,
@@ -1661,7 +1661,6 @@ impl PathFinder {
     fn floor_facts(eval: &Eval<'_>, world: &WorldView<'_>, x: i32, y: i32, z: i32) -> Option<u8> {
         let cell = world.cell(x, y, z)?;
         let v = cell.get();
-        #[allow(clippy::cast_possible_truncation)]
         let high = (v >> 8) as u8;
         if high != 0 {
             return Some(high);
@@ -1686,7 +1685,6 @@ impl PathFinder {
             && let Some(cell) = world.cell(x, y, z)
         {
             let v = cell.get();
-            #[allow(clippy::cast_possible_truncation)]
             let kind = (v & 0xFF) as u8;
             if kind != 0 {
                 return PathType::from_u8(kind - 1);
@@ -1703,7 +1701,7 @@ impl PathFinder {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn find_accepted_node(
         &mut self,
         eval: &Eval<'_>,
@@ -1787,7 +1785,7 @@ impl PathFinder {
         i
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn try_jump_on(
         &mut self,
         eval: &Eval<'_>,
@@ -1891,7 +1889,6 @@ impl PathFinder {
         let size = (xs + ys + zs) / 3.0;
         let steps = soulshale_base::math::ceil(delta.length() / size).max(1);
         // `delta.scale(1.0F / steps)`: a float factor.
-        #[allow(clippy::cast_precision_loss)]
         let factor = f64::from(1.0_f32 / steps as f32);
         delta = delta * factor;
         for _ in 1..=steps {

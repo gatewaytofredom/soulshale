@@ -537,7 +537,7 @@ pub(crate) fn explode(
     if env.rules.bool(Rule::TNT_EXPLODES) {
         let speed = speed_sqr.sqrt().min(5.0);
         let r = m.random.next_double();
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let radius = (f64::from(m.explosion_power)
             + f64::from(m.explosion_speed_factor) * r * 1.5 * speed) as f32;
         // A primed TNT minecart spares rails (`MinecartTNT.getBlockExplosionResistance`).

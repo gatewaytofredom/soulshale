@@ -268,7 +268,7 @@ impl Plugin for AntiCheat {
                 let mut shared = lock(&ac.state);
                 let p = shared.players.entry(player).or_default();
                 p.name = event.name().to_owned();
-                #[allow(clippy::cast_possible_truncation)]
+                #[allow(clippy::cast_possible_truncation, reason = "block ids fit in i32")]
                 let id = id.map(|v| v as i32);
                 p.network_id = id;
             }
@@ -354,7 +354,7 @@ impl AntiCheat {
             .entity_prop(world, player, abi::entity_prop::NETWORK_ID)
             .ok();
         if let Some(p) = lock(&self.state).players.get_mut(&player) {
-            #[allow(clippy::cast_possible_truncation)]
+            #[allow(clippy::cast_possible_truncation, reason = "block ids fit in i32")]
             let id = id.map(|v| v as i32);
             p.network_id = id;
         }
@@ -382,7 +382,10 @@ impl AntiCheat {
             return true;
         }
         let (min, max) = (bounds.min, bounds.max);
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "block coordinates fit in i32"
+        )]
         let block = |v: f64| v.floor() as i32;
         for x in block(min.x - 0.1)..=block(max.x + 0.1) {
             for z in block(min.z - 0.1)..=block(max.z + 0.1) {

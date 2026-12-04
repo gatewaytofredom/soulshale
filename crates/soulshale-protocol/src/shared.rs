@@ -318,7 +318,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[allow(clippy::unwrap_used)]
     fn compacted_packet_keeps_frame_and_inflates_body() {
         let body: Vec<u8> = std::iter::once(0x27)
             .chain((0..4000u32).map(|i| i.to_le_bytes()[0]))

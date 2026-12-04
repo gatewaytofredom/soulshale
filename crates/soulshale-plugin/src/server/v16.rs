@@ -490,7 +490,7 @@ impl Ctx<'_> {
         self.attribute_modifier(world, entity, attribute, id, 0.0, 0, false)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn attribute_modifier(
         &mut self,
         world: World,

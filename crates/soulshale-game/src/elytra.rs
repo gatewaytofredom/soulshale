@@ -3,6 +3,11 @@
 //! the server moves itself (`travelFallFlying`), the player's pose, and putting worn items on
 //! with a right click (`Equippable.swapWithEquipmentSlot`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_config::GameMode;
@@ -210,7 +215,6 @@ pub fn fall_flying_movement(movement: Vec3, x_rot: f32, y_rot: f32, gravity: f64
 /// `handleFallFlyingCollisions`: a glider that loses speed against a wall takes
 /// `10 * lost - 3` damage (`fly_into_wall`); returns it.
 pub fn fly_into_wall_damage(last_speed: f64, new_speed: f64) -> Option<f32> {
-    #[allow(clippy::cast_possible_truncation)]
     let damage = ((last_speed - new_speed) * 10.0 - 3.0) as f32;
     (damage > 0.0).then_some(damage)
 }

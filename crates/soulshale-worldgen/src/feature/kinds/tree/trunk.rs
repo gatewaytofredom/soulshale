@@ -523,7 +523,7 @@ impl TrunkPlacer {
     }
 
     /// `UpwardsBranchingTrunkPlacer.placeBranch`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn place_branch(
         &self,
         w: &mut TreeWriter<'_, '_, '_>,
@@ -637,7 +637,7 @@ impl TrunkPlacer {
     }
 
     /// `CherryTrunkPlacer.generateBranch`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn cherry_branch(
         &self,
         w: &mut TreeWriter<'_, '_, '_>,

@@ -1,6 +1,13 @@
 //! Item frames, glow item frames and paintings (`HangingEntity`, `ItemFrame`, `Painting`):
 //! placement, support checks, hits, item rotation, comparator output and framed maps.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -94,7 +101,6 @@ pub struct Painting {
 
 /// The rotation of a hanging entity facing `direction` (`setDirection`).
 pub fn rotation_of(kind: EntityTypeId, direction: Direction) -> Rotation {
-    #[allow(clippy::cast_precision_loss)]
     let y = (data_2d(direction).max(0) * 90) as f32;
     let frame = kind == ids::ITEM_FRAME || kind == ids::GLOW_ITEM_FRAME;
     let (y_rot, x_rot) = match direction {
@@ -314,7 +320,7 @@ pub enum Placed {
 
 /// `HangingEntityItem.useOn` / `ItemFrameItem.useOn`: places a painting or item frame on the
 /// clicked face of `pos`. `may_build`: the player may build (`mayUseItemAt`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn use_on(
     level: &mut Level,
     kind: EntityTypeId,
@@ -907,10 +913,8 @@ pub fn save_frame(f: &Frame, invisible: bool, out: &mut Compound) {
     } else {
         out.insert("Item", crate::inventory::stack_to_nbt(&f.item));
     }
-    #[allow(clippy::cast_possible_truncation)]
     out.insert("ItemRotation", f.rotation as i8);
     out.insert("ItemDropChance", f.drop_chance);
-    #[allow(clippy::cast_possible_wrap)]
     out.insert("Facing", f.attached.direction as u8 as i8);
     out.insert("Invisible", invisible);
     out.insert("Fixed", f.fixed);
@@ -945,7 +949,6 @@ pub(crate) fn attached_pos(tag: &Compound, pos: Vec3) -> BlockPos {
 
 /// `Painting.addAdditionalSaveData`.
 pub fn save_painting(p: &Painting, out: &mut Compound) {
-    #[allow(clippy::cast_possible_truncation)]
     out.insert("facing", data_2d(p.attached.direction) as i8);
     out.insert("block_pos", super::block_pos_tag(p.attached.pos));
     use soulshale_protocol::components_nbt::RegistryNames;

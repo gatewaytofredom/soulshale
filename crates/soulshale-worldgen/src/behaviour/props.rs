@@ -391,6 +391,10 @@ impl WireProperties {
 
 /// The redstone wire's properties.
 #[inline]
+#[allow(
+    clippy::expect_used,
+    reason = "redstone wire's properties come from the generated block tables"
+)]
 pub fn wire_properties() -> &'static WireProperties {
     static PROPERTIES: std::sync::OnceLock<WireProperties> = std::sync::OnceLock::new();
     PROPERTIES.get_or_init(|| {

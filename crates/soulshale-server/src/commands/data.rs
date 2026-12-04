@@ -1,6 +1,11 @@
 //! What `data`, `execute store`/`if data` and `function ... with` read and write
 //! (`DataAccessor`: `EntityDataAccessor`, `BlockDataAccessor`, `StorageDataAccessor`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::BlockPos;
 use soulshale_command::coords::Coordinates;
 use soulshale_command::error::CommandError;
@@ -316,7 +321,6 @@ pub(crate) fn apply_entity_nbt(
         && let Some(item) = entities.item_mut(id)
     {
         // `getShortOr`: `NumericTag.shortValue()`, the low 16 bits.
-        #[allow(clippy::cast_possible_truncation)]
         let short =
             |key: &str| soulshale_game::mob::entity_nbt::get_int(data, key).map(|v| v as i16);
         if let Some(age) = short("Age") {

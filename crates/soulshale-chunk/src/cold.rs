@@ -69,6 +69,10 @@ thread_local! {
         const { RefCell::new(None) };
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "packs this process's own chunk in memory: zstd fails only when allocation fails"
+)]
 fn compress(codec: ColdCodec, raw: &[u8]) -> Box<[u8]> {
     match codec {
         ColdCodec::Lz4 => lz4_flex::block::compress(raw).into_boxed_slice(),
@@ -85,6 +89,10 @@ fn compress(codec: ColdCodec, raw: &[u8]) -> Box<[u8]> {
     }
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "unpacks what `compress` packed in this process; a failure means corrupted memory"
+)]
 fn decompress(packing: &ColdPacking) -> Vec<u8> {
     let len = packing.raw_len as usize;
     match packing.codec {
@@ -325,6 +333,10 @@ impl Chunk {
         for &i in &packing.layers {
             let (data, rest) = input.split_at(NIBBLE_BYTES);
             input = rest;
+            #[allow(
+                clippy::expect_used,
+                reason = "`split_at(NIBBLE_BYTES)` above gives exactly one layer"
+            )]
             let data: Arc<[u8; NIBBLE_BYTES]> =
                 Arc::new(data.try_into().expect("light layer of a cold chunk"));
             let i = usize::from(i);

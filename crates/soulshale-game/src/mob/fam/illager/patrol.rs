@@ -1,6 +1,11 @@
 //! Pillager patrols (`PatrolSpawner`): every ten to eleven minutes of daylight a patrol may
 //! appear 24 to 47 blocks from a random player.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -86,7 +91,6 @@ pub fn patrol_spawner_tick(
     if !loaded || !(input.can_patrol_spawn)(level, spawn_pos) {
         return 0;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let group = crate::level::difficulty::at(level, spawn_pos)
         .effective
         .ceil() as i32

@@ -251,7 +251,11 @@ pub fn scaled_dimensions(pose: Pose, scale: f64) -> Dimensions {
     if scale == 1.0 || pose == Pose::Sleeping {
         return d;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::as_conversions,
+        reason = "Java's primitive cast"
+    )]
     let s = scale as f32;
     Dimensions {
         width: d.width * s,

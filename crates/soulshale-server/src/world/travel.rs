@@ -9,6 +9,11 @@
 //! End gateways move players and other entities within their world. Ender pearls bring their
 //! owners over from other worlds.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use crate::player_list::Uuid;
@@ -1682,7 +1687,7 @@ impl ServerWorld {
 
     /// `NetherPortalBlock.getExitPortal` in this world: the closest portal to `approx`, else a
     /// new one (not for spectators); the landing in it (`createDimensionTransition`).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn nether_landing(
         &mut self,
         global: &Global,
@@ -2117,7 +2122,6 @@ impl Traveller {
 }
 
 /// Width and height of a box.
-#[allow(clippy::cast_possible_truncation)]
 fn size(aabb: &Aabb) -> (f32, f32) {
     (
         (aabb.max_x - aabb.min_x) as f32,

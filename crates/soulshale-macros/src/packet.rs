@@ -230,14 +230,14 @@ pub fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
 
     Ok(quote! {
         impl #impl_generics #krate::codec::Encode for #ident #ty_generics #where_clause {
-            #[allow(unused_variables)]
+            #[allow(unused_variables, reason = "a packet without fields does not use its arguments")]
             fn encode(&self, out: &mut ::std::vec::Vec<u8>) {
                 #(#encodes)*
             }
         }
 
         impl #impl_generics #krate::codec::Decode for #ident #ty_generics #where_clause {
-            #[allow(unused_variables)]
+            #[allow(unused_variables, reason = "a packet without fields does not use its arguments")]
             fn decode(r: &mut #krate::codec::Reader<'_>) -> #krate::codec::Result<Self> {
                 #(#decodes)*
                 Ok(#construct)

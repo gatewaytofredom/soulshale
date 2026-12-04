@@ -976,7 +976,6 @@ fn extract_into(file: &Path, dir: &Path) -> Result<(), Error> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

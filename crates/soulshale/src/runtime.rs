@@ -17,10 +17,16 @@ pub enum Outcome {
     /// Nothing to say.
     None,
     /// An info line.
-    #[cfg_attr(all(target_os = "linux", target_env = "musl"), allow(dead_code))]
+    #[cfg_attr(
+        all(target_os = "linux", target_env = "musl"),
+        allow(dead_code, reason = "only constructed on the other targets")
+    )]
     Info(String),
     /// A warning: the server starts without plugins.
-    #[cfg_attr(not(all(target_os = "linux", target_env = "musl")), allow(dead_code))]
+    #[cfg_attr(
+        not(all(target_os = "linux", target_env = "musl")),
+        allow(dead_code, reason = "only constructed on the other targets")
+    )]
     Warn(String),
 }
 

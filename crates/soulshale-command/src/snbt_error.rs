@@ -424,7 +424,10 @@ impl Grammar<'_> {
 
     /// The four arms of `float_literal` after the sign: whole part, fraction, exponent and
     /// suffix.
-    #[allow(clippy::type_complexity)]
+    #[allow(
+        clippy::type_complexity,
+        reason = "the parts of a parsed number, used right away by the caller"
+    )]
     fn float_body(
         &mut self,
     ) -> Option<(

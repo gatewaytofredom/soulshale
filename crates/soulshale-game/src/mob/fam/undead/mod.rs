@@ -597,7 +597,7 @@ impl FamilyHooks for Hooks {
 
     fn size_scale(m: &MobData) -> Option<f32> {
         matches!(m.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube).then(|| {
-            #[allow(clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let s = cubes::size(m) as f32 * if m.baby { 0.5 } else { 1.0 };
             s
         })
@@ -683,7 +683,7 @@ impl FamilyHooks for Hooks {
 
     fn jump_power_bonus(m: &MobData) -> f32 {
         if m.kind == Kind::MagmaCube {
-            #[allow(clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let bonus = cubes::size(m) as f32 * 0.1;
             bonus
         } else {

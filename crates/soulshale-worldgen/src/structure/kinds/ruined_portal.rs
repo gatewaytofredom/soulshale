@@ -306,7 +306,7 @@ fn random_within_interval(random: &mut impl RandomSource, min_preferred: i32, ma
 
 /// `findSuitableY(random, generator, placement, airPocket, surfaceYAtCenter, ySpan,
 /// boundingBox, heightAccessor, randomState)`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn find_suitable_y(
     random: &mut LegacyRandom,
     generator: &TerrainGenerator,
@@ -396,7 +396,7 @@ fn replace_rule(input: RuleTest, target: BlockId) -> ProcessorRule {
 impl RuinedPortalPiece {
     /// `new RuinedPortalPiece(registries, manager, position, placement, properties, location,
     /// template, rotation, mirror, pivot)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn new(
         position: BlockPos,
         vertical_placement: VerticalPlacement,

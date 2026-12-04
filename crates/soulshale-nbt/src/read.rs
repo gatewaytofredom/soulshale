@@ -225,7 +225,10 @@ impl<'a, 'b> Cursor<'a, 'b> {
 
     /// A numeric value widened to `i64` like [`Tag::as_i64`] (floating values truncated as Java
     /// casts them); a value of another type is skipped and gives `None`.
-    #[allow(clippy::as_conversions)]
+    #[allow(
+        clippy::as_conversions,
+        reason = "numeric tags widen like Java's casts, as documented"
+    )]
     pub fn int(&mut self, ty: TagType) -> Result<Option<i64>> {
         let mut r = self.reader();
         Ok(Some(match ty {

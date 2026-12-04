@@ -947,7 +947,7 @@ impl Program {
 
     /// `InterpolatedFunction.Sampler.sampleValue`: trilinear interpolation of the cell corners,
     /// sampled as a 2×2×2 volume.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn interpolated_value(
         &self,
         ctx: &mut SamplerContext,
@@ -996,7 +996,7 @@ impl Program {
     }
 
     /// `FindTopSurfaceFunction.Sampler.findSurfaceFrom`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn find_surface(
         &self,
         ctx: &mut SamplerContext,
@@ -1261,7 +1261,10 @@ impl Program {
                     // the minimum is `left` and `right` is not sampled (as per point).
                     self.volume_masked(ctx, left, out, v, mask);
                     let mut right_buffer = ctx.acquire(out.len());
-                    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+                    #[allow(
+                        clippy::neg_cmp_op_on_partial_ord,
+                        reason = "Java's negated comparison, which lets NaN through like Vanilla"
+                    )]
                     let above = |l: f32| !(l <= right_min);
                     if worth_masking(out, |l| !above(l)) {
                         self.volume_branch(ctx, right, &mut right_buffer, v, mask, out, above);
@@ -1285,7 +1288,10 @@ impl Program {
                     // As for the minimum: `right` is never above `right_max`.
                     self.volume_masked(ctx, left, out, v, mask);
                     let mut right_buffer = ctx.acquire(out.len());
-                    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+                    #[allow(
+                        clippy::neg_cmp_op_on_partial_ord,
+                        reason = "Java's negated comparison, which lets NaN through like Vanilla"
+                    )]
                     let below = |l: f32| !(l >= right_max);
                     if worth_masking(out, |l| !below(l)) {
                         self.volume_branch(ctx, right, &mut right_buffer, v, mask, out, below);
@@ -1519,6 +1525,7 @@ impl Program {
                     *value = ctx.slots[base + select_index(&table.thresholds, *value)][i];
                 }
                 while ctx.slots.len() > base {
+                    #[allow(clippy::expect_used, reason = "one slot was pushed per function above")]
                     let buffer = ctx.slots.pop().expect("slot");
                     ctx.release(buffer);
                 }
@@ -1698,6 +1705,7 @@ impl Program {
         }
         (fused.kernel)(out, &leaves[..count], &fused.consts);
         while ctx.slots.len() > base {
+            #[allow(clippy::expect_used, reason = "one slot was pushed per function above")]
             let buffer = ctx.slots.pop().expect("slot");
             ctx.release(buffer);
         }
@@ -1705,7 +1713,7 @@ impl Program {
 
     /// Samples a branch that is read where `test(values[i])` holds (within `mask`): not at all
     /// if nowhere, else masked to those points when that saves work (see `Program::maskable`).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn volume_branch(
         &self,
         ctx: &mut SamplerContext,
@@ -1738,7 +1746,7 @@ impl Program {
     }
 
     /// Samples `left` into `out` and `right` into a scratch buffer, then combines them.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn binary_volume(
         &self,
         ctx: &mut SamplerContext,
@@ -1876,6 +1884,7 @@ impl Program {
             });
         }
         while ctx.slots.len() > base {
+            #[allow(clippy::expect_used, reason = "one slot was pushed per function above")]
             let buffer = ctx.slots.pop().expect("slot");
             ctx.release(buffer);
         }
@@ -2284,6 +2293,10 @@ fn fill_cell(
             let steps = lanes.map(|(_, step)| step);
             let start = v.index(out_x + x, out_y + y0, output_z);
             let mut columns = out[start..start + 3 * size_y + rows].chunks_mut(size_y);
+            #[allow(
+                clippy::expect_used,
+                reason = "the iterator yields exactly the four corner columns"
+            )]
             let mut next = || columns.next().expect("four columns");
             let (a, b, c, d) = (next(), next(), next(), next());
             let (a, b, c, d) = (

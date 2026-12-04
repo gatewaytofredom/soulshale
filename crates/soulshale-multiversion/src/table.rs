@@ -172,7 +172,7 @@ impl Tables {
             crate::State::Play => self.old_play_clientbound,
             _ => return None,
         };
-        #[allow(clippy::as_conversions)] // A fieldless enum's discriminant.
+        #[allow(clippy::as_conversions, reason = "A fieldless enum's discriminant")]
         list.get(kind as usize)
             .copied()
             .filter(|&i| i >= 0)
@@ -196,7 +196,7 @@ impl Tables {
             crate::State::Play => self.new_play_serverbound,
             _ => return None,
         };
-        #[allow(clippy::as_conversions)] // A fieldless enum's discriminant.
+        #[allow(clippy::as_conversions, reason = "A fieldless enum's discriminant")]
         list.get(kind as usize)
             .copied()
             .filter(|&i| i >= 0)

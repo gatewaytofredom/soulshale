@@ -33,6 +33,12 @@
 //! when it is too small to be worth the fork. A synchronous chunk load's `unknown` ticket does
 //! not stop it: the reads keep it alive from any thread and in any order (#427).
 
+#![allow(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
@@ -361,7 +367,6 @@ fn plan(tiles: &[TilePos], cost: &[u64], threads: usize) -> Vec<Vec<usize>> {
         };
     }
     let total = cost.iter().fold(0u64, |s, &c| s.saturating_add(c));
-    #[allow(clippy::cast_possible_truncation)]
     let share = (total / (threads as u64).saturating_mul(JOBS_PER_THREAD)).max(1);
     let colour = |t: TilePos| (t.x & 1, t.z & 1);
     // Neighbours of one colour lie two tiles apart.
@@ -404,9 +409,7 @@ pub(crate) fn sort_chunks(chunks: &mut [ChunkPos]) {
 /// The seed of a tile's random stream for one phase of one tick: a mix of the world seed, the
 /// game time and the tile, the same on every run and for every thread count.
 pub(crate) fn tile_seed(level_seed: i64, game_time: i64, tile: TilePos, phase: Phase) -> i64 {
-    #[allow(clippy::cast_sign_loss)]
     let mut h = (level_seed as u64) ^ 0x9E37_79B9_7F4A_7C15;
-    #[allow(clippy::cast_sign_loss)]
     for value in [
         game_time as u64,
         u64::from(tile.x as u32),
@@ -419,9 +422,8 @@ pub(crate) fn tile_seed(level_seed: i64, game_time: i64, tile: TilePos, phase: P
         h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         h ^= h >> 31;
     }
-    #[allow(clippy::cast_possible_wrap)]
-    let seed = h as i64;
-    seed
+
+    h as i64
 }
 
 /// What a tile's random tick round picked: the changes of its [`TileReply`].
@@ -507,7 +509,6 @@ impl Level {
             let min_y = (min_section + i32::try_from(index).unwrap_or(0)) * 16;
             for _ in 0..speed {
                 let pos = super::tick::random_pos(rand_value, min_x, min_y, min_z, 15);
-                #[allow(clippy::cast_sign_loss)]
                 let state = full
                     .chunk
                     .block((pos.x & 15) as u32, pos.y, (pos.z & 15) as u32);

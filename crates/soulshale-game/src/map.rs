@@ -572,7 +572,7 @@ impl MapData {
     }
 
     /// `addDecoration`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn add_decoration(
         &mut self,
         kind: u16,
@@ -1537,7 +1537,7 @@ pub trait Explorer: Send + Sync {
     /// (`destination`: structure ids and `#tag`s); with
     /// `known` (`skipKnownStructures`) it first claims the start the origin is in
     /// (`claimStructureAt`) and finds and references only unreferenced starts.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn nearest_structure(
         &self,
         terrain: &soulshale_worldgen::generator::TerrainGenerator,
@@ -1564,7 +1564,7 @@ pub fn install_explorer(explorer: Box<dyn Explorer>) {
 
 /// `ExplorationMapFunction.run` with level access: a map around the nearest structure of the
 /// destination tag with its biome preview and target decoration, if one is found.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn exploration_map(
     generation: &crate::level::Generation,
     maps: &Maps,

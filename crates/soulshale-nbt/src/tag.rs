@@ -39,7 +39,10 @@ impl TagType {
     }
 
     /// The binary id.
-    #[allow(clippy::as_conversions)] // Fieldless `repr(u8)` enum to its discriminant.
+    #[allow(
+        clippy::as_conversions,
+        reason = "fieldless `repr(u8)` enum to its discriminant"
+    )]
     pub const fn id(self) -> u8 {
         self as u8
     }
@@ -110,7 +113,10 @@ impl Tag {
     }
 
     /// Any numeric value widened to `i64` (floating values are truncated like Java's casts).
-    #[allow(clippy::as_conversions)]
+    #[allow(
+        clippy::as_conversions,
+        reason = "numeric tags widen like Java's casts, as documented"
+    )]
     pub fn as_i64(&self) -> Option<i64> {
         match *self {
             Self::Byte(v) => Some(i64::from(v)),

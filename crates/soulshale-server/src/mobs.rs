@@ -1,6 +1,12 @@
 //! Mobs in a world: the entity tick of mobs, arrows and experience orbs in Vanilla's tick
 //! order, the attacks of players, natural spawning and the animals of new chunks.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::random::LegacyRandom;
@@ -672,7 +678,7 @@ impl WorldMobs {
     }
 
     /// `tickCustomSpawners`: phantoms, patrols, cats and zombie sieges.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn custom_spawners(
         &mut self,
         level: &mut Level,
@@ -1841,7 +1847,6 @@ fn environment(
     let mut env = if facts.timelines.day {
         Environment::with_day(facts.sky_light_level, day, w.rain(), w.thunder())
     } else {
-        #[allow(clippy::cast_possible_truncation)]
         let sky_darken = (15.0 - facts.sky_light_level) as i32;
         Environment {
             sky_darken,
@@ -1949,7 +1954,6 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
 /// (`handleAttack`, `handleInteract`, `handleUseItem`, ...), as [`WorldMobs::player_actions`]
 /// runs it. The scenario harness drives its packet-level players through it too. The
 /// `projectile_spawned` effects of the arrows it shot follow.
-#[allow(clippy::too_many_arguments)]
 pub fn player_entity_action(
     level: &Level,
     ents: &mut Entities,
@@ -1963,7 +1967,6 @@ pub fn player_entity_action(
     soulshale_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
 }
 
-#[allow(clippy::too_many_arguments)]
 fn entity_action(
     level: &Level,
     ents: &mut Entities,
@@ -2221,7 +2224,7 @@ pub fn player_vehicle_input(
 /// walk's loop.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn stop_riding_in_walk(
     level: &mut Level,
     survival: &mut WorldSurvival,
@@ -2338,10 +2341,7 @@ fn attack_target(
     let range = soulshale_game::spear::attack_range(
         main_hand,
         // `AttackRange.defaultFor`: the entity interaction range.
-        #[allow(clippy::cast_possible_truncation)]
-        {
-            entity_range(ents, player) as f32
-        },
+        entity_range(ents, player) as f32,
     );
     let creative = p.game_mode == GameMode::Creative;
     let (min, max) = if creative {
@@ -2371,7 +2371,6 @@ fn attack_target(
     }
     // `cannotAttackWithItem(mainHand, 5)`.
     let required = soulshale_game::spear::minimum_attack_charge(main_hand);
-    #[allow(clippy::cast_precision_loss)]
     let optimistic = (p.survival.attack_ticker as f32 + 5.0)
         / soulshale_game::mob::attack::attack_strength_delay(ents, player);
     if required > 0.0 && optimistic < required {

@@ -1,6 +1,14 @@
 //! Phantoms (`Phantom`): they circle an anchor high above and swoop down on players who have
 //! not slept, and the `PhantomSpawner` that brings them.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -99,7 +107,6 @@ pub fn experience_reward(m: &mut MobData) -> i32 {
 /// The type's dimensions scaled by `1 + 0.15 · size`.
 pub fn dimensions(m: &MobData) -> Option<Dimensions> {
     let d = Dimensions::of(m.kind.type_id());
-    #[allow(clippy::cast_precision_loss)]
     let scale = 1.0 + 0.15 * ps(m).size as f32;
     Some(Dimensions {
         width: d.width * scale,
@@ -202,7 +209,6 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
     let sd2 = (tdx * tdx + tdz * tdz + tdy * tdy).sqrt();
     let mut rot = t.core().rot();
     let prev = rot.y_rot;
-    #[allow(clippy::cast_possible_truncation)]
     let angle = soulshale_base::math::atan2(tdz, tdx) as f32;
     let a = soulshale_base::math::wrap_degrees_f(rot.y_rot + 90.0);
     let b = soulshale_base::math::wrap_degrees_f(angle * (180.0 / std::f32::consts::PI));
@@ -215,7 +221,6 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
         speed = approach(speed, 0.2, 0.025);
     }
     ps_mut(t.mob()).speed = speed;
-    #[allow(clippy::cast_possible_truncation)]
     let x_rot = -(crate::mob::atan2_deg(-tdy, sd) as f32);
     rot.x_rot = x_rot;
     t.core_mut().set_rot(rot);
@@ -518,9 +523,8 @@ fn surface(level: &Level, kind: HeightmapKind, x: i32, z: i32) -> i32 {
     let Some(h) = c.chunk.heightmaps().get(kind) else {
         return level.min_y();
     };
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_wrap)]
-    let top = h.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y();
-    top
+
+    h.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y()
 }
 
 pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
@@ -612,7 +616,6 @@ pub struct PhantomSpawner {
 /// days (`time_since_rest`, the `minecraft:time_since_rest` statistic in ticks) may get
 /// phantoms 20–34 blocks above them at night. `spawn_enemies` is the world's monster
 /// spawning; `random` the level's random.
-#[allow(clippy::too_many_arguments)]
 pub fn phantom_spawner_tick(
     spawner: &mut PhantomSpawner,
     level: &mut Level,

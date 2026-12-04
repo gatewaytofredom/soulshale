@@ -364,7 +364,6 @@ pub fn encode_update(
             write_varint(&mut out, i32::try_from(id.len()).unwrap_or(0));
             out.extend_from_slice(id);
             out.extend_from_slice(&m.amount.to_be_bytes());
-            #[allow(clippy::as_conversions)]
             write_varint(&mut out, m.operation as i32);
         }
     }

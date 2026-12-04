@@ -6,6 +6,12 @@
 //! only entity types with a [`Kind`] can be spawned, other types make the spawner wait for its
 //! next delay as if the entity could not be created.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -134,7 +140,6 @@ impl SpawnData {
         let table = c.get("loot_table")?.as_str()?;
         let float = |t: &Tag| match t {
             Tag::Float(f) => Some(*f),
-            #[allow(clippy::cast_possible_truncation)]
             Tag::Double(d) => Some(*d as f32),
             _ => None,
         };
@@ -547,7 +552,6 @@ fn int(c: &Compound, key: &str, default: i32) -> i32 {
         .unwrap_or(default)
 }
 
-#[allow(clippy::cast_possible_truncation)]
 fn to_short(v: i32) -> i16 {
     v as i16
 }
@@ -919,7 +923,6 @@ pub fn fixed_pos(data: &SpawnData) -> Option<Vec3> {
                 Tag::Byte(v) => Some(f64::from(*v)),
                 Tag::Short(v) => Some(f64::from(*v)),
                 Tag::Int(v) => Some(f64::from(*v)),
-                #[allow(clippy::cast_precision_loss)]
                 Tag::Long(v) => Some(*v as f64),
                 _ => None,
             };

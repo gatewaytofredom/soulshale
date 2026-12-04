@@ -875,7 +875,7 @@ impl MenuSlots for PlayerInventory {
 /// `Player.getDestroySpeed` with the player's `mining_efficiency` and `block_break_speed`, the
 /// dig effects (Haste / Conduit Power amplification, Mining Fatigue amplifier), the
 /// `submerged_mining_speed` while the eyes are in water, and whether it stands on the ground.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn destroy_speed(
     tools: &ToolTable,
     stack: &ItemStack,

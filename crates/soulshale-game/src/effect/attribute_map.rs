@@ -164,7 +164,6 @@ fn allowed(
     let Some(e) = ents.store.get(id) else {
         return true;
     };
-    #[allow(clippy::as_conversions)]
     let mut ev = crate::hooks::Event {
         entity: e.uuid(),
         entity_type: e.kind().name().to_owned(),

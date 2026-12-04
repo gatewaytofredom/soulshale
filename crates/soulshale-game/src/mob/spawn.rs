@@ -2,6 +2,13 @@
 //! near players, the spawn rules of each mob, the animals of freshly generated chunks
 //! (`spawnMobsForChunkGeneration`) and spawning a mob by command.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
@@ -380,7 +387,6 @@ impl LocalCaps {
                 }
                 let dz = f64::from(z) * 16.0 + 8.0 - pos.z;
                 let half = (SPAWN_DISTANCE_SQR - dz * dz).max(0.0).sqrt();
-                #[allow(clippy::cast_possible_truncation)]
                 let guess = |x: f64| ((x - 8.0) / 16.0).floor() as i32;
                 let mut lo = guess(pos.x - half).clamp(home.x - RADIUS, home.x);
                 while lo < home.x && !close(lo) {
@@ -800,7 +806,6 @@ fn rough_biome(level: &Level, pos: BlockPos) -> u16 {
     let len = i32::try_from(sections.len()).unwrap_or(0);
     let qy = (pos.y >> 2).clamp(min_quart, min_quart + len * 4 - 1);
     let index = usize::try_from((qy - min_quart) >> 2).unwrap_or(0);
-    #[allow(clippy::cast_sign_loss)]
     sections[index].biome(
         ((pos.x >> 2) & 3) as u32,
         (qy & 3) as u32,
@@ -945,7 +950,6 @@ fn prefetch_starts(level: &Level, chunk: &ProtoChunk, pos: ChunkPos, attempts: u
             continue;
         }
         chunk.chunk.prefetch_section(index);
-        #[allow(clippy::cast_sign_loss)]
         {
             starts[n] = (x as u32, y, z as u32);
         }
@@ -1302,7 +1306,7 @@ pub fn max_spawn_cluster_size(kind: Kind) -> i32 {
 /// `spawnCategoryForChunk` and `spawnCategoryForPosition`. `here` keeps the chunk for the
 /// next category of the same chunk (Vanilla reads its height and start block from the chunk
 /// itself); it is dropped before a mob is added, so it never outlives a change of the level.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn spawn_category_for_chunk<R: Round>(
     round: &mut R,
     table: &SpawnTable,
@@ -1332,7 +1336,6 @@ fn spawn_category_for_chunk<R: Round>(
         return;
     }
     let start = BlockPos::new(x0, y, z0);
-    #[allow(clippy::cast_sign_loss)]
     let in_chunk = here.as_deref().and_then(|c| {
         let index = usize::try_from((y >> 4) - c.chunk.min_section()).ok()?;
         (index < c.chunk.sections().len()).then_some((c, index))
@@ -1360,7 +1363,6 @@ fn spawn_category_for_chunk<R: Round>(
     for _ in 0..3 {
         let (mut x, mut z) = (x0, z0);
         let mut current: Option<SpawnEntry> = None;
-        #[allow(clippy::cast_possible_truncation)]
         let mut max = (round.random().next_float() * 4.0).ceil() as i32;
         let mut group_index = 0u32;
         let mut group = GroupData::None;
@@ -1518,7 +1520,7 @@ pub fn with_level_random<R>(
 
 /// Builds the spawn context at `pos` and runs `finalizeSpawn`; returns the mobs that spawn
 /// with it (jockeys).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn finalize(
     level: &Level,
     table: Option<&SpawnTable>,
@@ -1547,7 +1549,7 @@ pub fn finalize(
 
 /// [`finalize`] of a member of a spawn group: `group` is the `SpawnGroupData` the earlier
 /// members left and is updated for the next one.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn finalize_in_group(
     level: &Level,
     table: Option<&SpawnTable>,
@@ -1727,7 +1729,6 @@ fn add_mob_raw_looking(
 }
 
 /// `isRightDistanceToPlayerAndSpawnPoint`.
-#[allow(clippy::too_many_arguments)]
 fn right_distance(
     level: &Level,
     input: &SpawnInput<'_>,
@@ -1805,7 +1806,7 @@ impl TickingMemo {
 }
 
 /// `isValidSpawnPostitionForType`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn valid_position_for_type(
     level: &Level,
     table: &SpawnTable,
@@ -2354,9 +2355,8 @@ fn surface_y_of(
     let Some(h) = c.chunk.heightmaps().get(kind) else {
         return level.min_y();
     };
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_wrap)]
-    let top = h.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y();
-    top
+
+    h.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y()
 }
 
 /// `getTopNonCollidingPos` for ground mobs.
@@ -2542,7 +2542,7 @@ pub fn summon(
 
 /// [`summon`] of a mob whose constructor already took its seed from the entity seed stream
 /// (`seed`), else it takes the next one.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn summon_seeded(
     level: &mut Level,
     table: Option<&SpawnTable>,
@@ -2804,7 +2804,6 @@ mod tests {
             }
         }
         crate::mob::set_entity_seed_stream(None);
-        #[allow(clippy::cast_possible_truncation)]
         let mobs = level
             .entities
             .mobs
@@ -2833,7 +2832,6 @@ mod tests {
         let digest = mobs.iter().fold(0u64, |h, (kind, p)| {
             let mut h = h.wrapping_mul(0x100_0000_01B3) ^ u64::from(kind.0);
             for v in p {
-                #[allow(clippy::cast_sign_loss)]
                 let v = *v as u64;
                 h = h.wrapping_mul(0x100_0000_01B3) ^ v;
             }
@@ -2862,7 +2860,6 @@ mod tests {
         let level = flat_level();
         let mut seen = std::collections::BTreeSet::new();
         for (_, p) in &mobs {
-            #[allow(clippy::cast_possible_truncation)]
             let chunk = ChunkPos::new((p[0] >> 8) as i32, (p[2] >> 8) as i32);
             assert!(level.is_block_ticking(chunk), "mob in {chunk:?}");
             seen.insert(TilePos::of(chunk, 2));

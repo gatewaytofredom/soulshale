@@ -406,7 +406,10 @@ pub struct LevelEffects {
 }
 
 /// [`PlayLevel`] over a world's [`Level`] while its players are handled.
-#[allow(missing_debug_implementations)]
+#[allow(
+    missing_debug_implementations,
+    reason = "a short-lived bundle of borrows; nothing to debug-print"
+)]
 pub struct WorldLevel<'a> {
     pub level: &'a mut Level,
     pub effects: &'a mut LevelEffects,
@@ -744,7 +747,6 @@ pub struct ItemScratch {
 /// (its entities are `entities`). Returns what fire, lava and water did to it: unless that
 /// [`is_none`](item_entity::Burn::is_none), the caller passes it to
 /// [`item_entity::burn_effects`] (game events, sounds, a destroyed item's removal).
-#[allow(clippy::too_many_arguments)]
 pub fn tick_item(
     entities: &mut Entities,
     level: &Level,

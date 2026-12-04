@@ -506,7 +506,7 @@ impl FoliagePlacer {
     }
 
     /// `placeLeavesRowWithHangingLeavesBelow`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn place_leaves_row_with_hanging_leaves_below(
         &self,
         w: &mut TreeWriter<'_, '_, '_>,

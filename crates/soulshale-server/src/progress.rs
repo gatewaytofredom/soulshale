@@ -4,6 +4,11 @@
 //! (`Scoreboard.forAllObjectives`), then per player the rewards of its completed advancements
 //! and `flushDirty`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::BlockPos;
 use soulshale_config::GameMode;
 use soulshale_data::block::BlockState;
@@ -158,7 +163,7 @@ impl World for LevelWorld<'_> {
 }
 
 /// A player as the entity predicates see it.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn player_view<'a>(
     level: &Level,
     id: EntityId,
@@ -510,7 +515,6 @@ fn process_events(
             spectators,
             looking_at: OnceCell::new(),
             global,
-            #[allow(clippy::cast_possible_truncation)]
             random: RefCell::new(soulshale_base::random::LegacyRandom::new(
                 global.level.game_time() ^ (entity.uuid() as i64),
             )),
@@ -965,7 +969,6 @@ pub(crate) fn with_loot_world<R>(
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
     let structures = RefCell::new(StructureIndex::default());
-    #[allow(clippy::cast_possible_truncation)]
     let seed = global.level.game_time()
         ^ this
             .and_then(|id| entities.store.get(id))

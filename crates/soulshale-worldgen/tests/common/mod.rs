@@ -4,7 +4,7 @@
 //! `<workspace>/target/vanilla-cache`); `$SOULSHALE_SERVER_JAR` points at a local copy of the
 //! jar instead of downloading it. Goldens are recorded by `cargo xtask golden regen`.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "shared by several test crates; each uses a part")]
 
 use std::path::PathBuf;
 use std::sync::OnceLock;

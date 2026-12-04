@@ -2,6 +2,13 @@
 //! [`super::ai`]), adults float around with goals and the ghast move control, carry up to
 //! four riders with a harness and stay still while a player stands on them.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -841,9 +848,8 @@ fn surface(level: &Level, x: i32, z: i32) -> i32 {
     else {
         return level.min_y();
     };
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_wrap)]
-    let top = h.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y();
-    top
+
+    h.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y()
 }
 
 fn random_position(t: &mut Tick<'_, '_>, center: Vec3) -> Vec3 {

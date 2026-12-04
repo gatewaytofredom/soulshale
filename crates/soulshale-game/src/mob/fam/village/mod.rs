@@ -113,7 +113,6 @@ macro_rules! by_kind {
     }};
 }
 
-#[allow(clippy::too_many_arguments)]
 impl FamilyHooks for Hooks {
     type Goal = Goal;
 

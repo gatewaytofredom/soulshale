@@ -1,6 +1,12 @@
 //! Bats (`Bat`): they hang upside down under solid blocks until a player comes close, then
 //! flutter towards random nearby spots.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -39,7 +45,6 @@ pub(super) fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     if st(t.mob_ref()).resting {
         if conductor(t.level, above) {
             if t.mob().random.next_int_bounded(200) == 0 {
-                #[allow(clippy::cast_precision_loss)]
                 let head = t.mob().random.next_int_bounded(360) as f32;
                 let rot = t.core().rot();
                 t.core_mut().set_rot(Rotation {
@@ -102,7 +107,6 @@ pub(super) fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         v.z + (dz.signum() * 0.5 - v.z) * f64::from(0.1_f32),
     );
     t.set_velocity(nv);
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot_d = crate::mob::atan2_deg(nv.z, nv.x) as f32 - 90.0;
     let rot = t.core().rot();
     let diff = soulshale_base::math::wrap_degrees_f(y_rot_d - rot.y_rot);

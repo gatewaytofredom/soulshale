@@ -1,6 +1,13 @@
 //! The simulation phases of the world tick (`ServerLevel.tick`): game time, scheduled block and
 //! fluid ticks, post-processing of new chunks, random ticks and block events.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::VecDeque;
 
 use soulshale_base::random::RandomSource;
@@ -173,7 +180,6 @@ impl Level {
             while left > 0 {
                 left -= 1;
                 let pos = random_pos(rand_value, min_x, min_y, min_z, 15);
-                #[allow(clippy::cast_sign_loss)]
                 let state = BlockState(section.block(
                     (pos.x & 15) as u32,
                     (pos.y & 15) as u32,
@@ -216,7 +222,6 @@ impl Level {
             let mut pick = value;
             for _ in 0..=speed {
                 let pos = random_pos(&mut pick, 0, 0, 0, 15);
-                #[allow(clippy::cast_sign_loss)]
                 section.prefetch_block(pos.x as u32, pos.y as u32, pos.z as u32);
             }
             for _ in 0..speed {

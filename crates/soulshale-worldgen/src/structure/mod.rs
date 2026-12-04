@@ -103,7 +103,7 @@ pub mod pool;
 pub mod scattered;
 pub mod start;
 pub mod state;
-#[allow(clippy::module_inception)]
+#[allow(clippy::module_inception, reason = "Vanilla's class name `Structure`")]
 pub mod structure;
 pub mod template_piece;
 

@@ -21,6 +21,14 @@
 //! Not ported: damage of end crystals and other non-living entities and the special damage
 //! calculators (wither skulls, wind charges, TNT that used a portal).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::math::{floor, frac, lerp};
 use soulshale_base::random::RandomSource;
@@ -144,7 +152,6 @@ impl Shapes {
             && center.x.abs() < 1.0e9
             && center.y.abs() < 1.0e9
             && center.z.abs() < 1.0e9;
-        #[allow(clippy::cast_possible_truncation)]
         let (reach, side) = if fits {
             (reach as i32, reach as i32 * 2 + 1)
         } else {
@@ -163,13 +170,11 @@ impl Shapes {
     /// once and skipped.
     #[inline(always)]
     fn clips(&mut self, level: &Level, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
-        #[allow(clippy::cast_sign_loss)]
         let (x, y, z) = (
             (pos.x - self.min.x) as u32,
             (pos.y - self.min.y) as u32,
             (pos.z - self.min.z) as u32,
         );
-        #[allow(clippy::cast_sign_loss)]
         let side = self.side as u32;
         if x < side && y < side && z < side {
             let cell = ((y * side + z) * side + x) as usize;
@@ -339,7 +344,6 @@ impl Level {
 
     /// [`Self::explode_with`] of an enchantment's `explode` effect with its immune blocks,
     /// particles and sound.
-    #[allow(clippy::too_many_arguments)]
     pub fn explode_custom(
         &mut self,
         source: Option<EntityId>,
@@ -368,7 +372,7 @@ impl Level {
         self.explode_full(None, None, center, radius, interaction, style, Some(block))
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn explode_full(
         &mut self,
         source: Option<EntityId>,
@@ -448,7 +452,7 @@ impl Level {
     /// The plugins' explosion event (`soulshale_abi::event::ENTITY_EXPLODE`): `None` when a
     /// plugin cancelled it, else the radius, block interaction and fire it may have changed,
     /// and the blocks it left to blow up when it changed the list (`targets` without air).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn explode_event(
         &self,
         hooks: &dyn crate::hooks::GameHooks,
@@ -496,7 +500,6 @@ impl Level {
             .text_out
             .as_ref()
             .map(|t| crate::hooks::parse_positions(t.as_str()).collect());
-        #[allow(clippy::cast_possible_truncation)]
         let radius = if ev.amount.is_finite() {
             ev.amount.clamp(0.0, crate::hooks::MAX_EXPLOSION_RADIUS) as f32
         } else {
@@ -816,7 +819,6 @@ impl Level {
                 let exposure =
                     *seen.get_or_insert_with(|| self.exposure(&mut shapes, center, aabb));
                 let pow = (1.0 - dist) * f64::from(exposure);
-                #[allow(clippy::cast_possible_truncation)]
                 let amount = ((pow * pow + pow) / 2.0 * 7.0 * double_radius + 1.0) as f32;
                 let destroyed = self.entities.item_mut(id).is_some_and(|d| {
                     // `ItemStack.canBeHurtBy`: the nether star resists explosions
@@ -824,7 +826,6 @@ impl Level {
                     if crate::item::damage_resistant(&d.stack) == Some("minecraft:is_explosion") {
                         return false;
                     }
-                    #[allow(clippy::cast_possible_truncation)]
                     let health = (f32::from(d.health) - amount) as i16;
                     d.health = health;
                     health <= 0
@@ -859,10 +860,8 @@ impl Level {
                 let exposure =
                     *seen.get_or_insert_with(|| self.exposure(&mut shapes, center, aabb));
                 let pow = (1.0 - dist) * f64::from(exposure);
-                #[allow(clippy::cast_possible_truncation)]
                 let amount = ((pow * pow + pow) / 2.0 * 7.0 * double_radius + 1.0) as f32;
                 let destroyed = self.entities.experience_orb_mut(id).is_some_and(|d| {
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
                     let health = (d.health as f32 - amount) as i32;
                     d.health = health;
                     health <= 0
@@ -898,7 +897,6 @@ impl Level {
             {
                 let double_radius = f64::from(double_radius);
                 let pow = (1.0 - dist) * exposure;
-                #[allow(clippy::cast_possible_truncation)]
                 let amount = ((pow * pow + pow) / 2.0 * 7.0 * double_radius + 1.0) as f32;
                 self.output.explosion_hurts.push(ExplosionHurt {
                     target: id,
@@ -986,7 +984,6 @@ impl Level {
                 continue;
             }
             let pow = (1.0 - dist) * f64::from(self.exposure(&mut shapes, center, bb));
-            #[allow(clippy::cast_possible_truncation)]
             let amount = ((pow * pow + pow) / 2.0 * 7.0 * f64::from(double_radius) + 1.0) as f32;
             self.output.explosion_hurts.push(ExplosionHurt {
                 target: dragon,
@@ -1408,14 +1405,12 @@ impl Cube {
         if !(reach.is_finite() && reach * 2.0 + 1.0 <= f64::from(Self::MAX_SIDE)) {
             return None;
         }
-        #[allow(clippy::cast_possible_truncation)]
         let reach = reach.ceil() as i32;
         let min = BlockPos::containing(center.x, center.y, center.z).offset(-reach, -reach, -reach);
         Some((min, reach * 2 + 1))
     }
 
     fn new(min: BlockPos, side: i32, mut buffers: CubeBuffers) -> Self {
-        #[allow(clippy::cast_sign_loss)]
         let cells = (side * side * side) as usize;
         if buffers.losses.len() < cells {
             buffers.losses.resize(cells, Self::UNKNOWN);
@@ -1451,7 +1446,6 @@ impl Cube {
         if (x | y | z) < 0 || x >= side || y >= side || z >= side {
             return None;
         }
-        #[allow(clippy::cast_sign_loss)]
         Some(((y * side + z) * side + x) as usize)
     }
 
@@ -1480,14 +1474,12 @@ impl Cube {
                 let (x, y, z) = (small_floor(xp), small_floor(yp), small_floor(zp));
                 // The cube holds every ray, so the local coordinates are inside it.
                 let cell = (x - min.x) + ((z - min.z) + (y - min.y) * side) * side;
-                #[allow(clippy::cast_sign_loss)]
                 let c = cell as usize;
                 let pos = BlockPos::new(x, y, z);
                 if let Some(&loss) = losses.get(c) {
                     let loss = if loss == Self::UNKNOWN {
                         let loss = learn_loss(level, pos, override_resistance);
                         losses[c] = loss;
-                        #[allow(clippy::cast_possible_truncation)]
                         known.push(c as u32);
                         loss
                     } else {
@@ -1544,7 +1536,6 @@ impl Cube {
         if loss == Self::UNKNOWN {
             loss = learn_loss(level, pos, &override_resistance);
             b.losses[cell] = loss;
-            #[allow(clippy::cast_possible_truncation)]
             b.known.push(cell as u32);
         }
         *power -= loss;
@@ -1598,7 +1589,6 @@ fn outside_step(
 fn small_floor(x: f64) -> i32 {
     const MAGIC: f64 = 6_755_399_441_055_744.0;
     let r = x + MAGIC;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     let i = r.to_bits() as u32 as i32;
     i - i32::from(r - MAGIC > x)
 }

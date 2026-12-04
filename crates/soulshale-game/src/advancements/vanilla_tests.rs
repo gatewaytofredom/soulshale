@@ -1,7 +1,10 @@
 //! The Vanilla advancements run through scripted trigger events: each event completes the
 //! criteria Vanilla completes with it, and only those.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(
+    clippy::indexing_slicing,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
+)]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

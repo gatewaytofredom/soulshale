@@ -156,6 +156,10 @@ impl RoomDefinition {
     }
 
     /// `connections[direction]`, which the room's shape guarantees.
+    #[allow(
+        clippy::panic,
+        reason = "the monument's fixed room graph has this connection"
+    )]
     fn connection(&self, direction: Direction) -> usize {
         self.connections[direction as usize].unwrap_or_else(|| {
             panic!(
@@ -240,6 +244,10 @@ fn generate_room_graph<R: RandomSource>(random: &mut R) -> RoomGraph {
             add(&mut rooms, x, 2, z);
         }
     }
+    #[allow(
+        clippy::expect_used,
+        reason = "the monument's fixed grid has a room at every index used"
+    )]
     let at = |index: i32| grid[index as usize].expect("monument grid room");
     let source = at(GRIDROOM_SOURCE_INDEX);
     for x in 0..5 {
@@ -333,6 +341,10 @@ fn generate_room_graph<R: RandomSource>(random: &mut R) -> RoomGraph {
                 continue;
             }
             let of = Direction::ALL[f].opposite() as usize;
+            #[allow(
+                clippy::expect_used,
+                reason = "the monument's fixed room graph: an opening has a neighbour"
+            )]
             let next = rooms[id].connections[f].expect("an opening has a neighbour");
             rooms[id].has_opening[f] = false;
             rooms[next].has_opening[of] = false;
@@ -2871,7 +2883,7 @@ impl StructurePiece for MonumentRoom {
 
 /// `OceanMonumentPiece.generateWaterBox(level, chunkBB, x0, y0, z0, x1, y1, z1)`: water below
 /// the sea level and air above it, keeping water and ice.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn generate_water_box(
     piece: &dyn StructurePiece,
     level: &mut WorldGenRegion<'_>,
@@ -2907,7 +2919,7 @@ fn generate_water_box(
 
 /// `OceanMonumentPiece.generateBoxOnFillOnly(level, chunkBB, x0, y0, z0, x1, y1, z1,
 /// targetBlock)`: replaces only water.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn generate_box_on_fill_only(
     piece: &dyn StructurePiece,
     level: &mut WorldGenRegion<'_>,

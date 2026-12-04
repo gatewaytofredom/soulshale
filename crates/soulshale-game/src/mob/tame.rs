@@ -3,6 +3,11 @@
 //! `OwnerHurtByTargetGoal`, `OwnerHurtTargetGoal`) and `Leashable` (leads held by players,
 //! mobs or fence knots). The tameable kinds plug in through [`tame`] and the goals.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -1320,7 +1325,6 @@ fn leash_step(
     let (snap, elastic) = leash_distances(ents, id);
     // `whenLeashedTo`: `PathfinderMob` homes at the holder; a happy ghast holding a
     // four-point leash shows it (`notifyLeashHolder`).
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     if let Some(m) = ents.mob_mut(id) {
         m.restrict_center = BlockPos::containing(hpos.x, hpos.y, hpos.z);
         m.restrict_radius = elastic as i32 - 1;
@@ -1358,7 +1362,6 @@ fn leash_step(
     };
     let on_ground = me.flags().contains(EntityFlags::ON_GROUND);
     let p = me.pos();
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot = (f64::from(me.rot().y_rot) - momentum) as f32;
     let friction = if on_ground {
         let below = BlockPos::containing(p.x, p.y - f64::from(0.500_001_f32), p.z);
@@ -1404,7 +1407,6 @@ pub fn tick_leash(t: &mut Tick<'_, '_>) {
                     return;
                 };
                 let mpos = t.pos();
-                #[allow(clippy::cast_possible_truncation)]
                 let (xd, yd, zd) = (
                     (mpos.x - hpos.x) as f32,
                     (mpos.y - hpos.y) as f32,

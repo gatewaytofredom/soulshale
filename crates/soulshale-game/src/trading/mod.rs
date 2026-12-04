@@ -63,7 +63,7 @@ pub struct MerchantOffer {
 
 impl MerchantOffer {
     /// `MerchantOffer(costA, costB, result, uses, maxUses, xp, priceMultiplier, demand)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn new(
         base_cost_a: ItemCost,
         cost_b: Option<ItemCost>,
@@ -92,7 +92,11 @@ impl MerchantOffer {
     /// 1 and at most a stack.
     pub fn modified_cost_count(&self, cost: &ItemCost) -> i32 {
         let base = cost.count;
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            reason = "Java's primitive cast"
+        )]
         let demand_diff = ((base * self.demand) as f32 * self.price_multiplier).floor() as i32;
         let max = crate::item::max_stack_size(&cost.item_stack());
         (base + demand_diff.max(0) + self.special_price_diff).clamp(1, max)

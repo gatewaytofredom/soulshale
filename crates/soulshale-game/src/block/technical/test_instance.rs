@@ -660,7 +660,6 @@ pub fn handle(level: &mut Level, packet: TestInstanceBlockAction, editor: &Edito
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 

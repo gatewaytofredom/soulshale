@@ -361,7 +361,7 @@ const MAX_BLOCK_ENTITIES: u32 = 1 << 16;
 /// Translates the body of a Java `level_chunk_with_light` (after x and z) into the body of a
 /// Bedrock `level_chunk` of version `v` and the `block_actor_data` bodies of its block
 /// entities ([`crate::blockentity`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
 pub fn translate(
     v: &Version,
     x: i32,
@@ -676,9 +676,9 @@ fn flower_pots(
 
 #[cfg(test)]
 #[allow(
-    clippy::unwrap_used,
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
+    clippy::arithmetic_side_effects,
+    reason = "tests build input by hand"
 )]
 mod tests {
     use super::*;

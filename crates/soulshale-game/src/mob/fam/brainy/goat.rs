@@ -2,6 +2,12 @@
 //! jumps (`LongJumpToRandomPos`, `LongJumpMidJump`, shared with frogs through
 //! `LongJumpToPreferredBlock`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -256,7 +262,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     s.lower_head_tick = s.lower_head_tick.clamp(0, 20);
     let m = t.mob();
     let expected = if m.baby { 1.0 } else { 2.0 };
-    #[allow(clippy::float_cmp)]
+    #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
     if m.attrs.attack_damage != expected && !m.effects.has(crate::effect::MobEffect::STRENGTH) {
         age_boundary(m);
     }
@@ -537,7 +543,6 @@ pub fn start(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) {
                     for x in me.x - w..=me.x + w {
                         let p = BlockPos::new(x, y, z);
                         if p != me {
-                            #[allow(clippy::cast_possible_truncation)]
                             let weight = me.dist_sqr(p).ceil() as i32;
                             s.jump_candidates.push((p, weight));
                         }
@@ -759,7 +764,6 @@ fn ram_tick(t: &mut Tick<'_, '_>, direction: Vec3) {
         "minecraft:entity.goat.ram_impact"
     };
     if let Some(target) = target {
-        #[allow(clippy::cast_possible_truncation)]
         let damage = t.mob_ref().attrs.attack_damage as f32;
         // `noAggroMobAttack`.
         let kind = t.env.types.named("minecraft:mob_attack_no_aggro");
@@ -777,7 +781,6 @@ fn ram_tick(t: &mut Tick<'_, '_>, direction: Vec3) {
         let slow_level = fx
             .amplifier(crate::effect::MobEffect::SLOWNESS)
             .map_or(0, |a| a + 1);
-        #[allow(clippy::cast_precision_loss)]
         let boost = 0.25 * (speed_level - slow_level) as f32;
         let factor = (t.mob_ref().speed * 1.65).clamp(0.2, 3.0) + boost;
         let force = if t.mob_ref().baby { 1.0 } else { 2.5 };
@@ -1010,7 +1013,6 @@ fn optimal_jump(t: &mut Tick<'_, '_>, target: Vec3) -> Option<Vec3> {
             .unwrap_or(0);
         angles.swap(i, j);
     }
-    #[allow(clippy::cast_possible_truncation)]
     let max_v = (t.mob_ref().attrs.jump_strength * f64::from(3.571_428_8_f32)) as f32;
     angles
         .into_iter()
@@ -1035,7 +1037,6 @@ pub fn jump_vector_for_angle(
     };
     let tp = Vec3::new(target.x - plane.x, target.y - plane.y, target.z - plane.z);
     let dir = Vec3::new(tp.x - mob.x, tp.y - mob.y, tp.z - mob.z);
-    #[allow(clippy::cast_precision_loss)]
     let angrad = f64::from(angle as f32 * std::f32::consts::PI / 180.0);
     let xz = dir.z.atan2(dir.x);
     let r2 = dir.x * dir.x + dir.z * dir.z;
@@ -1057,7 +1058,6 @@ pub fn jump_vector_for_angle(
     let v0r = v0 * cosa;
     let v0y = v0 * sina;
     if check_collision {
-        #[allow(clippy::cast_possible_truncation)]
         let samples = (r / v0r).ceil() as i32 * 2;
         let mut ri = 0.0;
         let mut prev: Option<Vec3> = None;
@@ -1089,7 +1089,6 @@ pub fn jump_vector_for_angle(
 fn clear_transition(t: &Tick<'_, '_>, dims: crate::mob::Dimensions, a: Vec3, b: Vec3) -> bool {
     let d = Vec3::new(b.x - a.x, b.y - a.y, b.z - a.z);
     let min = f64::from(dims.width.min(dims.height));
-    #[allow(clippy::cast_possible_truncation)]
     let checks = (d.length() / min).ceil() as i32;
     let n = d.normalize();
     let mut p = a;
@@ -1126,7 +1125,6 @@ fn create_horn(uuid: u128, screaming: bool) -> crate::item::ItemStack {
         return stack;
     }
     // `UUID.hashCode`.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let hash = {
         let hilo = ((uuid >> 64) as u64) ^ (uuid as u64);
         ((hilo >> 32) as i32) ^ (hilo as i32)

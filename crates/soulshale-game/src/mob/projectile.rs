@@ -1,6 +1,12 @@
 //! Arrows (`AbstractArrow`, `Arrow` with its potion, `SpectralArrow`) shot by bows,
 //! skeletons, strays and bogged.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::ceil;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -176,7 +182,6 @@ pub fn shoot(
         n.z + random.triangle(0.0, spread),
     ) * f64::from(power);
     let sd = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let rot = Rotation {
         y_rot: atan2_deg(v.x, v.z) as f32,
         x_rot: atan2_deg(v.y, sd) as f32,
@@ -188,7 +193,7 @@ pub fn shoot(
 /// `BowItem.releaseUsing` / `ProjectileWeaponItem.shoot` of one arrow: spawns it at `start`
 /// flying along `dir` with `power` and `uncertainty`, fired from `weapon` (Flame sets it on
 /// fire; Power and Punch apply at the hit). Dispensers and other shooters use it too.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot_arrow(
     ents: &mut Entities,
     network_ids: &soulshale_world::entity::NetworkIds,
@@ -381,7 +386,6 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
         (Some(w), Some(d)) => d.enchants.piercing_count(w, &item, t.env.random),
         _ => 0,
     };
-    #[allow(clippy::cast_precision_loss)]
     let base_damage =
         f64::from(power) * 2.0 + own.triangle(f64::from(difficulty as i32) * 0.11, 0.574_25);
     let xd = o.pos.x - p.x;
@@ -390,7 +394,6 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
     let yd = target_y - start.y;
     let zd = o.pos.z - p.z;
     let dist = (xd * xd + zd * zd).sqrt();
-    #[allow(clippy::cast_precision_loss)]
     let uncertainty = (14 - difficulty as i32 * 4) as f32;
     let (velocity, rot) = shoot(
         &mut own,
@@ -646,10 +649,8 @@ pub fn tick_arrow(
         if in_water {
             velocity = velocity * f64::from(0.6_f32);
         }
-        #[allow(clippy::cast_possible_truncation)]
         let y_rot = atan2_deg(movement.x, movement.z) as f32;
         let hd = (movement.x * movement.x + movement.z * movement.z).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         let x_rot = atan2_deg(movement.y, hd) as f32;
         rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
         rot.y_rot = lerp_rotation(rot.y_rot, y_rot);
@@ -665,7 +666,6 @@ pub fn tick_arrow(
         let block_hit = physics::clip(level as &dyn Blocks, pos, to);
         let end = block_hit.map_or(to, |(_, p)| p);
         // `findHitEntities`: the hit entity nearest to the arrow (`computeMargin`).
-        #[allow(clippy::cast_precision_loss)]
         let margin = ((a.tick_count - 2) as f32 / 20.0).clamp(0.0, 0.3);
         let area = e
             .aabb()
@@ -797,7 +797,6 @@ pub fn tick_arrow(
                 }
                 None => (a.base_damage, a.knockback),
             };
-            #[allow(clippy::cast_possible_truncation)]
             let mut damage = ceil((pow * arrow_damage).clamp(0.0, 2.147_483_647e9));
             if a.pierce_level > 0 {
                 if a.pierced.len() > usize::from(a.pierce_level) {
@@ -833,7 +832,6 @@ pub fn tick_arrow(
             if a.fire > 0 {
                 super::attack::ignite(ents, target, 100);
             }
-            #[allow(clippy::cast_precision_loss)]
             let hurt = combat::hurt(level, ents, env, cx, target, source, damage as f32);
             // A perched dragon sets the arrow burning (`AbstractDragonSittingPhase.onHurt`).
             if let Some(d) = ents.arrow(id) {
@@ -1243,7 +1241,6 @@ pub fn inside_blocks(
     from: Vec3,
     to: Vec3,
 ) {
-    #[allow(clippy::cast_possible_truncation)]
     let dims = level.entities.store.get(id).map_or(
         soulshale_world::entity::Dimensions {
             width: (start_box.max_x - start_box.min_x) as f32,
@@ -1387,7 +1384,6 @@ fn fire_effects(
     to: Vec3,
 ) {
     let facts = crate::survival::blocks::fluid_facts();
-    #[allow(clippy::cast_possible_truncation)]
     let dims = soulshale_world::entity::Dimensions {
         width: (start_box.max_x - start_box.min_x) as f32,
         height: (start_box.max_y - start_box.min_y) as f32,
@@ -1490,7 +1486,6 @@ fn aabb_clip_scale(b: &Aabb, from: Vec3, to: Vec3) -> Option<f64> {
     let (dx, dy, dz) = (to.x - from.x, to.y - from.y, to.z - from.z);
     let mut scale = 1.0;
     let mut hit = false;
-    #[allow(clippy::too_many_arguments)]
     let mut clip_point = |da: f64,
                           db: f64,
                           dc: f64,
@@ -1645,7 +1640,6 @@ fn weapon_hit_values(
         enchantment_active: None,
         block_state: None,
     };
-    #[allow(clippy::cast_possible_truncation)]
     let damage = enchants.modify_damage(weapon, &cx, env.random, base_damage as f32);
     let knockback = enchants.modify_knockback(weapon, &cx, env.random, 0.0);
     (f64::from(damage), knockback)

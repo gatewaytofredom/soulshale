@@ -3,6 +3,11 @@
 //! `AᵀA` in five sweeps, then a QR decomposition by Givens rotations). Matrices are JOML's
 //! column-major `m[column][row]`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use super::display::Transformation;
 
 type M3 = [[f32; 3]; 3];
@@ -139,7 +144,6 @@ fn approx_givens(a11: f32, a12: f32, a22: f32) -> Givens {
 }
 
 fn qr_givens(a1: f32, a2: f32) -> Givens {
-    #[allow(clippy::cast_possible_truncation)]
     let p = f64::from(a1).hypot(f64::from(a2)) as f32;
     let mut sh = if p > 1.0e-6 { a2 } else { 0.0 };
     let mut ch = a1.abs() + p.max(1.0e-6);

@@ -1,6 +1,11 @@
 //! `PistonMovingBlockEntity`: a block on its way, its progress and how it lands, plus the
 //! entities it pushes.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockState, CollisionGrid, ids};
 use soulshale_data::entity::ids as entity_ids;
@@ -552,7 +557,6 @@ pub fn move_other(
             e.flags().contains(EntityFlags::ON_GROUND),
         )
     })?;
-    #[allow(clippy::cast_possible_truncation)]
     let step = ents.mob(id).map_or(0.0, |m| m.attrs.step_height as f32);
     let solid = entity_collisions(level, ents, id, aabb, wanted);
     NOCLIP.set(piston);

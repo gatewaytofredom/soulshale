@@ -268,7 +268,10 @@ fn operate(op: ScoreOperation, a: i32, b: i32) -> Result<(i32, i32), CommandErro
 }
 
 /// Runs a `/scoreboard` subcommand.
-#[allow(clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one arm per `/scoreboard` subcommand"
+)]
 pub(crate) fn run(
     op: ScoreboardOp,
     args: &Args,

@@ -1,7 +1,10 @@
 //! Session recording on a world in the own format (#376): a player joins and walks, the
 //! snapshot ends up as verified Anvil files, and the recording replays as a scenario.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
+)]
 
 use std::io::{self, Read, Write};
 use std::path::Path;

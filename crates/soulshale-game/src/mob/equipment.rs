@@ -4,6 +4,12 @@
 //! drops when it dies (`dropCustomDeathLoot`) and its entity NBT (`equipment`,
 //! `drop_chances`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -284,12 +290,12 @@ pub fn can_replace_current_item(
             )
         };
         let (na, ca) = (armor(new), armor(current));
-        #[allow(clippy::float_cmp)]
+        #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
         if na != ca {
             return na > ca;
         }
         let (nt, ct) = (tough(new), tough(current));
-        #[allow(clippy::float_cmp)]
+        #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
         if nt != ct {
             return nt > ct;
         }
@@ -312,7 +318,7 @@ pub fn can_replace_current_item(
     }
     let damage = |s| approximate(m.attrs.attack_damage, s, slot, "minecraft:attack_damage");
     let (nd, cd) = (damage(new), damage(current));
-    #[allow(clippy::float_cmp)]
+    #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
     if nd != cd {
         return nd > cd;
     }
@@ -606,7 +612,6 @@ pub fn save_equipment(equipment: &Equipment, out: &mut Compound) {
     let mut chances = Compound::new();
     for (i, name) in NAMES.iter().enumerate() {
         let c = equipment.drop_chances[i];
-        #[allow(clippy::float_cmp)]
         if c != DEFAULT_DROP_CHANCE {
             chances.insert(*name, c);
         }
@@ -640,7 +645,6 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 }
 
 /// A numeric tag as a double (vanilla `getFloat` accepts any number tag).
-#[allow(clippy::cast_precision_loss, clippy::as_conversions)]
 fn as_f64(tag: &Tag) -> Option<f64> {
     Some(match *tag {
         Tag::Byte(v) => f64::from(v),

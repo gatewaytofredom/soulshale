@@ -88,6 +88,10 @@ impl StructurePiecesBuilder {
     }
 
     /// `getBoundingBox()`. Panics without pieces, as Vanilla throws.
+    #[allow(
+        clippy::expect_used,
+        reason = "documented panic like Vanilla's; only starts with pieces are kept"
+    )]
     pub fn bounding_box(&self) -> BoundingBox {
         create_bounding_box(&self.pieces).expect("Unable to calculate boundingbox without pieces")
     }

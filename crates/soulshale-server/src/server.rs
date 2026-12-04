@@ -149,7 +149,7 @@ enum Worlds {
 
 /// Puts a built world into the slot of its index: on its own thread in parallel mode, with a
 /// chunk waker through the server thread in sequential mode.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "wires up separate parts")]
 fn attach_world(
     worlds: &mut Worlds,
     routes: &Routes,
@@ -3139,6 +3139,11 @@ impl Server {
     /// # Panics
     ///
     /// If the dimensions tick in parallel or the world does not exist.
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test-harness API with documented panics; the server itself never calls it"
+    )]
     pub fn world(&mut self, id: WorldId) -> &mut ServerWorld {
         match &mut self.worlds {
             Worlds::Sequential(worlds) => worlds[id.index()].as_mut().expect("world not loaded"),
@@ -3152,6 +3157,11 @@ impl Server {
     /// # Panics
     ///
     /// If the dimensions tick in parallel or the world does not exist.
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test-harness API with documented panics; the server itself never calls it"
+    )]
     pub fn move_player(&mut self, world: WorldId, id: soulshale_world::entity::EntityId) {
         let global = &self.global;
         match &mut self.worlds {
@@ -3168,6 +3178,11 @@ impl Server {
     /// # Panics
     ///
     /// If the dimensions tick in parallel or the world does not exist.
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test-harness API with documented panics; the server itself never calls it"
+    )]
     pub fn world_ref(&self, id: WorldId) -> &ServerWorld {
         match &self.worlds {
             Worlds::Sequential(worlds) => worlds[id.index()].as_ref().expect("world not loaded"),
