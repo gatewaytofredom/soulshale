@@ -1111,3 +1111,27 @@ pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world
         }
     }
 }
+
+/// Tab completion of the server console: the start (byte offset in `input`, the command without
+/// a slash) of the range the suggestions replace, and their texts. The same tree and providers
+/// as for players (native plugins and the Bukkit layer included), from the console's level 4.
+pub fn console_suggestions(global: &Global, input: &str) -> (usize, Vec<String>) {
+    let Some(arc) = global.arc() else {
+        return (input.len(), Vec::new());
+    };
+    let pos = global.systems.spawn();
+    let source = CommandSource::new(
+        arc,
+        SourceKind::Console,
+        4,
+        WorldId(0),
+        pos,
+        (0.0, 0.0),
+        None,
+    );
+    let commands = global.commands();
+    let max = commands.limits().max_suggestions;
+    let suggestions = commands.suggest(input, &source);
+    let texts = suggestions.list.into_iter().take(max).map(|s| s.text);
+    (suggestions.start, texts.collect())
+}
