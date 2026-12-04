@@ -51,7 +51,9 @@ pub(crate) fn fire(
     h: Handlers<'_>,
 ) {
     use soulshale_abi::event as k;
-    if e.kind >= 0x100 {
+    if super::systems::owns(e.kind) {
+        super::systems::fire(e, text, c, conv, h);
+    } else if e.kind >= 0x100 {
         super::only_v2::fire(e, text, c, conv, h);
     } else if e.kind < k::ENTITY_SPAWN {
         player(e, text, c, conv, h);
@@ -764,7 +766,8 @@ fn world(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) 
                 event::TIME_SKIP,
                 e2::TimeSkipEvent {
                     world,
-                    ticks: e.value
+                    ticks: e.value,
+                    reason: e.cause
                 }
             );
             e.value = r.ticks;

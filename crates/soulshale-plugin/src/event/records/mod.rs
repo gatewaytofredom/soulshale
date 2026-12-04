@@ -6,6 +6,7 @@ mod player;
 mod player_v2;
 mod entity;
 mod block;
+mod block_v2;
 mod inventory;
 mod world;
 
@@ -13,5 +14,6 @@ pub use player::*;
 pub use player_v2::*;
 pub use entity::*;
 pub use block::*;
+pub use block_v2::*;
 pub use inventory::*;
 pub use world::*;

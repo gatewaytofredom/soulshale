@@ -274,12 +274,14 @@ fn record(out: &mut String, s: &StructLayout, kinds: &[String]) {
 }
 
 /// The file of the records of an event area (the kind's high byte); the player events of
-/// ABI 2 only (from `PLAYER_CUSTOM_CLICK` on) have their own.
+/// ABI 2 only (from `PLAYER_CUSTOM_CLICK` on) and the block events from `BLOCK_REDSTONE`'s
+/// group (`NOTE_PLAY` on) have their own.
 fn area_file(kind: i64) -> &'static str {
     match kind >> 8 {
         1 if kind >= 0x122 => "player_v2",
         1 => "player",
         2..=4 => "entity",
+        5 if kind >= 0x512 => "block_v2",
         5 => "block",
         6 => "inventory",
         _ => "world",
@@ -320,6 +322,7 @@ fn render() -> Vec<(String, String)> {
         "player_v2",
         "entity",
         "block",
+        "block_v2",
         "inventory",
         "world",
     ]
