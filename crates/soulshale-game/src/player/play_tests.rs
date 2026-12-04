@@ -466,7 +466,7 @@ impl crate::hooks::GameHooks for DenyLeftClick {
     }
 }
 
-/// A cancelled `PlayerInteractEvent` `LEFT_CLICK_BLOCK` (WorldEdit's wand setting pos1) keeps
+/// A cancelled `PlayerInteractEvent` `LEFT_CLICK_BLOCK` (the `WorldEdit` wand setting pos1) keeps
 /// the block in creative (instant break) and in survival, and the client gets it back.
 #[test]
 fn cancelled_left_click_keeps_the_block() {

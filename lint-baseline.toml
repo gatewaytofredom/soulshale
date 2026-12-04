@@ -63,10 +63,10 @@
 "crates/soulshale-server/src/mobs.rs" = 2434
 "crates/soulshale-server/src/players.rs" = 2414
 "crates/soulshale-server/src/plugins.rs" = 2302
-"crates/soulshale-server/src/server.rs" = 3346
+"crates/soulshale-server/src/server.rs" = 3311
 "crates/soulshale-server/src/server/replay.rs" = 2402
 "crates/soulshale-server/src/survival.rs" = 1799
-"crates/soulshale-server/src/world.rs" = 2108
+"crates/soulshale-server/src/world.rs" = 2105
 "crates/soulshale-server/src/world/travel.rs" = 2210
 "crates/soulshale-storage/src/datafix/item.rs" = 1773
 "crates/soulshale-storage/src/format.rs" = 2004
@@ -482,13 +482,6 @@
 "clippy::format_collect" = 1
 
 [lints."crates/soulshale-datapack/src/vanilla.rs"]
-"clippy::format_collect" = 1
-"clippy::semicolon_if_nothing_returned" = 1
-"clippy::unchecked_time_subtraction" = 1
-
-[lints."crates/soulshale-datapack/src/vanilla/partial.rs"]
-"clippy::cast_possible_truncation" = 3
-"clippy::cast_sign_loss" = 2
 "clippy::format_collect" = 1
 
 [lints."crates/soulshale-game/src/advancements/mod.rs"]
@@ -3358,9 +3351,6 @@
 "clippy::redundant_closure_for_method_calls" = 5
 "clippy::too_many_lines" = 2
 "clippy::unnecessary_wraps" = 1
-
-[lints."xtask/src/data.rs"]
-"clippy::format_collect" = 1
 
 [lints."xtask/src/devenv.rs"]
 "clippy::match_same_arms" = 1
