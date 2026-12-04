@@ -48,6 +48,7 @@ pub use generator::PluginPopulator;
 pub use generator::{NamedGenerator, PluginGeneratorProvider};
 pub use goals::PluginGoal;
 pub use loader::{Manifest, Threading};
+pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
 pub use server::ServerHost;
 
@@ -952,6 +953,13 @@ impl PluginHost {
     /// Runs the tasks due on a world (call once per world tick, with the world borrowed).
     pub fn run_world_tasks(&self, world: &mut dyn crate::v2::World, tick: u64) {
         self.inner.tasks.run_world(&self.inner, world, tick);
+    }
+
+    /// Runs the callbacks of the chunk requests that ended in `world`.
+    pub fn chunk_requests_done(&self, world: &mut dyn crate::v2::World, done: &[ChunkRequestDone]) {
+        self.inner
+            .tasks
+            .chunk_requests_done(&self.inner, world, done);
     }
 
     /// Whether a player has a permission node: the permission provider decides; without one

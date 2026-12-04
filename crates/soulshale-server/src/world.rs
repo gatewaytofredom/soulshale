@@ -20,6 +20,7 @@ use crate::global::Global;
 use crate::players::{FanOut, WorldBlocks, WorldPlayers};
 use crate::world_setup::ChunkPackets;
 use crate::world_updates::WorldUpdates;
+use tickets::{place_player_tickets, release_center};
 
 /// `PrepareSpawnTask.PREPARE_CHUNK_RADIUS`: chunks around the spawn that are full before a
 /// joining player is placed.
@@ -51,6 +52,7 @@ pub(crate) mod overload;
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
 mod raids;
+mod tickets;
 mod tracker_overload;
 mod travel;
 mod viewers;
@@ -163,6 +165,8 @@ pub struct ServerWorld {
     center_tickets: FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
     /// Where the moving players' views head ([`Chunks::set_focus`]); reused per tick.
     focus: Vec<ChunkPos>,
+    /// `performance.chunks.player-max-load-rate`.
+    load_rates: tickets::LoadRates,
     scratch: Vec<ChunkPos>,
     /// `performance.region-threading`: the busy tiles' measured costs (empty while it is off).
     tile_costs: soulshale_game::level::tiles::TileCosts,
@@ -295,6 +299,7 @@ impl ServerWorld {
         if let Some(climate) = survival.climate() {
             level.set_climate(Arc::clone(climate));
         }
+        let load_rates = tickets::LoadRates::new(&rules);
         let mut packets = ChunkPackets::default();
         packets.set_anti_xray(&rules.anti_xray, &dimension);
         packets.set_rules(&rules.chunks);
@@ -330,6 +335,7 @@ impl ServerWorld {
             spawn_prepared: Vec::new(),
             warm_spawn: (false, None),
             focus: Vec::new(),
+            load_rates,
             center_tickets: FxHashMap::default(),
             effects: LevelEffects::default(),
             reported: RuleCounters::default(),
@@ -406,9 +412,18 @@ impl ServerWorld {
     /// (they see what others keep loaded).
     fn update_player_tickets(&mut self, spectators_generate_chunks: bool) {
         let chunks = &mut self.level.chunks;
+        // Full chunks reach this far around the tickets.
+        let radius = i32::from(FULL_LEVEL.saturating_sub(chunks.player_ticket_level()));
         for (id, player) in self.level.entities.players.iter() {
             // `ChunkMap.move`: the tickets stay where the player entered the world or the
             // server took its last client move (`updatePlayerStatus`, `move`).
+            let to = self.load_rates.target(
+                id,
+                self.player_tickets.get(&id).copied(),
+                player.chunk_view.center,
+                radius,
+                player.connection.movement.chunk_move,
+            );
             place_player_tickets(
                 chunks,
                 &mut self.center_tickets,
@@ -416,7 +431,7 @@ impl ServerWorld {
                 id,
                 player,
                 spectators_generate_chunks,
-                player.connection.movement.chunk_move,
+                to,
             );
         }
         // Moving views order the chunk work ahead of them first.
@@ -441,6 +456,7 @@ impl ServerWorld {
             }
             alive
         });
+        self.load_rates.retain(|id| entities.player(id).is_some());
     }
 
     /// `ServerChunkCache.move` outside a client move (a player the server placed itself): the
@@ -486,7 +502,7 @@ impl ServerWorld {
             id,
             player,
             spectators_generate_chunks,
-            true,
+            Some(player.chunk_view.center),
         );
     }
 
@@ -760,7 +776,7 @@ impl ServerWorld {
                 &self
                     .packets
                     .source(&self.level.chunks, &self.level.block_entities),
-                (self.rules.chunks.fast_view_fill, self.rules.chunks.min_rate),
+                &self.rules.chunks,
             );
         }
     }
@@ -867,6 +883,7 @@ impl ServerWorld {
         self.packets
             .set_anti_xray(&rules.anti_xray, &self.dimension);
         self.packets.set_rules(&rules.chunks);
+        self.load_rates.set_rules(&rules);
         self.rules = rules;
     }
 
@@ -1049,8 +1066,8 @@ impl ServerWorld {
             // `ServerChunkCache.tick`: tickets that time out go first.
             level.chunks.purge_stale_tickets();
         }
-        level.tick_chunk_runtime();
-        level.post_process();
+        crate::plugins::tick_chunk_runtime(self, ctx.global);
+        self.level.post_process();
         lap!(self, Chunks);
         let level = &mut self.level;
         if ctx.runs_normally {
@@ -1935,85 +1952,6 @@ impl<'a> TickContext<'a> {
         match world {
             Some(world) => op(world),
             None => self.outbox.push((target, Box::new(op))),
-        }
-    }
-}
-
-/// Drops one player from the tickets at `pos`; the last one removes them.
-/// One player's step of [`ServerWorld::update_player_tickets`]: its load and simulation
-/// tickets at its view centre, moved there only when `moved` (`ChunkMap.move`) or when it has
-/// none yet.
-fn place_player_tickets(
-    chunks: &mut Chunks,
-    centers: &mut FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
-    player_tickets: &mut FxHashMap<EntityId, ChunkPos>,
-    id: EntityId,
-    player: &soulshale_game::player::PlayerData,
-    spectators_generate_chunks: bool,
-    moved: bool,
-) {
-    // `ChunkMap.removeEntity` → `updatePlayerStatus(false)`: a dead player removed at the end
-    // of `tickDeath` holds no tickets until it respawns.
-    if player.survival.removed
-        || !spectators_generate_chunks && player.game_mode == soulshale_config::GameMode::Spectator
-    {
-        if let Some(old) = player_tickets.remove(&id) {
-            chunks.remove_spawn_player(old);
-            release_center(chunks, centers, old);
-        }
-        return;
-    }
-    let center = player.chunk_view.center;
-    let old = player_tickets.get(&id).copied();
-    if old == Some(center) || old.is_some() && !moved {
-        return;
-    }
-    player_tickets.insert(id, center);
-    // `ChunkMap.move`: `removePlayer` at the old chunk, then `addPlayer` at the new one.
-    if let Some(old) = old {
-        chunks.remove_spawn_player(old);
-    }
-    chunks.add_spawn_player(center);
-    let alone = old.and_then(|old| {
-        centers
-            .get(&old)
-            .is_some_and(|entry| entry.0 == 1)
-            .then_some(old)
-    });
-    if let Some(entry) = centers.get_mut(&center) {
-        entry.0 += 1;
-    } else if let Some(old) = alone {
-        // The only player at its old centre: move those tickets, touching only the chunks
-        // whose level changes.
-        if let Some(entry) = centers.remove(&old) {
-            chunks.move_ticket(entry.1, center);
-            chunks.move_simulation_ticket(entry.2, center);
-            centers.insert(center, entry);
-        }
-        return;
-    } else {
-        let ticket = chunks.add_ticket(center, chunks.player_ticket_level());
-        let sim = chunks.add_simulation_ticket(center, chunks.player_simulation_level());
-        centers.insert(center, (1, ticket, sim));
-    }
-    // The new tickets first, then the old ones: chunks in both views stay loaded.
-    if let Some(old) = old {
-        release_center(chunks, centers, old);
-    }
-}
-
-fn release_center(
-    chunks: &mut Chunks,
-    centers: &mut FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
-    pos: ChunkPos,
-) {
-    if let Some(entry) = centers.get_mut(&pos) {
-        entry.0 = entry.0.saturating_sub(1);
-        if entry.0 == 0 {
-            let (_, ticket, sim) = *entry;
-            centers.remove(&pos);
-            chunks.remove_ticket(ticket);
-            chunks.remove_simulation_ticket(sim);
         }
     }
 }

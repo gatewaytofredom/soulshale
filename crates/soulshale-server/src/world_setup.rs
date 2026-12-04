@@ -530,6 +530,8 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                 terrain
             })
         };
+        let key = soulshale_worldgen::memo_key(packs, generator, world_gen.seed, min_y, height);
+        terrain.persist_memo(world.dir.join("data").join("soulshale-memo.bin"), key);
         let generator = VanillaChunkGenerator::new(terrain, world.clone())
             .with_structures(world_gen.generate_structures);
         self.created
