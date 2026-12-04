@@ -28,10 +28,12 @@ s0-s0x log WARN loot tables: ./world/datapacks/bukkit has no data directory
 * value level.dat/Data/WasModded
 p0-p0x,p0x-p0xp only * level.dat/Data/DataPacks/Enabled[]
 # Paper 26 keeps game rules, weather and clocks per world; Soulshale also writes the shared files
-# Vanilla uses, and its clock ticks (frozen game) differ by the startup ticks.
+# Vanilla uses. Its game time and clock ticks count Vanilla's first tick, which runs before the
+# console's freeze; Paper's do not.
 p0-p0x file only B data/minecraft/game_rules.dat
 p0-p0x file only B data/minecraft/weather.dat
 p0-p0x value data/minecraft/world_clocks.dat/data/*/total_ticks
+p0-p0x value level.dat/Data/Time
 
 # --- Entities: format differences Vanilla reads alike (#461) ------------------------------------
 # No Air/Fire/fall_distance on area effect clouds, end crystals, ominous item spawners,
@@ -69,12 +71,10 @@ p0-p0x value */Entities[U]/damage
 p0-p0x,p0x-p0xp only * */region/r.mca@/*starlight.*
 p0-p0x,p0x-p0xp value */region/r.mca@/isLightOn
 p0-p0x only A */region/r.mca@/isLightOn
+# Chunks Soulshale keeps unlit (only loaded as neighbours) it writes like Vanilla without the
+# flag, Paper with isLightOn:0b.
+p0x-p0xp only B */region/r.mca@/isLightOn
 p0-p0x,p0x-p0xp value */region/r.mca@/LastUpdate
-# A full chunk with isLightOn:0 (Paper) is set back to light its blocks again and saved with
-# status initialize_light when it is only loaded as a neighbour (#516); such a chunk's block
-# entities lose keepPacked:0b.
-p0-p0x value */region/r.mca@/Status
-p0-p0x only A */region/r.mca@/block_entities[P]/keepPacked
 # LastUpdate of the Nether and End chunks: the world's game time at save.
 * value */the_end/region/r.mca@/LastUpdate
 * value */the_nether/region/r.mca@/LastUpdate
@@ -112,32 +112,14 @@ v0-xu * */region/r.mca@/block_entities*
 v0-xu * */region/r.mca@/fluid_ticks*
 v0-xu value players/data/<uuid>.dat/*
 
+# --- Spigot's startup tick ---------------------------------------------------------------------
+# Spigot runs a tick before the freeze: entities move and count down (a lead falls), the jukebox
+# counter and the player's position change.
+s0x-s0xs value */Entities[U]/*
+s0x-s0xs value */region/r.mca@/block_entities[P]/ticks_since_song_started
+s0x-s0xs value players/data/<uuid>.dat/Pos[]
+
 # --- The joining player ------------------------------------------------------------------------
 # Motion and onGround of the player who joins for a few seconds.
 * value players/data/<uuid>.dat/Motion[]
 * value players/data/<uuid>.dat/OnGround
-
-# --- One startup tick (#517) -------------------------------------------------------------------
-# Soulshale runs one tick before the first console command freezes the game; what one tick does
-# (as in Vanilla's ticking run): timers count down, a leash out of range breaks and drops its
-# lead, fluids and scheduled ticks run, a mob or item moves.
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x value */Entities[U]/*
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x only B */Entities[U]/NoGravity
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x only A */Entities[U]/leash
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x only * */entities/r.mca@/Entities[U]
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x value */region/r.mca@/block_entities[P]/*
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x * */region/r.mca@/block_entities[P]/listener/*
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x only B */region/r.mca@/block_entities[P]/spawn_data
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x only B */region/r.mca@/block_entities[P]/server_data/*
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x * */region/r.mca@/block_ticks*
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x * */region/r.mca@/fluid_ticks*
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x value */region/r.mca@/sections[]/block_states
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x value level.dat/Data/Time
-# A falling block (suspicious sand) leaves its place in that tick.
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x only A */region/r.mca@/block_entities[P]
-v0-x1,v0-x2e,n0-n0x,p0-p0x,s0-s0x value */region/r.mca@/Heightmaps/*
-# The lead the broken leash dropped falls on in the next server's first tick.
-s0x-s0xs value */Entities[U]/*
-# Spigot also runs a tick before the freeze (jukebox counter).
-s0x-s0xs value */region/r.mca@/block_entities[P]/ticks_since_song_started
-s0x-s0xs value players/data/<uuid>.dat/Pos[]

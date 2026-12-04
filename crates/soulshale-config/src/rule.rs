@@ -328,6 +328,54 @@ impl<T: RuleValue> RuleValue for VanillaOr<T> {
     }
 }
 
+/// A value the server picks itself (written `"auto"`) or a fixed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum AutoOr<T> {
+    /// Picked by the server.
+    #[default]
+    Auto,
+    /// This value.
+    Value(T),
+}
+
+impl<T: Copy> AutoOr<T> {
+    /// The fixed value, `None` for `auto`.
+    pub fn get(self) -> Option<T> {
+        match self {
+            AutoOr::Auto => None,
+            AutoOr::Value(v) => Some(v),
+        }
+    }
+}
+
+impl<T: RuleValue> RuleValue for AutoOr<T> {
+    const SHAPE: ValueShape = ValueShape {
+        ty: T::SHAPE.ty,
+        keyword: Some("auto"),
+        choices: &[],
+    };
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        match value.as_str() {
+            Some(s) if s.eq_ignore_ascii_case("auto") => Ok(AutoOr::Auto),
+            _ => T::from_toml(value)
+                .map(AutoOr::Value)
+                .map_err(|e| format!("{e} (or \"auto\")")),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        match self {
+            AutoOr::Auto => toml::Value::String("auto".to_owned()),
+            AutoOr::Value(v) => v.to_toml(),
+        }
+    }
+    fn numeric(&self) -> Option<f64> {
+        match self {
+            AutoOr::Auto => None,
+            AutoOr::Value(v) => v.numeric(),
+        }
+    }
+}
+
 /// The folder layout of a world's dimensions (`storage.layout`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum StorageLayout {

@@ -2,7 +2,15 @@
 //! chunks, entities and POI of the region files, `.dat` files and JSON files (stats,
 //! advancements), grouped by a normalised path (list items by UUID, position, slot or id).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "the Anvil and NBT binary formats: sizes, offsets, signed bytes and packed words"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -194,15 +202,15 @@ fn load_dat(p: &Path) -> Result<Tag> {
 }
 
 /// The chunks (or entity/POI records) of a region file by position.
-fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
+fn load_region(path: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
     let mut out = BTreeMap::new();
-    let b = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    if b.len() < 8192 {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() < 8192 {
         return Ok(out);
     }
-    let name = p
+    let name = path
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
+        .map(|len| len.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut parts = name.split('.').skip(1);
     let (Some(rx), Some(rz)) = (
@@ -212,40 +220,46 @@ fn load_region(p: &Path) -> Result<BTreeMap<(i32, i32), Tag>> {
         return Ok(out);
     };
     for i in 0..1024usize {
-        let off = u32::from_be_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
+        let off = u32::from_be_bytes([
+            bytes[i * 4],
+            bytes[i * 4 + 1],
+            bytes[i * 4 + 2],
+            bytes[i * 4 + 3],
+        ]);
         if off == 0 {
             continue;
         }
         let (cx, cz) = (rx * 32 + (i % 32) as i32, rz * 32 + (i / 32) as i32);
-        let s = (off >> 8) as usize * 4096;
-        let Some(head) = b.get(s..s + 5) else {
+        let start = (off >> 8) as usize * 4096;
+        let Some(head) = bytes.get(start..start + 5) else {
             out.insert((cx, cz), Tag::String("truncated".into()));
             continue;
         };
-        let n = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
-        let mut c = head[4];
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let mut compression = head[4];
         let external;
-        let data: &[u8] = if c & 128 != 0 {
-            c &= 127;
-            let ext = p.with_file_name(format!("c.{cx}.{cz}.mcc"));
+        let data: &[u8] = if compression & 128 != 0 {
+            compression &= 127;
+            let ext = path.with_file_name(format!("compression.{cx}.{cz}.mcc"));
             external = std::fs::read(&ext).map_err(|e| format!("{}: {e}", ext.display()))?;
             &external
         } else {
-            b.get(s + 5..s + 4 + n)
-                .ok_or(format!("{}: truncated chunk", p.display()))?
+            bytes
+                .get(start + 5..start + 4 + len)
+                .ok_or(format!("{}: truncated chunk", path.display()))?
         };
-        let raw = match c {
+        let raw = match compression {
             1 => inflate(data, true)?,
             2 => inflate(data, false)?,
             3 => data.to_vec(),
-            c => {
-                out.insert((cx, cz), Tag::String(format!("compression {c}")));
+            compression => {
+                out.insert((cx, cz), Tag::String(format!("compression {compression}")));
                 continue;
             }
         };
         out.insert(
             (cx, cz),
-            nbt_root(&raw).map_err(|e| format!("{} {cx},{cz}: {e}", p.display()))?,
+            nbt_root(&raw).map_err(|e| format!("{} {cx},{cz}: {e}", path.display()))?,
         );
     }
     Ok(out)
@@ -323,7 +337,7 @@ impl Diff {
             }
             (Tag::List(x), Tag::List(y)) => self.list(x, y, path, norm),
             (Tag::Float(x), Tag::Float(y)) => {
-                self.float(f64::from(*x), f64::from(*y), a, b, path, norm)
+                self.float(f64::from(*x), f64::from(*y), a, b, path, norm);
             }
             (Tag::Double(x), Tag::Double(y)) => self.float(*x, *y, a, b, path, norm),
             _ if a != b => self.add(path, norm, "value", format!("{} -> {}", a.show(), b.show())),
@@ -447,7 +461,7 @@ fn unpack(m: &BTreeMap<String, Tag>, (cells, min_bits): (usize, u32)) -> Option<
         return Some(vec![first; cells]);
     };
     let len = u32::try_from(palette.len()).ok()?;
-    let bits = (u32::BITS - (len - 1).leading_zeros()).max(min_bits);
+    let bits = (len - 1).bit_width().max(min_bits);
     let per_long = (64 / bits) as usize;
     let mask = (1u64 << bits) - 1;
     (0..cells)
@@ -569,7 +583,7 @@ fn skipped(rel: &str) -> bool {
         || name == "paper-world.yml"
         || name.ends_with("_old")
         || name.ends_with(".json.tmp")
-        || name.ends_with(".mcc")
+        || has_extension(name, "mcc")
         || (name == "level.dat" && rel != "level.dat")
 }
 
@@ -619,7 +633,7 @@ pub(super) fn diff_worlds(a: &Path, b: &Path) -> Result<Groups> {
             d.add(rel, &norm, kind, String::new());
             continue;
         };
-        if rel.ends_with(".mca") {
+        if has_extension(rel, "mca") {
             let (ra, rb) = (load_region(pa)?, load_region(pb)?);
             let chunks: BTreeSet<&(i32, i32)> = ra.keys().chain(rb.keys()).collect();
             let rnorm = match norm.rsplit_once('/') {
@@ -640,9 +654,9 @@ pub(super) fn diff_worlds(a: &Path, b: &Path) -> Result<Groups> {
                     &rnorm,
                 );
             }
-        } else if rel.ends_with(".dat") {
+        } else if has_extension(rel, "dat") {
             d.tag(Some(&load_dat(pa)?), Some(&load_dat(pb)?), rel, &norm);
-        } else if rel.ends_with(".json") {
+        } else if has_extension(rel, "json") {
             d.tag(Some(&load_json(pa)?), Some(&load_json(pb)?), rel, &norm);
         }
     }
@@ -654,13 +668,19 @@ pub(super) fn render(groups: &Groups) -> String {
     let mut total = 0;
     for ((norm, kind), g) in groups {
         total += g.count;
-        s.push_str(&format!(
-            "{:5}  {kind:<8} {norm}\n         e.g. {}: {}\n",
+        let _ = writeln!(
+            s,
+            "{:5}  {kind:<8} {norm}\n         e.g. {}: {}",
             g.count, g.path, g.example
-        ));
+        );
     }
-    s.push_str(&format!("{total} differences in {} groups\n", groups.len()));
+    let _ = writeln!(s, "{total} differences in {} groups", groups.len());
     s
+}
+
+/// Whether a file name has this extension (world files are named in lower case).
+fn has_extension(name: &str, extension: &str) -> bool {
+    Path::new(name).extension().is_some_and(|e| e == extension)
 }
 
 #[cfg(test)]
@@ -690,7 +710,7 @@ mod tests {
 
     #[test]
     fn block_states_compare_by_cell() {
-        let s = |v: &str| Tag::String(v.to_owned());
+        let text = |v: &str| Tag::String(v.to_owned());
         let container = |palette: Vec<Tag>, word: i64| {
             Tag::Compound(BTreeMap::from([
                 ("palette".to_owned(), Tag::List(palette)),
@@ -698,14 +718,14 @@ mod tests {
             ]))
         };
         // Cells alternate a, b (4 bits each): 0x10 repeated, and with the palette swapped 0x01.
-        let a = container(vec![s("a"), s("b")], 0x1010_1010_1010_1010);
-        let b = container(vec![s("b"), s("a")], 0x0101_0101_0101_0101);
+        let a = container(vec![text("a"), text("b")], 0x1010_1010_1010_1010);
+        let b = container(vec![text("b"), text("a")], 0x0101_0101_0101_0101);
         let mut d = Diff {
             groups: Groups::new(),
         };
         d.tag(Some(&a), Some(&b), "x/block_states", "x/block_states");
         assert!(d.groups.is_empty());
-        let c = container(vec![s("a"), s("c")], 0x1010_1010_1010_1010);
+        let c = container(vec![text("a"), text("c")], 0x1010_1010_1010_1010);
         d.tag(Some(&a), Some(&c), "x/block_states", "x/block_states");
         assert_eq!(d.groups.len(), 1);
     }
