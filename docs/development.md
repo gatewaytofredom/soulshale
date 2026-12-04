@@ -48,6 +48,7 @@ conflicts:
 | `cargo xtask egg --check` | The two Pterodactyl eggs and `docs/configuration.md` match the configuration schema (`cargo xtask egg` regenerates them). |
 | `cargo xtask dev [--release] [-- <args>]` | Build and run the server in `./run`. |
 | `cargo xtask regen` | After a merge: rewrite generated files (egg, configuration reference). |
+| `cargo xtask callgrind -p <crate> --test <name> [--base <rev>] [--set K=V]... [-- <args>]` | Instruction counts of one test binary at a base commit (default `origin/dev`) and in this checkout, totals and the functions that changed most. The base stays built in `target/callgrind/base`, so repeated comparisons only rebuild what changed. |
 
 ## Vanilla data
 

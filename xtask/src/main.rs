@@ -37,11 +37,13 @@
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask lints [--update]
+//! cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>] [--set K=V,...]... [-- <args>]
 //! cargo xtask setup [--global] | regen
 //! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
 //! ```
 
 mod bench;
+mod callgrind;
 mod clean;
 mod configdoc;
 mod coverage;
@@ -387,6 +389,19 @@ pub const USAGE: &str = "usage:
       The clean-code ratchet (#502): runs clippy over the workspace and fails on any warning
       or oversized source file beyond the committed baseline lint-baseline.toml. --update
       writes the current state as the baseline; it only lowers the debt of a crate.
+  cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>]
+                        [--profile <name>] [--set K=V[,K=V...]]... [--top N] [--jobs N]
+                        [-- <test binary args>]
+      Instruction counts (valgrind's callgrind) of one test binary at --base (default
+      origin/dev) and in this checkout, with --profile (default release-fast) for both. The
+      base builds in the worktree target/callgrind/base with its own target directory, which
+      stays warm: a later comparison rebuilds only what changed. Every --set (environment
+      variables for the test) runs for both binaries, in parallel (--jobs, default 4). Prints
+      the totals per set and the functions whose self cost changed most (--top, default 25);
+      with two or more sets the function costs are the last set minus the first, so setup cost
+      drops out (e.g. --set TICKS=20 --set TICKS=40). Writes target/callgrind/<time>/.
+      E.g. cargo xtask callgrind -p soulshale-test --test mob_bench --set TICKS=10
+      --set TICKS=20 -- --ignored --exact mob_scale_bench
   cargo xtask setup [--global]
       Install the git merge driver `soulshale` for the files .gitattributes marks (Cargo.lock,
       golden KEYS.toml, the egg, Cargo.toml, module lists, the rule catalogue): parallel
@@ -460,6 +475,7 @@ fn main() -> ExitCode {
         ["loadtest", rest @ ..] => loadtest::run(&repo_root(), rest),
         ["bench", rest @ ..] => bench::run(&repo_root(), rest),
         ["lints", rest @ ..] => lints::run(&repo_root(), rest),
+        ["callgrind", rest @ ..] => callgrind::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),
         ["regen"] => merge::regen(&repo_root()),
         ["clean-stale", rest @ ..] => clean::run(&repo_root(), rest),
