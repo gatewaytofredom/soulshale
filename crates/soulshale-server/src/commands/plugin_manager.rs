@@ -4,9 +4,9 @@
 //! <file>` act on one. The hosting plugin does the single operations and answers the sender
 //! itself; reloading all restarts it (`PluginHost::restart`).
 
+use soulshale_command::Arg as ErrArg;
 use soulshale_command::Parsed;
 use soulshale_command::error::CommandError;
-use soulshale_command::{Arg as ErrArg, Source as _};
 use soulshale_game::commands::{CommandId, SoulshaleOp};
 use soulshale_plugin_host::{PluginEntry, RestartDone, manager_op};
 use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, NamedColor};
@@ -225,7 +225,11 @@ pub(crate) fn files(global: &Global) -> Vec<String> {
     let mut names: Vec<String> = dir
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.ends_with(".jar"))
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("jar"))
+        })
         .collect();
     names.sort();
     names
