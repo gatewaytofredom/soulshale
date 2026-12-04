@@ -95,6 +95,12 @@ decl! {
             /// Result: cut along X or Z. Event: the client says so.
             HORIZONTAL_COLLISION = 16,
         }
+        /// How `strike_lightning` strikes. Since 2.1.
+        pub mod lightning_flag: u32 {
+            /// Only the flash and the sound: no fire, no damage, no conversions
+            /// (`LightningBolt.setVisualOnly`).
+            VISUAL_ONLY = 1,
+        }
         /// Limits of the physics queries.
         pub mod query_limits: u32 {
             /// The longest side of a box `collision_boxes` and `box_check` take, and the longest
@@ -249,7 +255,7 @@ output_by_pointer!(WeatherInfo, BorderInfo, RayHit, MoveResult);
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 0), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 1), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
@@ -303,6 +309,9 @@ interface! {
         /// Collides a movement of a box as Vanilla's `Entity.collide` does (blocks, the world
         /// border, the step up), the same physics the server's own movement check uses.
         fn collide_move(ctx: Ctx, world: WorldHandle, query: In<MoveQuery>) -> MoveResult [read(world)];
+        /// Since 2.1. Strikes a lightning bolt at `pos` (`flags` from [`lightning_flag`]); writes
+        /// the bolt's UUID.
+        fn strike_lightning(ctx: Ctx, world: WorldHandle, pos: Vec3, flags: u32) -> Uuid [write(world)];
     }
 }
 

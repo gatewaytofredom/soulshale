@@ -35,6 +35,7 @@ typedef struct SsPluginEntry SsPluginEntry;
 typedef struct SsServiceInfo SsServiceInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
 typedef struct SsItemTypeInfo SsItemTypeInfo;
+typedef struct SsBlockStateInfo SsBlockStateInfo;
 typedef struct SsSubscribeSpec SsSubscribeSpec;
 typedef struct SsCustomEvent SsCustomEvent;
 typedef struct SsPlayerJoinEvent SsPlayerJoinEvent;
@@ -451,6 +452,9 @@ typedef struct SsListSink_DataValue { uint32_t size; void *state; void (*push)(v
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_EntityInfo { uint32_t size; void *state; void (*push)(void *state, const SsEntityInfo *item); } SsListSink_EntityInfo;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_ItemStack { uint32_t size; void *state; void (*push)(void *state, const SsItemStack *item); } SsListSink_ItemStack;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
@@ -966,6 +970,64 @@ struct SsItemTypeInfo {
      * offhand, feet, legs, chest, head, body, saddle), `u32::MAX` for none.
      */
     uint32_t equip_slot;
+};
+
+/**
+ * Static facts of a block state (`block_state_info`), from Vanilla's block data. Since 2.1.
+ */
+struct SsBlockStateInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Flags from `block_state_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Light it emits, 0 to 15.
+     */
+    uint32_t light_emission;
+    /**
+     * Its map colour id (`MapColor.id`, 0 to 63).
+     */
+    uint32_t map_color;
+    /**
+     * From `push_reaction`.
+     */
+    uint32_t push_reaction;
+    /**
+     * Destroy time (`-1` for unbreakable blocks).
+     */
+    float destroy_speed;
+    /**
+     * Volume of its sound type (`SoundType.volume`).
+     */
+    float sound_volume;
+    /**
+     * Pitch of its sound type (`SoundType.pitch`).
+     */
+    float sound_pitch;
+    /**
+     * Its break sound event.
+     */
+    SsKey break_sound;
+    /**
+     * Its step sound event.
+     */
+    SsKey step_sound;
+    /**
+     * Its place sound event.
+     */
+    SsKey place_sound;
+    /**
+     * Its hit sound event.
+     */
+    SsKey hit_sound;
+    /**
+     * Its fall sound event.
+     */
+    SsKey fall_sound;
 };
 
 /**
@@ -4776,7 +4838,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 0
+#define SS_DATA_MINOR 1
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -4865,6 +4927,11 @@ struct SsData {
      * Static facts of an item type; `status::NOT_FOUND` for an unknown item.
      */
     SsStatus (*item_type)(SsPluginId plugin, SsKey item, SsItemTypeInfo *out);
+    /**
+     * Since 2.1. Static facts of a block state (light, map colour, piston reaction,
+     * sounds, flags), as `BlockData` reports them.
+     */
+    SsStatus (*block_state_info)(SsPluginId plugin, SsBlockState state, SsBlockStateInfo *out);
 };
 
 /**
@@ -5422,7 +5489,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 0
+#define SS_WORLDS_MINOR 1
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -5522,6 +5589,11 @@ struct SsWorlds {
      * border, the step up), the same physics the server's own movement check uses.
      */
     SsStatus (*collide_move)(SsContext *ctx, SsWorldHandle world, const SsMoveQuery *query, SsMoveResult *out);
+    /**
+     * Since 2.1. Strikes a lightning bolt at `pos` (`flags` from `lightning_flag`); writes
+     * the bolt's UUID.
+     */
+    SsStatus (*strike_lightning)(SsContext *ctx, SsWorldHandle world, SsVec3 pos, uint32_t flags, SsUuid *out);
 };
 
 /**
@@ -5531,7 +5603,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 0
+#define SS_BLOCKS_MINOR 1
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -5591,6 +5663,32 @@ struct SsBlocks {
      * The sky and block light at a position.
      */
     SsStatus (*light)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsLight *out);
+    /**
+     * Since 2.1. Destroys the block as Vanilla's `destroyBlock`: it becomes the fluid it
+     * holds; `flags` from `destroy_flag`. The loot is rolled with `tool`
+     * (`item_stack::EMPTY`: none) and `breaker` (nil: none), without a drop event.
+     * Writes whether the block changed; air does not.
+     */
+    SsStatus (*destroy)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsItemStack tool, SsUuid breaker, uint32_t flags, SsBool *out);
+    /**
+     * Since 2.1. The loot the block would drop when broken with `tool` by `breaker`
+     * (`Block.getDrops`), rolled once with a random of its own; nothing changes.
+     */
+    SsStatus (*drops)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsItemStack tool, SsUuid breaker, const SsListSink_ItemStack *out);
+    /**
+     * Since 2.1. A redstone signal at `pos` (`signal_kind`; `face` from `face`,
+     * ignored by `DIRECT_TO` and `NEIGHBOR`), 0 to 15.
+     */
+    SsStatus (*signal)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t face, uint32_t kind, uint32_t *out);
+    /**
+     * Since 2.1. Bone meal on the block (`BoneMealItem.applyBonemeal` without an item or a
+     * player; `face` from `face` for water plants): writes whether it was used.
+     */
+    SsStatus (*bone_meal)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t face, SsBool *out);
+    /**
+     * Since 2.1. Runs one tick of the block now (`tick_kind`).
+     */
+    SsStatus (*tick_block)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t kind);
 };
 
 /**
@@ -6171,6 +6269,24 @@ struct SsBedrock {
 #define SS_ITEM_TYPE_FLAG_EDIBLE 1u
 #define SS_ITEM_TYPE_FLAG_RECORD 2u
 #define SS_ITEM_TYPE_FLAG_COMPOSTABLE 4u
+
+/**
+ * Flags of `BlockStateInfo`. Since 2.1.
+ */
+#define SS_BLOCK_STATE_FLAG_RANDOM_TICKS 1u
+#define SS_BLOCK_STATE_FLAG_REQUIRES_TOOL 2u
+#define SS_BLOCK_STATE_FLAG_OCCLUDING 4u
+#define SS_BLOCK_STATE_FLAG_SIGNAL_SOURCE 8u
+#define SS_BLOCK_STATE_FLAG_ANALOG_OUTPUT 16u
+#define SS_BLOCK_STATE_FLAG_REDSTONE_CONDUCTOR 32u
+
+/**
+ * How pistons treat a block state (`PushReaction`). Since 2.1.
+ */
+#define SS_PUSH_REACTION_NORMAL 0u
+#define SS_PUSH_REACTION_DESTROY 1u
+#define SS_PUSH_REACTION_BLOCK 2u
+#define SS_PUSH_REACTION_PUSH_ONLY 3u
 
 /**
  * Event kinds (`EventHeader::kind`) with their records.
@@ -6792,6 +6908,11 @@ struct SsBedrock {
 #define SS_MOVE_FLAG_HORIZONTAL_COLLISION 16u
 
 /**
+ * How `strike_lightning` strikes. Since 2.1.
+ */
+#define SS_LIGHTNING_FLAG_VISUAL_ONLY 1u
+
+/**
  * Limits of the physics queries.
  */
 #define SS_QUERY_LIMITS_MAX_EXTENT 64u
@@ -6806,6 +6927,29 @@ struct SsBedrock {
  * Limits of block boxes.
  */
 #define SS_BLOCK_LIMITS_MAX_BOX_VOLUME 16777216u
+
+/**
+ * What `destroy` does besides removing the block. Since 2.1.
+ */
+#define SS_DESTROY_FLAG_DROP_ITEMS 1u
+#define SS_DESTROY_FLAG_DROP_XP 2u
+#define SS_DESTROY_FLAG_EFFECTS 4u
+#define SS_DESTROY_FLAG_CHECK_TOOL 8u
+
+/**
+ * Which redstone signal `signal` reads. Since 2.1.
+ */
+#define SS_SIGNAL_KIND_DIRECT_TO 0u
+#define SS_SIGNAL_KIND_NEIGHBOR 1u
+#define SS_SIGNAL_KIND_SIGNAL 2u
+#define SS_SIGNAL_KIND_DIRECT 3u
+
+/**
+ * Which tick `tick_block` runs. Since 2.1.
+ */
+#define SS_TICK_KIND_SCHEDULED 0u
+#define SS_TICK_KIND_RANDOM 1u
+#define SS_TICK_KIND_FLUID 2u
 
 /**
  * How far a chunk is loaded, Vanilla's `FullChunkStatus`.

@@ -18,6 +18,38 @@ decl! {
             /// The most blocks one `get_box` or `set_box` call covers.
             MAX_BOX_VOLUME = 1 << 24,
         }
+        /// What `destroy` does besides removing the block. Since 2.1.
+        pub mod destroy_flag: u32 {
+            /// Drops the block's loot (rolled with the tool and the breaker).
+            DROP_ITEMS = 1,
+            /// Drops the block's experience (with `DROP_ITEMS`).
+            DROP_XP = 2,
+            /// Shows the break particles and plays the break sound.
+            EFFECTS = 4,
+            /// Drops only if the block needs no correct tool or the tool is correct for it.
+            CHECK_TOOL = 8,
+        }
+        /// Which redstone signal `signal` reads. Since 2.1.
+        pub mod signal_kind: u32 {
+            /// The strongest direct signal into the block from its neighbours (`getDirectSignalTo`).
+            DIRECT_TO = 0,
+            /// The strongest signal into the block from its neighbours (`getBestNeighborSignal`).
+            NEIGHBOR = 1,
+            /// The signal the neighbour at `pos` gives towards `face`, through conductors
+            /// (`getSignal(pos, face)`).
+            SIGNAL = 2,
+            /// The direct signal the block at `pos` gives towards `face` (`getDirectSignal`).
+            DIRECT = 3,
+        }
+        /// Which tick `tick_block` runs. Since 2.1.
+        pub mod tick_kind: u32 {
+            /// The block's scheduled tick (`BlockState.tick`).
+            SCHEDULED = 0,
+            /// The block's random tick (`BlockState.randomTick`).
+            RANDOM = 1,
+            /// The fluid's scheduled tick (`FluidState.tick`).
+            FLUID = 2,
+        }
     }
     structs {
         /// The light at a position.
@@ -36,7 +68,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (2, 0), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (2, 1), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.
@@ -68,6 +100,22 @@ interface! {
         fn set_biome(ctx: Ctx, world: WorldHandle, area: BlockBox, biome: Key) [write(world)];
         /// The sky and block light at a position.
         fn light(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Light [read(world, pos)];
+        /// Since 2.1. Destroys the block as Vanilla's `destroyBlock`: it becomes the fluid it
+        /// holds; `flags` from [`destroy_flag`]. The loot is rolled with `tool`
+        /// ([`item_stack::EMPTY`]: none) and `breaker` (nil: none), without a drop event.
+        /// Writes whether the block changed; air does not.
+        fn destroy(ctx: Ctx, world: WorldHandle, pos: BlockPos, tool: ItemStack, breaker: Uuid, flags: u32) -> Bool [write(world, pos)];
+        /// Since 2.1. The loot the block would drop when broken with `tool` by `breaker`
+        /// (`Block.getDrops`), rolled once with a random of its own; nothing changes.
+        fn drops(ctx: Ctx, world: WorldHandle, pos: BlockPos, tool: ItemStack, breaker: Uuid) -> Each<ItemStack> [read(world, pos)];
+        /// Since 2.1. A redstone signal at `pos` ([`signal_kind`]; `face` from [`face`],
+        /// ignored by `DIRECT_TO` and `NEIGHBOR`), 0 to 15.
+        fn signal(ctx: Ctx, world: WorldHandle, pos: BlockPos, face: u32, kind: u32) -> u32 [read(world, pos)];
+        /// Since 2.1. Bone meal on the block (`BoneMealItem.applyBonemeal` without an item or a
+        /// player; `face` from [`face`] for water plants): writes whether it was used.
+        fn bone_meal(ctx: Ctx, world: WorldHandle, pos: BlockPos, face: u32) -> Bool [write(world, pos)];
+        /// Since 2.1. Runs one tick of the block now ([`tick_kind`]).
+        fn tick_block(ctx: Ctx, world: WorldHandle, pos: BlockPos, kind: u32) [write(world, pos)];
     }
 }
 
