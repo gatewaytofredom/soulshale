@@ -54,8 +54,12 @@ use pearls::PEARLS_TAG;
 
 mod arrival;
 mod connection_tick;
+mod orbs;
+use orbs::touch_orb;
+mod menus;
 pub(crate) use arrival::SpawnAt;
 use arrival::{load_motion, load_post_effects, load_tags};
+pub(crate) use menus::drop_menus_on_leave;
 
 /// Packets handled per player and tick; the rest waits for the next tick (SEC-16).
 const PACKETS_PER_TICK: usize = 128;
@@ -1987,125 +1991,6 @@ pub(crate) fn game_mode_id(mode: GameMode) -> i32 {
         GameMode::Creative => 1,
         GameMode::Adventure => 2,
         GameMode::Spectator => 3,
-    }
-}
-
-/// `Player.remove` for a player that leaves or a dead player that respawns: open menus close,
-/// the carried stack and the crafting grid drop (`player.drop(stack, false)`).
-pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
-    let Some((pos, rot)) = level.entities.store.get(id).map(|e| (e.pos(), e.rot())) else {
-        return;
-    };
-    let eye = soulshale_game::player::player_eye_height(&level.entities, id);
-    let Some(player) = level.entities.player_mut(id) else {
-        return;
-    };
-    let spectator = player.game_mode == GameMode::Spectator;
-    let mut inv = std::mem::take(&mut player.inventory);
-    let mut drops = Vec::new();
-    soulshale_game::menu::container::close_on_leave(&mut inv, level, spectator, &mut drops);
-    let Some(player) = level.entities.player_mut(id) else {
-        return;
-    };
-    player.inventory = inv;
-    // The entity's random, which the death drops (`Inventory.dropAll`) drew from before.
-    let mut state = player.survival.random.state();
-    let throws: Vec<_> = drops
-        .into_iter()
-        .map(|drop| {
-            let (from, velocity) = soulshale_game::player::play::throw_motion(
-                pos, eye, rot.y_rot, rot.x_rot, &mut state,
-            );
-            (from, velocity, drop.stack)
-        })
-        .collect();
-    player.survival.random = soulshale_base::random::LegacyRandom::from_state(state);
-    for (from, velocity, stack) in throws {
-        soulshale_game::block::drops::spawn_item(level, from, stack, velocity, 40, None);
-    }
-}
-
-/// `ExperienceOrb.playerTouch` of the orb `Util.getRandom` picks among those `reach`
-/// touches: with `takeXpDelay` over, one orb of its stack repairs with Mending and gives the
-/// rest as experience points.
-fn touch_orb(
-    level: &mut Level,
-    id: EntityId,
-    survival: &mut soulshale_game::survival::player::Survival,
-    inventory: &mut soulshale_game::inventory::PlayerInventory,
-    reach: &soulshale_base::Aabb,
-    global: &Global,
-    taken: &mut Vec<(EntityId, EntityId)>,
-) {
-    use soulshale_base::random::RandomSource;
-    use soulshale_game::experience_orb as orbs;
-    let mut near = Vec::new();
-    orbs::touching(&level.entities, reach, &mut near);
-    if near.is_empty() {
-        return;
-    }
-    let n = i32::try_from(near.len()).unwrap_or(i32::MAX);
-    // `Util.getRandom(orbs, player.getRandom())`.
-    let pick = survival.random.next_int_bounded(n);
-    let Some(&orb) = usize::try_from(pick).ok().and_then(|i| near.get(i)) else {
-        return;
-    };
-    if survival.take_xp_delay != 0 {
-        return;
-    }
-    survival.take_xp_delay = orbs::TAKE_XP_DELAY;
-    let random = &mut survival.random;
-    let points = orbs::take_one(
-        &mut level.entities,
-        orb,
-        inventory,
-        &global.game().enchanting,
-        &mut |n| random.next_int_bounded(n),
-    );
-    let Some(points) = points else {
-        return;
-    };
-    taken.push((orb, id));
-    if points > 0 {
-        // Bukkit's `PlayerExpChangeEvent`: handlers may change the points.
-        let mut points = points;
-        if let Some(hooks) = level.hooks_for(soulshale_abi::event::PLAYER_EXP_CHANGE)
-            && let (Some(player), Some(orb)) =
-                (level.entities.store.get(id), level.entities.store.get(orb))
-        {
-            let mut ev = soulshale_game::hooks::Event {
-                entity: player.uuid(),
-                entity_type: "minecraft:player".to_owned(),
-                other: orb.uuid(),
-                other_type: "minecraft:experience_orb".to_owned(),
-                value: i64::from(points),
-                ..soulshale_game::hooks::Event::new(soulshale_abi::event::PLAYER_EXP_CHANGE)
-            };
-            hooks.event(soulshale_game::hooks::HookWorld::of(level), &mut ev);
-            points = i32::try_from(ev.value.clamp(0, i64::from(i32::MAX))).unwrap_or(0);
-        }
-        if points <= 0 {
-            return;
-        }
-        let volume = survival.give_experience_points(points);
-        let Some(mut entity) = level.entities.store.get_mut(id) else {
-            return;
-        };
-        // The score is synched data.
-        entity.mark_data_dirty();
-        let pos = entity.as_ref().pos();
-        if let Some(volume) = volume {
-            level.play_sound(
-                None,
-                pos.x,
-                pos.y,
-                pos.z,
-                soulshale_game::block::sound_id("entity.player.levelup"),
-                soulshale_game::level::SOUND_PLAYERS,
-                volume,
-                1.0,
-            );
-        }
     }
 }
 
