@@ -9,10 +9,12 @@ Minecraft Java Edition 26.3.
 
 ### Server and plugins
 
-- Paper and Spigot plugins: the Bukkit layer 0.1.15. Plugins receive many more events (blocks,
-  entities, players, worlds and chunks), and more of the Paper API works, such as
-  launching projectiles, warden anger, mob and armor stand properties, minecart speeds and more
-  world and chunk calls. EssentialsX no longer falls back to its mode for server internals at start.
+- Paper and Spigot plugins: the Bukkit layer 0.1.16. Plugins receive many more events (blocks,
+  entities, players, connections, worlds and chunks), and more of the Paper API works, such as
+  launching projectiles, warden anger, mob and armor stand properties, fishing hooks, leads,
+  villager trading menus, minecart speeds and more world and chunk calls. EssentialsX no longer
+  falls back to its mode for server internals at start; Quests, Duels, BetterHud,
+  InteractionVisualizer and Emotecraft now run.
 
 ### Proxy
 
