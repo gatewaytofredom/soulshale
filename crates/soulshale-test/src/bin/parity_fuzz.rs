@@ -442,12 +442,13 @@ fn evaluate(
                             Ok(expected) => match Trace::parse(expected) {
                                 Err(e) => Outcome::VanillaError(format!("bad trace: {e}")),
                                 Ok(mut expected) => {
-                                    let generated = Scenario::parse(name, &texts[i])
-                                        .is_ok_and(|s| s.world.generated);
-                                    if generated {
+                                    let world = Scenario::parse(name, &texts[i])
+                                        .map(|s| (s.world.generated, s.world.unordered_ticks));
+                                    let (generated, unordered) = world.unwrap_or_default();
+                                    if unordered {
                                         expected.sort_ticks();
                                     }
-                                    let mut runs = Runs::new(&args.profiles, generated);
+                                    let mut runs = Runs::new(&args.profiles, unordered);
                                     let expected = vec![expected];
                                     let outcome = compare(&mut runs, &expected, name, &texts[i]);
                                     if generated && matches!(outcome, Outcome::Diverges(..)) {
@@ -545,7 +546,7 @@ struct Retry {
 /// Soulshale's traces of a scenario per profile, run when first needed.
 struct Runs {
     profiles: Vec<(String, Option<Result<Trace, String>>)>,
-    /// `world.generated`: ticks compare as sets (#396).
+    /// `world.generated` or `world.unordered_ticks`: ticks compare as sets (#396, #499).
     generated: bool,
 }
 
