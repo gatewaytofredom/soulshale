@@ -33,10 +33,11 @@ typedef struct SsPluginInfo SsPluginInfo;
 typedef struct SsHostRoot SsHostRoot;
 typedef struct SsPluginEntry SsPluginEntry;
 typedef struct SsServiceInfo SsServiceInfo;
+typedef struct SsEntityTypeInfo SsEntityTypeInfo;
+typedef struct SsAttributeInfo SsAttributeInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
 typedef struct SsItemTypeInfo SsItemTypeInfo;
 typedef struct SsBlockStateInfo SsBlockStateInfo;
-typedef struct SsEntityTypeInfo SsEntityTypeInfo;
 typedef struct SsSubscribeSpec SsSubscribeSpec;
 typedef struct SsCustomEvent SsCustomEvent;
 typedef struct SsPlayerJoinEvent SsPlayerJoinEvent;
@@ -134,6 +135,16 @@ typedef struct SsPortalCreateEvent SsPortalCreateEvent;
 typedef struct SsWorldLoadEvent SsWorldLoadEvent;
 typedef struct SsOverloadEvent SsOverloadEvent;
 typedef struct SsFormResponseEvent SsFormResponseEvent;
+typedef struct SsClientOptionsEvent SsClientOptionsEvent;
+typedef struct SsClientLoadedEvent SsClientLoadedEvent;
+typedef struct SsInputEvent SsInputEvent;
+typedef struct SsArmSwingEvent SsArmSwingEvent;
+typedef struct SsUnknownEntityEvent SsUnknownEntityEvent;
+typedef struct SsRecipeBookSettingsEvent SsRecipeBookSettingsEvent;
+typedef struct SsConnectionCloseEvent SsConnectionCloseEvent;
+typedef struct SsSpawnLocationEvent SsSpawnLocationEvent;
+typedef struct SsServerCommandEvent SsServerCommandEvent;
+typedef struct SsUnknownCommandEvent SsUnknownCommandEvent;
 typedef struct SsCommandNode SsCommandNode;
 typedef struct SsCommandSpec SsCommandSpec;
 typedef struct SsSender SsSender;
@@ -187,6 +198,7 @@ typedef struct SsChunkData SsChunkData;
 typedef struct SsChunkRequestSpec SsChunkRequestSpec;
 typedef struct SsSlotItem SsSlotItem;
 typedef struct SsMenuSpec SsMenuSpec;
+typedef struct SsAnvilState SsAnvilState;
 typedef struct SsRecipeChoice SsRecipeChoice;
 typedef struct SsRecipeIngredient SsRecipeIngredient;
 typedef struct SsPatternKey SsPatternKey;
@@ -1015,6 +1027,62 @@ struct SsServiceInfo {
 };
 
 /**
+ * Static facts of an entity type (`entity_type`). Since 2.3.
+ */
+struct SsEntityTypeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * From `mob_category`.
+     */
+    uint32_t category;
+    /**
+     * From `entity_type_flag`.
+     */
+    uint32_t flags;
+    /**
+     * The width of its default dimensions.
+     */
+    float width;
+    /**
+     * The height of its default dimensions.
+     */
+    float height;
+    /**
+     * The eye height of its default dimensions.
+     */
+    float eye_height;
+};
+
+/**
+ * Static facts of an attribute (`attribute`). Since 2.3.
+ */
+struct SsAttributeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Whether clients get its value (`isClientSyncable`).
+     */
+    uint32_t syncable;
+    /**
+     * The attribute's own default (`Attribute.getDefaultValue`).
+     */
+    double default_value;
+    /**
+     * The lowest value (`RangedAttribute.minValue`).
+     */
+    double min;
+    /**
+     * The highest value (`RangedAttribute.maxValue`).
+     */
+    double max;
+};
+
+/**
  * Static facts of a block type (`block_type`).
  */
 struct SsBlockTypeInfo {
@@ -1147,32 +1215,6 @@ struct SsBlockStateInfo {
      * Its fall sound event.
      */
     SsKey fall_sound;
-};
-
-/**
- * Static facts of an entity type (`entity_type`), from Vanilla's `EntityType`. Since 2.2.
- */
-struct SsEntityTypeInfo {
-    /**
-     * Size of this record in bytes.
-     */
-    uint32_t size;
-    /**
-     * From `mob_category`.
-     */
-    uint32_t category;
-    /**
-     * Flags from `entity_type_flag`.
-     */
-    uint32_t flags;
-    /**
-     * Width of its default dimensions.
-     */
-    float width;
-    /**
-     * Height of its default dimensions.
-     */
-    float height;
 };
 
 /**
@@ -1696,23 +1738,23 @@ struct SsFishEvent {
      */
     uint32_t state;
     /**
-     * Since 2.3. The bobber (`Uuid::NIL` when the rod is cast: it is not made yet).
+     * Since 2.4. The bobber (`Uuid::NIL` when the rod is cast: it is not made yet).
      */
     SsUuid hook;
     /**
-     * Since 2.3. The entity hooked or the item caught (`Uuid::NIL` for none).
+     * Since 2.4. The entity hooked or the item caught (`Uuid::NIL` for none).
      */
     SsUuid caught;
     /**
-     * Since 2.3. The hand holding the rod, one of `hand`.
+     * Since 2.4. The hand holding the rod, one of `hand`.
      */
     uint32_t hand;
     /**
-     * Since 2.3. The experience a fish drops; changeable.
+     * Since 2.4. The experience a fish drops; changeable.
      */
     int32_t experience;
     /**
-     * Since 2.3. The item caught (`fish_state::CAUGHT_FISH`; empty otherwise).
+     * Since 2.4. The item caught (`fish_state::CAUGHT_FISH`; empty otherwise).
      */
     SsItemStack item;
 };
@@ -2755,7 +2797,7 @@ struct SsPotionSplashEvent {
 };
 
 /**
- * `ENTITY_EXHAUSTION`. Since 2.3.
+ * `ENTITY_EXHAUSTION`. Since 2.4.
  */
 struct SsExhaustionEvent {
     /**
@@ -2777,7 +2819,7 @@ struct SsExhaustionEvent {
 };
 
 /**
- * `ITEM_DAMAGE`. Since 2.3.
+ * `ITEM_DAMAGE`. Since 2.4.
  */
 struct SsItemDamageEvent {
     /**
@@ -2807,7 +2849,7 @@ struct SsItemDamageEvent {
 };
 
 /**
- * `ITEM_BREAK`. Since 2.3.
+ * `ITEM_BREAK`. Since 2.4.
  */
 struct SsEntityItemEvent {
     /**
@@ -2829,7 +2871,7 @@ struct SsEntityItemEvent {
 };
 
 /**
- * `PLAYER_ITEM_MEND`. Since 2.3.
+ * `PLAYER_ITEM_MEND`. Since 2.4.
  */
 struct SsItemMendEvent {
     /**
@@ -2863,7 +2905,7 @@ struct SsItemMendEvent {
 };
 
 /**
- * `PLAYER_LEVEL_CHANGE`. Since 2.3.
+ * `PLAYER_LEVEL_CHANGE`. Since 2.4.
  */
 struct SsLevelChangeEvent {
     /**
@@ -2885,7 +2927,7 @@ struct SsLevelChangeEvent {
 };
 
 /**
- * `ENTITY_TOGGLE`. Since 2.3.
+ * `ENTITY_TOGGLE`. Since 2.4.
  */
 struct SsEntityToggleEvent {
     /**
@@ -2911,7 +2953,7 @@ struct SsEntityToggleEvent {
 };
 
 /**
- * `ENTITY_MERGE`. Since 2.3.
+ * `ENTITY_MERGE`. Since 2.4.
  */
 struct SsMergeEvent {
     /**
@@ -2933,7 +2975,7 @@ struct SsMergeEvent {
 };
 
 /**
- * `PRE_CREATURE_SPAWN`. Since 2.3.
+ * `PRE_CREATURE_SPAWN`. Since 2.4.
  */
 struct SsPreSpawnEvent {
     /**
@@ -3936,6 +3978,265 @@ struct SsFormResponseEvent {
      * The client's answer as JSON text, as the Bedrock form protocol defines it.
      */
     SsStr data;
+};
+
+/**
+ * `PLAYER_CLIENT_OPTIONS`. Since 2.3.
+ */
+struct SsClientOptionsEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The language, e.g. `en_us`.
+     */
+    SsStr locale;
+    /**
+     * The view distance in chunks.
+     */
+    int32_t view_distance;
+    /**
+     * The chat visibility, Vanilla's id: 0 full, 1 system messages only, 2 hidden.
+     */
+    uint32_t chat_visibility;
+    /**
+     * Whether chat colors are shown.
+     */
+    SsBool chat_colors;
+    /**
+     * The shown skin parts, Vanilla's bit mask (cape 1, jacket 2, left sleeve 4,
+     * right sleeve 8, left pants 16, right pants 32, hat 64).
+     */
+    uint32_t skin_parts;
+    /**
+     * The main hand, Vanilla's id: 0 left, 1 right.
+     */
+    uint32_t main_hand;
+    /**
+     * Whether text filtering is on.
+     */
+    SsBool text_filtering;
+    /**
+     * Whether the player may be listed in the server list's player sample.
+     */
+    SsBool server_listings;
+    /**
+     * The particle status, Vanilla's id: 0 all, 1 decreased, 2 minimal.
+     */
+    uint32_t particle_status;
+};
+
+/**
+ * `PLAYER_CLIENT_LOADED`. Since 2.3.
+ */
+struct SsClientLoadedEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Whether the server stopped waiting for the client (no `player_loaded` in time).
+     */
+    SsBool timed_out;
+};
+
+/**
+ * `PLAYER_INPUT`. Since 2.3.
+ */
+struct SsInputEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The keys held now (`input_key` bits).
+     */
+    uint32_t keys;
+};
+
+/**
+ * `PLAYER_ARM_SWING`. Since 2.3.
+ */
+struct SsArmSwingEvent {
+    /**
+     * Header; cancellable: nobody sees the swing.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The hand, one of `hand`.
+     */
+    uint32_t hand;
+};
+
+/**
+ * `PLAYER_USE_UNKNOWN_ENTITY`. Since 2.3.
+ */
+struct SsUnknownEntityEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The entity id the client sent (no entity of the server has it, e.g. one a
+     * plugin only sent to the client).
+     */
+    int32_t entity_id;
+    /**
+     * Whether the player attacked it (else it interacted).
+     */
+    SsBool attack;
+    /**
+     * The hand, one of `hand` (the main hand for an attack).
+     */
+    uint32_t hand;
+    /**
+     * Where the player clicked, relative to the entity's position; zero for an attack.
+     */
+    SsVec3 point;
+};
+
+/**
+ * `PLAYER_RECIPE_BOOK_SETTINGS`. Since 2.3.
+ */
+struct SsRecipeBookSettingsEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The book, Vanilla's id: 0 crafting, 1 furnace, 2 blast furnace, 3 smoker.
+     */
+    uint32_t book;
+    /**
+     * Whether the book is open.
+     */
+    SsBool open;
+    /**
+     * Whether it shows only craftable recipes.
+     */
+    SsBool filtering;
+};
+
+/**
+ * `PLAYER_CONNECTION_CLOSE`. Since 2.3.
+ */
+struct SsConnectionCloseEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Its IP address.
+     */
+    SsStr address;
+};
+
+/**
+ * `PLAYER_SPAWN_LOCATION`. Since 2.3.
+ */
+struct SsSpawnLocationEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Whether the server has no saved data of the player (its first join).
+     */
+    SsBool new_player;
+    /**
+     * Where the player appears: its saved place, else the world spawn (a new player
+     * then lands around it); changeable (a new player lands exactly there).
+     */
+    SsLocation location;
+};
+
+/**
+ * `SERVER_COMMAND`. Since 2.3.
+ */
+struct SsServerCommandEvent {
+    /**
+     * Header; cancellable: the command does not run.
+     */
+    SsEventHeader header;
+    /**
+     * Who runs it, one of `command_sender`.
+     */
+    uint32_t sender;
+    /**
+     * The command line without `/`.
+     */
+    SsStr command;
+    /**
+     * Replaces the command line that runs (plain).
+     */
+    const SsTextOut *command_out;
+};
+
+/**
+ * `UNKNOWN_COMMAND`. Since 2.3.
+ */
+struct SsUnknownCommandEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player who ran it; nil for the console.
+     */
+    SsUuid player;
+    /**
+     * The command line without `/`.
+     */
+    SsStr command;
+    /**
+     * The error message as a JSON text component.
+     */
+    SsStr message;
+    /**
+     * Replaces the error message; an empty text sends none.
+     */
+    const SsTextOut *message_out;
 };
 
 /**
@@ -5591,7 +5892,9 @@ struct SsMenuSpec {
     uint32_t size;
     /**
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
-     * `crafter_3x3`, `hopper`, `shulker_box`.
+     * `crafter_3x3`, `hopper`, `shulker_box`; since 2.2 also the workstations
+     * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
+     * `cartography_table`, which work as at their block (without a `container`).
      */
     SsStr menu_type;
     /**
@@ -5607,6 +5910,29 @@ struct SsMenuSpec {
      * changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
+};
+
+/**
+ * Since 2.2. The anvil fields of a player's open anvil menu beyond its data slot.
+ */
+struct SsAnvilState {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The items of the repair material the result uses (`repairItemCountCost`).
+     */
+    int32_t repair_item_count_cost;
+    /**
+     * The level cost from which the anvil gives no result outside creative mode
+     * (40 in Vanilla).
+     */
+    int32_t maximum_repair_cost;
+    /**
+     * Whether combined enchantments may exceed their maximum level.
+     */
+    SsBool bypass_enchantment_level_restriction;
 };
 
 /**
@@ -6457,7 +6783,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 2
+#define SS_DATA_MINOR 3
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -6552,10 +6878,15 @@ struct SsData {
      */
     SsStatus (*block_state_info)(SsPluginId plugin, SsBlockState state, SsBlockStateInfo *out);
     /**
-     * Since 2.2. Static facts of an entity type (mob category, size, flags);
+     * Since 2.3. Static facts of an entity type (`minecraft:entity_type`);
      * `status::NOT_FOUND` for an unknown type.
      */
-    SsStatus (*entity_type)(SsPluginId plugin, SsKey entity_type, SsEntityTypeInfo *out);
+    SsStatus (*entity_type)(SsPluginId plugin, SsKey kind, SsEntityTypeInfo *out);
+    /**
+     * Since 2.3. Static facts of an attribute (`minecraft:attribute`);
+     * `status::NOT_FOUND` for an unknown attribute.
+     */
+    SsStatus (*attribute)(SsPluginId plugin, SsKey attribute, SsAttributeInfo *out);
 };
 
 /**
@@ -6603,7 +6934,8 @@ struct SsCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name that already exists is skipped; trees cannot be removed (hide them with a node
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
+     * of an earlier plugin is skipped; trees cannot be removed (hide them with a node
      * permission the permission provider denies).
      */
     SsStatus (*add)(SsPluginId plugin, const SsCommandSpec *spec);
@@ -7285,7 +7617,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 2
+#define SS_WORLDS_MINOR 3
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -7400,6 +7732,34 @@ struct SsWorlds {
      * of day and the weather).
      */
     SsStatus (*sky_darken)(SsContext *ctx, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. The world's view distance in chunks (`World.getViewDistance`): its
+     * configured one or the last a plugin set; memory pressure
+     * (`performance.overload.memory-percent`) may send less for a while.
+     * `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's view distance in chunks, `distance_limits::MIN` to
+     * `distance_limits::MAX` (`World.setViewDistance`): the players' chunks follow in
+     * the world's next tick and their clients learn it. `status::INVALID_ARGUMENT`
+     * outside the limits, `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SsStatus (*set_view_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
+    /**
+     * Since 2.3. The world's simulation distance in chunks (`World.getSimulationDistance`):
+     * its configured one or the last a plugin set; the overload regulator
+     * (`performance.overload`) may tick less for a while. `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t *out);
+    /**
+     * Since 2.3. Sets the world's simulation distance in chunks, `distance_limits::MIN`
+     * to `distance_limits::MAX` (`World.setSimulationDistance`), in the world's next
+     * tick. `status::INVALID_ARGUMENT` outside the limits, `status::NOT_FOUND` for a
+     * world that is not loaded.
+     */
+    SsStatus (*set_simulation_distance)(SsPluginId plugin, SsWorldHandle world, int32_t distance);
 };
 
 /**
@@ -7409,7 +7769,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 1
+#define SS_BLOCKS_MINOR 2
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -7495,6 +7855,17 @@ struct SsBlocks {
      * Since 2.1. Runs one tick of the block now (`tick_kind`).
      */
     SsStatus (*tick_block)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t kind);
+    /**
+     * Since 2.2. Whether `state` could stay at `pos` (`BlockState.canSurvive`: its
+     * support), as Bukkit's `Block.canPlace` asks; nothing changes.
+     */
+    SsStatus (*can_survive)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBlockState state, SsBool *out);
+    /**
+     * Since 2.2. Rings the bell at `pos` (`BellBlock.attemptToRing`): `entity` rings it
+     * (nil: none), `face` from `face` is the side it is hit on (any other value: the
+     * bell's facing). Writes whether it rang; a block that is no bell does not.
+     */
+    SsStatus (*ring_bell)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsUuid entity, uint32_t face, SsBool *out);
 };
 
 /**
@@ -7542,7 +7913,9 @@ struct SsChunks {
      * Reads whole sections of a chunk (`ChunkData`: blocks as palette and indices,
      * biomes, block entities). `status::NOT_LOADED` for a chunk that is not loaded (see
      * `batch_flag::LOAD`), `status::INVALID_ARGUMENT` for a section outside the
-     * world's height.
+     * world's height. A read-only context (an event fired while the world ticks, such as a
+     * chunk's load event) reads a chunk that is loaded too; one that `LOAD` would
+     * have to load first is `status::WRONG_OWNER` there.
      */
     SsStatus (*read)(SsContext *ctx, SsWorldHandle world, SsChunkData *data);
     /**
@@ -7665,7 +8038,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 1
+#define SS_INVENTORIES_MINOR 2
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -7738,6 +8111,31 @@ struct SsInventories {
      * Since 2.1. Puts a copy of a stack on the player's cursor and sends it.
      */
     SsStatus (*set_menu_cursor)(SsContext *ctx, SsUuid player, SsItemStack stack);
+    /**
+     * Since 2.2. A data slot of the player's open menu as its screen shows it
+     * (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an
+     * enchanting table's costs and seed, a beacon's levels and powers, ...).
+     */
+    SsStatus (*menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t *out);
+    /**
+     * Since 2.2. Changes a data slot of the player's open menu as `ContainerData.set`
+     * does (a furnace's or brewing stand's times, a lectern's page, ... go to the block)
+     * and sends it with the next tick.
+     */
+    SsStatus (*set_menu_data)(SsContext *ctx, SsUuid player, uint32_t index, int32_t value);
+    /**
+     * Since 2.2. The name typed into the player's open anvil menu.
+     */
+    SsStatus (*anvil_text)(SsContext *ctx, SsUuid player, SsStrBuf *out);
+    /**
+     * Since 2.2. The anvil fields of the player's open anvil menu.
+     */
+    SsStatus (*anvil)(SsContext *ctx, SsUuid player, SsAnvilState *out);
+    /**
+     * Since 2.2. Changes the anvil fields of the player's open anvil menu; they count from
+     * its next result.
+     */
+    SsStatus (*set_anvil)(SsContext *ctx, SsUuid player, const SsAnvilState *state);
 };
 
 /**
@@ -8292,7 +8690,15 @@ struct SsMaps {
 #define SS_BLOCK_STATE_FLAG_REDSTONE_CONDUCTOR 32u
 
 /**
- * The mob category of an entity type (`MobCategory`, in its order). Since 2.2.
+ * How pistons treat a block state (`PushReaction`). Since 2.1.
+ */
+#define SS_PUSH_REACTION_NORMAL 0u
+#define SS_PUSH_REACTION_DESTROY 1u
+#define SS_PUSH_REACTION_BLOCK 2u
+#define SS_PUSH_REACTION_PUSH_ONLY 3u
+
+/**
+ * Vanilla's `MobCategory`, in its order. Since 2.3.
  */
 #define SS_MOB_CATEGORY_MONSTER 0u
 #define SS_MOB_CATEGORY_CREATURE 1u
@@ -8304,18 +8710,12 @@ struct SsMaps {
 #define SS_MOB_CATEGORY_MISC 7u
 
 /**
- * Flags of `EntityTypeInfo`. Since 2.2.
+ * Flags of `EntityTypeInfo`. Since 2.3.
  */
 #define SS_ENTITY_TYPE_FLAG_FIRE_IMMUNE 1u
 #define SS_ENTITY_TYPE_FLAG_SUMMONABLE 2u
-
-/**
- * How pistons treat a block state (`PushReaction`). Since 2.1.
- */
-#define SS_PUSH_REACTION_NORMAL 0u
-#define SS_PUSH_REACTION_DESTROY 1u
-#define SS_PUSH_REACTION_BLOCK 2u
-#define SS_PUSH_REACTION_PUSH_ONLY 3u
+#define SS_ENTITY_TYPE_FLAG_FIXED_SIZE 4u
+#define SS_ENTITY_TYPE_FLAG_SPAWNS_FAR 8u
 
 /**
  * Event kinds (`EventHeader::kind`) with their records.
@@ -8361,6 +8761,16 @@ struct SsMaps {
 #define SS_EVENT_PLAYER_EGG_THROW 295u
 #define SS_EVENT_PLAYER_RECIPE_BOOK_CLICK 296u
 #define SS_EVENT_PLAYER_ADVANCEMENT_CRITERION 297u
+#define SS_EVENT_PLAYER_CLIENT_OPTIONS 298u
+#define SS_EVENT_PLAYER_CLIENT_LOADED 299u
+#define SS_EVENT_PLAYER_INPUT 300u
+#define SS_EVENT_PLAYER_ARM_SWING 301u
+#define SS_EVENT_PLAYER_USE_UNKNOWN_ENTITY 302u
+#define SS_EVENT_PLAYER_RECIPE_BOOK_SETTINGS 303u
+#define SS_EVENT_PLAYER_CONNECTION_CLOSE 304u
+#define SS_EVENT_PLAYER_SPAWN_LOCATION 305u
+#define SS_EVENT_SERVER_COMMAND 306u
+#define SS_EVENT_UNKNOWN_COMMAND 307u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -8590,7 +9000,7 @@ struct SsMaps {
 #define SS_COMBUST_CAUSE_BLOCK 2u
 
 /**
- * Since 2.3. What makes a player exhausted (`ExhaustionEvent::reason`).
+ * Since 2.4. What makes a player exhausted (`ExhaustionEvent::reason`).
  */
 #define SS_EXHAUSTION_REASON_UNKNOWN 0u
 #define SS_EXHAUSTION_REASON_BLOCK_MINED 1u
@@ -8608,7 +9018,7 @@ struct SsMaps {
 #define SS_EXHAUSTION_REASON_SPRINT 13u
 
 /**
- * Since 2.3. What `EntityToggleEvent::toggle` toggles.
+ * Since 2.4. What `EntityToggleEvent::toggle` toggles.
  */
 #define SS_TOGGLE_KIND_GLIDE 0u
 #define SS_TOGGLE_KIND_SWIM 1u
@@ -8779,6 +9189,24 @@ struct SsMaps {
  * Special slots.
  */
 #define SS_SLOT_OUTSIDE -999
+
+/**
+ * The keys a player holds (`InputEvent::keys`), as the client's `player_input`
+ * reports them. Since 2.3.
+ */
+#define SS_INPUT_KEY_FORWARD 1u
+#define SS_INPUT_KEY_BACKWARD 2u
+#define SS_INPUT_KEY_LEFT 4u
+#define SS_INPUT_KEY_RIGHT 8u
+#define SS_INPUT_KEY_JUMP 16u
+#define SS_INPUT_KEY_SNEAK 32u
+#define SS_INPUT_KEY_SPRINT 64u
+
+/**
+ * Who runs a server command (`ServerCommandEvent::sender`). Since 2.3.
+ */
+#define SS_COMMAND_SENDER_CONSOLE 0u
+#define SS_COMMAND_SENDER_RCON 1u
 
 /**
  * Command node kinds (`CommandNode::kind`).
@@ -9219,6 +9647,12 @@ struct SsMaps {
  * How `strike_lightning` strikes. Since 2.1.
  */
 #define SS_LIGHTNING_FLAG_VISUAL_ONLY 1u
+
+/**
+ * Limits of `set_view_distance` and `set_simulation_distance` in chunks. Since 2.3.
+ */
+#define SS_DISTANCE_LIMITS_MIN 2
+#define SS_DISTANCE_LIMITS_MAX 32
 
 /**
  * Limits of the physics queries.

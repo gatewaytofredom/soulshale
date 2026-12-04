@@ -1,5 +1,5 @@
-//! Event records of survival gameplay since 2.3: exhaustion, item durability, experience
-//! levels, toggles, item entities and spawning; since 2.4 status effects and the actions of
+//! Event records of survival gameplay since 2.4: exhaustion, item durability, experience
+//! levels, toggles, item entities and spawning; status effects and the actions of
 //! entities ([`ActionEvent`]).
 
 use crate::v2::prelude::*;
@@ -7,7 +7,7 @@ use crate::v2::prelude::*;
 decl! {
     types {}
     consts {
-        /// Since 2.3. What makes a player exhausted ([`ExhaustionEvent::reason`]).
+        /// Since 2.4. What makes a player exhausted ([`ExhaustionEvent::reason`]).
         pub mod exhaustion_reason: u32 {
             /// Anything else.
             UNKNOWN = 0,
@@ -38,7 +38,7 @@ decl! {
             /// Sprinting.
             SPRINT = 13,
         }
-        /// Since 2.3. What [`EntityToggleEvent::toggle`] toggles.
+        /// Since 2.4. What [`EntityToggleEvent::toggle`] toggles.
         pub mod toggle_kind: u32 {
             /// Gliding with an elytra.
             GLIDE = 0,
@@ -289,7 +289,7 @@ decl! {
         }
     }
     structs {
-        /// `ENTITY_EXHAUSTION`. Since 2.3.
+        /// `ENTITY_EXHAUSTION`. Since 2.4.
         pub struct ExhaustionEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -300,7 +300,7 @@ decl! {
             /// The exhaustion; changeable.
             pub amount: f32,
         }
-        /// `ITEM_DAMAGE`. Since 2.3.
+        /// `ITEM_DAMAGE`. Since 2.4.
         pub struct ItemDamageEvent {
             /// Header; cancellable: the item keeps its durability.
             pub header: EventHeader,
@@ -315,7 +315,7 @@ decl! {
             /// The damage before Unbreaking.
             pub original: i32,
         }
-        /// `ITEM_BREAK`. Since 2.3.
+        /// `ITEM_BREAK`. Since 2.4.
         pub struct EntityItemEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -326,7 +326,7 @@ decl! {
             /// The item (before it broke).
             pub item: ItemStack,
         }
-        /// `PLAYER_ITEM_MEND`. Since 2.3.
+        /// `PLAYER_ITEM_MEND`. Since 2.4.
         pub struct ItemMendEvent {
             /// Header; cancellable: the experience goes to the player instead.
             pub header: EventHeader,
@@ -343,7 +343,7 @@ decl! {
             /// The experience it uses for that.
             pub experience: i32,
         }
-        /// `PLAYER_LEVEL_CHANGE`. Since 2.3.
+        /// `PLAYER_LEVEL_CHANGE`. Since 2.4.
         pub struct LevelChangeEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
@@ -354,7 +354,7 @@ decl! {
             /// The level now.
             pub new_level: i32,
         }
-        /// `ENTITY_TOGGLE`. Since 2.3.
+        /// `ENTITY_TOGGLE`. Since 2.4.
         pub struct EntityToggleEvent {
             /// Header; cancellable: nothing changes.
             pub header: EventHeader,
@@ -367,7 +367,7 @@ decl! {
             /// Whether it starts.
             pub on: Bool,
         }
-        /// `ENTITY_MERGE`. Since 2.3.
+        /// `ENTITY_MERGE`. Since 2.4.
         pub struct MergeEvent {
             /// Header; cancellable: both stay.
             pub header: EventHeader,
@@ -378,7 +378,7 @@ decl! {
             /// The one that stays.
             pub target: Uuid,
         }
-        /// `PRE_CREATURE_SPAWN`. Since 2.3.
+        /// `PRE_CREATURE_SPAWN`. Since 2.4.
         pub struct PreSpawnEvent {
             /// Header; cancellable: no mob is made.
             pub header: EventHeader,

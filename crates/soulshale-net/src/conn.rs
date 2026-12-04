@@ -756,7 +756,13 @@ impl Conn {
     }
 
     async fn drive(&mut self) -> Result<()> {
-        let ServerboundHandshake::Intention(hs) = self.recv(ServerboundHandshake::decode).await?;
+        let decode: fn(&[u8]) -> soulshale_protocol::Result<ServerboundHandshake> =
+            if self.shared.config.bungee_forwarding {
+                crate::bungee::decode_handshake
+            } else {
+                ServerboundHandshake::decode
+            };
+        let ServerboundHandshake::Intention(hs) = self.recv(decode).await?;
         match hs.intent {
             // `repliesToStatus`: without it the connection is closed at once.
             Intent::Status if !self.shared.config.enable_status => Err(End::Done),
@@ -795,7 +801,15 @@ impl Conn {
                         vec![],
                     )));
                 }
-                let (profile, overridden) = self.login().await?;
+                let legacy =
+                    crate::bungee::accept(&self.shared.config, &hs.host).map_err(|text| {
+                        log::warn!("{}: {text} (BungeeCord forwarding)", self.addr);
+                        kick(Component::text(text))
+                    })?;
+                if let Some(f) = &legacy {
+                    self.addr = SocketAddr::new(f.address, self.addr.port());
+                }
+                let (profile, overridden) = self.login(legacy).await?;
                 self.peer.player = profile.id.0;
                 self.peer.address = Some(self.addr);
                 self.out.control(Out::Player(profile.id.0, self.addr));
@@ -842,7 +856,10 @@ impl Conn {
     }
 
     /// The login state; the profile and whether the server admitted it against its rules.
-    async fn login(&mut self) -> Result<(GameProfile, bool)> {
+    async fn login(
+        &mut self,
+        legacy: Option<crate::bungee::Forwarded>,
+    ) -> Result<(GameProfile, bool)> {
         let hello = match self.recv(ServerboundLogin::decode).await? {
             ServerboundLogin::Hello(hello) => hello,
             other => return Err(unexpected_login(&other, "expected login hello")),
@@ -858,6 +875,12 @@ impl Conn {
         let mut threshold = self.shared.config.compression_threshold;
         let profile = if let Some(profile) = self.vouched.clone() {
             profile
+        } else if let Some(f) = legacy {
+            GameProfile {
+                id: f.id,
+                name: hello.name,
+                properties: f.properties,
+            }
         } else if let Some((profile, link)) = self.forwarded(&hello.name).await? {
             // A trusted Soulshale proxy relays frames unchanged if they are compressed for its
             // client: use its threshold.

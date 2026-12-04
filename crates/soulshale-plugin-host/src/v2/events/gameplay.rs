@@ -1,4 +1,4 @@
-//! The typed records of the gameplay events of ABI 2 only (`soulshale.events` 2.3) that the
+//! The typed records of the gameplay events of ABI 2 only (`soulshale.events` 2.4) that the
 //! server fires as a [`GameEvent`] named by its ABI 2 kind. The fields:
 //! - `ENTITY_EXHAUSTION`: `entity` the player, `cause` the reason, `amount` the exhaustion (in
 //!   and out).

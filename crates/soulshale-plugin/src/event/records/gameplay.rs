@@ -7,7 +7,7 @@ use soulshale_abi::v2 as abi;
 
 use crate::event::Event;
 
-///  `ENTITY_EXHAUSTION`. Since 2.3.
+///  `ENTITY_EXHAUSTION`. Since 2.4.
 ///
 /// The record of [`EntityExhaustion`](super::super::EntityExhaustion).
 #[derive(Debug)]
@@ -58,7 +58,7 @@ impl<'a> ExhaustionEvent<'a> {
     }
 }
 
-///  `ITEM_DAMAGE`. Since 2.3.
+///  `ITEM_DAMAGE`. Since 2.4.
 ///
 /// The record of [`ItemDamage`](super::super::ItemDamage).
 #[derive(Debug)]
@@ -119,7 +119,7 @@ impl<'a> ItemDamageEvent<'a> {
     }
 }
 
-///  `ITEM_BREAK`. Since 2.3.
+///  `ITEM_BREAK`. Since 2.4.
 ///
 /// The record of [`ItemBreak`](super::super::ItemBreak).
 #[derive(Debug)]
@@ -165,7 +165,7 @@ impl<'a> EntityItemEvent<'a> {
     }
 }
 
-///  `PLAYER_ITEM_MEND`. Since 2.3.
+///  `PLAYER_ITEM_MEND`. Since 2.4.
 ///
 /// The record of [`PlayerItemMend`](super::super::PlayerItemMend).
 #[derive(Debug)]
@@ -231,7 +231,7 @@ impl<'a> ItemMendEvent<'a> {
     }
 }
 
-///  `PLAYER_LEVEL_CHANGE`. Since 2.3.
+///  `PLAYER_LEVEL_CHANGE`. Since 2.4.
 ///
 /// The record of [`PlayerLevelChange`](super::super::PlayerLevelChange).
 #[derive(Debug)]
@@ -277,7 +277,7 @@ impl<'a> LevelChangeEvent<'a> {
     }
 }
 
-///  `ENTITY_TOGGLE`. Since 2.3.
+///  `ENTITY_TOGGLE`. Since 2.4.
 ///
 /// The record of [`EntityToggle`](super::super::EntityToggle).
 #[derive(Debug)]
@@ -328,7 +328,7 @@ impl<'a> EntityToggleEvent<'a> {
     }
 }
 
-///  `ENTITY_MERGE`. Since 2.3.
+///  `ENTITY_MERGE`. Since 2.4.
 ///
 /// The record of [`EntityMerge`](super::super::EntityMerge).
 #[derive(Debug)]
@@ -374,7 +374,7 @@ impl<'a> MergeEvent<'a> {
     }
 }
 
-///  `PRE_CREATURE_SPAWN`. Since 2.3.
+///  `PRE_CREATURE_SPAWN`. Since 2.4.
 ///
 /// The record of [`PreCreatureSpawn`](super::super::PreCreatureSpawn).
 #[derive(Debug)]

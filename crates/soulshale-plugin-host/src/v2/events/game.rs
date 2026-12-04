@@ -254,7 +254,7 @@ fn player_more(
             );
         }
         k::PLAYER_FISH => {
-            // Since 2.3: `other` the bobber, `source` the catch, `flags` the hand, `value` the
+            // Since 2.4: `other` the bobber, `source` the catch, `flags` the hand, `value` the
             // experience (in and out), `item` the item caught.
             let item = conv.item(e.item);
             let r = record!(

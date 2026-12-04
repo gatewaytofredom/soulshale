@@ -99,19 +99,10 @@ pub(crate) fn sync_inventory(entities: &mut Entities, id: EntityId) {
     }
 }
 
-/// [`sync_inventory`] without the container listener: the slots only (`Inventory.add` of
-/// `/loot give`, which leaves `inventory_changed` to the player's next tick like Vanilla).
-pub(crate) fn send_inventory(entities: &mut Entities, id: EntityId) {
-    if let Some(player) = entities.player_mut(id) {
-        let sink = std::sync::Arc::clone(&player.connection.sink);
-        player.inventory.broadcast_changes(sink.as_ref());
-    }
-}
-
 // --- Item stacks ------------------------------------------------------------------------------
 
 /// The translation key of an item's default name (`Item.getDescriptionId`).
-fn item_name_key(item: u16) -> String {
+pub(crate) fn item_name_key(item: u16) -> String {
     let info = ItemId(item).info();
     let path = info.name.rsplit(':').next().unwrap_or("");
     let block_named = (info.block != u16::MAX && BLOCK.name(info.block) == Some(info.name))
@@ -566,6 +557,9 @@ pub(crate) fn give(
         });
         tracker.track(&player.display(env.global), 1);
     }
+    // `broadcastChanges` fires `inventory_changed` at once: its awards come before the feedback.
+    let global = env.global;
+    crate::progress::settle(env, super::entities_cmd::dimension_of(global, env.world));
     tracker.feedback(source, env, true, false, None, |one, n, _| match one {
         Some(player) => Component::translatable_args(
             "commands.give.success.single",

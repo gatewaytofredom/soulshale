@@ -1,4 +1,4 @@
-//! Hook points of the gameplay events of ABI 2 only (`soulshale.events` 2.3): exhaustion, item
+//! Hook points of the gameplay events of ABI 2 only (`soulshale.events` 2.4): exhaustion, item
 //! durability, mending, experience levels, toggles, item entities and spawning. The hooks name
 //! them by their ABI 2 kind. Each helper asks [`GameHooks::wants`] first, so nothing is built
 //! while no plugin listens.
