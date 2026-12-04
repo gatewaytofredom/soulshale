@@ -41,6 +41,7 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
 use crate::global::Global;
+use crate::spawn_speed::{PlayerSpeeds, live_players};
 
 /// The End's dimension key.
 const END_DIMENSION: &str = "minecraft:the_end";
@@ -55,57 +56,8 @@ impl BlockAccess for NoBlocks {
     }
 }
 
-/// The dragon fight's saved data: the last state the fight wrote, taken by the next save.
-#[derive(Debug, Default)]
-struct FightData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for FightData {
-    fn id(&self) -> &str {
-        DragonFight::ID
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
-
-/// The raids' saved data (`minecraft:raids`): the last state the raids wrote, taken by the
-/// next save.
-#[derive(Debug, Default)]
-struct RaidsData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for RaidsData {
-    fn id(&self) -> &str {
-        "minecraft:raids"
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
-
-/// The wandering trader spawner's saved data: the last state it wrote, taken by the next save.
-#[derive(Debug, Default)]
-struct TraderSavedData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for TraderSavedData {
-    fn id(&self) -> &str {
-        "minecraft:wandering_trader"
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
+mod saved;
+use saved::{FightData, RaidsData, TraderSavedData};
 
 /// The mob state of one world.
 #[derive(Debug)]
@@ -127,6 +79,8 @@ pub(crate) struct WorldMobs {
     limits: SpawnLimits,
     /// Ticks between natural spawn rounds per category (`performance.spawning.*-interval`).
     spawn_intervals: [u16; 7],
+    /// The players' speeds for `performance.spawning.fast-player-speed`.
+    speeds: PlayerSpeeds,
     /// Generated chunks waiting to become live, with the ticks they waited.
     generated: Vec<(ChunkPos, u32)>,
     scratch: Vec<ChunkPos>,
@@ -195,6 +149,7 @@ impl WorldMobs {
             relief: crate::world::overload::Relief::default(),
             limits: spawn_limits(rules),
             spawn_intervals: spawn_intervals(rules),
+            speeds: PlayerSpeeds::new(rules),
             generated: Vec::new(),
             scratch: Vec::new(),
             ticks: 0,
@@ -246,34 +201,34 @@ impl WorldMobs {
     ) {
         level.flush_poi_changes();
         if level.entities.raids.raids.is_empty() && !level.entities.raids.dirty {
-            return;
+            // `Raids.tick` without raids: only its counter moves.
+            level.entities.raids.tick_counter();
+        } else {
+            let state = &global.level;
+            let rules = state.rules().clone();
+            let env = environment(global, dimension, survival, self.seed, level);
+            let mut cx = soulshale_game::raid::RaidTick {
+                difficulty: state.difficulty(),
+                raids_rule: rules.bool(Rule::RAIDS),
+                table: self.table.as_deref(),
+                env,
+                out: &mut survival.effects,
+            };
+            soulshale_game::raid::Raids::tick(level, &mut cx);
+            survival.deliver(level, global);
         }
-        let state = &global.level;
-        let rules = state.rules().clone();
-        let env = environment(
-            global,
-            dimension,
-            survival,
-            self.seed,
-            level.climate().map(|c| c.sea_level),
-        );
-        let mut cx = soulshale_game::raid::RaidTick {
-            difficulty: state.difficulty(),
-            raids_rule: rules.bool(Rule::RAIDS),
-            table: self.table.as_deref(),
-            env,
-            out: &mut survival.effects,
-        };
-        soulshale_game::raid::Raids::tick(level, &mut cx);
-        survival.deliver(level, global);
-        if let Some(data) = &self.raids_data
-            && std::mem::take(&mut level.entities.raids.dirty)
-        {
-            *data
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some(level.entities.raids.save());
+        if let Some(data) = &self.raids_data {
+            data.1.store(
+                level.entities.raids.tick,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            if std::mem::take(&mut level.entities.raids.dirty) {
+                *data
+                    .0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(level.entities.raids.save());
+            }
         }
     }
 
@@ -447,6 +402,7 @@ impl WorldMobs {
         self.rule_settings = settings(rules);
         self.limits = spawn_limits(rules);
         self.rule_spawn_intervals = spawn_intervals(rules);
+        self.speeds = PlayerSpeeds::new(rules);
         self.apply_relief();
     }
 
@@ -562,13 +518,7 @@ impl WorldMobs {
         global: &Global,
         dimension: &str,
     ) {
-        let env = environment(
-            global,
-            dimension,
-            survival,
-            self.seed,
-            level.climate().map(|c| c.sea_level),
-        );
+        let env = environment(global, dimension, survival, self.seed, level);
         level.spawner_env.env = env;
         level.entities.day_time = env.day_time;
     }
@@ -613,14 +563,9 @@ impl WorldMobs {
             }
             self.generated = waiting;
         }
-        let players: Vec<(EntityId, Vec3)> = level
-            .entities
-            .players
-            .iter()
-            // A dead player is out of `level.players()` once `tickDeath` removed it.
-            .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
-            .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
-            .collect();
+        let mut players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
+        // `performance.spawning.fast-player-speed`: fast players make no chunks spawn.
+        self.speeds.retain_slow(&mut players);
         let input = SpawnInput {
             players: &players,
             spawn_point,
@@ -654,15 +599,19 @@ impl WorldMobs {
             return;
         };
         let env = level.spawner_env.env;
-        let roll_siege = day_time(global) == Some(18000);
+        // `isAtTimeMarker(defaultClock, ROLL_VILLAGE_SIEGE)`.
+        let roll_siege = global
+            .dimensions
+            .world(dimension)
+            .and_then(|w| global.dimensions.default_clock(w))
+            .is_some_and(|clock| {
+                global.level.clocks().clocks.get(clock).is_some_and(|c| {
+                    c.marker("minecraft:roll_village_siege")
+                        .is_some_and(|m| m.occurs_at(c.total_ticks))
+                })
+            });
         let difficulty = state.difficulty();
-        let players: Vec<(EntityId, Vec3)> = level
-            .entities
-            .players
-            .iter()
-            .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
-            .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
-            .collect();
+        let players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
         let spawn_enemies = difficulty != Difficulty::Peaceful && rules.bool(Rule::SPAWN_MONSTERS);
         self.custom_spawners(
             level,
@@ -673,7 +622,6 @@ impl WorldMobs {
             env,
             &players,
             roll_siege,
-            overworld_clock_time(global),
         );
     }
 
@@ -689,7 +637,6 @@ impl WorldMobs {
         env: Environment,
         players: &[(EntityId, Vec3)],
         roll_siege: bool,
-        clock_time: i64,
     ) {
         level.flush_poi_changes();
         use soulshale_game::mob::fam::illager::patrol::{self, PatrolInput};
@@ -719,11 +666,13 @@ impl WorldMobs {
                 Some((e.pos(), p.game_mode == GameMode::Spectator))
             })
             .collect();
-        // `CAN_PILLAGER_PATROL_SPAWN`: the biome's value ANDed with the `early_game` timeline
-        // of the overworld clock (false for the first 120000 ticks).
-        let early_game = clock_time < 120_000;
+        // `CAN_PILLAGER_PATROL_SPAWN` at the position (the `early_game` timeline, biomes).
         let can_patrol = |level: &Level, pos: BlockPos| {
-            !early_game && table.biome(level.biome(pos)).is_none_or(|b| b.patrol_spawn)
+            level.bool_attribute_at(
+                soulshale_game::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
+                soulshale_game::level::attributes::center(pos),
+                env.can_pillager_patrol_spawn,
+            )
         };
         let input = PatrolInput {
             enabled: spawn_enemies && rules.bool(Rule::SPAWN_PATROLS),
@@ -816,13 +765,7 @@ impl WorldMobs {
             .players
             .iter()
             .any(|(_, p)| p.game_mode != GameMode::Spectator);
-        let env = environment(
-            global,
-            dimension,
-            survival,
-            self.seed,
-            level.climate().map(|c| c.sea_level),
-        );
+        let env = environment(global, dimension, survival, self.seed, level);
         // `performance.mobs.parallel-pathfinding`: with one core or one tick thread the
         // searches run inline.
         let path_threads = survival
@@ -880,13 +823,8 @@ impl WorldMobs {
         };
         self.activation_players.clear();
         if self.settings.activation.enabled() {
-            let ents = &level.entities;
-            self.activation_players.extend(
-                ents.players
-                    .iter()
-                    .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
-                    .filter_map(|(id, _)| ents.store.get(id).map(|e| (id, e.pos()))),
-            );
+            self.activation_players
+                .extend(live_players(&level.entities));
         }
         self.activation.begin_tick(
             self.settings.activation,
@@ -1759,17 +1697,6 @@ fn distance_sqr_to_box(b: &Aabb, p: Vec3) -> f64 {
     dx * dx + dy * dy + dz * dz
 }
 
-/// The overworld day time (`minecraft:day` timeline) within the day.
-fn day_time(global: &Global) -> Option<i64> {
-    let clocks = global.level.clocks();
-    clocks.timeline("minecraft:day").and_then(|t| {
-        clocks
-            .clocks
-            .get(t.clock)
-            .map(|c| t.current_ticks(c.total_ticks).rem_euclid(24000))
-    })
-}
-
 /// `getOverworldClockTime`: the ticks of the overworld clock.
 pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
     global
@@ -1812,72 +1739,72 @@ pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
     MOON_BRIGHTNESS.get(phase).copied().unwrap_or(1.0)
 }
 
-/// This tick's environment from the dimension type: its light rules and attributes, and the
-/// day and moon timelines where it has them (sky darkness, monsters burning, weather).
+/// This tick's environment from the dimension type: its light rules, and the dimension values
+/// of the environment attributes from its layers (the timelines at the clocks, the weather),
+/// whose inputs the level keeps for the attributes read at a position.
 fn environment(
     global: &Global,
     dimension: &str,
     survival: &WorldSurvival,
     seed: i64,
-    sea_level: Option<i32>,
+    level: &mut Level,
 ) -> Environment {
     let facts = dimension_facts(global, dimension);
-    let day = {
+    let (day, day_count) = {
         let clocks = global.level.clocks();
-        clocks.timeline("minecraft:day").and_then(|t| {
-            clocks
-                .clocks
-                .get(t.clock)
-                .map(|c| t.current_ticks(c.total_ticks))
-        })
-    }
-    .unwrap_or(6000);
-    // `Timelines.OVERWORLD_DAY` period count (villagers' restock days).
-    let day_count = {
-        let clocks = global.level.clocks();
-        clocks.timeline("minecraft:day").and_then(|t| {
-            clocks
-                .clocks
-                .get(t.clock)
-                .map(|c| t.period_count(c.total_ticks))
-        })
-    }
-    .unwrap_or(0);
-    let w = survival.weather;
-    let mut env = if facts.timelines.day {
-        Environment::with_day(facts.sky_light_level, day, w.rain(), w.thunder())
-    } else {
-        let sky_darken = (15.0 - facts.sky_light_level) as i32;
-        Environment {
-            sky_darken,
-            monsters_burn: false,
-            thundering: false,
-            raining: false,
-            turtle_egg_hatch_chance: 0.002,
-            ..Environment::default()
-        }
+        let inputs = &mut level.attribute_inputs;
+        inputs.set_clocks(clocks.clocks.iter().map(|c| c.total_ticks));
+        let day = clocks.timeline("minecraft:day").and_then(|t| {
+            let c = clocks.clocks.get(t.clock)?;
+            // `Timelines.OVERWORLD_DAY` period count (villagers' restock days).
+            Some((
+                t.current_ticks(c.total_ticks),
+                t.period_count(c.total_ticks),
+            ))
+        });
+        (day.map_or(6000, |d| d.0), day.map_or(0, |d| d.1))
     };
+    let world = global.dimensions.world(dimension);
+    let kind = world
+        .and_then(|w| global.dimensions.kind(w))
+        .unwrap_or(dimension);
+    if level.attribute_inputs.dimension_type != kind {
+        kind.clone_into(&mut level.attribute_inputs.dimension_type);
+    }
+    // `canHaveWeather`.
+    let w = survival.weather;
+    level.attribute_inputs.weather =
+        (facts.has_sky_light && !facts.has_ceiling && dimension != "minecraft:the_end")
+            .then(|| (w.rain(), w.thunder()));
+    let mut env = Environment {
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "Java's float to int cast of the sky light level"
+        )]
+        sky_darken: (15.0 - facts.sky_light_level) as i32,
+        monsters_burn: false,
+        turtle_egg_hatch_chance: 0.002,
+        nether_portal_spawns_piglins: facts.nether_portal_spawns_piglins,
+        ..Environment::default()
+    };
+    env.set_attributes(&level.attribute_inputs);
     env.has_sky_light = facts.has_sky_light;
     env.has_fixed_time = facts.has_fixed_time;
     env.has_ceiling = facts.has_ceiling;
     env.ambient_light = facts.ambient_light;
     env.monster_block_light_limit = facts.monster_block_light_limit;
     env.monster_light_test = facts.monster_light_test;
-    env.nether_portal_spawns_piglins = facts.nether_portal_spawns_piglins;
-    // The surface slime chance is half the moon's brightness (`minecraft:moon`).
-    env.surface_slime_chance = if facts.timelines.moon {
-        moon_brightness(global, dimension) * 0.5
-    } else {
-        0.0
-    };
     env.world_seed = seed;
     env.day_time = day;
     env.day_count = day_count;
-    env.sea_level = sea_level.unwrap_or(match dimension {
-        "minecraft:the_nether" => 32,
-        "minecraft:the_end" => 0,
-        _ => 63,
-    });
+    env.sea_level = level.climate().map_or(
+        match dimension {
+            "minecraft:the_nether" => 32,
+            "minecraft:the_end" => 0,
+            _ => 63,
+        },
+        |c| c.sea_level,
+    );
     env
 }
 

@@ -185,7 +185,14 @@ pub(super) fn snow_interact(ix: &mut Interact<'_, '_>) -> Interaction {
     if !ix.ents.mob(ix.target).is_some_and(|m| st(m).pumpkin) {
         return Interaction::Pass;
     }
-    snow_shear(ix.ents, ix.env, ix.target, SoundSource::Players);
+    snow_shear(
+        ix.level,
+        ix.ents,
+        ix.env,
+        ix.target,
+        SoundSource::Players,
+        ix.stack,
+    );
     crate::mob::animal::entity_game_event(
         ix.ents,
         ix.env,
@@ -200,10 +207,12 @@ pub(super) fn snow_interact(ix: &mut Interact<'_, '_>) -> Interaction {
 /// `SnowGolem.shear`: the sound, no pumpkin any more, and `shearing/snow_golem` (the carved
 /// pumpkin) dropped at the eyes.
 pub(crate) fn snow_shear(
+    level: &crate::level::Level,
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
     target: EntityId,
     source: SoundSource,
+    tool: &crate::item::ItemStack,
 ) {
     crate::survival::play_entity_sound(
         env.out,
@@ -222,37 +231,16 @@ pub(crate) fn snow_shear(
     if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();
     }
+    let params = crate::mob::fam::brainy::InteractionParams::Shearing(tool);
+    let table = "minecraft:shearing/snow_golem";
+    let drops = crate::mob::fam::brainy::interaction_loot(
+        level, ents, env.types, env.random, target, table, &params,
+    );
     if let Some(pos) = ents.store.get(target).map(|e| e.pos()) {
-        drop_at(
-            env,
-            pos + Vec3::new(0.0, eye, 0.0),
-            "minecraft:carved_pumpkin",
-            1,
-        );
+        for stack in drops {
+            crate::mob::fam::undead::drop_item(env, pos + Vec3::new(0.0, eye, 0.0), stack);
+        }
     }
-}
-
-/// `spawnAtLocation`: an item entity with the default motion.
-pub(super) fn drop_at(
-    env: &mut crate::survival::player::Env<'_>,
-    pos: Vec3,
-    item: &str,
-    count: i32,
-) {
-    let stack = crate::mob::equipment::stack(item).with_count(count);
-    if stack.is_empty() {
-        return;
-    }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
-    env.out.push(crate::survival::Effect::DropItem {
-        random: item_random,
-        uuid,
-        pos,
-        velocity,
-        y_rot,
-        pickup_delay: 10,
-        stack,
-    });
 }
 
 /// `IronGolem.aiStep`: the attack and flower animations and the anger.

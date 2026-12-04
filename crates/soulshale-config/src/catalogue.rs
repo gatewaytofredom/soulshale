@@ -67,10 +67,10 @@ rules! {
             /// the tables of the world generators, structure templates and caches (the first
             /// time 2 seconds after the start if nobody joined). What a join needs (the
             /// advancements, the spawn world's generator) is built again in the background
-            /// right after the start's release and when a client pings the server list; the
-            /// rest when a player logs in (new chunks then start a moment later, chunks from
-            /// disk do not wait). In-game behaviour does not change; disabled keeps everything
-            /// in memory.
+            /// right after the start's release and when a client pings the server list (then
+            /// kept for 5 minutes after the last ping); the rest when a player logs in (new
+            /// chunks then start a moment later, chunks from disk do not wait). In-game
+            /// behaviour does not change; disabled keeps everything in memory.
             release_when_empty: DisabledOr<u32> = "release-when-empty", Setting,
                 range = [1, 86_400], vanilla = DisabledOr::Value(60);
         }
@@ -402,6 +402,12 @@ rules! {
             /// `plugins/bukkit/runtime/` (both checked by SHA-256). Off (offline servers): the
             /// log says what to download and where to put it.
             auto_setup: bool = "auto-setup", Setting, restart = true, vanilla = true;
+            /// When the installed layer (`plugins/bukkit/`) is older than the release made for
+            /// this Soulshale version, replace it at startup with that release (checked by
+            /// SHA-256; the Java runtime and the layer's `config.toml` stay). Off for a layer you
+            /// installed or built yourself: it is then never replaced. Downloads also need
+            /// `auto-setup`.
+            auto_update: bool = "auto-update", Setting, restart = true, vanilla = true;
         }
         /// Bedrock Edition players (`soulshale-bedrock`): a RakNet listener on UDP that
         /// translates Bedrock clients into virtual connections. The address is `server-ip`.
@@ -614,13 +620,25 @@ rules! {
             /// tick), carries all ready chunks around the spawn (as Vanilla sends to an
             /// in-process client), and while no batch is unacknowledged a tick's chunks go out
             /// as several small batches, so the client's chunks-per-tick estimate settles
-            /// sooner. The chunks per tick stay within the client's request. Deviation: the
-            /// client gets chunks earlier than from Vanilla, so a block changed meanwhile
-            /// arrives as a block update instead of inside the chunk (same world). `false`
-            /// (the `vanilla` and `technical` profiles) sends Vanilla's one batch per tick, 9
-            /// chunks first, from the tick after the join.
+            /// sooner. The chunks per tick stay within the client's request. A chunk goes out
+            /// once it is full, not once its neighbours are full and it ticks as in Vanilla:
+            /// sooner where generating or loading is the bottleneck, at the cost of light
+            /// updates following it. Deviation: the client gets chunks earlier than from
+            /// Vanilla, so a block or light changed meanwhile arrives as an update instead of
+            /// inside the chunk (same world). `false` (the `vanilla` and `technical` profiles)
+            /// sends Vanilla's one batch per tick, 9 chunks first, from the tick after the join,
+            /// each chunk once it ticks.
             fast_view_fill: bool = "fast-view-fill", Performance, vanilla = false,
                 paper = true, spigot = true, performance = true;
+            /// Chunks per tick a player gets at least while chunks are ready for it, whatever its
+            /// client asks for. The Vanilla client counts the time its chunks spend on the
+            /// network as its own work, so behind a slow link it asks for only about a seventh
+            /// of what the link carries and the view fills that much slower. The server still
+            /// sends no faster than the connection drains. A slow client gets up to this many
+            /// chunks per tick to process, as from Vanilla before its first answer. `0` (the
+            /// `vanilla` and `technical` profiles) sends only what the client asks for.
+            min_rate: u8 = "min-chunks-per-tick", Performance, range = [0, 64], vanilla = 0,
+                paper = 9, spigot = 9, performance = 9;
             /// Decorates neighbouring chunks in Vanilla's order (features of chunks that must
             /// become full by ticket level, then position), so trees and leaf litter at chunk
             /// borders come out as on a Vanilla server that generated the same chunks in the
@@ -937,6 +955,17 @@ rules! {
             /// Mob cap of fish (`water_ambient`, Vanilla 20).
             water_ambient_cap: VanillaOr<u16> = "water-ambient-cap", Gameplay,
                 range = [0, 1000], vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(10);
+            /// Players moving faster than this many blocks per second (horizontally, averaged
+            /// over about a second; teleports do not count) do not make the chunks around
+            /// them spawn mobs naturally, so fast flight (elytra, creative flight, boats on
+            /// ice) does not pay for spawn attempts in chunks the player leaves again within
+            /// moments. The animals of newly generated chunks still appear. Deviation: no
+            /// natural spawns (and no thunder and inhabited time) in chunks near only fast
+            /// players; spawning resumes about 10 seconds after the player slowed down (short
+            /// waits and turns keep a flyer fast). "disabled" = Vanilla.
+            fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
+                range = [1, 1000], vanilla = DisabledOr::Disabled,
+                paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.

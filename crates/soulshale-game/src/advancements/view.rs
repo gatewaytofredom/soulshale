@@ -399,10 +399,14 @@ pub fn apply_damage(
 }
 
 /// The height of an entity's eyes above its feet (`getEyeHeight`) in its current pose.
-fn eye_height(e: &soulshale_world::entity::EntityRef<'_>) -> f64 {
+fn eye_height(
+    ents: &crate::entities::Entities,
+    id: EntityId,
+    e: &soulshale_world::entity::EntityRef<'_>,
+) -> f64 {
     let dims = e.dims();
     if e.kind() == soulshale_data::entity::ids::PLAYER {
-        return crate::survival::player::eye_height(dims.height);
+        return crate::player::player_eye_height(ents, id);
     }
     let info = e.kind().info();
     f64::from(info.eye_height) * f64::from(dims.height / info.height.max(0.01))
@@ -421,7 +425,7 @@ pub fn looked_at(
     let store = &level.entities.store;
     let e = store.get(player)?;
     let p = e.pos();
-    let eye = Vec3::new(p.x, p.y + eye_height(&e), p.z);
+    let eye = Vec3::new(p.x, p.y + eye_height(&level.entities, player, &e), p.z);
     let rot = e.rot();
     let view = crate::mob::view_vector(rot.x_rot, rot.y_rot);
     let to = Vec3::new(
@@ -449,7 +453,7 @@ pub fn looked_at(
     let (target, _) = nearest?;
     let t = store.get(target)?;
     let tp = t.pos();
-    let target_eye = Vec3::new(tp.x, tp.y + eye_height(&t), tp.z);
+    let target_eye = Vec3::new(tp.x, tp.y + eye_height(&level.entities, target, &t), tp.z);
     let sees = target_eye.distance_to_sqr(eye).sqrt() <= 128.0
         && crate::mob::physics::clip(level, eye, target_eye).is_none();
     sees.then_some(target)

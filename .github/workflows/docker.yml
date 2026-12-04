@@ -1,11 +1,11 @@
 name: Docker
 
-# Publishes the server image to Docker Hub for releases only: on version tags (v*) and on
-# demand. Needs the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN; without them the
-# job skips. Daily images go to the private registry with `cargo xtask docker --push`.
+# Manual Docker Hub runs: rebuild or retag the image of an existing release, an image of a commit,
+# or a dry run. The image of a new release tag is built and pushed by release.yml (job docker)
+# from the release binaries. Needs the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN;
+# without them the job skips. Daily images go to the private registry with
+# `cargo xtask docker --push`.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -38,6 +38,8 @@ jobs:
     name: Dry run (nothing pushed)
     if: inputs.dry_run
     runs-on: ubuntu-latest
+    # Compiles all binaries inside Docker.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
@@ -81,6 +83,7 @@ jobs:
     name: Build and push to Docker Hub
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       HAS_SECRETS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
@@ -111,7 +114,7 @@ jobs:
       # computes them: 0.1.0-beta.1-mc26.3, mc26.3-beta, beta and (while no stable release
       # exists) latest for a pre-release, 0.1.0-mc26.3, mc26.3, mc26.3-beta, latest and beta for a
       # stable version; beta and latest only for the newest version of
-      # deploy/minecraft-versions.txt. Manual runs without release_tag: the commit only.
+      # deploy/minecraft-versions.txt. Runs without release_tag: the commit only.
       - id: release
         if: env.HAS_SECRETS == 'true' && (github.ref_type == 'tag' || inputs.release_tag != '')
         env:

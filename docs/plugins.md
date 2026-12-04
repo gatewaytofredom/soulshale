@@ -139,6 +139,13 @@ native plugin (`plugins/bukkit/`) that hosts a Java virtual machine. Put the jar
    `.tar.gz` elsewhere), checked against the SHA-256 Adoptium publishes.
 3. The layer loads with the other plugins and loads the jars.
 
+An installed layer that is older than the release pinned for this Soulshale version is
+replaced by that release at startup, the same way (archive checked by SHA-256; the Java runtime
+in `plugins/bukkit/runtime/`, the layer's `config.toml`, downloaded libraries and the plugins'
+own data stay). The log says from which version to which. `plugins.bukkit.auto-update = false`
+keeps the installed layer as it is (a layer you built or chose yourself); a newer or
+self-built version (not `<number>.<number>.<number>`) is never replaced.
+
 `plugins.bukkit.auto-setup = false` turns the downloads off (offline or air-gapped servers): the
 log then names the archive with its SHA-256 and the folder for the runtime. Without Bukkit jars
 none of this runs.
@@ -148,6 +155,22 @@ The static Linux builds (release archives, Docker image) cannot load libraries. 
 `plugins/` holds packages or Bukkit jars (`plugins.runtime`: `auto`, `gnu` or `static`). Both
 must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
 or another build, the server starts without plugins and says why.
+
+### Packet-level plugins (ViaVersion, PacketEvents)
+
+Plugins that hook into the server's network the Paper way, with a Netty handler on the server
+channel (PacketEvents and plugins that shade it, ProtocolLib-style injectors) or with Paper's
+`ChannelInitializeListener` (ViaVersion), run in the layer's NMS mode, which starts when a plugin
+uses Netty or Minecraft's classes. While such a handler is registered, every new connection gets a
+Netty channel with Minecraft's pipeline in the layer, and each packet passes the plugins' handlers
+once, through the packet tap of the plugin ABI. Without such a plugin nothing is tapped.
+
+The handlers see every packet in the server's own protocol version. Clients of older versions
+that Soulshale translates itself (`multiversion.versions`, 1.20 and newer) reach them as clients of
+the server's version, handshake included, so ViaVersion and its add-ons leave them to Soulshale.
+ViaBackwards and ViaRewind load and run, but clients older than Soulshale's own range cannot join
+through them yet: when a plugin changes the protocol version of a client's handshake, the server
+keeps the client's real version and turns it away as usual.
 
 ## API versions
 

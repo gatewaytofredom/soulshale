@@ -291,6 +291,28 @@ impl Chunk {
         true
     }
 
+    /// Copies the arrays of the chunk that nothing else shares into new allocations; the
+    /// contents stay the same. For memory: arrays kept long on allocator pages whose other
+    /// blocks were freed keep those pages resident, the copies share pages.
+    pub fn compact(&mut self) {
+        self.sections = self
+            .sections
+            .iter()
+            .map(|section| {
+                if Arc::strong_count(section) == 1 {
+                    Arc::new(Section::clone(section))
+                } else {
+                    Arc::clone(section)
+                }
+            })
+            .collect();
+        self.light.compact();
+        self.heightmaps = self.heightmaps.clone();
+        if let Some(dense) = &mut self.dense {
+            dense.compact();
+        }
+    }
+
     /// The section list, for swapping whole sections (cold chunks).
     pub(crate) fn sections_mut(&mut self) -> &mut [Arc<Section>] {
         &mut self.sections

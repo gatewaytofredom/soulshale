@@ -1023,3 +1023,73 @@ fn container_and_book_items_down_every_step() {
         );
     }
 }
+
+/// `recipe_book_add` with tag ingredients (a holder set of length 0 and a tag name), as Paper
+/// sends for the crafting table: translates for every version (#472).
+#[test]
+fn recipe_book_add_with_tags_every_version() {
+    let new = json("data/vanilla/registries.json");
+    let table = Ids::find(&new["minecraft:item"]["entries"], "crafting_table");
+    let new_packets = json("data/vanilla/packets.json");
+    let id = Ids::find(&new_packets["play"]["clientbound"], "recipe_book_add");
+    let tag = |out: &mut Vec<u8>| {
+        out.push(0);
+        write_str(out, "minecraft:planks");
+    };
+    // One shaped 2x2 entry: four tag slots, the result stack, the station, no group, category
+    // 3, four tag requirements; highlight flag, replace.
+    let mut f = vec![1];
+    f.extend(varint(339));
+    f.extend([1, 2, 2, 4]);
+    for _ in 0..4 {
+        f.push(6);
+        tag(&mut f);
+    }
+    f.push(5);
+    f.extend(varint(table));
+    f.extend([1, 0, 0, 4]);
+    f.extend(varint(table));
+    f.extend([0, 3, 1, 4]);
+    for _ in 0..4 {
+        tag(&mut f);
+    }
+    f.extend([2, 1]);
+    for v in soulshale_multiversion::SUPPORTED {
+        let (_, mut c) = Accepted::all()
+            .adapter(v.protocol, State::Play)
+            .unwrap()
+            .split();
+        let out = c.translate(&body(id, &f));
+        assert!(out.is_ok(), "recipe_book_add for {}: {out:?}", v.id);
+    }
+}
+
+/// A client that sends no `client_tick_end` (1.21.2 to 26.2 bots): 26.3 disconnects a second
+/// position before the tick end, so the translation ends the tick in front of it (#472).
+#[test]
+fn second_position_without_tick_end_gets_one() {
+    for dir in ["26.2", "1.21.4"] {
+        let ids = Ids::load(dir);
+        let (mut s, _) = ids.halves();
+        let mut fields = f64s([0.5, 64.0, 0.5]);
+        fields.push(1);
+        let tick_end = ids.new_sb("client_tick_end", &[]);
+        let moved = ids.new_sb("move_player_pos", &fields);
+        let old_move = ids.old_sb("move_player_pos", &fields);
+        assert_eq!(sb(&mut s, &old_move), Some(moved.clone()), "{dir}");
+        assert_eq!(sb(&mut s, &old_move), Some(tick_end.clone()), "{dir}");
+        assert_eq!(
+            s.pending().map(<[u8]>::to_vec),
+            Some(moved.clone()),
+            "{dir}"
+        );
+        // With the client's own tick end nothing is added.
+        assert_eq!(
+            sb(&mut s, &ids.old_sb("client_tick_end", &[])),
+            Some(tick_end),
+            "{dir}"
+        );
+        assert_eq!(sb(&mut s, &old_move), Some(moved), "{dir}");
+        assert_eq!(s.pending(), None, "{dir}");
+    }
+}

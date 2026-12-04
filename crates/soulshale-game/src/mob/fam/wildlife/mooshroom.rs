@@ -109,6 +109,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.cx,
             ix.target,
             SoundSource::Players,
+            ix.stack,
         );
         crate::mob::animal::entity_game_event(
             ix.ents,
@@ -203,6 +204,7 @@ pub(crate) fn shear(
     cx: &mut crate::mob::MobContext,
     target: soulshale_world::entity::EntityId,
     source: SoundSource,
+    tool: &ItemStack,
 ) {
     crate::survival::play_entity_sound(
         env.out,
@@ -224,11 +226,6 @@ pub(crate) fn shear(
     crate::mob::conversion::copy_data(m, &mut cow, false, false);
     let flags = crate::mob::conversion::copied_flags(e.flags(), m);
     let velocity = e.velocity();
-    let mushroom = if st(m).variant == 1 {
-        "minecraft:brown_mushroom"
-    } else {
-        "minecraft:red_mushroom"
-    };
     let uuid = crate::mob::new_uuid();
     if !ents.transforming(
         target,
@@ -269,19 +266,25 @@ pub(crate) fn shear(
         Vec3::ZERO,
         0.0,
     );
-    // `shearing/mooshroom`: five mushrooms of its colour, one item entity each.
-    for _ in 0..5 {
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
-        let stack: ItemStack = crate::mob::equipment::stack(mushroom);
-        env.out.push(Effect::DropItem {
-            random: item_random,
-            uuid,
-            pos: pos + Vec3::new(0.0, height, 0.0),
-            velocity,
-            y_rot,
-            pickup_delay: 0,
-            stack,
-        });
+    // `shearing/mooshroom` (five mushrooms of its colour): one item entity per item.
+    let params = crate::mob::fam::brainy::InteractionParams::Shearing(tool);
+    let table = "minecraft:shearing/mooshroom";
+    let drops = crate::mob::fam::brainy::interaction_loot(
+        level, ents, env.types, env.random, target, table, &params,
+    );
+    for drop in drops {
+        for _ in 0..drop.count {
+            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+            env.out.push(Effect::DropItem {
+                random: item_random,
+                uuid,
+                pos: pos + Vec3::new(0.0, height, 0.0),
+                velocity,
+                y_rot,
+                pickup_delay: 0,
+                stack: drop.with_count(1),
+            });
+        }
     }
 }
 

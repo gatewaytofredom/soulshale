@@ -1,5 +1,5 @@
 //! Connecting a player to a backend: handshake, login with the configured player info
-//! forwarding (Velocity modern, BungeeCord legacy or none), and the switch to configuration. The result is a link whose next packets are the backend's
+//! forwarding (Velocity modern, `BungeeCord` legacy or none), and the switch to configuration. The result is a link whose next packets are the backend's
 //! configuration phase.
 
 use std::net::IpAddr;
@@ -12,7 +12,8 @@ use soulshale_protocol::packets::handshake::{Intent, Intention};
 use soulshale_protocol::packets::login::{
     CookieResponse, CustomQueryAnswer, Hello, LoginAcknowledged,
 };
-use soulshale_protocol::sets::ClientboundLogin;
+use soulshale_protocol::packets::status::StatusRequest;
+use soulshale_protocol::sets::{ClientboundLogin, ClientboundStatus};
 use soulshale_protocol::text::Component;
 use soulshale_protocol::types::{GameProfile, RawBytes};
 use tokio::net::TcpStream;
@@ -77,6 +78,8 @@ pub(crate) struct Player {
     pub(crate) address: IpAddr,
     pub(crate) secret: Option<Secret>,
     pub(crate) forwarding: Forwarding,
+    /// `BungeeGuard` token for `bungeeguard` forwarding.
+    pub(crate) token: Option<crate::config::Token>,
     pub(crate) compression_level: i32,
     /// The client's compression threshold, offered to backends for a trusted link; `None` if
     /// the link is off.
@@ -108,13 +111,18 @@ async fn login(name: Arc<str>, address: &str, player: &Player) -> Result<Backend
         .unwrap_or((address, 25565));
     let fail = |e: soulshale_protocol::Error| format!("protocol error: {e}");
     let host = match player.forwarding {
-        Forwarding::Legacy => legacy_host(host, player),
+        Forwarding::Legacy => legacy_host(host, player, None),
+        Forwarding::BungeeGuard => legacy_host(
+            host,
+            player,
+            Some(player.token.as_ref().map_or("", |t| &*t.0)),
+        ),
         Forwarding::Modern | Forwarding::None => host.to_owned(),
     };
     // Only modern forwarding is answered with the player's data and only with a secret.
     let secret = match player.forwarding {
         Forwarding::Modern => player.secret.as_ref(),
-        Forwarding::Legacy | Forwarding::None => None,
+        Forwarding::Legacy | Forwarding::BungeeGuard | Forwarding::None => None,
     };
     tx.send(&Intention {
         protocol_version: soulshale_protocol::PROTOCOL_VERSION,
@@ -221,17 +229,74 @@ async fn login(name: Arc<str>, address: &str, player: &Player) -> Result<Backend
     }
 }
 
-/// BungeeCord forwarding: the handshake host carries the player's address, undashed UUID and
-/// profile properties (JSON), separated by NUL.
-fn legacy_host(host: &str, player: &Player) -> String {
+/// Largest server list answer read from a backend.
+const STATUS_ANSWER_MAX: usize = 128 * 1024;
+
+/// Asks a backend for its server list answer (ping pass-through); the JSON text.
+pub(crate) async fn status(address: &str, timeout: Duration) -> Option<String> {
+    let ask = async {
+        let stream = TcpStream::connect(address)
+            .await
+            .map_err(|e| format!("cannot connect: {e}"))?;
+        let (mut rx, mut tx) = link::split(stream, 1);
+        // The answer: a JSON text of up to 32767 UTF-16 units.
+        rx.decoder.set_limits(soulshale_protocol::frame::Limits {
+            max_frame: STATUS_ANSWER_MAX,
+            max_uncompressed: STATUS_ANSWER_MAX,
+        });
+        let (host, port) = address
+            .rsplit_once(':')
+            .map_or((address, 25565), |(h, p)| (h, p.parse().unwrap_or(25565)));
+        let fail = |e: soulshale_protocol::Error| format!("protocol error: {e}");
+        tx.send(&Intention {
+            protocol_version: soulshale_protocol::PROTOCOL_VERSION,
+            host: host.to_owned(),
+            port,
+            intent: Intent::Status,
+        })
+        .map_err(fail)?;
+        tx.send(&StatusRequest).map_err(fail)?;
+        tx.flush(timeout)
+            .await
+            .map_err(|e| format!("connection lost: {e}"))?;
+        loop {
+            if let Some(frame) = rx.decoder.next_frame().map_err(fail)? {
+                return match ClientboundStatus::decode(frame).map_err(fail)? {
+                    ClientboundStatus::StatusResponse(r) => Ok(r.json),
+                    ClientboundStatus::PongResponse(_) => Err("unexpected pong".to_owned()),
+                };
+            }
+            if !rx.fill().await {
+                return Err("the server closed the connection".to_owned());
+            }
+        }
+    };
+    match tokio::time::timeout(timeout, ask).await {
+        Ok(Ok(json)) => Some(json),
+        Ok(Err(e)) => {
+            log::debug!("server list ping of {address} failed: {e}");
+            None
+        }
+        Err(_) => {
+            log::debug!("server list ping of {address} timed out");
+            None
+        }
+    }
+}
+
+/// `BungeeCord` forwarding: the handshake host carries the player's address, undashed UUID and
+/// profile properties (JSON), separated by NUL. `BungeeGuard` adds its token as a property.
+fn legacy_host(host: &str, player: &Player, token: Option<&str>) -> String {
     // Written by hand in BungeeCord's field order (name, value, signature): a
     // `serde_json::Value` map would depend on whether some other crate in the
     // build enables serde_json's `preserve_order` feature.
     let quote = |text: &str| serde_json::Value::from(text).to_string();
-    let properties: Vec<String> = player
+    let mut properties: Vec<String> = player
         .profile
         .properties
         .iter()
+        // A token in the profile would let a backend accept a forged one.
+        .filter(|p| p.name != "bungeeguard-token")
         .map(|p| match &p.signature {
             Some(sig) => format!(
                 "{{\"name\":{},\"value\":{},\"signature\":{}}}",
@@ -246,6 +311,12 @@ fn legacy_host(host: &str, player: &Player) -> String {
             ),
         })
         .collect();
+    if let Some(token) = token {
+        properties.push(format!(
+            "{{\"name\":\"bungeeguard-token\",\"value\":{}}}",
+            quote(token)
+        ));
+    }
     format!(
         "{host}\0{}\0{:032x}\0[{}]",
         player.address,
@@ -379,6 +450,7 @@ mod tests {
             address: [127, 0, 0, 1].into(),
             secret: Secret::new(SECRET),
             forwarding: Forwarding::Modern,
+            token: None,
             compression_level: 4,
             link_threshold,
         });
@@ -412,13 +484,20 @@ mod tests {
             address: [10, 0, 0, 7].into(),
             secret: None,
             forwarding: Forwarding::Legacy,
+            token: None,
             compression_level: 4,
             link_threshold: None,
         };
         assert_eq!(
-            legacy_host("lobby", &player),
+            legacy_host("lobby", &player, None),
             "lobby\u{0}10.0.0.7\u{0}0123456789abcdef0123456789abcdef\u{0}\
              [{\"name\":\"textures\",\"value\":\"v\",\"signature\":\"s\"}]"
+        );
+        assert_eq!(
+            legacy_host("lobby", &player, Some("t\"k")),
+            "lobby\u{0}10.0.0.7\u{0}0123456789abcdef0123456789abcdef\u{0}\
+             [{\"name\":\"textures\",\"value\":\"v\",\"signature\":\"s\"},\
+             {\"name\":\"bungeeguard-token\",\"value\":\"t\\\"k\"}]"
         );
     }
 

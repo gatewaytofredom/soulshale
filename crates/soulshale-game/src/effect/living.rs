@@ -454,6 +454,13 @@ pub fn sync_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
     if fx.take_dirty() {
         update_flags(entity, fx);
     }
+    // `ServerPlayer.updateInvisibilityStatus`: spectators are invisible.
+    if player.game_mode == soulshale_config::GameMode::Spectator
+        && !entity.as_ref().flags().contains(EntityFlags::INVISIBLE)
+    {
+        entity.set_flags(EntityFlags::INVISIBLE, true);
+        entity.mark_data_dirty();
+    }
     if !fx.modifiers.is_dirty() {
         return;
     }
@@ -671,6 +678,7 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
         store,
         mobs,
         waypoint_mobs,
+        waypoint_retrack,
         ..
     } = ents;
     let Some(mut entity) = store.get_mut(id) else {
@@ -702,6 +710,7 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     // `onAttributeUpdated(WAYPOINT_TRANSMIT_RANGE)`: the locator bar looks at it from now on.
     if dirty.contains(&Attribute::WAYPOINT_TRANSMIT_RANGE) {
         waypoint_mobs.insert(id);
+        waypoint_retrack.insert(id);
     }
     let base = apply_mob_modifiers(m, &dirty);
     if m.health > 0.0 {
@@ -757,25 +766,36 @@ pub fn mob_attribute_base(m: &crate::mob::MobData, a: Attribute) -> Option<f64> 
     attr_field_ref(m.base_attrs.as_deref().unwrap_or(&m.attrs), a)
 }
 
-/// The `update_attributes` of the attributes a mob was given (`ServerEntity.sendPairingData`);
-/// `None` without any the client knows and the game keeps a value of.
+/// The `update_attributes` of a mob's attribute instances (`ServerEntity.sendPairingData`):
+/// those it was given (NBT, commands) and every one whose base differs from the type's
+/// default (`randomizeAttributes`: a horse's max health, speed and jump strength) or that
+/// carries modifiers; `None` when the client's defaults already match.
 pub fn mob_pairing_attributes(
     network_id: i32,
     m: &crate::mob::MobData,
-    given: &crate::mob::entity_nbt::NbtAttributes,
+    given: Option<&crate::mob::entity_nbt::NbtAttributes>,
 ) -> Option<UpdateAttributes> {
     let kind = m.kind.type_id();
-    let synced: Vec<(Attribute, f64)> = given
-        .0
-        .iter()
-        .filter(|a| a.attribute.syncable())
-        .map(|a| {
-            let base = mob_attribute_base(m, a.attribute)
-                .or_else(|| m.effects.modifiers.base(a.attribute))
-                .unwrap_or_else(|| a.attribute.base_of(kind));
-            (a.attribute, base)
-        })
-        .collect();
+    let mut synced: Vec<(Attribute, f64)> = Vec::new();
+    for i in 0..soulshale_data::entity::ATTRIBUTES.len() {
+        let Ok(id) = u8::try_from(i) else {
+            break;
+        };
+        let a = Attribute(id);
+        if !a.syncable() {
+            continue;
+        }
+        let own = mob_attribute_base(m, a).or_else(|| m.effects.modifiers.base(a));
+        let default = a.base_of(kind);
+        let base = own.unwrap_or(default);
+        let listed = given.is_some_and(|g| g.0.iter().any(|x| x.attribute == a));
+        if listed
+            || base.to_bits() != default.to_bits()
+            || m.effects.modifiers.of(a).next().is_some()
+        {
+            synced.push((a, base));
+        }
+    }
     (!synced.is_empty()).then(|| UpdateAttributes {
         body: attribute::encode_update(network_id, &synced, &m.effects.modifiers),
     })
@@ -1463,44 +1483,4 @@ pub fn add_to_mob(m: &mut crate::mob::MobData, new: EffectInstance) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `InfestedMobEffect.spawnSilverfish`: each silverfish comes with its hurt sound (S-12 of
-    /// #272).
-    #[test]
-    fn infested_silverfish_play_their_hurt_sound() {
-        let mut fx = ActiveEffects::default();
-        fx.force_add(crate::effect::EffectInstance::new(
-            MobEffect::INFESTED,
-            100,
-            0,
-        ));
-        let mut out = Vec::new();
-        // A seed whose first float is at most 0.1 (the 10 % chance).
-        let seed = (0..10_000_i64)
-            .find(|&s| LegacyRandom::new(s).next_float() <= 0.1)
-            .unwrap_or(0);
-        let mut random = LegacyRandom::new(seed);
-        let mut level_random = LegacyRandom::new(1);
-        on_hurt(
-            &fx,
-            &mut random,
-            &mut level_random,
-            Vec3::ZERO,
-            1.8,
-            Vec3::new(0.0, 0.0, 1.0),
-            &mut out,
-        );
-        let spawned = out
-            .iter()
-            .filter(|e| matches!(e, Effect::SpawnMob { .. }))
-            .count();
-        let sounds = out
-            .iter()
-            .filter(|e| matches!(e, Effect::Nearby { .. }))
-            .count();
-        assert!(spawned >= 1);
-        assert_eq!(spawned, sounds);
-    }
-}
+mod tests;

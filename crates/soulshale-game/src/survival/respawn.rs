@@ -56,7 +56,7 @@ pub fn find_respawn_and_use_spawn_block(
     let forced = config.forced;
     if state.block() == ids::RESPAWN_ANCHOR
         && (forced || state.int("charges").unwrap_or(0) > 0)
-        && level.settings.respawn_anchor_works
+        && bed::respawn_anchor_works(level, pos)
     {
         let stand = bed::anchor_stand_up_position(level, pos, player_dims());
         if !forced && consume && stand.is_some() {
@@ -66,7 +66,7 @@ pub fn find_respawn_and_use_spawn_block(
         return stand.map(|p| (p, look_at_yaw(p, pos), 0.0));
     }
     if bed::is_bed(state)
-        && bed::bed_rule(level, state)
+        && bed::bed_rule(level, state, pos)
             .can_set_spawn
             .test(bed::is_dark_outside(level))
     {
