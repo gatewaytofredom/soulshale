@@ -306,13 +306,8 @@ impl RandomizedIntProvider {
             .iter()
             .find(|v| v.parse::<i32>() == Ok(value))
             .and_then(|v| state.with(property.name, v))
-            .unwrap_or_else(|| {
-                panic!(
-                    "Cannot set property {} to {value} on {}, it is not an allowed value",
-                    property.name,
-                    state.block().name()
-                )
-            })
+            // A value the property lacks (Vanilla throws and stops the server): keep the state.
+            .unwrap_or(state)
     }
 }
 

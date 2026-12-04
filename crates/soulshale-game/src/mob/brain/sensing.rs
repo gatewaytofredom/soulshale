@@ -2,6 +2,11 @@
 //! `TargetingConditions`) and the lazy line of sight cache of
 //! `NearestVisibleLivingEntities`.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_config::GameMode;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
@@ -63,7 +68,6 @@ pub fn visibility_percent(t: &Tick<'_, '_>, id: EntityId) -> f64 {
         None
     };
     if let Some(worn) = worn {
-        #[allow(clippy::cast_precision_loss)]
         let cover = (worn as f32 / 4.0).max(0.1);
         v *= f64::from(0.7 * cover);
     }

@@ -256,9 +256,9 @@ fn legacy_host(host: &str, player: &Player) -> String {
 
 #[cfg(test)]
 #[allow(
-    clippy::unwrap_used,
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
+    clippy::arithmetic_side_effects,
+    reason = "tests build input by hand"
 )]
 mod tests {
     use std::io::{Read, Write};

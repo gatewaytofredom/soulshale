@@ -4,6 +4,13 @@
 //!
 //! Filters are plain function pointers so the goals stay `Copy`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -450,7 +457,6 @@ pub fn forget_and_refresh_universal_anger(m: &mut MobData, game_time: i64, range
 pub fn save_anger(m: &MobData, out: &mut soulshale_nbt::Compound) {
     out.insert("anger_end_time", m.anger_end);
     if let Some(u) = m.anger_target {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let ints = vec![
             (u >> 96) as i32,
             (u >> 64) as i32,
@@ -471,7 +477,6 @@ pub fn load_anger(m: &mut MobData, tag: &soulshale_nbt::Compound, game_time: i64
     };
     m.anger_target = match tag.get("angry_at") {
         Some(Tag::IntArray(v)) if v.len() == 4 => {
-            #[allow(clippy::cast_sign_loss)]
             let u = v
                 .iter()
                 .fold(0u128, |acc, &x| (acc << 32) | u128::from(x as u32));
@@ -791,11 +796,9 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut CommonGoal) {
                 if !sees {
                     return;
                 }
-                #[allow(clippy::cast_possible_truncation)]
                 let dist = dist_sqr.sqrt() as f32 / *radius;
                 let power = dist.clamp(0.1, 1.0);
                 super::fam::perform_ranged_attack(t, id, power);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
                 {
                     *attack_time = (dist * (*interval_max - *interval_min) as f32
                         + *interval_min as f32)

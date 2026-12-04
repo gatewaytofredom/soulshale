@@ -2,6 +2,11 @@
 //! sent by the server to the players of the world whose block centre is closer than 32
 //! blocks (512 with `override_limiter`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_protocol::codec::write_varint;
 pub use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
@@ -119,7 +124,6 @@ pub fn reaches_a_player(entities: &crate::entities::Entities, pos: Vec3) -> bool
 
 /// The packet of `sendParticles(particle, false, false, x, y, z, count, xDist, yDist, zDist,
 /// speed)`.
-#[allow(clippy::cast_possible_truncation)]
 pub fn packet(particle: Particle, pos: Vec3, count: i32, dist: Vec3, speed: f64) -> LevelParticles {
     let speed = speed as f32;
     LevelParticles {

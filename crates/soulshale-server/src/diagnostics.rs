@@ -83,7 +83,10 @@ pub(crate) fn process() -> ProcessStats {
 
 /// `sysconf(_SC_CLK_TCK)`: the unit of the CPU times in `/proc/self/stat`.
 #[cfg(unix)]
-#[allow(clippy::useless_conversion)] // `c_long` is `i32` on 32-bit targets
+#[allow(
+    clippy::useless_conversion,
+    reason = "`c_long` is `i32` on 32-bit targets"
+)]
 fn clock_ticks_per_second() -> i64 {
     // SAFETY: `sysconf` only reads a configuration value.
     i64::from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) })

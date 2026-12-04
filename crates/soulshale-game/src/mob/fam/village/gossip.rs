@@ -4,6 +4,12 @@
 //! `UUID.hashCode`, then insertion), so the weighted choice of `transferFrom` draws the same
 //! entries; the types of a target are visited in declaration order.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_nbt::{Compound, List, Tag};
 
@@ -93,9 +99,7 @@ pub struct Gossips {
 
 /// `UUID.hashCode` spread like `HashMap.hash`.
 fn uuid_hash(u: u128) -> u32 {
-    #[allow(clippy::cast_possible_truncation)]
     let hilo = (u >> 64) as u64 ^ u as u64;
-    #[allow(clippy::cast_possible_truncation)]
     let h = ((hilo >> 32) as u32) ^ (hilo as u32);
     h ^ (h >> 16)
 }
@@ -277,7 +281,6 @@ impl Gossips {
             .entries()
             .into_iter()
             .map(|e| {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
                 let uuid = vec![
                     (e.target >> 96) as i32,
                     (e.target >> 64) as i32,
@@ -314,7 +317,6 @@ impl Gossips {
             if u.len() != 4 || *value <= 0 {
                 continue;
             }
-            #[allow(clippy::cast_sign_loss)]
             let uuid = u
                 .iter()
                 .fold(0u128, |a, &x| (a << 32) | u128::from(x as u32));

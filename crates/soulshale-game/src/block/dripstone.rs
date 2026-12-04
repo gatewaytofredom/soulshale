@@ -5,6 +5,11 @@
 //! from; it drips water or lava from above its root into a cauldron below its tip (a scheduled
 //! cauldron tick fills it); an unsupported stalactite falls as `falling_block` entities.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -367,7 +372,6 @@ pub(super) fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         let id = falling::fall(level, p, s, true);
         if is_tip(s, true) {
             let size = (1 + pos.y - p.y).max(6);
-            #[allow(clippy::cast_precision_loss)]
             falling::set_hurts_entities(level, id, size as f32, 40);
             break;
         }

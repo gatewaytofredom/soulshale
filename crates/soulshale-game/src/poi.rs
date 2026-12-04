@@ -18,6 +18,13 @@
 //!   nearest section with an occupied village POI, at most 7 (what the fixed point of
 //!   `DistanceTracker` computes).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, ChunkPos, SectionPos};
@@ -896,7 +903,6 @@ fn scan(
         for y in 0..16u32 {
             for x in 0..16u32 {
                 if let Some(ty) = PoiType::of_state(blocks.state(x, y, z)) {
-                    #[allow(clippy::cast_possible_wrap)]
                     out(origin.offset(x as i32, y as i32, z as i32), ty);
                 }
             }
@@ -943,7 +949,6 @@ fn unpack_section(chunk: ChunkPos, y: i32, data: &Compound) -> PoiSection {
 pub fn shuffle<T>(list: &mut [T], random: &mut impl RandomSource) {
     let mut i = list.len();
     while i > 1 {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let j = random.next_int_bounded(i as i32) as usize;
         list.swap(i - 1, j);
         i -= 1;

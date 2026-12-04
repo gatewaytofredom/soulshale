@@ -5,6 +5,12 @@
 //! What consuming does is [`crate::player::using`] for players and
 //! [`crate::effect::consume`] for the status effects.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::borrow::Cow;
 
 use soulshale_data::item::ConsumeEffectInfo;
@@ -46,13 +52,11 @@ pub struct Consumable {
 
 impl Consumable {
     /// `consumeTicks`.
-    #[allow(clippy::cast_possible_truncation)]
     pub fn consume_ticks(&self) -> i32 {
         (self.consume_seconds * 20.0) as i32
     }
 
     /// `shouldEmitParticlesAndSounds(useItemRemainingTicks)`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     pub fn should_emit(&self, remaining: i32) -> bool {
         let total = self.consume_ticks();
         let wait = (total as f32 * 0.218_75) as i32;

@@ -126,7 +126,7 @@ struct Session {
 }
 
 /// Runs the session to its end.
-#[allow(clippy::too_many_arguments)] // The parts of a finished login.
+#[allow(clippy::too_many_arguments, reason = "the parts of a finished login")]
 pub(crate) async fn run(
     shared: Arc<Shared>,
     client_rx: Rx,

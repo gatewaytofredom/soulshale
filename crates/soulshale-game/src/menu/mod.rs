@@ -535,7 +535,7 @@ fn crafting_recipe_id(grid: &[ItemStack], width: usize, height: usize) -> String
 
 /// `CRAFT_ITEM` (Bukkit's `CraftItemEvent`) before a click on the crafting `result` slot that
 /// takes it; `grid` is the crafting grid (`width` × `height`). `false` when cancelled.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn craft_item_event(
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
@@ -1171,12 +1171,12 @@ pub fn redstone_signal(items: &[ItemStack], slot_max: i32) -> i32 {
     let mut total = 0.0f32;
     for stack in items {
         if !stack.is_empty() {
-            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let part = stack.count as f32 / slot_max.min(item::max_stack_size(stack)) as f32;
             total += part;
         }
     }
-    #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     let len = items.len() as f32;
     total /= len;
     // `Mth.lerpDiscrete(total, 0, 15)`: `floor(total * 15) + (total > 0 ? 1 : 0)` capped.
@@ -1186,9 +1186,9 @@ pub fn redstone_signal(items: &[ItemStack], slot_max: i32) -> i32 {
 /// `Mth.lerpDiscrete(alpha, min, max)`.
 fn lerp_discrete(alpha: f32, min: i32, max: i32) -> i32 {
     let range = max - min;
-    #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     let scaled = alpha * (range - 1) as f32;
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let floor = scaled.floor() as i32;
     min + floor + i32::from(alpha > 0.0)
 }

@@ -2,6 +2,14 @@
 //! `Shapes.collide`, `Entity.collide` with stepping up, and block ray casts (`Level.clip` with
 //! `ClipContext.Block.COLLIDER`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::{floor, frac};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
@@ -229,7 +237,6 @@ pub fn collision_offset(state: BlockState, x: i32, z: i32) -> (f64, f64) {
         return (0.0, 0.0);
     }
     let seed = soulshale_base::math::get_seed(x, 0, z);
-    #[allow(clippy::cast_precision_loss)]
     let at = |bits: i64| ((f64::from((bits & 15) as f32 / 15.0) - 0.5) * 0.5).clamp(-max, max);
     (at(seed), at(seed >> 8))
 }
@@ -524,7 +531,6 @@ impl GridAt {
         let coords = self.grid.coords(axis);
         let (off, pos) = (self.offset[axis], self.pos[axis]);
         // `Mth.binarySearch` for the first boundary above `v`.
-        #[allow(clippy::cast_possible_wrap)]
         let first_above = coords.partition_point(|&c| (c + off) + pos <= v) as isize;
         first_above - 1
     }
@@ -539,10 +545,8 @@ impl GridAt {
         let (b_axis, c_axis) = ((axis + 1) % 3, (axis + 2) % 3);
         let range = |a: usize| {
             let lo = self.find_index(a, axis_min(aabb, a) + EPSILON).max(0);
-            #[allow(clippy::cast_possible_wrap)]
             let hi =
                 (self.find_index(a, axis_max(aabb, a) - EPSILON) + 1).min(self.cells(a) as isize);
-            #[allow(clippy::cast_sign_loss)]
             (lo as usize, hi.max(lo) as usize)
         };
         let (bs, cs) = (range(b_axis), range(c_axis));
@@ -560,7 +564,6 @@ impl GridAt {
         let size = self.cells(axis);
         if delta > 0.0 {
             let top = axis_max(aabb, axis);
-            #[allow(clippy::cast_sign_loss)]
             let from = (self.find_index(axis, top - EPSILON) + 1).max(0) as usize;
             if let Some(a) = (from..size).find(|&a| slab_full(a)) {
                 let d = self.coord(axis, a) - top;
@@ -568,7 +571,6 @@ impl GridAt {
             }
         } else if delta < 0.0 {
             let bottom = axis_min(aabb, axis);
-            #[allow(clippy::cast_sign_loss)]
             let below = self
                 .find_index(axis, bottom + EPSILON)
                 .clamp(0, size as isize) as usize;
@@ -783,7 +785,7 @@ pub fn collide_for(
 }
 
 /// [`collide_for`] with the entity's powder snow collision.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
 pub fn collide_in_context(
     blocks: &dyn Blocks,
     aabb: Aabb,
@@ -862,12 +864,10 @@ pub fn collide_with_entities(
             border_boxes(border, &aabb, &area, scratch);
         }
         // `(float)movementStep.y`.
-        #[allow(clippy::cast_possible_truncation)]
         let skip = step.y as f32;
         let mut candidates: Vec<f32> = Vec::with_capacity(4);
         for b in scratch.iter() {
             b.y_coords(|coord| {
-                #[allow(clippy::cast_possible_truncation)]
                 let relative = (coord - grounded.min_y) as f32;
                 if relative < 0.0 || relative == skip {
                     return true;

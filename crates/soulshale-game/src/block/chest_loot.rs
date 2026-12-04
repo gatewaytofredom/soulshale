@@ -8,6 +8,11 @@
 //! random (Vanilla takes the table's random sequence there; there are no random sequences
 //! yet). The opening player's luck is 0 (no `luck` attribute yet).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -174,13 +179,9 @@ fn player_luck(level: &Level, player: Option<EntityId>) -> f32 {
     player
         .and_then(|p| level.entities.player(p))
         .map_or(0.0, |p| {
-            #[allow(clippy::cast_possible_truncation)]
-            let luck = p
-                .survival
+            p.survival
                 .effects
-                .attribute(crate::effect::attribute::Attribute::LUCK, 0.0)
-                as f32;
-            luck
+                .attribute(crate::effect::attribute::Attribute::LUCK, 0.0) as f32
         })
 }
 
@@ -237,7 +238,7 @@ pub fn roll(
 
 /// Runs `f` with the loot context of a container at `origin` and the roll's random
 /// (`withOptionalRandomSeed(seed)`, else the table's random sequence, else the level random).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn with_context(
     level: &mut Level,
     table: &str,
@@ -252,7 +253,6 @@ fn with_context(
         return;
     };
     // `BlockPos.containing(origin)`.
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let at = BlockPos::new(
         origin.x.floor() as i32,
         origin.y.floor() as i32,

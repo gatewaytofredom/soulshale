@@ -359,7 +359,7 @@ impl Book {
         book
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn add(
         &mut self,
         id: &str,

@@ -88,7 +88,7 @@ pub struct PlaceContext {
 impl PlaceContext {
     /// The `BlockPlaceContext` constructor: computes `pos` and `replace_clicked` from the clicked
     /// block's state.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn new(
         clicked_pos: BlockPos,
         face: Direction,

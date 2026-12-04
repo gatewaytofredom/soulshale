@@ -682,7 +682,7 @@ pub fn chunk_publisher_update(pos: [i32; 3], radius: u32) -> Vec<u8> {
 }
 
 /// `move_player`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn move_player(
     runtime_id: u64,
     pos: [f32; 3],
@@ -822,7 +822,7 @@ pub fn add_player(p: &AddPlayer<'_>, v: &Version) -> Vec<u8> {
 }
 
 /// `add_actor` for a non-player entity with its metadata.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn add_actor(
     v: &Version,
     entity_id: i64,

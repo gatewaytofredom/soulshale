@@ -51,7 +51,11 @@ pub fn group(stack: &ItemStack) -> String {
 
 /// `UseCooldown.ticks()` of a stack with the `use_cooldown` component.
 pub fn use_cooldown_ticks(stack: &ItemStack) -> Option<i32> {
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+    #[allow(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "Java's primitive cast"
+    )]
     use_cooldown(stack).map(|(seconds, _)| (seconds * 20.0) as i32)
 }
 

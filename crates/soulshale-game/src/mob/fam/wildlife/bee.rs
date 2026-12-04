@@ -1,6 +1,11 @@
 //! Bees (`Bee`): neutral flyers that pollinate flowers, grow crops on the way home, live in
 //! beehives and bee nests ([`crate::block::beehive`]), sting once and die after stinging.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -372,7 +377,6 @@ pub(super) fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
 pub(super) fn sting(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     let id = t.id;
     let source = combat::entity_source(t.ents, t.env.types.sting, id, id);
-    #[allow(clippy::cast_possible_truncation)]
     let damage = f32::from(t.mob_ref().attrs.attack_damage as i16);
     let hurt = combat::hurt(t.level, t.ents, t.env, t.cx, target, source, damage);
     if hurt {
@@ -710,7 +714,6 @@ pub(super) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 (d.x, d.z)
             };
             let half = randompos::half_pi();
-            #[allow(clippy::cast_possible_truncation)]
             let found = randompos::hover_pos(t, 8, 7, dx, dz, half as f32, 3, 1)
                 .or_else(|| randompos::air_and_water_pos(t, 8, 4, -2, dx, dz, half));
             if let Some(p) = found {

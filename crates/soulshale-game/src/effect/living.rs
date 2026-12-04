@@ -3,6 +3,11 @@
 //! invisibility and glowing flags, particles, attributes) and the death and hurt hooks of the
 //! effects (`onMobHurt`, `onMobRemoved`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -217,9 +222,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
         self.t.mob_ref().health
     }
     fn max_health(&self) -> f32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let max = self.t.mob_ref().attrs.max_health as f32;
-        max
+        self.t.mob_ref().attrs.max_health as f32
     }
     fn heal(&mut self, amount: f32) {
         let max = self.max_health();
@@ -251,7 +254,6 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn set_absorption(&mut self, amount: f32) {
         let m = self.t.mob();
         let max = m.effects.attribute(Attribute::MAX_ABSORPTION, 0.0);
-        #[allow(clippy::cast_possible_truncation)]
         let amount = amount.clamp(0.0, max as f32);
         m.absorption = amount;
     }
@@ -737,7 +739,6 @@ pub fn apply_mob_modifiers(m: &mut crate::mob::MobData, dirty: &[Attribute]) -> 
         };
         *field = m.effects.attribute(a, b);
     }
-    #[allow(clippy::cast_possible_truncation)]
     let max = m.attrs.max_health as f32;
     m.health = m.health.min(max);
     if m.effects.modifiers.is_empty()
@@ -745,7 +746,6 @@ pub fn apply_mob_modifiers(m: &mut crate::mob::MobData, dirty: &[Attribute]) -> 
     {
         m.attrs = *b;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let max_absorption = m.effects.attribute(Attribute::MAX_ABSORPTION, 0.0) as f32;
     m.absorption = m.absorption.min(max_absorption);
     base
@@ -873,9 +873,7 @@ impl EffectHost for BareMobHost<'_> {
         self.m.health
     }
     fn max_health(&self) -> f32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let max = self.m.attrs.max_health as f32;
-        max
+        self.m.attrs.max_health as f32
     }
     fn heal(&mut self, _amount: f32) {}
     fn hurt(&mut self, _kind: HurtKind, _amount: f32) -> bool {
@@ -886,7 +884,6 @@ impl EffectHost for BareMobHost<'_> {
     }
     fn set_absorption(&mut self, amount: f32) {
         let max = self.m.effects.attribute(Attribute::MAX_ABSORPTION, 0.0);
-        #[allow(clippy::cast_possible_truncation)]
         let amount = amount.clamp(0.0, max as f32);
         self.m.absorption = amount;
     }
@@ -1365,7 +1362,6 @@ pub fn on_hurt(
     for _ in 0..count {
         // `viewDirection = look * 0.3 * (1, 1.5, 1)` rotated around Y by a random angle.
         let angle = random.next_float() * std::f32::consts::PI - std::f32::consts::FRAC_PI_2;
-        #[allow(clippy::cast_possible_truncation)]
         let (x, y, z) = (
             (look.x as f32) * 0.3,
             (look.y as f32) * 0.3 * 1.5,
@@ -1414,7 +1410,7 @@ pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
 /// Bane of Arthropods' Slowness): one of `candidates` with a duration (seconds) and amplifier
 /// between the bounds already calculated for the enchantment level, drawn from the target's
 /// own random. Returns whether the effect changed.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn apply_mob_effect(
     level: &Level,
     ents: &mut Entities,
@@ -1435,9 +1431,7 @@ pub fn apply_mob_effect(
         let between =
             |r: &mut LegacyRandom, (min, max): (f32, f32)| r.next_float() * (max - min) + min;
         // `Math.round(float)`.
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let ticks = (between(random, duration) * 20.0 + 0.5).floor() as i32;
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let amp = ((between(random, amplifier) + 0.5).floor() as i32).max(0);
         Some(EffectInstance::new(effect, ticks, amp))
     };

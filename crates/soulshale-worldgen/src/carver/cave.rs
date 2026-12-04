@@ -158,7 +158,7 @@ impl Tunnel {
     }
 
     /// `createTunnel(…)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn create_tunnel(
         &self,
         tunnel_seed: i64,

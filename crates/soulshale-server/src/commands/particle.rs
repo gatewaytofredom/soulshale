@@ -1,6 +1,11 @@
 //! `/particle` (Vanilla's `ParticleCommand`) and the particle options: the SNBT options of the
 //! `particle` argument read like the types' map codecs and written like their stream codecs.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_command::error::{Arg as ErrArg, CommandError};
 use soulshale_command::{Args, GameValue};
@@ -51,7 +56,6 @@ pub(crate) fn run(
         Some(selector) => select::many(env, source, selector)?,
         None => select::online_players(&env.level.entities, env.global, source.world),
     };
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let packet = SharedPacket::of(&LevelParticles {
         particle,
         override_limiter: force,

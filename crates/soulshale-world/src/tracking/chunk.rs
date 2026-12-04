@@ -740,7 +740,7 @@ fn map_parts<T: Sync, R: Send>(
 /// The viewers whose pairing with the entity in `row` changes because it changed section
 /// (or is new): those registered near its chunk and those that see it. Appends
 /// `(row, slot)` in Vanilla's candidate order. Reads only.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
 fn section_changes(
     input: &TrackerInput<'_>,
     settings: &TrackerSettings,
@@ -813,7 +813,7 @@ enum Recheck {
 /// The entities whose pairing with the viewer in `slot` changes because it moved: those in
 /// its square and those it sees. Appends the viewer's new cap radius (crowd mode), then its
 /// changing pairs in Vanilla's candidate order. Reads only.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
 fn viewer_changes(
     input: &TrackerInput<'_>,
     settings: &TrackerSettings,

@@ -7,6 +7,12 @@
 //! tick of the world they are in, so a run never needs a main thread. A batch whose world is
 //! not the one starting it is spawned by its own world on its next tick.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -578,7 +584,6 @@ fn minmax(a: Aabb, b: Aabb) -> Aabb {
     )
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn size_i(v: f64) -> i32 {
     v as i32
 }
@@ -2104,7 +2109,6 @@ fn output_player_coordinates(source: &CommandSource, env: &Env<'_>, dimensions: 
     };
     let dimension = dimension_name(env.global, source.world);
     let short = dimension.split_once(':').map_or(dimension, |(_, p)| p);
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let (yr, xr) = (y_rot.floor() as i32, x_rot.floor() as i32);
     let text = Component::text("[")
         .append(Component::translatable_args(
@@ -2618,7 +2622,6 @@ pub(crate) fn locate(
             .rotation(shape)
             .rotate(soulshale_base::Direction::North);
         let tp = p.relative_by(facing, 3);
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let yaw = facing_yaw(facing.opposite()) as i32;
         let command = format!(
             "/execute in {dimension} run tp @s {} {} {} {yaw} 0",
@@ -2626,11 +2629,6 @@ pub(crate) fn locate(
         );
         let dx = i64::from(source_pos.x - p.x);
         let dz = i64::from(source_pos.z - p.z);
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::as_conversions,
-            clippy::cast_precision_loss
-        )]
         let distance = ((dx * dx + dz * dz) as f32).sqrt().floor() as i32;
         let path = dimension.split_once(':').map_or(dimension, |(_, p)| p);
         let coordinates = Component::text("[")

@@ -6,6 +6,11 @@
 //! the section of its eyes; the registration follows the warden after each of its ticks (as a
 //! [`LevelAction`]) and is dropped lazily once the warden is gone.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 pub mod ai;
 pub mod anger;
 
@@ -473,7 +478,6 @@ fn tick_vibrations(t: &mut Tick<'_, '_>) {
     };
     let selected = s.vibration.try_select(time);
     let mut data = s.vibration;
-    #[allow(clippy::cast_possible_truncation)]
     let eye = eye_height() as f32;
     let id = t.id;
     crate::block::sculk_vibration::entity_listener_particles(

@@ -861,7 +861,7 @@ impl Area {
 
     /// Writes the arrays into the chunk at offset `ox`, `oz`: changed valid entries, blocks
     /// equal to `skip` left alone.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn write(
         &self,
         chunk: &mut Chunk,

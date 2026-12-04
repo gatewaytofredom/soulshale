@@ -2,6 +2,11 @@
 //! entity ticking (`ChunkMap.FORCED_TICKET_LEVEL`), and the codec of the dimension's saved
 //! chunk tickets (`TicketStorage.CODEC`, saved data `minecraft:chunk_tickets`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_nbt::{Compound, List, Tag};
@@ -102,7 +107,6 @@ pub struct SavedTickets {
 
 /// `ChunkPos.unpack`.
 pub fn unpack(packed: i64) -> ChunkPos {
-    #[allow(clippy::cast_possible_truncation)]
     ChunkPos::new(packed as i32, (packed >> 32) as i32)
 }
 

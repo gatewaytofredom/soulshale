@@ -463,6 +463,10 @@ impl EntityStore {
     /// Adds an entity and appends it to the tick order. `kind_row` gets the new id and returns
     /// the entity's row in its kind store (e.g. `|id| players.push(id, data)`).
     pub fn spawn(&mut self, new: NewEntity, kind_row: impl FnOnce(EntityId) -> u32) -> EntityId {
+        #[allow(
+            clippy::expect_used,
+            reason = "u32 rows: four billion live entries exceed any memory first"
+        )]
         let row = u32::try_from(self.len()).expect("entity store full");
         let id = self.rows.insert(row);
         let dims = Dimensions::of(new.kind);

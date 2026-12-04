@@ -141,7 +141,7 @@ trait Cuts {
 
     /// A tunnel step with `(step, steps, thickness)`: `canReach`, then `carveEllipsoid`.
     /// `false` if the tunnel cannot reach the chunk (it ends there).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn step(
         &mut self,
         reach: (i32, i32, f32),
@@ -734,7 +734,7 @@ fn probability(json: &Value) -> Result<f32, Error> {
 
 /// `WorldCarver.carveEllipsoid(…)`: marks the blocks of `chunk` inside an ellipsoid unless
 /// `skip(xd, yd, zd, y)` says otherwise.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn carve_ellipsoid(
     chunk: ChunkPos,
     x: f64,
@@ -765,8 +765,10 @@ fn carve_ellipsoid(
         for z_index in min_z_index..=max_z_index {
             let world_z = block_z(chunk, z_index);
             let zd = (f64::from(world_z) + 0.5 - z) / horizontal_radius;
-            // `!(xd * xd + zd * zd >= 1.0)`: NaN carves on, like Java.
-            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            #[allow(
+                clippy::neg_cmp_op_on_partial_ord,
+                reason = "`!(xd * xd + zd * zd >= 1.0)`: NaN carves on, like Java"
+            )]
             let inside = !(xd * xd + zd * zd >= 1.0);
             if inside {
                 let mut world_y = max_y;

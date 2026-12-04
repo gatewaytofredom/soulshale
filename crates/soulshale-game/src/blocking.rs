@@ -2,6 +2,11 @@
 //! blocks, how much of a hit it takes, what the hit costs the item and how long a disabling
 //! weapon puts it on cool-down. Read from the stack's patch or the item's default component.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::borrow::Cow;
 
 use soulshale_protocol::codec::Reader;
@@ -104,7 +109,6 @@ pub struct BlocksAttacks {
 }
 
 /// `Math.round(float)`.
-#[allow(clippy::cast_possible_truncation)]
 fn round(v: f32) -> i32 {
     (v + 0.5).floor() as i32
 }
@@ -142,7 +146,6 @@ impl BlocksAttacks {
     }
 
     /// `ItemDamageFunction.apply(dealtDamage)`: the durability a blocked hit costs.
-    #[allow(clippy::cast_possible_truncation)]
     pub fn item_damage(&self, blocked: f32) -> i32 {
         let [threshold, base, factor] = self.item_damage;
         if blocked < threshold {

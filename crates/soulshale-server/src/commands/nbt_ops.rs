@@ -1,6 +1,11 @@
 //! Reading and changing NBT along a path (Vanilla's `NbtPathArgument.NbtPath` and its nodes,
 //! `NbtUtils.compareNbt`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_command::Arg as ErrArg;
 use soulshale_command::error::CommandError;
 use soulshale_command::nbt_path::{NbtPath, PathNode};
@@ -513,7 +518,6 @@ pub(crate) fn push_element(parent: &mut Tag, value: &Tag) -> bool {
 
 /// `NumericTag.intValue` and `longValue` (Java's narrowing casts; floating values are floored
 /// or truncated and saturate).
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 fn java_numbers(tag: &Tag) -> Option<(i32, i64)> {
     Some(match tag {
         Tag::Byte(_) | Tag::Short(_) | Tag::Int(_) | Tag::Long(_) => {
@@ -528,7 +532,6 @@ fn java_numbers(tag: &Tag) -> Option<(i32, i64)> {
 
 /// `CollectionTag.addTag(index, value)`: `None` when `index` is past the end; arrays take
 /// numbers (converted like Vanilla's `NumericTag` values), lists any tag.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 pub(crate) fn insert_element(parent: &mut Tag, index: usize, value: &Tag) -> Option<bool> {
     if index > collection_len(parent)? {
         return None;
@@ -557,7 +560,6 @@ pub(crate) fn insert_element(parent: &mut Tag, index: usize, value: &Tag) -> Opt
 
 /// `CollectionTag.setTag`: arrays take any number (converted like Vanilla's `NumericTag`
 /// values), lists any tag.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 fn set_element(parent: &mut Tag, index: usize, value: &Tag) -> bool {
     match (parent, java_numbers(value)) {
         (Tag::List(l), _) => l.0.get_mut(index).is_some_and(|e| {

@@ -268,7 +268,7 @@ impl ServerWorld {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn new(
         id: WorldId,
         dimension: String,

@@ -188,7 +188,6 @@ impl Generator<'_> {
 
     /// `NetherBridgePiece.generateAndAddPiece(startPiece, builder, random, footX, footY, footZ,
     /// direction, depth, isCastle)`.
-    #[allow(clippy::too_many_arguments)]
     fn generate_and_add_piece(
         &mut self,
         x: i32,
@@ -488,7 +487,7 @@ impl FortressPiece {
     }
 
     /// `generateBox` with one block for edge and fill.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn fill(
         &self,
         level: &mut WorldGenRegion<'_>,

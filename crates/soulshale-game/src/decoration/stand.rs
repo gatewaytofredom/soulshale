@@ -3,6 +3,12 @@
 //! tick (gravity, fluids, fire, effects, equipment) is the mobs'; this module has what they
 //! do differently: poses and flags, equipment swapping, hits, storage and synched data.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Vec3, math::floor};
 use soulshale_nbt::{Compound, List, Tag};
@@ -207,7 +213,7 @@ pub fn after_spawn(ents: &mut Entities, id: EntityId) {
 
 /// `ArmorStandItem.useOn`: an armor stand on the clicked face, facing away from the player
 /// in steps of 45 degrees.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn use_on(
     level: &mut Level,
     pos: soulshale_base::BlockPos,
@@ -260,7 +266,6 @@ pub fn use_on(
     let spawn = Vec3::new(bottom.x, f64::from(at.y) + y_offset, bottom.z);
     let _ = level.random().next_float();
     let wrapped = soulshale_base::math::wrap_degrees_f(y_rot - 180.0);
-    #[allow(clippy::cast_precision_loss)]
     let yaw = floor(f64::from((wrapped + 22.5) / 45.0)) as f32 * 45.0;
     let id = spawn_stand(
         level,
@@ -1194,7 +1199,6 @@ pub fn load(m: &mut MobData, tag: &Compound) {
                 {
                     let f = |t: &Tag| match t {
                         Tag::Float(f) => *f,
-                        #[allow(clippy::cast_possible_truncation)]
                         Tag::Double(d) => *d as f32,
                         _ => 0.0,
                     };

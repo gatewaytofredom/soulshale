@@ -362,7 +362,7 @@ pub fn cat_tick(t: &mut Tick<'_, '_>) {
 pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     let ctl = t.mob_ref().move_ctl;
     let (pose, sprint) = if ctl.has_wanted() {
-        #[allow(clippy::float_cmp)]
+        #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
         if ctl.speed_modifier == 0.6 {
             (Pose::Crouching, false)
         } else if ctl.speed_modifier == 1.33 {

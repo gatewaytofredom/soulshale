@@ -4,6 +4,12 @@
 //! dimension type, the noise biome at the position, the dimension's timelines and the weather,
 //! in this order, then clamped to the attribute's range.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::HashMap;
 
 use serde_json::Value;
@@ -551,7 +557,6 @@ impl Op {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)]
 fn number(v: &Value) -> Option<f32> {
     v.as_f64().map(|f| f as f32)
 }
@@ -692,7 +697,6 @@ fn out_bounce(x: f32) -> f32 {
 }
 
 /// The simple easings of `EasingType.SIMPLE_REGISTRY` (`Ease`).
-#[allow(clippy::cast_possible_truncation, clippy::too_many_lines)]
 fn named_easing(name: &str) -> Option<fn(f32) -> f32> {
     const C4: f32 = (std::f64::consts::PI * 2.0 / 3.0) as f32;
     const HALF_PI: f32 = std::f64::consts::FRAC_PI_2 as f32;
@@ -943,7 +947,6 @@ impl Track {
         } else if ticks >= i64::from(s.to_ticks) {
             s.to
         } else {
-            #[allow(clippy::cast_precision_loss)]
             let alpha =
                 (ticks - i64::from(s.from_ticks)) as f32 / (s.to_ticks - s.from_ticks) as f32;
             let eased = s.easing.apply(alpha);
@@ -989,7 +992,10 @@ fn weather_modifier(attribute: &str, thunder: bool) -> Option<Modifier> {
 }
 
 /// Where and when an attribute is read.
-#[allow(missing_debug_implementations)]
+#[allow(
+    missing_debug_implementations,
+    reason = "a short-lived bundle of borrows; nothing to debug-print"
+)]
 #[derive(Clone, Copy)]
 pub struct Sample<'a> {
     /// The dimension type of the level.

@@ -6,6 +6,12 @@
 //! player (the [`Level`] with the entities in it). Both generate the offers on first use
 //! (`getOffers`) from the trade sets with the set's random sequence.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_nbt::{Compound, List, Tag};
@@ -316,12 +322,10 @@ fn update_special_prices(m: &mut MobData) -> bool {
     }
     for offer in &mut offers.0 {
         if reputation != 0 {
-            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
             let diff = (reputation as f32 * offer.price_multiplier).floor() as i32;
             offer.add_to_special_price_diff(-diff);
         }
         if hero > 0.0 {
-            #[allow(clippy::cast_possible_truncation)]
             let reduction = (hero * f64::from(offer.base_cost_a.count)).floor() as i32;
             offer.add_to_special_price_diff(-reduction.max(1));
         }

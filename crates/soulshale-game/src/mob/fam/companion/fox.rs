@@ -2,6 +2,13 @@
 //! carrying an item in the mouth, eating berries, trusting the players that bred it and
 //! defending them.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, List, Tag};
@@ -171,7 +178,6 @@ fn pounce_pitch(t: &mut Tick<'_, '_>) {
         };
         // `Mth.RAD_TO_DEG`, a float constant.
         let r = sign * (horizontal / len).acos() * f64::from(180.0_f32 / std::f32::consts::PI);
-        #[allow(clippy::cast_possible_truncation)]
         {
             rot.x_rot = nav::clamp_x_rot(r as f32);
         }
@@ -621,7 +627,6 @@ pub fn load(m: &mut MobData, tag: &Compound) {
                 && v.len() == 4
                 && i < 2
             {
-                #[allow(clippy::cast_sign_loss)]
                 let u = v
                     .iter()
                     .fold(0u128, |acc, &x| (acc << 32) | u128::from(x as u32));
@@ -702,7 +707,6 @@ fn path_clear(t: &Tick<'_, '_>, target: Vec3) -> bool {
     let (zd, xd) = (target.z - p.z, target.x - p.x);
     let slope = zd / xd;
     for i in 0..6 {
-        #[allow(clippy::cast_precision_loss)]
         let f = f64::from(i as f32 / 6.0);
         let z = if slope == 0.0 { 0.0 } else { zd * f };
         let x = if slope == 0.0 { xd * f } else { z / slope };
@@ -962,8 +966,10 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         }
         Goal::Pounce => {
             let m = t.mob_ref();
-            // `isFullyCrouched`.
-            #[allow(clippy::float_cmp)]
+            #[allow(
+                clippy::float_cmp,
+                reason = "Vanilla's exact float comparison in `isFullyCrouched`"
+            )]
             if st(m).crouch_amount != 5.0 {
                 return false;
             }
@@ -1289,7 +1295,6 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             if !flag_of(t.mob_ref(), FACEPLANTED) {
                 pounce_pitch(t);
             }
-            #[allow(clippy::cast_possible_truncation)]
             if let (Some(id), Some(o)) = (target, o)
                 && (o.pos.distance_to_sqr(t.pos()).sqrt() as f32) <= 2.0
             {

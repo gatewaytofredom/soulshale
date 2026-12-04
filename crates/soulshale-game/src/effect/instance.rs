@@ -1,5 +1,11 @@
 //! `MobEffectInstance`: one active effect with its chain of hidden (weaker, longer) effects.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::codec::{Reader, write_varint};
 
@@ -140,7 +146,6 @@ impl EffectInstance {
     /// `withScaledDuration(scale)`: at least one tick.
     pub fn with_scaled_duration(&self, scale: f32) -> EffectInstance {
         let mut copy = self.copy_details();
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let d = self.map_duration(|d| ((d as f32 * scale).floor() as i32).max(1));
         copy.duration = d;
         copy

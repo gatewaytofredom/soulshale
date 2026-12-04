@@ -1,6 +1,12 @@
 //! `/experience`, `/recipe` and `/attribute` (Vanilla's `ExperienceCommand`, `RecipeCommand`,
 //! `AttributeCommand`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
 use soulshale_data::registry::ATTRIBUTE;
@@ -61,13 +67,11 @@ pub(crate) fn add_experience(level: &mut Level, id: EntityId, amount: i32, level
         s.xp.give_levels(amount);
         // `giveExperienceLevels`: the level-up sound every fifth level, at most once per 100
         // ticks.
-        #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
         let due = amount > 0
             && s.xp.level % 5 == 0
             && (s.last_level_up_time as f32) < s.tick_count as f32 - 100.0;
         due.then(|| {
             s.last_level_up_time = s.tick_count;
-            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
             let v = if s.xp.level > 30 {
                 1.0
             } else {
@@ -96,7 +100,6 @@ pub(crate) fn add_experience(level: &mut Level, id: EntityId, amount: i32, level
 }
 
 /// `ExperienceCommand.Type.set`: points must stay below the next level.
-#[allow(clippy::as_conversions, clippy::cast_precision_loss)]
 fn set_experience(level: &mut Level, id: EntityId, amount: i32, levels: bool) -> bool {
     let Some(player) = level.entities.player_mut(id) else {
         return false;
@@ -124,11 +127,6 @@ fn set_experience(level: &mut Level, id: EntityId, amount: i32, levels: bool) ->
 
 /// `/experience (add|set|query) ...`. Players in other worlds are changed there and count as
 /// changed; they cannot be queried.
-#[allow(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss
-)]
 pub(crate) fn experience(
     op: ExperienceOp,
     levels: bool,
@@ -289,7 +287,6 @@ type RemoteChange = Box<dyn FnOnce(&mut soulshale_game::entities::Entities, Enti
 /// `/attribute <target> <attribute> ...` (`AttributeCommand`) over the entity's attribute map
 /// ([`soulshale_game::effect::attribute_map`]). A target in another world is changed there;
 /// its values read as the type's defaults.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 pub(crate) fn attribute(
     op: AttributeOp,
     args: &Args,

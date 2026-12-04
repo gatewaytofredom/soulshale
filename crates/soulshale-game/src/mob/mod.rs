@@ -373,7 +373,7 @@ impl MobData {
     /// A fresh mob of `kind` (`EntityType.create` without `finalizeSpawn`).
     pub fn new(kind: Kind, seed: i64) -> MobData {
         let attrs = Attrs::of(kind.type_id());
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let health = attrs.max_health as f32;
         let mut mob = MobData {
             kind,
@@ -514,7 +514,7 @@ impl MobData {
 
     /// `getMaxHealth`.
     pub fn max_health(&self) -> f32 {
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let m = self.attrs.max_health as f32;
         m
     }
@@ -665,7 +665,7 @@ impl Environment {
         let mut sky = sky_light_level * day_sky_factor(day);
         sky += (4.0 - sky) * 0.3125 * rain;
         sky += (4.0 - sky) * 0.527_343_75 * thunder;
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let sky_darken = (15.0 - sky) as i32;
         let night = (12542..23460).contains(&day.rem_euclid(24000));
         Environment {
@@ -727,7 +727,7 @@ pub fn day_sun_angle(ticks: i64) -> f32 {
     if t <= from {
         return 0.0;
     }
-    #[allow(clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     let alpha = (t - from) as f32 / (to - from) as f32;
     let eased = cubic_bezier(0.362, 0.241, 0.638, 0.759, alpha);
     0.0 + eased * 360.0
@@ -785,7 +785,7 @@ pub fn day_sky_factor(ticks: i64) -> f32 {
     for w in KEYS.windows(2) {
         let (a, b) = (w[0], w[1]);
         if t >= a.0 && t < b.0 {
-            #[allow(clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let f = (t - a.0) as f32 / (b.0 - a.0) as f32;
             return a.1 + (b.1 - a.1) * f;
         }
@@ -798,7 +798,7 @@ pub fn day_sky_factor(ticks: i64) -> f32 {
     } else {
         t + 24000 - last.0
     };
-    #[allow(clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     let f = since as f32 / span as f32;
     last.1 + (first.1 - last.1) * f
 }
@@ -1284,7 +1284,7 @@ pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
 /// `-((float) Mth.atan2(x, z)) * Mth.RAD_TO_DEG`: the yaw of a direction as the flying mobs
 /// compute it, a float product.
 pub fn direction_yaw(x: f64, z: f64) -> f32 {
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let a = soulshale_base::math::atan2(x, z) as f32;
     -a * (180.0 / std::f32::consts::PI)
 }
@@ -1331,7 +1331,7 @@ pub fn eye_height(mob: &MobData) -> f64 {
     if scale == 1.0 {
         return eye;
     }
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     f64::from(eye as f32 * scale as f32)
 }
 
@@ -1503,6 +1503,10 @@ impl std::fmt::Debug for Tick<'_, '_> {
 impl Tick<'_, '_> {
     /// The ticking mob's data. Panics are impossible while the mob is alive in the store;
     /// callers check [`Self::exists`] once at the start.
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob stays in the store for its whole tick; callers check `exists` first"
+    )]
     pub fn mob(&mut self) -> &mut MobData {
         let row = self
             .ents
@@ -1516,6 +1520,10 @@ impl Tick<'_, '_> {
     }
 
     /// The ticking mob's data, read only.
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob stays in the store for its whole tick; callers check `exists` first"
+    )]
     pub fn mob_ref(&self) -> &MobData {
         let row = self
             .ents
@@ -1535,6 +1543,10 @@ impl Tick<'_, '_> {
     }
 
     /// `getNavigation()`: the navigation of [`Self::nav_owner`].
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob and the vehicle it steers stay in the store for the whole tick"
+    )]
     pub fn nav(&mut self) -> &mut nav::Navigation {
         let owner = self.nav_owner();
         if owner == self.id {
@@ -1548,6 +1560,10 @@ impl Tick<'_, '_> {
     }
 
     /// `getNavigation()`, read only.
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob and the vehicle it steers stay in the store for the whole tick"
+    )]
     pub fn nav_ref(&self) -> &nav::Navigation {
         let owner = self.nav_owner();
         if owner == self.id {
@@ -1561,6 +1577,10 @@ impl Tick<'_, '_> {
     }
 
     /// `getMoveControl()`: the move control of [`Self::nav_owner`].
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob and the vehicle it steers stay in the store for the whole tick"
+    )]
     pub fn move_ctl(&mut self) -> &mut nav::MoveControl {
         let owner = self.nav_owner();
         if owner == self.id {
@@ -1596,6 +1616,10 @@ impl Tick<'_, '_> {
     }
 
     /// The ticking mob's core columns.
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob stays in the store for its whole tick; callers check `exists` first"
+    )]
     pub fn core(&self) -> EntityRef<'_> {
         self.ents
             .store
@@ -1604,6 +1628,10 @@ impl Tick<'_, '_> {
     }
 
     /// The ticking mob's core columns, mutably.
+    #[allow(
+        clippy::expect_used,
+        reason = "the ticking mob stays in the store for its whole tick; callers check `exists` first"
+    )]
     pub fn core_mut(&mut self) -> EntityMut<'_> {
         self.ents
             .store
@@ -1788,7 +1816,7 @@ pub fn max_local_raw_brightness(level: &Level, env: &Environment, pos: BlockPos)
 
 /// `LevelReader.getLightLevelDependentMagicValue(pos)`.
 pub fn light_magic_value(level: &Level, env: &Environment, pos: BlockPos) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
+    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
     let v = max_local_raw_brightness(level, env, pos) as f32 / 15.0;
     let curved = v / (4.0 - 3.0 * v);
     env.ambient_light + (1.0 - env.ambient_light) * curved

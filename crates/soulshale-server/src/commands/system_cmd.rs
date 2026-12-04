@@ -2,6 +2,12 @@
 //! `stopwatch`, `test`, `waypoint`, `jfr`, `perf`, `debug start|stop`, `setidletimeout` and
 //! `transfer` (Vanilla's classes of the same names).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
@@ -537,7 +543,6 @@ fn stopwatch(
                 true,
             );
             // Java's `(int)` cast: saturating, NaN is 0.
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             Ok((elapsed * scale) as i32)
         }
         StopwatchOp::Restart => {
@@ -684,7 +689,6 @@ fn waypoint(
             .iter()
             .map(|t| {
                 let pos = t.place.map_or(source.pos, |(p, _, _)| p);
-                #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
                 let (x, y, z) = (
                     pos.x.floor() as i32,
                     pos.y.floor() as i32,
@@ -830,7 +834,6 @@ fn profile(
         source.send_success(global, tr(key, vec![]), debug);
         return Ok(0);
     };
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     let seconds = now.nanos.saturating_sub(started.nanos) as f64 / 1e9;
     let ticks = i32::try_from(now.game_time.saturating_sub(started.game_time)).unwrap_or(i32::MAX);
     let tps = f64::from(ticks) / seconds;
@@ -851,7 +854,6 @@ fn profile(
         ),
         debug,
     );
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     Ok(if debug { tps as i32 } else { 0 })
 }
 

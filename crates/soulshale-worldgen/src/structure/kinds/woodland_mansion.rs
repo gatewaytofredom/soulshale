@@ -431,6 +431,10 @@ impl MansionGrid {
             potential_rooms[random.next_int_bounded(potential_rooms.len() as i32) as usize];
         let room_data = self.floor_rooms[1].get(room_x, room_y);
         self.floor_rooms[1].set(room_x, room_y, room_data | cell::ROOM_STAIRS_FLAG);
+        #[allow(
+            clippy::expect_used,
+            reason = "the stairs room is picked among the 1x2 rooms, which have a second cell"
+        )]
         let room_dir = self
             .get_1x2_room_direction(room_x, room_y, 1, room_data & cell::ROOM_ID_MASK)
             .expect("a 1x2 room has a second cell");
@@ -728,6 +732,10 @@ struct MansionPiecePlacer<'a, R> {
 
 impl<R: RandomSource> MansionPiecePlacer<'_, R> {
     /// Adds `new WoodlandMansionPiece(manager, templateName, position, rotation, mirror)`.
+    #[allow(
+        clippy::panic,
+        reason = "the placer only asks for names of `TEMPLATES`, all loaded in `parse`"
+    )]
     fn add(&mut self, name: &str, position: BlockPos, rotation: Rotation, mirror: Mirror) {
         let (&name, template) = self
             .templates
@@ -1017,7 +1025,7 @@ impl<R: RandomSource> MansionPiecePlacer<'_, R> {
     }
 
     /// `traverseOuterWalls(pieces, data, grid, gridDirection, startX, startY, endX, endY)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn traverse_outer_walls(
         &mut self,
         data: &mut PlacementData,

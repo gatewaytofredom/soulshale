@@ -9,7 +9,6 @@ macro_rules! packet_set {
     ($(#[$m:meta])* $name:ident { $($variant:ident($ty:ty)),* $(,)? } $(unhandled $unhandled:ident)?) => {
         $(#[$m])*
         #[derive(Debug, Clone, PartialEq)]
-        #[allow(clippy::large_enum_variant)]
         pub enum $name {
             $($variant($ty),)*
             $(

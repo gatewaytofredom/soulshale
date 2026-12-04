@@ -111,7 +111,6 @@ pub enum Used {
 
 /// `ServerPlayerGameMode.useItem` of the items that need entities: boats, the carrot on a
 /// stick, thrown items, rockets, fishing rods, equipment swaps, and items used over time.
-#[allow(clippy::too_many_arguments)]
 pub fn use_item(
     level: &Level,
     ents: &mut Entities,
@@ -328,7 +327,7 @@ pub fn uses_entities_on_block(stack: &ItemStack) -> bool {
 }
 
 /// `useItemOn` with spawn eggs, leads, minecarts and rockets (`location` is the clicked point).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn use_item_on(
     level: &Level,
     ents: &mut Entities,

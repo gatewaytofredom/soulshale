@@ -254,7 +254,6 @@ fn find<T>(shared: &Shared, name: &str, f: impl Fn(&crate::Online) -> T) -> Opti
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

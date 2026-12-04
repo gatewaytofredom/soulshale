@@ -1,6 +1,11 @@
 //! `Llama` and `TraderLlama`: caravans, spitting (`LlamaSpit`), wolf hostility, strength and
 //! the trader llama's despawning.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::ids;
@@ -288,7 +293,6 @@ pub fn spit_tick(t: &mut MissileTick<'_, '_>) {
         e.set_velocity(v);
         e.set_pos(next);
         let hd = (velocity.x * velocity.x + velocity.z * velocity.z).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         e.set_rot(Rotation {
             y_rot: crate::mob::atan2_deg(velocity.x, velocity.z) as f32,
             x_rot: crate::mob::atan2_deg(velocity.y, hd) as f32,
@@ -323,7 +327,7 @@ fn touches_block(level: &Level, b: &Aabb) -> bool {
 
 /// `ProjectileUtil.getEntityHitResult` along the move: the nearest living entity whose box
 /// (grown by `margin`) the segment crosses, the owner excluded until the projectile left it.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn first_entity_hit(
     ents: &Entities,
     me: EntityId,

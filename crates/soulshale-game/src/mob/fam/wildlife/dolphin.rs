@@ -5,6 +5,12 @@
 //! (`findNearestMapStructure(#dolphin_located)`) and swims there; without one in range it
 //! gets stuck and forgets the fish.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::floor;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
@@ -149,7 +155,6 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         // `canAgeUp`: `ageUp(getSpeedUpSecondsWhenFeeding(-age), true)`.
         use_item(ix.ents, ix.player, ix.hand);
         if let Some(m) = ix.ents.mob_mut(ix.target) {
-            #[allow(clippy::cast_possible_truncation)]
             let seconds = ((-m.age / 20) as f32 * 0.1) as i32;
             let new_age = (m.age + seconds * 20).min(0);
             m.forced_age += new_age - m.age;
@@ -381,7 +386,6 @@ fn ridden_players(t: &mut Tick<'_, '_>, nautilus: bool) -> Vec<EntityId> {
 
 /// `Entity.distanceTo` in floats.
 fn distance_to(a: Vec3, b: Vec3) -> f32 {
-    #[allow(clippy::cast_possible_truncation)]
     let (dx, dy, dz) = ((a.x - b.x) as f32, (a.y - b.y) as f32, (a.z - b.z) as f32);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -702,7 +706,6 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 t.core_mut().set_rot(Rotation { x_rot: x, ..rot });
             } else if v.length() > f64::from(1.0e-5_f32) {
                 let h = (v.x * v.x + v.z * v.z).sqrt();
-                #[allow(clippy::cast_possible_truncation)]
                 let x = ((-v.y).atan2(h) * 180.0 / f64::from(std::f32::consts::PI)) as f32;
                 t.core_mut().set_rot(Rotation { x_rot: x, ..rot });
             }

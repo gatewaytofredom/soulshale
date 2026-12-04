@@ -5,8 +5,8 @@
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
+    clippy::arithmetic_side_effects,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
 )]
 
 use std::net::TcpStream;

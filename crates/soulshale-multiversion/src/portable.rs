@@ -546,13 +546,13 @@ impl Items<'_> {
                         // Before 1.21.4 one integer: the first float.
                         let Some(f) = first else { return Ok(false) };
                         let v = f.clamp(-2.0e9, 2.0e9).round();
-                        #[allow(clippy::as_conversions)] // In range after the clamp.
+                        #[allow(clippy::as_conversions, reason = "in range after the clamp")]
                         write_varint(out, v as i32);
                     }
                 } else {
                     let v = r.varint()?;
                     if to >= V1_21_4 {
-                        #[allow(clippy::as_conversions)] // Lossless for model numbers.
+                        #[allow(clippy::as_conversions, reason = "lossless for model numbers")]
                         let f = v as f32;
                         out.push(1);
                         out.extend_from_slice(&f.to_be_bytes());

@@ -13,6 +13,13 @@
 //! Stored fields the game does not model (custom names, tags, custom data, …) are kept from the
 //! loaded data and written back.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
@@ -785,7 +792,6 @@ impl Level {
         if kind == ids::ITEM {
             let data = self.entities.item(id)?;
             nbt.insert("Health", data.health);
-            #[allow(clippy::cast_possible_truncation)]
             nbt.insert("Fire", data.fire_ticks.clamp(0, 32767) as i16);
             nbt.insert("Age", data.age);
             nbt.insert("PickupDelay", data.pickup_delay);
@@ -901,7 +907,6 @@ impl Level {
             .map(|s| SectionBlocks(s))
             .collect();
         let mut iter = blocks.iter().enumerate().map(|(i, s)| {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
             let y = min + i as i32;
             (y, s as &dyn crate::poi::ChunkSectionBlocks)
         });

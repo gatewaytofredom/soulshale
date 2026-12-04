@@ -3,6 +3,12 @@
 //! babies growing up, shearing, milking, saddles and riding pigs, spawn eggs, name tags and
 //! leads.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -574,7 +580,7 @@ pub fn hurt_held(
 
 /// `Player.interactOn(entity, hand, location)` for a mob: the mob's own interaction, then the
 /// held item's (`interactLivingEntity`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn interact_on(
     level: &Level,
     ents: &mut Entities,
@@ -668,7 +674,7 @@ pub fn entity_game_event(
 
 /// `Mob.interact`: name tags and spawn eggs, leads, then `mobInteract`; the important
 /// interactions and `mobInteract` post `ENTITY_INTERACT` when they consume the action.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn mob_interact(
     level: &Level,
     ents: &mut Entities,
@@ -725,7 +731,7 @@ fn mob_interact(
 }
 
 /// `mobInteract` of the mob kinds.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn own_interact(
     level: &Level,
     ents: &mut Entities,
@@ -996,9 +1002,7 @@ pub fn animal_interact(
 
 /// `AgeableMob.getSpeedUpSecondsWhenFeeding`.
 pub fn speed_up_seconds_when_feeding(ticks_until_adult: i32) -> i32 {
-    #[allow(clippy::cast_possible_truncation)]
-    let seconds = ((ticks_until_adult / 20) as f32 * 0.1) as i32;
-    seconds
+    ((ticks_until_adult / 20) as f32 * 0.1) as i32
 }
 
 /// `AgeableMob.ageUp(seconds, forced)`: a forced age up adds to `forcedAge` (and starts the
@@ -1260,6 +1264,10 @@ pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
 /// `getBreedOffspring` with itself as partner (none for the wandering trader), else a new
 /// mob made a baby (only the zombies, piglins and zoglins can be one), then
 /// `onOffspringSpawnedFromEgg`. Whether a baby came.
+#[allow(
+    clippy::expect_used,
+    reason = "`target` was found as a mob at the start of the function"
+)]
 fn spawn_offspring(
     level: &Level,
     ents: &mut Entities,
@@ -1530,7 +1538,7 @@ fn dye_sheep(
 }
 
 /// `SpawnEggItem.useOn`: spawns the egg's mob on the clicked block face.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn use_spawn_egg_on(
     level: &Level,
     ents: &mut Entities,
@@ -1670,7 +1678,6 @@ pub fn spawn_from_item(
     let b = m.random.next_float();
     let pitch = (a - b) * 0.2 + if m.baby { 1.5 } else { 1.0 };
     if !m.silent {
-        #[allow(clippy::as_conversions)]
         let source = m.sound_source() as u8;
         let sound = soulshale_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
         level.play_sound(None, p.x, p.y, p.z, sound, source, volume, pitch);

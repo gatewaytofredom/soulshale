@@ -6,6 +6,11 @@
 //! take their flags through their entity data as `/data merge` does, and a change the entity
 //! does not keep is refused rather than faked.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use super::ReadWorld;
 use soulshale_abi::{
     self as abi, attribute_op, entity_prop, event, hand, item_use_end, player_prop, status,
@@ -410,7 +415,6 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
             if m.is_dead_or_dying() {
                 return Err(status::INVALID_ARGUMENT);
             }
-            #[allow(clippy::cast_possible_truncation)]
             let max = live_max.unwrap_or(m.attrs.max_health) as f32;
             m.health = float(value, 0.0..=max)?;
         }
@@ -418,7 +422,6 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
         p::ABSORPTION => {
             let amount = float(value, 0.0..=f32::MAX)?;
             let max = m.effects.attribute(Attribute::MAX_ABSORPTION, 0.0);
-            #[allow(clippy::cast_possible_truncation)]
             let max = max as f32;
             m.absorption = amount.min(max);
             data_changed = false;

@@ -574,7 +574,7 @@ impl PerlinNoise {
     }
 
     /// `sampleAndLerp(x, y, z, relativeX, relativeY, relativeZ, originalRelativeY)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     #[inline(always)]
     fn sample_and_lerp(
         &self,

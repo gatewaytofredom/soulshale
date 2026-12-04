@@ -213,7 +213,6 @@ pub fn link_verify(secret: &Secret, request: &[u8], answer: &[u8]) -> Option<i32
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -1,13 +1,6 @@
 //! A headless Bedrock client joins through the proxy's Bedrock frontend: the proxy logs it in
 //! to an in-process Soulshale backend with modern forwarding, and the client gets the world.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
-)]
-
 use std::time::Duration;
 
 use soulshale_bedrock::client::{self, Client, packet_id as id};

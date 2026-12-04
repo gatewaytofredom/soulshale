@@ -5,6 +5,12 @@
 //! burns, and the `lit` state follows. The experience of cooked items is kept per recipe until
 //! a player takes the result or the furnace is removed.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -77,13 +83,7 @@ impl Furnace {
     /// `getTotalCookTime(recipe)`: the recipe's time divided by the fuel's speed.
     fn total_cook_time(&self, cooking_time: i32) -> i32 {
         if self.speed > 0.0 {
-            #[allow(
-                clippy::as_conversions,
-                clippy::cast_possible_truncation,
-                clippy::cast_precision_loss
-            )]
-            let t = (cooking_time as f32 / self.speed).ceil() as i32;
-            t
+            (cooking_time as f32 / self.speed).ceil() as i32
         } else {
             cooking_time
         }
@@ -257,16 +257,10 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                         if furnace.cooking_total_time > 0
                             && furnace.cooking_timer < furnace.cooking_total_time
                         {
-                            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
                             let ratio =
                                 furnace.cooking_timer as f32 / furnace.cooking_total_time as f32;
                             furnace.cooking_total_time =
                                 furnace.total_cook_time(recipe.cooking_time);
-                            #[allow(
-                                clippy::as_conversions,
-                                clippy::cast_possible_truncation,
-                                clippy::cast_precision_loss
-                            )]
                             let timer = (ratio * furnace.cooking_total_time as f32).ceil() as i32;
                             furnace.cooking_timer = timer;
                         }
@@ -430,9 +424,7 @@ pub fn pop_experience(level: &mut Level, pos: BlockPos) -> Vec<i32> {
 
 /// `createExperience`'s reward: `floor(amount × value)`, one more by chance of the fraction.
 fn experience_reward(count: i32, experience: f32, random: &mut dyn FnMut() -> f32) -> i32 {
-    #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
     let value = count as f32 * experience;
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let mut reward = value.floor() as i32;
     let frac = value - value.floor();
     if frac != 0.0 && random() < frac {

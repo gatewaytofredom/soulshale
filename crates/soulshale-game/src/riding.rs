@@ -1,6 +1,11 @@
 //! Riding (`Entity.startRiding`, `stopRiding`, `positionRider`, `getDismountLocationForPassenger`)
 //! and the moves of player-steered vehicles (`handleMoveVehicle`, `handlePaddleBoat`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::floor;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -22,7 +27,6 @@ fn vehicle_attachment(ents: &Entities, passenger: EntityId, vehicle_width: f32) 
     // The attachments scale with the dimensions (`EntityDimensions.scale`).
     if let Some(p) = ents.player(passenger) {
         let scale = crate::effect::attribute_map::scale_of(&p.survival.effects.modifiers);
-        #[allow(clippy::cast_possible_truncation)]
         let y = soulshale_data::entity::ids::PLAYER
             .info()
             .vehicle_attachment[1];
@@ -54,7 +58,6 @@ fn vehicle_attachment(ents: &Entities, passenger: EntityId, vehicle_width: f32) 
     if scale == 1.0 {
         attachment
     } else {
-        #[allow(clippy::cast_possible_truncation)]
         let s = scale as f32;
         attachment * f64::from(s)
     }
@@ -694,10 +697,8 @@ fn dismount_location(
     if ents.boat(vehicle).is_some() {
         // `getCollisionHorizontalEscapeVector(getBbWidth() * Mth.SQRT_OF_TWO, passengerWidth,
         // passengerYRot)`: the width product and the direction are floats (`Mth.sin`).
-        #[allow(clippy::cast_possible_truncation)]
         let width = f64::from(v.dims().width * (std::f64::consts::SQRT_2 as f32));
         let d = (width + pw + f64::from(1.0e-5f32)) / 2.0;
-        #[allow(clippy::cast_possible_truncation)]
         let a = f64::from(p.rot().y_rot * (std::f64::consts::PI / 180.0) as f32);
         let (xd, zd) = (
             f64::from(-soulshale_base::math::sin(a)),
@@ -1049,7 +1050,6 @@ fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId
         } else if let Some(m) = ents.mob(vehicle) {
             // `getScale() * getAgeScale()`.
             let attr = crate::effect::attribute_map::scale_of(&m.effects.modifiers);
-            #[allow(clippy::cast_possible_truncation)]
             let scale = attr as f32 * age_scale(m);
             if matches!(m.kind, Kind::Camel | Kind::CamelHusk) {
                 let animal = ents.store.get(p).is_some_and(|e| is_animal(e.kind()));
@@ -1284,7 +1284,7 @@ fn riding_statistics(ents: &mut Entities, id: EntityId, vehicle: EntityId, befor
         && let Some(p) = ents.player_mut(id)
     {
         // `Math.round((float)Math.sqrt(...) * 100.0F)`.
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+        #[allow(clippy::as_conversions, reason = "Java's primitive cast")]
         let cm = (((dx * dx + dy * dy + dz * dz).sqrt() as f32) * 100.0).round() as i32;
         p.stats.award(stat, cm);
     }
@@ -1374,7 +1374,7 @@ fn holds_carrot_on_a_stick(ents: &Entities, player: EntityId) -> bool {
 
 /// `handleMoveVehicle`: the vehicle the player steers moves to where its client put it, unless
 /// that is too far or into blocks; then the client gets the server's position back.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn move_vehicle(
     level: &Level,
     ents: &mut Entities,

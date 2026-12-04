@@ -2,6 +2,11 @@
 //! `structureHasPieceAt`, `getStructureAt`), read from the `structures` tag the world keeps
 //! with every chunk (starts and references) and cached per chunk.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::hash::FxHashMap;
@@ -109,7 +114,6 @@ impl ChunkStructures {
                 let Tag::LongArray(v) = t else {
                     continue;
                 };
-                #[allow(clippy::cast_possible_truncation)]
                 let chunks = v
                     .iter()
                     .map(|&l| ChunkPos::new(l as i32, (l >> 32) as i32))

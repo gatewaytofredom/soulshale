@@ -1,6 +1,11 @@
 //! Sensors (`Sensor`, `SensorType`): they fill memories every `scanRate` ticks. The shared
 //! sensors are here; family sensors plug in as [`SensorKind::Fam`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Aabb;
 use soulshale_config::GameMode;
 use soulshale_world::entity::EntityId;
@@ -378,7 +383,6 @@ fn nearest_adult(t: &mut Tick<'_, '_>, any_type: bool) {
 /// `TemptingSensor`: the nearest player in the tempt range holding a temptation in a hand.
 fn tempting(t: &mut Tick<'_, '_>, tag: Option<&'static str>) {
     // `range((float) getAttributeValue(TEMPT_RANGE))`, at least 2 blocks.
-    #[allow(clippy::cast_possible_truncation)]
     let range = f64::from(crate::mob::mob_tempt_range(t.mob_ref()) as f32);
     let reach = range.max(2.0);
     let area = t.aabb().inflate(reach, reach, reach);

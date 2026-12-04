@@ -975,7 +975,11 @@ pub(super) fn pov_hit(
 /// `Entity.calculateViewVector`.
 fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
     use soulshale_base::math::{cos, sin};
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::as_conversions,
+        reason = "Java's primitive cast"
+    )]
     let degrees = (std::f64::consts::PI / 180.0) as f32;
     let x = x_rot * degrees;
     let y = -y_rot * degrees;

@@ -2,6 +2,13 @@
 //! (`Interaction`). Displays only carry data: the client interpolates them. Interactions keep
 //! the last player that attacked or used them (`execute on attacker` / `on target`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, List, Tag};
@@ -159,23 +166,11 @@ fn floats<const N: usize>(tag: Option<&Tag>) -> Option<[f32; N]> {
             .iter()
             .map(|t| match t {
                 Tag::Float(f) => Some(*f),
-                #[allow(clippy::cast_possible_truncation)]
                 Tag::Double(d) => Some(*d as f32),
-                t => t.as_i64().map(|v| {
-                    #[allow(clippy::cast_precision_loss)]
-                    let f = v as f32;
-                    f
-                }),
+                t => t.as_i64().map(|v| v as f32),
             })
             .collect::<Option<_>>()?,
-        Tag::IntArray(v) => v
-            .iter()
-            .map(|&i| {
-                #[allow(clippy::cast_precision_loss)]
-                let f = i as f32;
-                f
-            })
-            .collect(),
+        Tag::IntArray(v) => v.iter().map(|&i| i as f32).collect(),
         _ => return None,
     };
     list.try_into().ok()
@@ -268,7 +263,6 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> Option<Display> {
                 .unwrap_or_else(|| Tag::String(String::new())),
             line_width: int(tag, "line_width").unwrap_or(200),
             background: int(tag, "background").unwrap_or(0x4000_0000),
-            #[allow(clippy::cast_possible_truncation)]
             opacity: int(tag, "text_opacity").map_or(-1, |v| v as i8),
             flags,
         }
@@ -442,7 +436,6 @@ pub fn entity_data(w: &mut DataWriter<'_>, d: &Display) {
             });
             w.int(24, *line_width, 200);
             w.int(25, *background, 0x4000_0000);
-            #[allow(clippy::cast_sign_loss)]
             w.byte(26, *opacity as u8, 0xFF);
             w.byte(27, *flags, 0);
         }

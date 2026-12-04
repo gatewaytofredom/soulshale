@@ -863,7 +863,7 @@ pub fn save(brain: &Brain, out: &mut soulshale_nbt::Compound) {
 }
 
 fn uuid_tag(u: u128) -> soulshale_nbt::Tag {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let v = vec![
         (u >> 96) as i32,
         (u >> 64) as i32,
@@ -921,7 +921,7 @@ pub fn load(brain: &mut Brain, tag: &soulshale_nbt::Compound) {
             (ValueKind::Int, Tag::Int(i)) => Some(MemValue::Int(*i)),
             (ValueKind::Long, Tag::Long(l)) => Some(MemValue::Long(*l)),
             (ValueKind::Uuid, Tag::IntArray(a)) if a.len() == 4 => {
-                #[allow(clippy::cast_sign_loss)]
+                #[allow(clippy::cast_sign_loss, reason = "Java's primitive cast")]
                 let u = a
                     .iter()
                     .fold(0u128, |acc, &x| (acc << 32) | u128::from(x as u32));

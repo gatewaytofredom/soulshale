@@ -1,7 +1,10 @@
 //! A small PNG decoder for Java skins: 8-bit RGB or RGBA, not interlaced (what the Mojang skin
 //! server delivers). Anything else is refused.
 
-#![allow(clippy::arithmetic_side_effects)] // u8/i16 filter arithmetic and checked sizes
+#![allow(
+    clippy::arithmetic_side_effects,
+    reason = "u8/i16 filter arithmetic and checked sizes"
+)]
 
 use std::io::Read;
 

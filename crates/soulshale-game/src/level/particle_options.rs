@@ -2,6 +2,12 @@
 //! types' map codecs (from NBT, the `/particle` argument and data pack JSON converted to NBT)
 //! and written like their stream codecs.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_data::block::BlockId;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::codec::{Encode, write_varint};
@@ -44,7 +50,6 @@ fn number(tag: &Tag) -> Result<f64, OptionsError> {
         Tag::Short(v) => Ok(f64::from(v)),
         Tag::Int(v) => Ok(f64::from(v)),
         // `Number.doubleValue` of a long; precision loss is Java's too.
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         Tag::Long(v) => Ok(v as f64),
         Tag::Float(v) => Ok(f64::from(v)),
         Tag::Double(v) => Ok(v),
@@ -56,13 +61,11 @@ fn number(tag: &Tag) -> Result<f64, OptionsError> {
 }
 
 /// `Codec.FLOAT`.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn float(tag: &Tag) -> Result<f32, OptionsError> {
     number(tag).map(|v| v as f32)
 }
 
 /// `Codec.INT` (`Number.intValue`: Java's narrowing casts).
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn int(tag: &Tag) -> Result<i32, OptionsError> {
     match *tag {
         Tag::Byte(v) => Ok(i32::from(v)),
@@ -109,7 +112,6 @@ fn numbers(tag: &Tag, n: usize) -> Result<Vec<f64>, OptionsError> {
 }
 
 /// `ARGB.as8BitChannel`: `floor(v * 255)` in the low byte.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn channel(v: f64) -> i32 {
     let v = (v as f32 * 255.0).floor();
     (v as i32) & 0xFF

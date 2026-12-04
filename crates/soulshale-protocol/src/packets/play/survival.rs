@@ -289,7 +289,7 @@ pub struct Sound {
 
 impl Sound {
     /// `ClientboundSoundPacket`'s constructor: the position in eighths of a block.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn at(
         sound: SoundEvent,
         source: SoundSource,
@@ -300,8 +300,11 @@ impl Sound {
         pitch: f32,
         seed: i64,
     ) -> Sound {
-        // `(int)(x * 8.0)`: truncation, saturating like Java's cast.
-        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            reason = "`(int)(x * 8.0)`: truncation, saturating like Java's cast"
+        )]
         let eighths = |v: f64| (v * 8.0) as i32;
         Sound {
             sound,

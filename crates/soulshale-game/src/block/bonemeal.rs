@@ -7,6 +7,13 @@
 //! Vanilla's feature in the live world ([`super::tree`]); without the features (no data
 //! packs) they are no target.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
@@ -398,7 +405,6 @@ fn lichen_can_spread_in_any_direction(
 fn shuffled_directions(level: &mut Level) -> [Direction; 6] {
     let mut d = Direction::ALL;
     for i in (2..=d.len()).rev() {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let j = level.random().next_int_bounded(i as i32) as usize;
         d.swap(i - 1, j);
     }

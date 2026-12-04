@@ -697,7 +697,6 @@ fn alter_ground_block(
 }
 
 /// `AttachedToLeavesDecorator.place`.
-#[allow(clippy::too_many_arguments)]
 fn attached_to_leaves(
     c: &mut DecoratorContext<'_, '_, '_>,
     probability: f32,

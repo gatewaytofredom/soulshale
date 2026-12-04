@@ -4,6 +4,11 @@
 //! `<world>/data/minecraft/{world_clocks,game_rules,weather}.dat`; other world-wide saved data
 //! is kept untouched until its system registers in [`LevelState::data`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -144,7 +149,6 @@ impl LevelState {
         level_data.difficulty = difficulty_name(difficulty).to_owned();
         if level_data.spawn.is_none() {
             let (pos, yaw) = setup.spawn;
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let block = [pos.x, pos.y, pos.z].map(|v| v.floor() as i32);
             level_data.spawn = Some(Spawn {
                 dimension: "minecraft:overworld".to_owned(),
@@ -516,7 +520,6 @@ pub fn load_damage_types(packs: &LoadedPacks) -> DamageTypes {
                     }
                 }
             }
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let exhaustion = json
                 .get("exhaustion")
                 .and_then(Value::as_f64)

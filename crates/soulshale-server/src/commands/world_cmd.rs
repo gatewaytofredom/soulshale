@@ -3,6 +3,12 @@
 //! (`DifficultyCommand`), `defaultgamemode` (`DefaultGameModeCommands`), `spreadplayers`
 //! (`SpreadPlayersCommand`) and `tick` (`TickCommand`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_command::error::CommandError;
@@ -554,7 +560,6 @@ pub(super) fn spread_players(
         .ok_or_else(|| missing("center"))?;
     let center = exec::resolve_position(source, c);
     // `Vec2Argument.getVec2`: floats.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let (cx, cz) = (center.x as f32, center.z as f32);
     let distance = f64::from(
         *args
@@ -661,7 +666,6 @@ pub(super) fn spread_players(
             .fold(f64::MAX, f64::min);
         total += closest;
     }
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     let distance = if targets.len() < 2 {
         0.0
     } else {
@@ -716,7 +720,7 @@ fn move_entity(env: &mut Env<'_>, target: &Target, pos: Vec3) -> Result<(), Comm
 
 /// `spreadPositions`: moves the spots apart until none is closer than `spread` and all stand
 /// safely, at most 10000 rounds.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn spread(
     spots: &mut [Spot],
     spread: f64,
@@ -844,7 +848,6 @@ pub(crate) fn sprint_finished(global: &Global, report: &SprintReport) {
 
 /// `TickCommand.nanosToMilisString`.
 fn millis(nanos: u64) -> String {
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     let ms = nanos as f32 / 1_000_000.0_f32;
     java_fixed(f64::from(ms), 1)
 }
@@ -909,7 +912,6 @@ pub(super) fn tick(
                 vec![at(50), at(95), at(99), Arg::Int(100)],
                 false,
             );
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             Ok(rate as i32)
         }
         TickOp::Rate => {
@@ -921,7 +923,6 @@ pub(super) fn tick(
                 vec![Arg::String(java_fixed(f64::from(rate), 1))],
                 true,
             );
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             Ok(rate as i32)
         }
         TickOp::Step => {

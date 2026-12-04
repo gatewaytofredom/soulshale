@@ -56,9 +56,7 @@ impl EquipmentSlot {
 
     /// The ordinal (wire id).
     pub fn ordinal(self) -> u8 {
-        #[allow(clippy::as_conversions)]
-        let v = self as u8;
-        v
+        self as u8
     }
 
     /// Whether this is a humanoid armour slot.

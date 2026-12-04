@@ -111,7 +111,7 @@ impl<'a> MaterialRuleContext<'a> {
     /// The context plus `ruleSource.compile(context)`: `rules` is the rule tree folded with
     /// `biome_folds` (`MaterialRules::biome_folds`), and ore vein densities are prefilled over
     /// `expected_volume`, in the rule tree's compile order.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "wires up separate parts")]
     pub(super) fn compile(
         system: &'a MaterialSystem,
         program: &'a Program,
@@ -473,7 +473,10 @@ impl<'a> MaterialRuleContext<'a> {
                 continue;
             }
             let outside = self.system.ore_vein_fns[vein].y_range.map_or(0.0, |r| r.2);
-            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            #[allow(
+                clippy::neg_cmp_op_on_partial_ord,
+                reason = "Java's negated comparison, which lets NaN through like Vanilla"
+            )]
             let may_place = |density: f32| !(density <= 0.0);
             if may_place(outside) {
                 return false;

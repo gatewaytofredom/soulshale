@@ -1,6 +1,12 @@
 //! Commands: trees of literals and typed arguments that join the server's Brigadier tree, so
 //! clients get syntax highlighting and completion like for Vanilla commands.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::ffi::c_void;
 
 use soulshale_abi::{self as abi, Status, status};
@@ -453,7 +459,6 @@ macro_rules! arg_accessors {
 
         /// A `Rotation` argument: yaw and pitch in degrees.
         pub fn rotation(&self, name: &str) -> Option<(f32, f32)> {
-            #[allow(clippy::cast_possible_truncation)]
             self.arg(name)
                 .filter(|a| a.kind == abi::arg::ROTATION)
                 .map(|a| (a.vec.x as f32, a.vec.y as f32))

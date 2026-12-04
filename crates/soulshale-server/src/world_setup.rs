@@ -1,6 +1,14 @@
 //! What the worlds need at startup: the block facts, each dimension's [`WorldInfo`], the
 //! compute pool as the chunk runtime's executor, and chunk packets for the players.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -590,9 +598,7 @@ impl DebugGenerator {
     /// `DebugLevelSource.GRID_WIDTH` and `GRID_HEIGHT`.
     fn grid() -> (i32, i32) {
         let count = soulshale_data::block::STATE_COUNT;
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let width = (count as f32).sqrt().ceil() as i32;
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let height = (count as f32 / width as f32).ceil() as i32;
         (width, height)
     }
@@ -1083,7 +1089,6 @@ fn cloud_height(
         Some(_) => 0,
         None => u32::from(without_data),
     };
-    #[allow(clippy::cast_possible_truncation)]
     let height = height
         .and_then(serde_json::Value::as_f64)
         .map_or(192.33, |h| h as f32);
@@ -1336,7 +1341,6 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::s
         let mut b = BiomeSpawns {
             name: entry.id.as_str().into(),
             tags: biome_tags.get(index).cloned().unwrap_or_default(),
-            #[allow(clippy::cast_possible_truncation)]
             temperature: json
                 .get("temperature")
                 .and_then(serde_json::Value::as_f64)
@@ -1366,7 +1370,6 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::s
         )
         .and_then(serde_json::Value::as_f64)
         {
-            #[allow(clippy::cast_possible_truncation)]
             {
                 b.creature_probability = p as f32;
             }

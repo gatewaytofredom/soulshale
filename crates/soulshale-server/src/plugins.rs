@@ -2,6 +2,12 @@
 //! access for calls on a world's owner, the game hooks, and the block state text form plugins
 //! use instead of numeric ids.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
@@ -606,7 +612,6 @@ impl ServerAccess for Services {
             return false;
         };
         // `(int)(x * 8.0)`: Java's saturating cast.
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let eighths = |v: f64| (v * 8.0) as i32;
         let [x, y, z] = sound.pos;
         sink.send(
@@ -649,7 +654,6 @@ impl ServerAccess for Services {
             .map_err(|_| status::INVALID_ARGUMENT)?;
         let (sink, _) = self.connection(player).ok_or(status::NOT_FOUND)?;
         let [x, y, z] = particles.pos;
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let [dx, dy, dz] = particles.delta.map(|v| v as f32);
         sink.send(
             &soulshale_protocol::packets::play::clientbound::LevelParticles {
@@ -865,7 +869,6 @@ impl ServerAccess for Services {
             (times.ticks(), times.average_nanos())
         };
         let tick_rate = f64::from(global.tick_rate().tick_rate());
-        #[allow(clippy::cast_precision_loss)]
         let mspt = nanos as f64 / 1e6;
         let tps = if mspt > 0.0 {
             (1000.0 / mspt).min(tick_rate)

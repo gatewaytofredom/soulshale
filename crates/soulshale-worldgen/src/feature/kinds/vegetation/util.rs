@@ -78,15 +78,10 @@ pub(crate) fn dist_manhattan(a: BlockPos, b: BlockPos) -> i32 {
     (xd + yd + zd) as i32
 }
 
-/// `state.setValue(property, value)` for a property the block is known to have (fixed Vanilla
-/// block data, so a miss is a programming error).
+/// `state.setValue(property, value)`. A block without the property (a data pack's state where
+/// Vanilla throws and stops the server) keeps its state.
 pub(crate) fn with(state: BlockState, property: &str, value: &str) -> BlockState {
-    state.with(property, value).unwrap_or_else(|| {
-        panic!(
-            "{} has no property {property}={value}",
-            state.block().name()
-        )
-    })
+    state.with(property, value).unwrap_or(state)
 }
 
 /// `state.setValue(property, flag)` for a boolean property (see [`with`]).

@@ -2,6 +2,11 @@
 //! states, force-loaded chunks (`/forceload`) and plugin chunk tickets, the world border
 //! (`/worldborder`), explosions, ray traces, plugin menus and item components.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use super::ReadWorld;
 use soulshale_abi::{self as abi, chunk_state, explode_flag, ray_hit, raytrace_flag, status};
 use soulshale_base::hash::FxHashMap;
@@ -441,7 +446,6 @@ fn nearest_face(d: Vec3) -> u32 {
     // `Float.MIN_VALUE`.
     let mut max = f64::from(f32::from_bits(1));
     for (face, dot) in (0u32..).zip(dots) {
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let dot = f64::from(dot as f32);
         if dot > max {
             max = dot;

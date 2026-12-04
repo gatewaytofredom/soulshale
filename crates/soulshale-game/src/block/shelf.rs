@@ -295,7 +295,7 @@ pub(crate) fn set_changed(level: &mut Level, pos: BlockPos, event: Option<u16>) 
 
 /// `ShelfBlock.useItemOn` with the main hand; `None` is `PASS`. `hotbar` is the player's
 /// hotbar, `selected` the selected slot in it, `infinite` creative.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn use_item_on(
     level: &mut Level,
     state: BlockState,
