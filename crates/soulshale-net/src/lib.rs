@@ -11,6 +11,7 @@ mod compression;
 mod config;
 mod configuration;
 mod conn;
+mod connections;
 mod limits;
 mod outbound;
 mod player;
@@ -27,6 +28,7 @@ pub use auth::{
 pub use config::{IdleHook, NetConfig, RateLimit, ResourcePackInfo};
 pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
 pub use conn::rand_bytes;
+pub use connections::{ConnectionError, Connections};
 pub use limits::{ConnectionGuard, ConnectionLimiter};
 pub use outbound::Outbound;
 pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
@@ -55,6 +57,8 @@ pub(crate) struct Shared {
     /// A status request came since the server last took it ([`Network::take_join_hint`]).
     join_hint: std::sync::atomic::AtomicBool,
     pub(crate) session_id: Uuid,
+    /// The open connections, for plugins that talk to a connection in any state.
+    pub(crate) connections: Connections,
 }
 
 impl Shared {
@@ -234,6 +238,7 @@ impl Network {
             arrival_waker: std::sync::OnceLock::new(),
             join_hint: std::sync::atomic::AtomicBool::new(false),
             session_id: Uuid(u128::from_be_bytes(conn::rand_bytes())),
+            connections: Connections::default(),
             config,
         });
         let listener = runtime.block_on(tokio::net::TcpListener::bind(shared.config.bind))?;
@@ -251,6 +256,11 @@ impl Network {
                 joins: joined,
             },
         ))
+    }
+
+    /// The open connections by number: sending, feeding and configuration holds for plugins.
+    pub fn connections(&self) -> Connections {
+        self.shared.connections.clone()
     }
 
     /// The bound address.

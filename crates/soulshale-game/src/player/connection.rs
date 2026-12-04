@@ -1154,7 +1154,7 @@ impl Connection {
                     },
                 );
             }
-            ServerboundPlay::CustomPayload(p) if p.channel.namespace() != "minecraft" => {
+            ServerboundPlay::CustomPayload(p) if p.channel.is_plugin_channel() => {
                 self.admin(AdminRequest::PluginMessage {
                     channel: p.channel.as_str().to_owned(),
                     data: p.data.0,
