@@ -30,7 +30,6 @@ use crate::survival::WorldSurvival;
 type Result<T> = std::result::Result<T, i32>;
 
 /// The longest custom name (its network NBT) a plugin may set: what a name reads back with.
-
 const MAX_NAME_BYTES: usize = (1 << 16) - 1;
 
 fn flag(on: bool) -> f64 {

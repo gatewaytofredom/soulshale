@@ -6,7 +6,11 @@
     reason = "the generated code names the types of the definition"
 )]
 use soulshale_abi::v2::network::*;
-#[allow(unused_imports, reason = "the definition names some of them")]
+#[allow(
+    unused_imports,
+    clippy::wildcard_imports,
+    reason = "the generated code names the definition's types"
+)]
 use soulshale_abi::v2::{
     Aabb, BlockBox, BlockPos, BlockState, Bool, Bytes, Ctx, DataValue, Each, In, InOut, ItemStack,
     Items, ItemsMut, Key, Location, Opt, Owner, PluginId, Ptr, Str, Text, Uuid, Value, Vec3,

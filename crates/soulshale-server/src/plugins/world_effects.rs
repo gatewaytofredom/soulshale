@@ -22,8 +22,6 @@ use super::PluginWorld;
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// A namespaced id as Vanilla's `ResourceLocation` reads it: `plains` is `minecraft:plains`.
-
 pub(super) fn border(w: &impl ReadWorld) -> Result<abi::BorderInfo> {
     let border = &w.level()?.border;
     Ok(abi::BorderInfo {

@@ -230,32 +230,44 @@ macro_rules! __v2_rust_ret {
 /// Converts a C parameter to its Rust type (an expression of type `Result<_>`).
 macro_rules! conv {
     (Str, $p:ident) => {
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
         unsafe { $crate::v2::generate::str_arg($p) }
     };
-    (Bytes, $p:ident) => {
-        Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::bytes_arg($p) })
-    };
+    (Bytes, $p:ident) => {{
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
+        let value = unsafe { $crate::v2::generate::bytes_arg($p) };
+        Ok::<_, $crate::v2::Error>(value)
+    }};
     (Text, $p:ident) => {
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
         unsafe { $crate::v2::generate::text_arg($p) }
     };
     (Bool, $p:ident) => {
         Ok::<_, $crate::v2::Error>($p != 0)
     };
     (In<$t:ident>, $p:ident) => {
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
         unsafe { $crate::v2::generate::in_arg($p) }
     };
-    (Opt<$t:ident>, $p:ident) => {
-        Ok::<_, $crate::v2::Error>(unsafe { $p.as_ref() })
-    };
+    (Opt<$t:ident>, $p:ident) => {{
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
+        let value = unsafe { $p.as_ref() };
+        Ok::<_, $crate::v2::Error>(value)
+    }};
     (InOut<$t:ident>, $p:ident) => {
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
         unsafe { $crate::v2::generate::in_out_arg($p) }
     };
-    (Items<$t:ident>, $p:ident) => {
-        Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::items_arg($p) })
-    };
-    (ItemsMut<$t:ident>, $p:ident) => {
-        Ok::<_, $crate::v2::Error>(unsafe { $crate::v2::generate::items_mut_arg($p) })
-    };
+    (Items<$t:ident>, $p:ident) => {{
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
+        let value = unsafe { $crate::v2::generate::items_arg($p) };
+        Ok::<_, $crate::v2::Error>(value)
+    }};
+    (ItemsMut<$t:ident>, $p:ident) => {{
+        // SAFETY: the plugin's arguments are valid for the call (the contract of the ABI).
+        let value = unsafe { $crate::v2::generate::items_mut_arg($p) };
+        Ok::<_, $crate::v2::Error>(value)
+    }};
     ($t:ident, $p:ident) => {
         Ok::<_, $crate::v2::Error>($p)
     };
@@ -358,12 +370,14 @@ macro_rules! traits {
     ($(#[$m:meta])* host $name:ident []) => {};
     ($(#[$m:meta])* pub $name:ident $mode:ident $recv:tt [$($f:tt)+]) => {
         $(#[$m])*
+        #[allow(clippy::wrong_self_convention, reason = "the function names come from the definition")]
         pub trait $name {
             $( $crate::v2::generate::method! { $mode $recv $f } )+
         }
     };
     ($(#[$m:meta])* host $name:ident [$($f:tt)+]) => {
         $(#[$m])*
+        #[allow(clippy::wrong_self_convention, reason = "the function names come from the definition")]
         pub(crate) trait $name {
             $( $crate::v2::generate::host_method! { $f } )+
         }
@@ -510,9 +524,17 @@ pub(crate) use {conv, first_ty, host_interface, host_method, method, shim, split
 macro_rules! unsupported {
     ($definition:path, $module:path, $owner:ident, $tr:path, $ty:ty) => {
         const _: () = {
-            #[allow(unused_imports, reason = "the definition names some of them")]
+            #[allow(
+                unused_imports,
+                clippy::wildcard_imports,
+                reason = "the generated code names the definition's types"
+            )]
             use soulshale_abi::v2::*;
-            #[allow(unused_imports, reason = "the definition names some of them")]
+            #[allow(
+                unused_imports,
+                clippy::wildcard_imports,
+                reason = "the generated code names the definition's types"
+            )]
             use $module::*;
     $definition!($crate::__v2_unsupported { $owner [$tr] [$ty] [] });
         };

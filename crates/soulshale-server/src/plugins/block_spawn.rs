@@ -17,8 +17,6 @@ use super::PluginWorld;
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// `FoodData`'s exhaustion cap.
-
 pub(super) fn block_entity_nbt(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Result<Compound> {
     w.level()?
         .block_entity_nbt(BlockPos::new(x, y, z))

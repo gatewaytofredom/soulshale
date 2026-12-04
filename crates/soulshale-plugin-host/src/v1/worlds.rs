@@ -82,7 +82,6 @@ pub(crate) fn on_v2_world(
     f: impl FnOnce(&mut dyn crate::v2::World, abi::v2::WorldHandle) -> Status,
 ) -> Status {
     on_world(raw, world, |w: &mut dyn crate::v2::World| {
-        let w = w;
         let handle = w.handle();
         f(w, handle)
     })

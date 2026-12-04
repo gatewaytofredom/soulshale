@@ -336,7 +336,6 @@ pub(crate) fn on_owner<R>(
     f: impl FnOnce(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
     if let Some(world) = ctx.world.as_deref_mut() {
-        let world = world;
         return if world.owns(subject) {
             f(world)
         } else {
@@ -353,7 +352,6 @@ pub(crate) fn on_owner<R>(
     let mut f = Some(f);
     let mut result = Err(Error::not_found("the world is not loaded"));
     worlds.with_world(index, &mut |world| {
-        let world = world;
         if let Some(f) = f.take() {
             result = if world.owns(subject) {
                 f(world)

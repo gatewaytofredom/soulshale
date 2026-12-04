@@ -20,8 +20,6 @@ use crate::survival::WorldSurvival;
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// The longest custom name (its network NBT) a plugin may set: what a name reads back with.
-
 fn mob_id(entities: &Entities, uuid: u128) -> Result<EntityId> {
     let id = any_entity(entities, uuid)?;
     if entities.mob(id).is_some() {

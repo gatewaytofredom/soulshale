@@ -22,8 +22,6 @@ use crate::commands::exec;
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// `FoodData`'s exhaustion cap.
-
 pub(super) fn entity_location(w: &impl ReadWorld, entity: u128) -> Result<Location> {
     let entities = w.entities()?;
     let e = entities

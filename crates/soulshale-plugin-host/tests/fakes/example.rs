@@ -1099,7 +1099,9 @@ mod v2_world_fakes {
             .map(|(name, value)| format!("{name}={value}"))
             .collect();
         if !properties.is_empty() {
-            text.push_str(&format!("[{}]", properties.join(",")));
+            text.push('[');
+            text.push_str(&properties.join(","));
+            text.push(']');
         }
         text
     }

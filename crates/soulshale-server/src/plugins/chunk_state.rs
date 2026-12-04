@@ -19,8 +19,6 @@ use super::PluginWorld;
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// A namespaced id as Vanilla's `ResourceLocation` reads it: `plains` is `minecraft:plains`.
-
 pub(super) fn chunk_state(w: &impl ReadWorld, x: i32, z: i32) -> Result<u32> {
     let chunks = &w.level()?.chunks;
     let pos = ChunkPos::new(x, z);

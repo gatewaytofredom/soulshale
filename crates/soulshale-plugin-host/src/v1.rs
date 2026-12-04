@@ -32,6 +32,10 @@ pub(crate) mod v18;
 mod v27;
 mod v28;
 mod worlds;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use data::*;
 use entities::{
     entities_in_box, entities_near, entity_data_get, entity_data_keys, entity_data_remove,
@@ -39,16 +43,40 @@ use entities::{
     entity_nbt_merge, entity_remove, entity_set_velocity, entity_spawn, entity_teleport,
     entity_type, player_get, player_position, player_set,
 };
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use lifecycle::*;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use players::*;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use scoreboard::*;
 use stacks::{
     entity_item_get, entity_item_set, item_component, item_data_get, item_data_keys,
     item_data_remove, item_data_set, item_set_component, lines, menu_close, menu_item, menu_open,
     menu_set_item, player_give, server_items, v1_status, write_lines,
 };
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use v16::*;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use v18::*;
+#[allow(
+    clippy::wildcard_imports,
+    reason = "the table names every function of the area"
+)]
 use v27::*;
 use worlds::{
     block_entity_merge, block_entity_nbt, block_get, block_get_id, block_set, block_set_id,
@@ -324,8 +352,6 @@ fn text<'a>(s: abi::Str, format: u32) -> Option<Text<'a>> {
         _ => None,
     }
 }
-
-/// The server, or `WRONG_PHASE` before it runs.
 
 /// Runs a v1 function of the calling plugin on the server's ABI 2 side (the v1 adapter).
 fn on_server_v2(

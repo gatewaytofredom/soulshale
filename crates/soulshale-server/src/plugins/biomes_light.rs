@@ -14,8 +14,6 @@ use super::PluginWorld;
 
 type Result<T> = std::result::Result<T, i32>;
 
-/// A namespaced id as Vanilla's `ResourceLocation` reads it: `plains` is `minecraft:plains`.
-
 /// The biome of the quart at a position (`getNoiseBiome(x >> 2, y >> 2, z >> 2)` as Bukkit's
 /// `World.getBiome` reads it, the quart `/fillbiome` sets); [`status::NOT_FOUND`] outside
 /// loaded chunks.

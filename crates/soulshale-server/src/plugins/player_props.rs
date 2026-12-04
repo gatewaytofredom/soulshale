@@ -25,7 +25,6 @@ use crate::commands::{CommandSource, Env, SourceKind};
 type Result<T> = std::result::Result<T, i32>;
 
 /// `FoodData`'s exhaustion cap.
-
 const MAX_EXHAUSTION: f32 = 40.0;
 
 /// A player or another entity of this world by UUID.

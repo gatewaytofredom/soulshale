@@ -6,7 +6,11 @@
     reason = "the generated code names the types of the definition"
 )]
 use soulshale_abi::v2::chunks::*;
-#[allow(unused_imports, reason = "the definition names some of them")]
+#[allow(
+    unused_imports,
+    clippy::wildcard_imports,
+    reason = "the generated code names the definition's types"
+)]
 use soulshale_abi::v2::{
     Aabb, BlockBox, BlockPos, BlockState, Bool, Bytes, Ctx, DataValue, Each, In, InOut, ItemStack,
     Items, ItemsMut, Key, Location, Opt, Owner, PluginId, Ptr, Str, Text, Uuid, Value, Vec3,
@@ -45,7 +49,6 @@ fn queued(
         world.index,
         move |w| {
             let data = data;
-            let w = w;
             if !w.owns(&crate::v2::Subject::World(world)) {
                 return Err(crate::v2::Error::not_found("the world handle is stale"));
             }
