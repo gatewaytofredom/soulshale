@@ -38,6 +38,8 @@ pub enum Action {
         dir: Option<PathBuf>,
         /// File the command's output is appended to; `None` = discarded.
         output: Option<PathBuf>,
+        /// Extra environment variables of the process (set by the proxy, not configurable).
+        env: Vec<(&'static str, String)>,
     },
     /// Stop only: a console line written to the process the `command` start launched.
     Input(String),
@@ -64,9 +66,8 @@ pub enum Method {
 const DEFAULT_STARTING_MESSAGE: &str = "&7Starting {server}, please wait...";
 
 impl OnDemand {
-    /// Parses the `on-demand` table of server `name`.
-    pub(super) fn parse(mut t: Table, name: &str) -> Result<Self, String> {
-        let key = format!("servers.{name}.on-demand");
+    /// Parses an `on-demand` table; `key` names it in errors.
+    pub(super) fn parse(mut t: Table, key: &str) -> Result<Self, String> {
         let start = match t.remove("start") {
             Some(v) => action(v, &format!("{key}.start"), false)?,
             None => return Err(format!("{key}.start is missing")),
@@ -94,7 +95,7 @@ impl OnDemand {
             starting_message: string(&mut t, "starting-message", DEFAULT_STARTING_MESSAGE)?,
             offline_motd: string(&mut t, "offline-motd", "")?,
         };
-        no_unknown(&t, &key)?;
+        no_unknown(&t, key)?;
         Ok(config)
     }
 }
@@ -123,6 +124,7 @@ fn action(value: Value, key: &str, stop: bool) -> Result<Action, String> {
             command: required(&mut t, "command")?,
             dir: path(&mut t, "dir")?,
             output: path(&mut t, "output")?,
+            env: Vec::new(),
         },
         ["input"] if stop => Action::Input(required(&mut t, "input")?),
         ["docker"] => {

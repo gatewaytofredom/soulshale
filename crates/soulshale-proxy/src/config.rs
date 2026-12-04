@@ -9,8 +9,10 @@ use std::time::Duration;
 use toml::{Table, Value};
 
 mod on_demand;
+mod worlds;
 
 pub use on_demand::{Action, Method, OnDemand};
+pub use worlds::Worlds;
 
 /// The file written on first start.
 pub const DEFAULT_TOML: &str = r#"# soulshale-proxy configuration.
@@ -97,11 +99,13 @@ lobby = "127.0.0.1:25565"
 # "lobby.example.com" = ["lobby"]
 
 # Who may use the proxy's commands: "*" = everybody, otherwise player names or UUIDs. The
-# console may use all of them. Defaults: server and glist for everybody, send (move players),
-# alert (message to everybody) and proxy (reload, info) for nobody.
+# console may use all of them. Defaults: server, glist, world and lobby for everybody, send
+# (move players), alert (message to everybody) and proxy (reload, info) for nobody.
 [permissions]
 server = ["*"]
 glist = ["*"]
+world = ["*"]
+lobby = ["*"]
 send = []
 alert = []
 proxy = []
@@ -122,10 +126,25 @@ read-timeout = 30
 # Seconds to connect and log in to a backend.
 connect-timeout = 5
 
+# A world of their own for every player who asks with /world: a server the proxy creates from a
+# template folder, starts on demand and stops when empty. Owners invite friends. See the proxy
+# documentation. Off by default; changes need a restart.
+[worlds]
+enabled = false
+# folder = "worlds"
+# template = "world-template"
+# ports = "26000-26099"
+# max-running = 10
+# max-worlds = 1000
+# delete-after-days = 0
+# [worlds.on-demand]
+# start = { command = "/opt/soulshale/soulshale", output = "console.log" }
+# stop = { input = "stop" }
+
 # "proxy reload" (console or command) reads this file again. It applies to new connections:
 # servers, try, forced hosts, permissions, motd, favicon, max players, forwarding, compression,
 # older versions and the login limits. bind, online-mode, io-threads, max-connections,
-# max-pending-per-ip, max-concurrent-auth, [query] and [bedrock] need a restart.
+# max-pending-per-ip, max-concurrent-auth, [query], [bedrock] and [worlds] need a restart.
 
 # GameSpy4 query (UDP), as Vanilla's enable-query: server list sites and monitoring read the
 # MOTD, player count and names from it.
@@ -238,6 +257,8 @@ pub struct ProxyConfig {
     pub failover_on_unexpected_disconnect: bool,
     /// `GameSpy4` query.
     pub query: Query,
+    /// Personal worlds (`/world`).
+    pub worlds: Worlds,
 }
 
 /// A secret text that `Debug` does not print.
@@ -405,10 +426,12 @@ pub struct Limits {
 }
 
 /// The proxy's own commands.
-pub const COMMANDS: [&str; 5] = ["server", "glist", "send", "alert", "proxy"];
+pub const COMMANDS: [&str; 7] = [
+    "server", "glist", "world", "lobby", "send", "alert", "proxy",
+];
 
 /// Commands everybody may use unless configured otherwise.
-const OPEN_COMMANDS: [&str; 2] = ["server", "glist"];
+const OPEN_COMMANDS: [&str; 4] = ["server", "glist", "world", "lobby"];
 
 impl Default for ProxyConfig {
     fn default() -> Self {
@@ -465,6 +488,7 @@ impl Default for ProxyConfig {
             prevent_client_proxy_connections: false,
             failover_on_unexpected_disconnect: true,
             query: Query::default(),
+            worlds: Worlds::default(),
         }
     }
 }
@@ -552,7 +576,10 @@ fn servers(t: &mut Table) -> Result<Servers, String> {
                     };
                     on_demand.insert(
                         name.clone(),
-                        std::sync::Arc::new(OnDemand::parse(od, &name)?),
+                        std::sync::Arc::new(OnDemand::parse(
+                            od,
+                            &format!("servers.{name}.on-demand"),
+                        )?),
                     );
                 }
                 no_unknown(&s, &format!("servers.{name}"))?;
@@ -625,6 +652,7 @@ impl ProxyConfig {
         no_unknown(&l, "limits")?;
         let bedrock = Bedrock::parse(&mut table(&mut t, "bedrock")?)?;
         let query = Query::parse(&mut table(&mut t, "query")?)?;
+        let worlds = Worlds::parse(table(&mut t, "worlds")?)?;
         let multiversion =
             soulshale_multiversion::Accepted::parse(&string(&mut t, "older-versions", "all")?)
                 .map_err(|e| format!("older-versions: {e}"))?;
@@ -682,6 +710,7 @@ impl ProxyConfig {
                 true,
             )?,
             query,
+            worlds,
             bungeeguard_token: None,
             bungee_channel: boolean(&mut t, "bungee-plugin-channel", true)?,
             accepts_transfers: boolean(&mut t, "accepts-transfers", false)?,
@@ -722,7 +751,9 @@ impl ProxyConfig {
                 .flatten()
                 .map(|s| ("forced-hosts", s)),
         );
-        for (what, name) in named {
+        let lobby = (self.worlds.enabled && !self.worlds.lobby.is_empty())
+            .then_some(("worlds.lobby", &self.worlds.lobby));
+        for (what, name) in named.chain(lobby) {
             if !self.servers.contains_key(name) {
                 return Err(format!("{what} names the unknown server {name:?}"));
             }

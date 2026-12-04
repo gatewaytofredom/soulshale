@@ -26,7 +26,7 @@ use crate::backend::{self, Backend, Refusal};
 use crate::client::{End, Registered, reason};
 use crate::link::{Rx, Tx};
 use crate::zlib;
-use crate::{Control, Shared, admin, bungee, ondemand};
+use crate::{Control, Shared, admin, bungee, ondemand, worlds};
 
 // Serverbound ids the proxy looks at.
 const C_CFG_FINISH: i32 = cfg::serverbound::FinishConfiguration::ID;
@@ -149,6 +149,8 @@ struct Session {
     last_keepalive: Instant,
     /// The proxy sent keep-alives: answers with its id are dropped.
     own_keepalives: bool,
+    /// The lobby the player just joined: its `lobby-message` follows its commands packet.
+    greet: Option<Arc<str>>,
 }
 
 /// Runs the session to its end.
@@ -222,6 +224,7 @@ pub(crate) async fn run(
         orders,
         last_keepalive: now,
         own_keepalives: false,
+        greet: None,
     };
     let end = session.drive().await.err().unwrap_or(End::Closed);
     if let End::Protocol(e) = &end {
@@ -663,6 +666,9 @@ impl Session {
                 Ok(mut commands) => {
                     self.inject_commands(&mut commands);
                     self.client_tx.send(&commands)?;
+                    if self.greet.take().is_some() {
+                        self.greet_lobby()?;
+                    }
                 }
                 Err(_) => self.client_tx.body(&self.scratch)?,
             },
@@ -755,9 +761,14 @@ impl Session {
             ("send", Some(("arguments", StringKind::GreedyPhrase))),
             ("alert", Some(("message", StringKind::GreedyPhrase))),
             ("proxy", Some(("action", StringKind::SingleWord))),
+            ("world", Some(("arguments", StringKind::GreedyPhrase))),
+            ("lobby", None),
         ];
+        let worlds = self.shared.worlds.is_some();
         for (command, argument) in commands {
-            if config.permitted(command, name, &uuid) {
+            if (worlds || !matches!(command, "world" | "lobby"))
+                && config.permitted(command, name, &uuid)
+            {
                 add(tree, command, argument);
             }
         }
@@ -799,6 +810,13 @@ impl Session {
                     }
                     Some(target) => self.switch(target)?,
                 }
+                Ok(true)
+            }
+            Some(command @ ("world" | "lobby"))
+                if self.shared.worlds.is_some() && self.may(command) =>
+            {
+                let args: Vec<&str> = words.collect();
+                self.world_command(command == "world", &args)?;
                 Ok(true)
             }
             Some(_) => {
@@ -933,6 +951,14 @@ impl Session {
             "proxy" if !partial.contains(' ') && self.may(command) => {
                 vec!["info".to_owned(), "reload".to_owned()]
             }
+            "world"
+                if !partial.contains(' ') && self.shared.worlds.is_some() && self.may(command) =>
+            {
+                worlds::SUBCOMMANDS
+                    .iter()
+                    .map(|s| (*s).to_owned())
+                    .collect()
+            }
             _ => return Ok(false),
         };
         let lower = partial.to_ascii_lowercase();
@@ -985,6 +1011,52 @@ impl Session {
         Ok(())
     }
 
+    /// `/world` and `/lobby` (`world` false).
+    fn world_command(&mut self, world: bool, args: &[&str]) -> Result<(), End> {
+        let Some(worlds) = self.shared.worlds.clone() else {
+            return Ok(());
+        };
+        let player = Arc::clone(&self.player);
+        let server = self.backend.as_ref().map(|b| Arc::clone(&b.name));
+        let me = worlds::Me {
+            id: player.profile.id,
+            name: &player.profile.name,
+            server: server.as_deref(),
+        };
+        match worlds::command(&self.shared, &worlds, me, world, args) {
+            worlds::Outcome::Reply(line) => self.chat(*line),
+            worlds::Outcome::Go(target) => {
+                if self.pending.is_some() || self.phase != Phase::Play {
+                    return self.message(
+                        "You are already connecting to a server.".to_owned(),
+                        NamedColor::Red,
+                    );
+                }
+                if world {
+                    self.message("Taking you to the world...".to_owned(), NamedColor::Gray)?;
+                }
+                if !self.start(target, Kind::Switch) {
+                    return self.message(
+                        "That world cannot be reached right now.".to_owned(),
+                        NamedColor::Red,
+                    );
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// The worlds' `lobby-message`, line by line.
+    fn greet_lobby(&mut self) -> Result<(), End> {
+        let Some(worlds) = self.shared.worlds.clone() else {
+            return Ok(());
+        };
+        for line in worlds.settings.lobby_message.lines() {
+            self.chat(Component::text(admin::legacy_colors(line)))?;
+        }
+        Ok(())
+    }
+
     /// Sends the proxy's own keep-alive (the client waits for a server that starts).
     fn keep_alive(&mut self) {
         self.last_keepalive = Instant::now();
@@ -1007,12 +1079,24 @@ impl Session {
     /// Starts connecting to `name`; `false` if it is no longer configured.
     fn start(&mut self, name: Arc<str>, kind: Kind) -> bool {
         let config = self.shared.config();
-        let Some(address) = config.servers.get(&*name).cloned() else {
-            return false;
+        let (address, on_demand) = match config.servers.get(&*name) {
+            Some(address) => (address.clone(), config.on_demand.get(&*name).cloned()),
+            None => match self.shared.worlds.as_ref().and_then(|w| w.target(&name)) {
+                Some(Ok(target)) => (target.address, Some(target.settings)),
+                Some(Err(e)) => {
+                    let line = Component::text(e).color(Color::Named(NamedColor::Red));
+                    if let Err(e) = self.chat(line.clone()) {
+                        log::debug!("{}: no message: {e:?}", self.player.profile.name);
+                    }
+                    self.last_error = line;
+                    return false;
+                }
+                None => return false,
+            },
         };
         let player = Arc::clone(&self.player);
         let timeout = config.limits.connect_timeout;
-        let task = match config.on_demand.get(&*name) {
+        let task = match on_demand.as_ref() {
             None => tokio::spawn(backend::connect(
                 Arc::clone(&name),
                 address,
@@ -1177,6 +1261,14 @@ impl Session {
         }
         self.shared
             .set_server(self.player.profile.id, Some(Arc::clone(&backend.name)));
+        self.greet = self
+            .shared
+            .worlds
+            .as_ref()
+            .is_some_and(|w| {
+                !w.settings.lobby_message.is_empty() && w.is_lobby(&backend.name, &self.shared)
+            })
+            .then(|| Arc::clone(&backend.name));
         self.backend = Some(backend);
         self.backend_config = true;
         self.last_backend_read = Instant::now();

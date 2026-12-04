@@ -36,8 +36,15 @@ impl Ops for System {
                 command,
                 dir,
                 output,
+                env,
             } => {
-                let result = self.spawn(name, command, dir.as_deref(), output.as_deref(), exited);
+                let result = self.spawn(
+                    name,
+                    command,
+                    (dir.as_deref(), output.as_deref()),
+                    env,
+                    exited,
+                );
                 Box::pin(std::future::ready(result))
             }
             Action::Input(line) => Box::pin(std::future::ready(self.input(name, line))),
@@ -73,6 +80,19 @@ impl Ops for System {
         }
     }
 
+    fn console(&self, name: &str, line: &str) -> Result<(), String> {
+        let mut inputs = self
+            .inputs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(stdin) = inputs.get_mut(name) else {
+            return Err("the proxy did not start its process".to_owned());
+        };
+        writeln!(stdin, "{line}")
+            .and_then(|()| stdin.flush())
+            .map_err(|e| format!("cannot write to its console: {e}"))
+    }
+
     fn alive(&self, address: &str) -> BoxFuture<bool> {
         let address = address.to_owned();
         Box::pin(async move { super::ping(&address).await })
@@ -85,8 +105,8 @@ impl System {
         &self,
         name: &str,
         command: &str,
-        dir: Option<&Path>,
-        output: Option<&Path>,
+        (dir, output): (Option<&Path>, Option<&Path>),
+        env: &[(&'static str, String)],
         exited: Exited,
     ) -> Result<(), String> {
         let mut cmd = if cfg!(windows) {
@@ -100,6 +120,7 @@ impl System {
         };
         cmd.arg(command)
             .env("SOULSHALE_PROXY_SERVER", name)
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped());
         if let Some(dir) = dir {
             cmd.current_dir(dir);

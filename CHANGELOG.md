@@ -14,6 +14,13 @@ Minecraft Java Edition 26.3.
   launching projectiles, warden anger, mob and armor stand properties, minecart speeds and more
   world and chunk calls. EssentialsX no longer falls back to its mode for server internals at start.
 
+### Proxy
+
+- Personal worlds (`[worlds]`, off by default): every player can get a server of their own with
+  `/world`, created from a template, started when somebody joins and stopped when empty. Owners
+  invite friends (`/world invite`, `/world join`), change the difficulty and go back with
+  `/lobby`; limits for running and total worlds and deletion of unused worlds are configurable.
+
 ## 0.1.0-beta.9
 
 Minecraft Java Edition 26.3.
