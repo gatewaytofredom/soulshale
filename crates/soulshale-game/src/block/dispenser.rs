@@ -622,7 +622,7 @@ fn execute(
             stack
         }
         B::Shears => {
-            *success = shear_beehive(level, target) || shear_entity(level, target);
+            *success = shear_beehive(level, target) || shear_entity(level, target, &stack);
             if *success {
                 hurt_and_break(level, &mut stack, 1);
             }
@@ -644,7 +644,9 @@ fn execute(
             let brushed = !armadillos.is_empty()
                 && crate::level::mob_env::with_mob_env(level, |level, ents, env, cx| {
                     armadillos.into_iter().any(|id| {
-                        crate::mob::fam::brainy::armadillo::dispense_brush(level, ents, env, cx, id)
+                        crate::mob::fam::brainy::armadillo::dispense_brush(
+                            level, ents, env, cx, id, &stack,
+                        )
                     })
                 });
             *success = brushed;
@@ -1146,17 +1148,10 @@ fn shear_beehive(level: &mut Level, pos: BlockPos) -> bool {
 /// `ShearsDispenseItemBehavior.tryShearEntity`: the first non-spectator entity in the block
 /// that loses a lead (`shearOffAllLeashConnections`) or is an alive `Shearable` ready for
 /// shearing gets sheared (sounds in `BLOCKS`), then `SHEAR` at the block.
-fn shear_entity(level: &mut Level, pos: BlockPos) -> bool {
+fn shear_entity(level: &mut Level, pos: BlockPos, tool: &ItemStack) -> bool {
     use crate::mob::Kind;
     use crate::mob::fam::{mount, undead, wildlife};
-    let aabb = Aabb::new(
-        f64::from(pos.x),
-        f64::from(pos.y),
-        f64::from(pos.z),
-        f64::from(pos.x) + 1.0,
-        f64::from(pos.y) + 1.0,
-        f64::from(pos.z) + 1.0,
-    );
+    let aabb = Aabb::of_block(pos);
     let mut candidates: Vec<EntityId> = Vec::new();
     level
         .entities
@@ -1196,10 +1191,12 @@ fn shear_entity(level: &mut Level, pos: BlockPos) -> bool {
                 continue;
             }
             match m.kind {
-                Kind::Sheep => crate::mob::animal::shear_sheep(level, ents, env, cx, id, blocks),
-                Kind::SnowGolem => wildlife::golem::snow_shear(ents, env, id, blocks),
-                Kind::Mooshroom => wildlife::mooshroom::shear(level, ents, env, cx, id, blocks),
-                Kind::Bogged => undead::skeletons::shear(level, ents, env, id, blocks),
+                Kind::Sheep => crate::mob::animal::shear_sheep(level, ents, env, id, blocks, tool),
+                Kind::SnowGolem => wildlife::golem::snow_shear(level, ents, env, id, blocks, tool),
+                Kind::Mooshroom => {
+                    wildlife::mooshroom::shear(level, ents, env, cx, id, blocks, tool);
+                }
+                Kind::Bogged => undead::skeletons::shear(level, ents, env, id, blocks, tool),
                 Kind::CopperGolem => mount::copper_golem::shear(ents, env, id, blocks),
                 _ => undead::cubes::shear(ents, env, id),
             }

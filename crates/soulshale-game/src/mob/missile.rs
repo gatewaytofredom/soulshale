@@ -387,7 +387,7 @@ pub fn eye_height(ents: &Entities, id: EntityId) -> f64 {
         return 0.0;
     };
     if ents.player(id).is_some() {
-        return crate::survival::player::eye_height(e.dims().height);
+        return crate::player::player_eye_height(ents, id);
     }
     ents.mob(id)
         .map_or_else(|| f64::from(e.dims().height * 0.85), crate::mob::eye_height)

@@ -437,40 +437,6 @@ pub fn drop_item(env: &mut Env<'_>, pos: Vec3, stack: crate::item::ItemStack) {
     });
 }
 
-/// The items of a loot table without entity or block conditions (shearing tables).
-pub fn simple_table_loot(
-    level: &crate::level::Level,
-    table: &str,
-    random: &mut LegacyRandom,
-) -> Vec<crate::item::ItemStack> {
-    let mut out = Vec::new();
-    let Some(data) = crate::player::play::game_data() else {
-        return out;
-    };
-    if !data.loot.has_table(table) {
-        return out;
-    }
-    let none = |_: &str| 0;
-    let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
-    let empty = crate::item::ItemStack::default();
-    let ctx = crate::loot::BlockLootContext {
-        state: soulshale_data::block::BlockState::AIR,
-        tool: &empty,
-        enchantment_level: &none,
-        item_in_tag: &in_tag,
-        explosion_radius: None,
-        this_present: false,
-        entity: None,
-        block_entity: None,
-        this_entity: None,
-        origin: None,
-        block_entity_nbt: None,
-        world: None,
-    };
-    data.loot.roll_table(level, table, &ctx, random, &mut out);
-    out
-}
-
 /// `setBaby` with the size and the baby speed bonus of the zombies.
 pub fn set_baby(m: &mut MobData, baby: bool) {
     if m.baby == baby {

@@ -45,20 +45,10 @@ pub const MAX_AIR: i32 = 300;
 const FIRE_IMMUNE_TICKS: i32 = 20;
 /// `Attributes.SAFE_FALL_DISTANCE`.
 const SAFE_FALL_DISTANCE: f64 = 3.0;
-/// Player eye height when standing (`Player.STANDING_EYE_HEIGHT`) and the other poses.
-pub fn eye_height(height: f32) -> f64 {
-    // `EntityDimensions.eyeHeight` of the player's poses: 1.62 standing, 1.27 crouching,
-    // 0.4 swimming/gliding, 0.2 sleeping/dying.
-    let eye: f32 = if height >= 1.8 {
-        1.62
-    } else if height >= 1.5 {
-        1.27
-    } else if height >= 0.6 {
-        0.4
-    } else {
-        0.2
-    };
-    f64::from(eye)
+/// `getEyeHeight()` of the player in `pose` with its `minecraft:scale`.
+fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
+    let scale = crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers);
+    crate::player::eye_height(pose, scale)
 }
 
 /// Entity event ids (`EntityEvent`).
@@ -2782,7 +2772,8 @@ pub fn base_tick_after_portal(
     if alive {
         let pos = entity.as_ref().pos();
         let dims = entity.as_ref().dims();
-        let eye = Vec3::new(pos.x, pos.y + eye_height(dims.height), pos.z);
+        let eye = pos.y + player_eye(entity.as_ref().pose(), player);
+        let eye = Vec3::new(pos.x, eye, pos.z);
         if !spectator && blocks::is_in_wall(env.blocks, env.facts, eye, dims.width) {
             let source = DamageSource::of(env.types.in_wall);
             hurt(entity, player, env, source, 1.0);
@@ -3076,7 +3067,7 @@ pub fn do_tick_end(
 fn update_fluids(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
     let e = entity.as_ref();
     let pos = e.pos();
-    let eye = Vec3::new(pos.x, pos.y + eye_height(e.dims().height), pos.z);
+    let eye = Vec3::new(pos.x, pos.y + player_eye(e.pose(), player), pos.z);
     let contact = blocks::fluid_contact(env.blocks, env.facts, e.aabb(), eye);
     let was_in_water = player.survival.fluids.in_water();
     player.survival.fluids = contact;

@@ -339,7 +339,7 @@ pub fn tick(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
             let p = e.pos();
             let eye = soulshale_base::BlockPos::containing(
                 p.x,
-                p.y + crate::survival::player::eye_height(e.dims().height),
+                p.y + crate::player::player_eye_height(ents, player),
                 p.z,
             );
             !env.blocks
@@ -1305,7 +1305,7 @@ fn shoot_bow(
     // `new Arrow(level, shooter, ..)`: `getEyeY() - 0.1F`.
     let eye = Vec3::new(
         p.x,
-        p.y + crate::survival::player::eye_height(e.dims().height) - f64::from(0.1_f32),
+        p.y + crate::player::player_eye_height(ents, player) - f64::from(0.1_f32),
         p.z,
     );
     // `shootFromRotation`: float angles through the sine table.
