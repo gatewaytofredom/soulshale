@@ -1534,12 +1534,14 @@ impl Chunks {
                 continue;
             }
             last = Some(chunk);
+            if pure {
+                self.holders.stamp_chunk(chunk, accessible_only);
+                continue;
+            }
             if accessible_only && !self.is_accessible(chunk) {
                 continue;
             }
-            if pure {
-                self.holders.stamp_chunk(chunk);
-            } else if let Some(holder) = self.holders.get(&chunk)
+            if let Some(holder) = self.holders.get(&chunk)
                 && holder.is_full()
                 && holder.level <= FULL_LEVEL
             {
@@ -1549,9 +1551,9 @@ impl Chunks {
         }
     }
 
-    /// [`Chunks::note_reads`] of every position in the box from `min` to `max` (inclusive),
-    /// without `accessible_only`: one check per chunk instead of one per position.
-    pub fn note_box_reads(&self, min: BlockPos, max: BlockPos) {
+    /// [`Chunks::note_reads`] of every position in the box from `min` to `max` (inclusive):
+    /// one check per chunk instead of one per position.
+    pub fn note_box_reads(&self, min: BlockPos, max: BlockPos, accessible_only: bool) {
         if min.x > max.x || min.y > max.y || min.z > max.z {
             return;
         }
@@ -1560,8 +1562,13 @@ impl Chunks {
             for cz in min.z >> 4..=max.z >> 4 {
                 let chunk = ChunkPos::new(cx, cz);
                 if pure {
-                    self.holders.stamp_chunk(chunk);
-                } else if let Some(holder) = self.holders.get(&chunk)
+                    self.holders.stamp_chunk(chunk, accessible_only);
+                    continue;
+                }
+                if accessible_only && !self.is_accessible(chunk) {
+                    continue;
+                }
+                if let Some(holder) = self.holders.get(&chunk)
                     && holder.is_full()
                     && holder.level <= FULL_LEVEL
                 {

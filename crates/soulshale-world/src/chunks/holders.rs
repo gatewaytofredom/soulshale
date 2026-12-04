@@ -252,21 +252,22 @@ impl Holders {
         if TRACK { self.tracked } else { self.id }
     }
 
-    /// Stamps `chunk` like a tracked read if it is full at a level up to full: reads that
-    /// are skipped (palette shortcuts) keep their effect. A per-thread memo of the chunks
-    /// stamped in this purge saves the map lookup; a chunk unloaded and loaded again within
-    /// the purge may then miss its stamp.
+    /// Stamps `chunk` like a tracked read if it is full at a level up to full (and accessible
+    /// with `accessible_only`): reads that are skipped (palette shortcuts) keep their effect.
+    /// A per-thread memo of the chunks stamped in this purge saves the map lookup; a chunk
+    /// unloaded and loaded again within the purge may then miss its stamp.
     #[inline]
-    pub(super) fn stamp_chunk(&self, chunk: ChunkPos) {
+    pub(super) fn stamp_chunk(&self, chunk: ChunkPos, accessible_only: bool) {
         let slot = (chunk.x as u32 ^ (chunk.z as u32).wrapping_mul(5)) as usize % STAMPED_LEN;
         if STAMPED.with(|s| s[slot].get()) != (self.tracked, chunk) {
-            self.stamp_chunk_slow(chunk, slot);
+            self.stamp_chunk_slow(chunk, slot, accessible_only);
         }
     }
 
     #[inline(never)]
-    fn stamp_chunk_slow(&self, chunk: ChunkPos, slot: usize) {
+    fn stamp_chunk_slow(&self, chunk: ChunkPos, slot: usize, accessible_only: bool) {
         if let Some(holder) = self.map.get(&chunk)
+            && (holder.accessible || !accessible_only)
             && holder.is_full()
             && holder.level <= FULL_LEVEL
         {

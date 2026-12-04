@@ -525,7 +525,7 @@ pub fn fluid_currents(
     if dry {
         level
             .chunks
-            .note_box_reads(BlockPos::new(x0, y0, z0), BlockPos::new(x1, y1, z1));
+            .note_box_reads(BlockPos::new(x0, y0, z0), BlockPos::new(x1, y1, z1), false);
         return (contact, currents);
     }
     let (eye_x, eye_z) = (floor(eye.x), floor(eye.z));

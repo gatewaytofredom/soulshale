@@ -287,9 +287,8 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
     let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
         crate::survival::blocks::inside_portals(&LevelBlocks(level), swept)
     } else {
-        level
-            .chunks
-            .note_reads(crate::survival::blocks::portal_cells(swept), true);
+        let (min, max) = crate::survival::blocks::portal_cells(swept);
+        level.chunks.note_box_reads(min, max, true);
         crate::survival::blocks::InsidePortals::default()
     };
     for (kind, pos) in [
@@ -332,9 +331,8 @@ pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb
     let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
         crate::survival::blocks::inside_portals(&LevelBlocks(level), swept)
     } else {
-        level
-            .chunks
-            .note_reads(crate::survival::blocks::portal_cells(swept), true);
+        let (min, max) = crate::survival::blocks::portal_cells(swept);
+        level.chunks.note_box_reads(min, max, true);
         crate::survival::blocks::InsidePortals::default()
     };
     for (kind, pos) in [
