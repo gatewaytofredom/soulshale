@@ -1,4 +1,4 @@
-//! The batch block functions of plugin ABI 1.26: whole sections of a chunk read and written
+//! Batch block functions for plugins: whole sections of a chunk read and written
 //! as palette and indices (world editors), with biomes and block entities.
 
 use std::cell::RefCell;
@@ -13,7 +13,8 @@ use soulshale_chunk::SectionBlocks;
 use soulshale_data::block::BlockState;
 use soulshale_game::level::{Level, update};
 use soulshale_nbt::Tag;
-use soulshale_plugin_host::{ChunkRead, ChunkWrite, WorldTask};
+use soulshale_plugin_host::WorldTask;
+use soulshale_plugin_host::v2::chunks::{ChunkRead, ChunkWrite};
 
 use super::PluginWorld;
 use crate::global::Global;
@@ -305,7 +306,7 @@ pub(super) fn write_chunk(w: &mut PluginWorld<'_>, write: &ChunkWrite<'_>) -> Re
         if x >> 4 != pos.x || z >> 4 != pos.z {
             continue;
         }
-        match super::world_api::merge_block_entity_nbt(w, [x, y, z], nbt) {
+        match super::block_spawn::merge_block_entity_nbt(w, [x, y, z], nbt) {
             Ok(()) | Err(status::NOT_FOUND) => {}
             Err(s) => return Err(s),
         }

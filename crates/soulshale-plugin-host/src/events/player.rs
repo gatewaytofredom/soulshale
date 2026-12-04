@@ -7,8 +7,8 @@ use soulshale_abi::{self as abi};
 
 use super::bus::{self, Both, record};
 use super::{InteractTarget, LoginOutcome, PlayerDeath, TextSlot, block_pos, id, kinds, uuid};
+use crate::PluginHost;
 use crate::v2::events::convert::Conv;
-use crate::{PluginHost, WorldAccess};
 
 impl PluginHost {
     /// A player logs in after the server's checks: `reason` is one of
@@ -80,7 +80,7 @@ impl PluginHost {
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn player_death(
         &self,
-        access: Option<&mut dyn WorldAccess>,
+        access: Option<&mut dyn crate::v2::World>,
         world: u32,
         player: u128,
         damage_type: &str,
@@ -145,7 +145,7 @@ impl PluginHost {
     /// A mob died; `access` is its world as far as the hook site lends it.
     pub fn entity_death(
         &self,
-        access: Option<&mut dyn WorldAccess>,
+        access: Option<&mut dyn crate::v2::World>,
         world: u32,
         entity: u128,
         entity_type: &str,
@@ -197,7 +197,7 @@ impl PluginHost {
     pub fn player_world(
         &self,
         respawn: bool,
-        world: &mut dyn WorldAccess,
+        world: &mut dyn crate::v2::World,
         player: u128,
         from: u32,
         pos: [f64; 3],
@@ -210,7 +210,7 @@ impl PluginHost {
         if !self.wants(kind) {
             return;
         }
-        let index = world.id();
+        let index = world.handle().index;
         let kind2 = kinds::to_v2(kind).unwrap_or_default();
         let [x, y, z] = pos;
         self.inner.fire_kind(
@@ -300,7 +300,7 @@ impl PluginHost {
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn player_interact(
         &self,
-        access: Option<&mut dyn WorldAccess>,
+        access: Option<&mut dyn crate::v2::World>,
         world: u32,
         player: u128,
         action: u32,

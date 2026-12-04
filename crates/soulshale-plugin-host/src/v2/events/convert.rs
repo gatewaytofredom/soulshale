@@ -12,12 +12,12 @@ use soulshale_abi::v2::{
 use soulshale_nbt::Tag;
 
 use crate::v2::{BlocksGlobal, Caller, ItemsGlobal, Result, WorldsGlobal, keys};
-use crate::{Inner, Plugin, ServerAccess};
+use crate::{Inner, Plugin};
 
 /// Converts values for the ABI 2 records of one dispatch, on behalf of the first listening
 /// ABI 2 plugin.
 pub(crate) struct Conv {
-    server: Option<Arc<dyn ServerAccess>>,
+    server: Option<Arc<dyn crate::ServerHost>>,
     plugin: Option<Arc<Plugin>>,
     here: Option<WorldHandle>,
     worlds: Option<Vec<WorldHandle>>,
@@ -41,7 +41,7 @@ impl Conv {
         f: impl FnOnce(&dyn crate::v2::Server, &Caller<'_>) -> Result<R>,
     ) -> Option<R> {
         let (server, plugin) = (self.server.as_ref()?, self.plugin.as_ref()?);
-        f(server.v2(), &Caller { plugin }).ok()
+        f(server.api(), &Caller::new(plugin)).ok()
     }
 
     /// The key of a name; [`key::NONE`] for none.
@@ -184,7 +184,7 @@ impl Drop for Conv {
 }
 
 struct ItemsData {
-    server: Option<Arc<dyn ServerAccess>>,
+    server: Option<Arc<dyn crate::ServerHost>>,
     plugin: Option<Arc<Plugin>>,
     value: Option<String>,
 }
@@ -219,12 +219,12 @@ unsafe extern "C" fn set_items(state: *mut c_void, items: Items<ItemStack>) {
         let (Some(server), Some(plugin)) = (data.server.as_ref(), data.plugin.as_ref()) else {
             return;
         };
-        let caller = Caller { plugin };
+        let caller = Caller::new(plugin);
         // SAFETY: the plugin passes `len` stacks valid for the call.
         let stacks = unsafe { crate::v2::generate::items_arg(items) };
         let mut list = String::from("[");
         for &stack in stacks {
-            let Ok(snbt) = ItemsGlobal::to_snbt(server.v2(), &caller, stack) else {
+            let Ok(snbt) = ItemsGlobal::to_snbt(server.api(), &caller, stack) else {
                 return;
             };
             if list.len() > 1 {

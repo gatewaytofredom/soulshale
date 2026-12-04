@@ -20,7 +20,7 @@ use soulshale_abi::{self as abi, Status, status, v2};
 
 use crate::api::CallCtx;
 use crate::v2::{Error, Subject};
-use crate::{GlobalWorlds, Inner, Plugin, SendPtr, WorldAccess};
+use crate::{GlobalWorlds, Inner, Plugin, SendPtr};
 
 /// A stop-the-world task slower than this is logged as a warning.
 const SLOW_EXCLUSIVE: Duration = Duration::from_millis(50);
@@ -147,7 +147,7 @@ impl Request {
 /// The queue of a world, refused when the server knows no such world.
 fn world_queue(inner: &Inner, world: u32) -> Result<Queue, Status> {
     if let Some(server) = inner.server()
-        && server.world_name(world).is_none()
+        && server.current_handle(world).is_none()
     {
         return Err(status::NOT_FOUND);
     }
@@ -396,13 +396,11 @@ impl Tasks {
         }
     }
 
-    pub(crate) fn run_world(&self, inner: &Inner, world: &mut dyn WorldAccess, tick: u64) {
-        let id = world.v2().handle().index;
+    pub(crate) fn run_world(&self, inner: &Inner, world: &mut dyn crate::v2::World, tick: u64) {
+        let id = world.handle().index;
         for task in self.take_due(Queue::World(id), tick) {
             if let Some(entity) = task.entity
-                && !world
-                    .v2()
-                    .owns(&Subject::Entity(abi::Uuid::from_u128(entity)))
+                && !world.owns(&Subject::Entity(abi::Uuid::from_u128(entity)))
             {
                 // The entity left this world: a player continues on its new world, anything
                 // else ends.
@@ -481,7 +479,7 @@ fn run_with(
     inner: &Inner,
     task: &Task,
     f: abi::TaskFn,
-    world: Option<&mut dyn WorldAccess>,
+    world: Option<&mut dyn crate::v2::World>,
 ) -> Status {
     let Some(plugin) = inner.plugin(task.plugin) else {
         return status::NOT_FOUND;
@@ -521,7 +519,7 @@ pub(crate) fn current(ctx: &mut CallCtx<'_, '_>) -> v2::Owner {
     if let Some(world) = ctx.world.as_deref_mut() {
         return v2::Owner {
             kind: v2::owner::WORLD,
-            world: world.v2().handle(),
+            world: world.handle(),
             ..none
         };
     }

@@ -550,7 +550,7 @@ pub(super) fn set_advancement(
 ) -> Result<()> {
     let set = w.1.systems.advancements();
     let index = set
-        .index(&super::world_api::qualified(advancement))
+        .index(&super::player_props::qualified(advancement))
         .ok_or_else(|| Error::invalid("unknown advancement"))?;
     let criterion = if criterion.is_empty() {
         None
@@ -562,7 +562,7 @@ pub(super) fn set_advancement(
         )
     };
     let action = if grant { Grant::Grant } else { Grant::Revoke };
-    let mut env = super::world_api::env(w);
+    let mut env = super::player_props::env(w);
     let id = env
         .level
         .entities
@@ -587,7 +587,7 @@ pub(super) fn advancement_done(
     let index = p
         .advancements
         .advancements()
-        .index(&super::world_api::qualified(advancement))
+        .index(&super::player_props::qualified(advancement))
         .ok_or_else(|| Error::invalid("unknown advancement"))?;
     Ok(p.advancements.is_done(index))
 }

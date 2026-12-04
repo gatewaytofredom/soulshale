@@ -6,7 +6,7 @@ use soulshale_abi::{self as abi, Status, status};
 
 use super::{arg, block_box, ctx, on_world, str, str_checked, write, write_sink, write_str};
 use crate::v2::{self, Caller, Error};
-use crate::{Inner, Plugin, WorldAccess};
+use crate::{Inner, Plugin};
 
 /// The v1 status of an ABI 2 error: codes ABI 1 lacks become the one it used for them.
 pub(crate) fn v1_status(e: &Error) -> Status {
@@ -39,7 +39,7 @@ pub(crate) fn on_server(
     super::with(
         id,
         |inner: &std::sync::Arc<Inner>, plugin: &std::sync::Arc<Plugin>| match inner.server() {
-            Some(server) => f(server.v2(), &Caller::new(plugin)),
+            Some(server) => f(server.api(), &Caller::new(plugin)),
             None => status::WRONG_PHASE,
         },
     )
@@ -67,7 +67,7 @@ pub(crate) fn current(raw: *mut abi::Context, index: u32) -> abi::v2::WorldHandl
         .and_then(|ctx| crate::Inner::resolve(ctx.plugin.abi_id))
         .and_then(|(inner, _)| inner.server().cloned());
     match server {
-        Some(server) => v2::world_handle(server.v2(), index),
+        Some(server) => v2::world_handle(server.api(), index),
         None => abi::v2::WorldHandle {
             index,
             generation: 0,
@@ -79,10 +79,10 @@ pub(crate) fn current(raw: *mut abi::Context, index: u32) -> abi::v2::WorldHandl
 pub(crate) fn on_v2_world(
     raw: *mut abi::Context,
     world: u32,
-    f: impl FnOnce(&mut dyn v2::World, abi::v2::WorldHandle) -> Status,
+    f: impl FnOnce(&mut dyn crate::v2::World, abi::v2::WorldHandle) -> Status,
 ) -> Status {
-    on_world(raw, world, |w: &mut dyn WorldAccess| {
-        let w = w.v2();
+    on_world(raw, world, |w: &mut dyn crate::v2::World| {
+        let w = w;
         let handle = w.handle();
         f(w, handle)
     })

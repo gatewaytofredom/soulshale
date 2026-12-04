@@ -169,9 +169,16 @@ impl Inner {
         let tx = transactions
             .open(plugin.local, player)
             .ok_or_else(|| Error::new(status::WRONG_PHASE, "no open transactions here"))?;
-        if !server.send_packet(player, Transactions::body(tx), false) {
+        let sent = <dyn crate::v2::Server as NetworkGlobal>::send(
+            server.api(),
+            &crate::v2::Caller::new(plugin),
+            Uuid::from_u128(player),
+            &Transactions::body(tx),
+            0,
+        );
+        if let Err(e) = sent {
             transactions.cancel(player, tx);
-            return Err(Error::not_found("the player is not online"));
+            return Err(e);
         }
         Ok(tx)
     }

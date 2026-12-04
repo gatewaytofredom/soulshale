@@ -7,7 +7,7 @@ use soulshale_plugin_host::v2::{
     Caller, ChunksGlobal, ChunksRead, ChunksWrite, Error, Result, chunks as host_chunks,
 };
 
-use super::{LevelView, PluginWorld, Services, batch_api, world16_api};
+use super::{LevelView, PluginWorld, Services, chunk_batch, chunk_state};
 
 /// Whether chunk coordinates are inside the world's coordinate limits.
 fn valid_chunk(x: i32, z: i32) -> Result<()> {
@@ -32,12 +32,12 @@ macro_rules! chunks_read {
     ($ty:ty) => {
         impl ChunksRead for $ty {
             fn state(&self, _world: WorldHandle, x: i32, z: i32) -> Result<u32> {
-                Ok(world16_api::chunk_state(self, x, z)?)
+                Ok(chunk_state::chunk_state(self, x, z)?)
             }
 
             fn capture(&self, _world: WorldHandle, x: i32, z: i32) -> Result<u64> {
                 valid_chunk(x, z)?;
-                host_chunks::add_capture(world16_api::chunk_capture(self, x, z)?)
+                host_chunks::add_capture(chunk_state::chunk_capture(self, x, z)?)
             }
         }
     };
@@ -63,7 +63,7 @@ impl ChunksWrite for PluginWorld<'_> {
         loaded: bool,
     ) -> Result<()> {
         valid_chunk(x, z)?;
-        Ok(world16_api::force_load(self, x, z, loaded)?)
+        Ok(chunk_state::force_load(self, x, z, loaded)?)
     }
 
     fn set_ticket(&mut self, _world: WorldHandle, x: i32, z: i32, held: bool) -> Result<()> {
@@ -71,17 +71,19 @@ impl ChunksWrite for PluginWorld<'_> {
         // The ticket is the calling plugin's: the one whose callback runs on this thread.
         let plugin = soulshale_plugin_host::crash::current_plugin()
             .ok_or_else(|| Error::new(status::WRONG_PHASE, "no plugin call"))?;
-        Ok(world16_api::chunk_ticket(self, &plugin, x, z, held)?)
+        Ok(chunk_state::chunk_ticket(self, &plugin, x, z, held)?)
     }
 
     fn read(&mut self, _world: WorldHandle, data: &mut ChunkData) -> Result<()> {
         // SAFETY: the record comes from the plugin's call, its pointers valid for it.
-        unsafe { host_chunks::read_batch(data, |read| Ok(batch_api::read_chunk(self, read)?)) }
+        unsafe { host_chunks::read_batch(data, |read| Ok(chunk_batch::read_chunk(self, read)?)) }
     }
 
     fn write(&mut self, _world: WorldHandle, data: &mut ChunkData) -> Result<()> {
         // SAFETY: as in `read`.
-        unsafe { host_chunks::write_batch(data, |write| Ok(batch_api::write_chunk(self, write)?)) }
+        unsafe {
+            host_chunks::write_batch(data, |write| Ok(chunk_batch::write_chunk(self, write)?))
+        }
     }
 }
 

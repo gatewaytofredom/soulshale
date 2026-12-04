@@ -139,28 +139,35 @@ impl From<Status> for Error {
 /// The result of a host function.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// The plugin that calls a `[global]` function.
+/// Who calls a `[global]` function: a plugin, or the server itself.
 #[derive(Clone, Copy, Debug)]
 pub struct Caller<'a> {
-    plugin: &'a Plugin,
+    plugin: Option<&'a Plugin>,
 }
 
 impl<'a> Caller<'a> {
     /// The caller `plugin`.
     pub(crate) fn new(plugin: &'a Plugin) -> Self {
-        Caller { plugin }
+        Caller {
+            plugin: Some(plugin),
+        }
+    }
+}
+
+impl Caller<'static> {
+    /// The server itself (its own calls, tests): its id is [`Caller::SERVER`].
+    pub const fn server() -> Self {
+        Caller { plugin: None }
     }
 }
 
 impl Caller<'_> {
-    /// The plugin's id (its name in `plugin.toml`).
-    pub fn id(&self) -> &str {
-        self.plugin.id()
-    }
+    /// The id of [`Caller::server`].
+    pub const SERVER: &'static str = "soulshale";
 
-    /// The plugin's data folder.
-    pub fn data_dir(&self) -> &std::path::Path {
-        &self.plugin.data_dir
+    /// The plugin's id (its name in `plugin.toml`), [`Caller::SERVER`] for the server.
+    pub fn id(&self) -> &str {
+        self.plugin.map_or(Self::SERVER, |p| p.id())
     }
 }
 
@@ -273,7 +280,7 @@ pub(crate) fn global(
 ) -> Result<()> {
     let (inner, plugin) = resolve(id)?;
     let server = inner.server().ok_or_else(Error::wrong_phase)?;
-    f(server.v2(), &Caller { plugin: &plugin })
+    f(server.api(), &Caller::new(&plugin))
 }
 
 /// Runs a `[host]` function.
@@ -329,7 +336,7 @@ pub(crate) fn on_owner<R>(
     f: impl FnOnce(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
     if let Some(world) = ctx.world.as_deref_mut() {
-        let world = world.v2();
+        let world = world;
         return if world.owns(subject) {
             f(world)
         } else {
@@ -346,7 +353,7 @@ pub(crate) fn on_owner<R>(
     let mut f = Some(f);
     let mut result = Err(Error::not_found("the world is not loaded"));
     worlds.with_world(index, &mut |world| {
-        let world = world.v2();
+        let world = world;
         if let Some(f) = f.take() {
             result = if world.owns(subject) {
                 f(world)

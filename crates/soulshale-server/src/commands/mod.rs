@@ -61,7 +61,7 @@ pub(crate) use blocks_cmd::{fill_biome_box, resend_biomes};
 pub(crate) use data::{apply_entity_nbt, entity_nbt};
 pub(crate) use data_cmd::merge_compound;
 pub(crate) use entities_cmd::{dismount, kill_any, mount, mount_refusal};
-pub(crate) use exec::{find_player, permission_event};
+pub(crate) use exec::permission_event;
 pub(crate) use execute::summon_for;
 pub(crate) use operator::handle as handle_admin;
 pub(crate) use particle::particle;

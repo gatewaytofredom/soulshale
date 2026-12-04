@@ -16,7 +16,7 @@ use soulshale_abi::v2::commands as v2;
 
 use crate::api::{CallCtx, str_checked};
 use crate::v2::Error;
-use crate::{Inner, Plugin, PluginHost, SendPtr, WorldAccess};
+use crate::{Inner, Plugin, PluginHost, SendPtr};
 
 /// Prefix of the suggestion provider names of plugin arguments.
 pub const SUGGEST_PREFIX: &str = "soulshale-plugin:";
@@ -476,7 +476,7 @@ impl PluginHost {
         sender: &Sender,
         line: &str,
         args: &[Arg],
-        world: Option<&mut dyn WorldAccess>,
+        world: Option<&mut dyn crate::v2::World>,
     ) -> Option<i32> {
         let (tree_index, number) = (command >> 16, command & 0xffff);
         // Copied out: no lock is held while the plugin runs (it may register commands, and
@@ -704,7 +704,7 @@ fn encode_sender_v2(inner: &Inner, sender: &Sender) -> v2::Sender {
         kind: v1.kind,
         entity: v1.player,
         world: match (sender.world, inner.server()) {
-            (Some(index), Some(server)) => crate::v2::world_handle(server.v2(), index),
+            (Some(index), Some(server)) => crate::v2::world_handle(server.api(), index),
             _ => abi::v2::WorldHandle::NONE,
         },
         pos: v1.pos,

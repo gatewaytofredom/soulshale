@@ -10,7 +10,7 @@ use soulshale_plugin_host::v2::{
 };
 
 use super::{
-    LevelView, PluginWorld, ReadWorld, Services, parse_state, state_text, world_api, world16_api,
+    LevelView, PluginWorld, ReadWorld, Services, biomes_light, block_spawn, parse_state, state_text,
 };
 
 /// The longest SNBT text a plugin passes.
@@ -117,16 +117,16 @@ fn get_box(w: &impl ReadWorld, area: BlockBox, out: &mut [BlockState]) -> Result
 }
 
 fn entity_nbt(w: &impl ReadWorld, pos: BlockPos) -> Result<String> {
-    let nbt = world_api::block_entity_nbt(w, [pos.x, pos.y, pos.z])?;
+    let nbt = block_spawn::block_entity_nbt(w, [pos.x, pos.y, pos.z])?;
     Ok(soulshale_nbt::snbt::to_string(&Tag::Compound(nbt)))
 }
 
 fn biome(w: &impl ReadWorld, pos: BlockPos) -> Result<Key> {
-    keys::intern(&world16_api::biome(w, [pos.x, pos.y, pos.z])?)
+    keys::intern(&biomes_light::biome(w, [pos.x, pos.y, pos.z])?)
 }
 
 fn light(w: &impl ReadWorld, pos: BlockPos) -> Result<Light> {
-    let (sky, block) = world16_api::light(w, [pos.x, pos.y, pos.z])?;
+    let (sky, block) = biomes_light::light(w, [pos.x, pos.y, pos.z])?;
     Ok(Light { sky, block })
 }
 
@@ -215,7 +215,7 @@ impl BlocksWrite for PluginWorld<'_> {
 
     fn merge_entity_nbt(&mut self, _world: WorldHandle, pos: BlockPos, text: &str) -> Result<()> {
         let nbt = snbt(text)?;
-        Ok(world_api::merge_block_entity_nbt(
+        Ok(block_spawn::merge_block_entity_nbt(
             self,
             [pos.x, pos.y, pos.z],
             &nbt,
@@ -224,7 +224,7 @@ impl BlocksWrite for PluginWorld<'_> {
 
     fn set_biome(&mut self, _world: WorldHandle, area: BlockBox, biome: Key) -> Result<()> {
         let (area, _) = checked_box(area)?;
-        Ok(world16_api::set_biome(self, area, keys::require(biome)?)?)
+        Ok(biomes_light::set_biome(self, area, keys::require(biome)?)?)
     }
 }
 

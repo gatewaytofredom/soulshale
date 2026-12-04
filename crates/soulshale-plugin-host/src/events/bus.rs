@@ -17,7 +17,7 @@ use soulshale_abi::{self as abi, Status, status};
 
 use crate::api::CallCtx;
 use crate::v2::events::convert::Conv;
-use crate::{Inner, Plugin, SendPtr, WorldAccess};
+use crate::{Inner, Plugin, SendPtr};
 
 /// Built-in event kinds of ABI 1 (and plugin events of ABI 1 from 192 on).
 const MASK_BITS: u32 = 256;
@@ -458,7 +458,7 @@ impl Inner {
         &self,
         slot: Slot,
         kind: u32,
-        mut world: Option<&mut dyn WorldAccess>,
+        mut world: Option<&mut dyn crate::v2::World>,
         except: Option<u32>,
         cancelled: bool,
         event: &mut dyn Fire,
@@ -467,7 +467,7 @@ impl Inner {
         let Some(list) = self.events.list(slot) else {
             return cancelled;
         };
-        let here = world.as_deref_mut().map(|w| w.v2().handle());
+        let here = world.as_deref_mut().map(|w| w.handle());
         let mut conv: Option<Conv> = None;
         let mut start = 0;
         while let Some(first) = list.get(start) {
@@ -497,7 +497,7 @@ impl Inner {
         &self,
         kind: u32,
         subscriber: &Subscriber,
-        world: &mut Option<&mut dyn WorldAccess>,
+        world: &mut Option<&mut dyn crate::v2::World>,
         header: *mut abi::EventHeader,
     ) {
         let Some(plugin) = self.plugin(subscriber.plugin) else {

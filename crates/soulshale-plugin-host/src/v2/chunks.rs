@@ -45,7 +45,7 @@ fn queued(
         world.index,
         move |w| {
             let data = data;
-            let w = w.v2();
+            let w = w;
             if !w.owns(&crate::v2::Subject::World(world)) {
                 return Err(crate::v2::Error::not_found("the world handle is stale"));
             }
@@ -108,19 +108,19 @@ unsafe fn exact<'a, T>(
     }
 }
 
-/// `chunks.read`: turns a plugin's record into a [`crate::ChunkRead`], lets `read` fill it and
+/// `chunks.read`: turns a plugin's record into a [`ChunkRead`], lets `read` fill it and
 /// writes back the palette lengths and the block entities.
 ///
 /// # Safety
 /// `data` comes from a plugin call: its pointers are valid for the call.
 pub unsafe fn read_batch(
     data: &mut ChunkData,
-    read: impl FnOnce(&mut crate::ChunkRead<'_>) -> crate::v2::Result<()>,
+    read: impl FnOnce(&mut ChunkRead<'_>) -> crate::v2::Result<()>,
 ) -> crate::v2::Result<()> {
     use crate::v2::Error;
     // SAFETY: guaranteed by the caller.
     let sections = unsafe { sections(data) }?;
-    let mut batch = crate::ChunkRead {
+    let mut batch = ChunkRead {
         x: data.x,
         z: data.z,
         load: data.flags & batch_flag::LOAD != 0,
@@ -143,7 +143,7 @@ pub unsafe fn read_batch(
                 "a read needs room for 4096 palette entries and 4096 indices",
             ));
         };
-        batch.sections.push(crate::SectionRead {
+        batch.sections.push(SectionRead {
             y: section.y,
             palette,
             palette_len: 0,
@@ -176,19 +176,19 @@ pub unsafe fn read_batch(
     crate::v2::generate::Deliver::deliver(out, data.block_entities_out)
 }
 
-/// `chunks.write`: turns a plugin's record into a [`crate::ChunkWrite`], lets `write` apply it
+/// `chunks.write`: turns a plugin's record into a [`ChunkWrite`], lets `write` apply it
 /// and writes back the number of changed blocks.
 ///
 /// # Safety
 /// As [`read_batch`].
 pub unsafe fn write_batch(
     data: &mut ChunkData,
-    write: impl FnOnce(&crate::ChunkWrite<'_>) -> crate::v2::Result<u32>,
+    write: impl FnOnce(&ChunkWrite<'_>) -> crate::v2::Result<u32>,
 ) -> crate::v2::Result<()> {
     use crate::v2::Error;
     // SAFETY: guaranteed by the caller.
     let sections = unsafe { sections(data) }?;
-    let mut batch = crate::ChunkWrite {
+    let mut batch = ChunkWrite {
         x: data.x,
         z: data.z,
         load: data.flags & batch_flag::LOAD != 0,
@@ -213,7 +213,7 @@ pub unsafe fn write_batch(
         {
             return Err(Error::invalid("an index is outside the palette"));
         }
-        batch.sections.push(crate::SectionWrite {
+        batch.sections.push(SectionWrite {
             y: section.y,
             palette,
             indices: indices.map(|i| &*i),
@@ -259,13 +259,10 @@ const MAX_CAPTURES: usize = 1 << 16;
 static CAPTURES: std::sync::Mutex<Option<Captures>> = std::sync::Mutex::new(None);
 
 /// The open captures and the last handle given out.
-type Captures = (
-    u64,
-    std::collections::HashMap<u64, Box<dyn crate::ChunkCaptured>>,
-);
+type Captures = (u64, std::collections::HashMap<u64, Box<dyn ChunkCaptured>>);
 
 /// Keeps a capture for its completion; its handle.
-pub fn add_capture(capture: Box<dyn crate::ChunkCaptured>) -> crate::v2::Result<u64> {
+pub fn add_capture(capture: Box<dyn ChunkCaptured>) -> crate::v2::Result<u64> {
     let mut captures = CAPTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -282,10 +279,79 @@ pub fn add_capture(capture: Box<dyn crate::ChunkCaptured>) -> crate::v2::Result<
 }
 
 /// Takes a capture by its handle.
-pub fn take_capture(handle: u64) -> Option<Box<dyn crate::ChunkCaptured>> {
+pub fn take_capture(handle: u64) -> Option<Box<dyn ChunkCaptured>> {
     CAPTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_mut()
         .and_then(|(_, map)| map.remove(&handle))
+}
+
+/// One section of a batch read ([`ChunksWrite::read`]), filled by the world.
+#[derive(Debug)]
+pub struct SectionRead<'a> {
+    /// Section Y.
+    pub y: i32,
+    /// Room for 4096 block state ids; the first `palette_len` are written.
+    pub palette: &'a mut [u32],
+    /// Entries of `palette` written.
+    pub palette_len: u32,
+    /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x`.
+    pub indices: &'a mut [u16],
+    /// 64 biome ids at `(y * 4 + z) * 4 + x`, when wanted.
+    pub biomes: Option<&'a mut [u32]>,
+}
+
+/// A batch read of one chunk ([`soulshale_abi::ChunkData`]).
+#[derive(Debug)]
+pub struct ChunkRead<'a> {
+    /// Chunk X.
+    pub x: i32,
+    /// Chunk Z.
+    pub z: i32,
+    /// Load the chunk first when it is not loaded ([`soulshale_abi::batch_flag::LOAD`]).
+    pub load: bool,
+    /// The sections to read.
+    pub sections: Vec<SectionRead<'a>>,
+    /// The chunk's block entities (`/data get block`), when wanted (`Some`, filled by the world).
+    pub block_entities: Option<Vec<soulshale_nbt::Compound>>,
+}
+
+/// One section of a batch write ([`ChunksWrite::write`]); checked by the host: indices
+/// are inside the palette.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionWrite<'a> {
+    /// Section Y.
+    pub y: i32,
+    /// Block state ids; [`soulshale_abi::limits::NO_BLOCK`] keeps the block.
+    pub palette: &'a [u32],
+    /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x`; `None` writes no blocks.
+    pub indices: Option<&'a [u16]>,
+    /// 64 biome ids at `(y * 4 + z) * 4 + x` ([`soulshale_abi::limits::NO_BLOCK`] keeps one).
+    pub biomes: Option<&'a [u32]>,
+}
+
+/// A batch write of one chunk ([`soulshale_abi::ChunkData`]).
+#[derive(Debug)]
+pub struct ChunkWrite<'a> {
+    /// Chunk X.
+    pub x: i32,
+    /// Chunk Z.
+    pub z: i32,
+    /// Load the chunk first when it is not loaded ([`soulshale_abi::batch_flag::LOAD`]).
+    pub load: bool,
+    /// Vanilla's updates for every changed block ([`soulshale_abi::batch_flag::UPDATE`]).
+    pub update: bool,
+    /// The sections to write.
+    pub sections: Vec<SectionWrite<'a>>,
+    /// Block entity data to merge after the blocks, with absolute `x`, `y`, `z`.
+    pub block_entities: Vec<soulshale_nbt::Compound>,
+}
+
+/// A chunk captured on its world's owner ([`ChunksRead::capture`]), completed on another
+/// thread.
+pub trait ChunkCaptured: Send {
+    /// The chunk as Vanilla's chunk NBT (a named root with an empty name, uncompressed);
+    /// `None` for a chunk that was never saved. May wait for storage.
+    fn nbt(self: Box<Self>) -> Result<Option<Vec<u8>>, soulshale_abi::Status>;
 }

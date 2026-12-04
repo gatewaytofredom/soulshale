@@ -27,7 +27,7 @@ pub(crate) unsafe extern "C" fn npc_spawn(
         else {
             return status::INVALID_ARGUMENT;
         };
-        let handle = v2::Owned::handle(w.v2());
+        let handle = v2::Owned::handle(w);
         let npc = abi::v2::ai::NpcSpec {
             size: v2::table_size::<abi::v2::ai::NpcSpec>(),
             kind,
@@ -39,7 +39,7 @@ pub(crate) unsafe extern "C" fn npc_spawn(
             properties: spec.properties,
             flags: spec.flags,
         };
-        match v2::AiWrite::spawn_npc(w.v2(), handle, &npc) {
+        match v2::AiWrite::spawn_npc(w, handle, &npc) {
             Ok(_) if out.is_null() => status::OK,
             Ok(uuid) => write(out, uuid),
             Err(e) => e.code,
@@ -59,10 +59,9 @@ pub(crate) unsafe extern "C" fn npc_set_profile(
         let (Ok(name), Ok(props)) = (super::arg(name), super::arg(props)) else {
             return status::INVALID_ARGUMENT;
         };
-        v2_status(
-            v2::AiWrite::set_npc_profile(w.v2(), npc, name, props),
-            |()| status::OK,
-        )
+        v2_status(v2::AiWrite::set_npc_profile(w, npc, name, props), |()| {
+            status::OK
+        })
     })
 }
 
@@ -75,9 +74,7 @@ pub(crate) unsafe extern "C" fn mob_move_to(
     speed: f64,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::AiWrite::move_to(w.v2(), mob, to, speed), |()| {
-            status::OK
-        })
+        v2_status(v2::AiWrite::move_to(w, mob, to, speed), |()| status::OK)
     })
 }
 
@@ -89,11 +86,9 @@ pub(crate) unsafe extern "C" fn entity_attack(
     target: abi::Uuid,
     out: *mut u32,
 ) -> Status {
-    on_world(raw, world, |w| {
-        match v2::AiWrite::attack(w.v2(), mob, target) {
-            Ok(_) if out.is_null() => status::OK,
-            Ok(hit) => write(out, u32::from(hit)),
-            Err(e) => e.code,
-        }
+    on_world(raw, world, |w| match v2::AiWrite::attack(w, mob, target) {
+        Ok(_) if out.is_null() => status::OK,
+        Ok(hit) => write(out, u32::from(hit)),
+        Err(e) => e.code,
     })
 }

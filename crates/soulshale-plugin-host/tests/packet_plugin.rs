@@ -9,9 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use soulshale_plugin_host::{
-    BlockBox, PluginHost, Sender, ServerAccess, SetMode, Settings, Text, WorldAccess, loader,
-};
+use soulshale_plugin_host::{PluginHost, Sender, ServerHost, Settings, loader};
 use soulshale_protocol::frame::encode_body;
 use soulshale_protocol::packets::play::clientbound::{
     KeepAlive, SetPlayerTeam, SystemChat, TeamAction, TeamParameters,
@@ -33,106 +31,31 @@ struct FakeServer {
     received: Mutex<Vec<(u128, Vec<u8>, bool)>>,
 }
 
-impl ServerAccess for FakeServer {
-    fn v2(&self) -> &dyn soulshale_plugin_host::v2::Server {
-        self
-    }
-
-    fn online_players(&self) -> Vec<u128> {
-        vec![ALEX, STEVE]
-    }
-    fn player_name(&self, player: u128) -> Option<String> {
-        match player {
-            ALEX => Some("Alex".to_owned()),
-            STEVE => Some("Steve".to_owned()),
-            _ => None,
-        }
-    }
+impl ServerHost for FakeServer {
     fn player_world(&self, _: u128) -> Option<u32> {
         Some(0)
     }
-    fn send_message(&self, _: u128, text: Text<'_>) -> bool {
-        let (Text::Plain(s) | Text::Json(s)) = text;
-        self.messages.lock().unwrap().push(s.to_owned());
-        true
-    }
-    fn kick(&self, _: u128, _: Text<'_>) -> bool {
-        true
-    }
-    fn set_tab_list(&self, _: u128, _: Text<'_>, _: Text<'_>) -> bool {
-        true
-    }
-    fn broadcast(&self, _: Text<'_>) {}
+
     fn is_operator(&self, _: u128) -> bool {
         false
     }
-    fn world_name(&self, _: u32) -> Option<String> {
-        Some("minecraft:overworld".to_owned())
-    }
-    fn block_state_id(&self, _: &str) -> Option<u32> {
-        None
-    }
-    fn block_state_name(&self, _: u32) -> Option<String> {
-        None
-    }
-    fn rule(&self, _: &str) -> Option<String> {
-        None
-    }
-    fn run_command(&self, _: &str) {}
+
     fn spawn_background(&self, job: Box<dyn FnOnce() + Send>) {
         job();
     }
+
     fn shutdown(&self, reason: &str) {
         panic!("unexpected shutdown: {reason}");
     }
-    fn send_packet(&self, player: u128, body: Vec<u8>, skip_listeners: bool) -> bool {
-        self.packets
-            .lock()
-            .unwrap()
-            .push((player, body, skip_listeners));
-        true
+
+    fn run_on_world(&self, _: u32, _: soulshale_plugin_host::WorldTask) -> bool {
+        false
     }
-    fn receive_packet(&self, player: u128, body: Vec<u8>, skip_listeners: bool) -> Result<(), i32> {
-        self.received
-            .lock()
-            .unwrap()
-            .push((player, body, skip_listeners));
-        Ok(())
-    }
+
+    fn plugin_disabled(&self, _: &str) {}
 }
 
 struct FakeWorld;
-
-impl WorldAccess for FakeWorld {
-    fn v2(&mut self) -> &mut dyn soulshale_plugin_host::v2::World {
-        self
-    }
-
-    fn id(&self) -> u32 {
-        0
-    }
-    fn block(&self, _: [i32; 3]) -> Option<String> {
-        None
-    }
-    fn set_block(&mut self, _: [i32; 3], _: &str) -> Result<(), i32> {
-        Ok(())
-    }
-    fn player_position(&self, _: u128) -> Option<[f64; 3]> {
-        None
-    }
-    fn has_entity(&self, _: u128) -> bool {
-        false
-    }
-    fn block_id(&self, _: [i32; 3]) -> Option<u32> {
-        None
-    }
-    fn set_block_id(&mut self, _: [i32; 3], _: u32, _: SetMode) -> Result<bool, i32> {
-        Ok(false)
-    }
-    fn set_blocks(&mut self, _: BlockBox, _: &[u32], _: SetMode) -> Result<usize, i32> {
-        Ok(0)
-    }
-}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -223,7 +146,7 @@ fn packet_plugin_listens_rewrites_and_cancels() {
     .expect("plugins load");
     assert_eq!(host.plugins(), ["packets"]);
     let server = Arc::new(FakeServer::default());
-    host.set_server(Arc::clone(&server) as Arc<dyn ServerAccess>);
+    host.set_server(Arc::clone(&server) as Arc<dyn ServerHost>);
     let mut dispatcher = soulshale_command::Dispatcher::<u32>::new();
     host.register_commands(&mut dispatcher, |n| n);
     let command = |name: &str| {
@@ -428,7 +351,13 @@ mod v2_fakes {
 
     use super::{FakeServer, FakeWorld};
 
-    impl v2::BedrockGlobal for FakeServer {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_bedrock,
+        soulshale_abi::v2::bedrock,
+        global,
+        v2::BedrockGlobal,
+        FakeServer
+    );
     impl v2::WorldHandles for FakeServer {
         fn current_handle(&self, index: u32) -> Option<soulshale_abi::v2::WorldHandle> {
             Some(soulshale_abi::v2::WorldHandle {
@@ -437,13 +366,55 @@ mod v2_fakes {
             })
         }
     }
-    impl v2::BlocksGlobal for FakeServer {}
-    impl v2::BossBarsGlobal for FakeServer {}
-    impl v2::ChunksGlobal for FakeServer {}
-    impl v2::CommandsGlobal for FakeServer {}
-    impl v2::DataGlobal for FakeServer {}
-    impl v2::HostingGlobal for FakeServer {}
-    impl v2::ItemsGlobal for FakeServer {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_blocks,
+        soulshale_abi::v2::blocks,
+        global,
+        v2::BlocksGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_bossbars,
+        soulshale_abi::v2::bossbars,
+        global,
+        v2::BossBarsGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_chunks,
+        soulshale_abi::v2::chunks,
+        global,
+        v2::ChunksGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_commands,
+        soulshale_abi::v2::commands,
+        global,
+        v2::CommandsGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_data,
+        soulshale_abi::v2::data,
+        global,
+        v2::DataGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_hosting,
+        soulshale_abi::v2::hosting,
+        global,
+        v2::HostingGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_items,
+        soulshale_abi::v2::items,
+        global,
+        v2::ItemsGlobal,
+        FakeServer
+    );
     impl v2::PlayersGlobal for FakeServer {
         fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
             for p in [super::ALEX, super::STEVE] {
@@ -490,6 +461,95 @@ mod v2_fakes {
         ) -> v2::Result<()> {
             Ok(())
         }
+
+        fn find(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: &str,
+        ) -> soulshale_plugin_host::v2::Result<soulshale_abi::Uuid> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn client(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &mut dyn for<'a> FnMut(&'a soulshale_abi::v2::players::ClientInfo),
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_action_bar(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_plugin_host::Text<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_title(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &soulshale_abi::v2::players::TitleSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn play_sound(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &soulshale_abi::v2::players::SoundSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn stop_sound(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &str,
+            _: u32,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn spawn_particle(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &soulshale_abi::v2::players::ParticleSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn transfer(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &str,
+            _: u32,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn move_to(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &soulshale_abi::v2::Location,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn saved_data(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+        ) -> soulshale_plugin_host::v2::Result<Vec<u8>> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn save_data(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &[u8],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     impl v2::NetworkGlobal for FakeServer {
         fn send(
@@ -521,28 +581,137 @@ mod v2_fakes {
                 .push((player.to_u128(), body.to_vec(), skip));
             Ok(())
         }
+
+        fn send_plugin_message(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &str,
+            _: &[u8],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
-    impl v2::SchedulerGlobal for FakeServer {}
-    impl v2::ScoreboardGlobal for FakeServer {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_scheduler,
+        soulshale_abi::v2::scheduler,
+        global,
+        v2::SchedulerGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_scoreboard,
+        soulshale_abi::v2::scoreboard,
+        global,
+        v2::ScoreboardGlobal,
+        FakeServer
+    );
     impl v2::ServerGlobal for FakeServer {
         fn broadcast(&self, _: &v2::Caller<'_>, _: Text<'_>) -> v2::Result<()> {
             Ok(())
         }
+
+        fn stats(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+        ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::server::ServerStats> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_motd(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_plugin_host::Text<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn access_set(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: &soulshale_abi::v2::server::AccessEntry,
+            _: bool,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn access_get(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: u32,
+            _: soulshale_abi::Uuid,
+            _: &str,
+        ) -> soulshale_plugin_host::v2::Result<bool> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn access_list(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: u32,
+            _: &mut dyn for<'a> FnMut(&'a soulshale_abi::Uuid),
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
-    impl v2::WorldsGlobal for FakeServer {}
-    impl v2::AiRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_worlds,
+        soulshale_abi::v2::worlds,
+        global,
+        v2::WorldsGlobal,
+        FakeServer
+    );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_ai,
+        soulshale_abi::v2::ai,
+        read,
+        v2::AiRead,
+        FakeWorld
+    );
     impl v2::AiWrite for FakeWorld {}
-    impl v2::BlocksRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_blocks,
+        soulshale_abi::v2::blocks,
+        read,
+        v2::BlocksRead,
+        FakeWorld
+    );
     impl v2::BlocksWrite for FakeWorld {}
-    impl v2::ChunksRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_chunks,
+        soulshale_abi::v2::chunks,
+        read,
+        v2::ChunksRead,
+        FakeWorld
+    );
     impl v2::ChunksWrite for FakeWorld {}
-    impl v2::EntitiesRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_entities,
+        soulshale_abi::v2::entities,
+        read,
+        v2::EntitiesRead,
+        FakeWorld
+    );
     impl v2::EntitiesWrite for FakeWorld {}
-    impl v2::InventoriesRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_inventories,
+        soulshale_abi::v2::inventories,
+        read,
+        v2::InventoriesRead,
+        FakeWorld
+    );
     impl v2::InventoriesWrite for FakeWorld {}
-    impl v2::PlayersRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_players,
+        soulshale_abi::v2::players,
+        read,
+        v2::PlayersRead,
+        FakeWorld
+    );
     impl v2::PlayersWrite for FakeWorld {}
-    impl v2::WorldsRead for FakeWorld {}
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_worlds,
+        soulshale_abi::v2::worlds,
+        read,
+        v2::WorldsRead,
+        FakeWorld
+    );
     impl v2::WorldsWrite for FakeWorld {}
 
     impl Owned for FakeWorld {

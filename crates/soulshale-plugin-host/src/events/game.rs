@@ -6,7 +6,7 @@ use soulshale_abi::{self as abi};
 use super::bus::{self, Fire};
 use super::{NewText, TextSlot, block_pos};
 use crate::v2::events::convert::Conv;
-use crate::{Location, PluginHost, WorldAccess};
+use crate::{Location, PluginHost};
 
 /// An event of the kinds added since ABI 1.6 ([`abi::GameEvent`]): the server fills what the
 /// kind documents, [`PluginHost::game_event`] writes back what the handlers changed (the
@@ -155,7 +155,7 @@ impl PluginHost {
     /// handlers' changes back into `event`; returns whether it was fired.
     pub fn game_event(
         &self,
-        world: Option<&mut dyn WorldAccess>,
+        world: Option<&mut dyn crate::v2::World>,
         event: &mut GameEvent<'_>,
     ) -> bool {
         let kind = event.kind;

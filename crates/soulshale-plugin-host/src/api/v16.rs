@@ -19,9 +19,7 @@ pub(crate) unsafe extern "C" fn entity_get(
     out: *mut f64,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesRead::get(w.v2(), entity, prop), |v| {
-            write(out, v.f)
-        })
+        v2_status(v2::EntitiesRead::get(w, entity, prop), |v| write(out, v.f))
     })
 }
 
@@ -37,7 +35,7 @@ pub(crate) unsafe extern "C" fn entity_set(
             return status::INVALID_ARGUMENT;
         }
         let value = float_value(value);
-        v2_status(v2::EntitiesWrite::set(w.v2(), entity, prop, &value), |()| {
+        v2_status(v2::EntitiesWrite::set(w, entity, prop, &value), |()| {
             status::OK
         })
     })
@@ -50,7 +48,7 @@ pub(crate) unsafe extern "C" fn entity_name(
     out: *mut abi::StrBuf,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesRead::name(w.v2(), entity), |name| {
+        v2_status(v2::EntitiesRead::name(w, entity), |name| {
             write_str(out, &name)
         })
     })
@@ -64,7 +62,7 @@ pub(crate) unsafe extern "C" fn entity_set_name(
     format: u32,
 ) -> Status {
     on_world(raw, world, |w| match text_arg(name, format) {
-        Ok(name) => v2_status(v2::EntitiesWrite::set_name(w.v2(), entity, name), |()| {
+        Ok(name) => v2_status(v2::EntitiesWrite::set_name(w, entity, name), |()| {
             status::OK
         }),
         Err(s) => s,
@@ -102,7 +100,7 @@ pub(crate) unsafe extern "C" fn entity_passengers(
 ) -> Status {
     on_world(raw, world, |w| {
         write_uuids(out, cap, count, |f| {
-            v2::EntitiesRead::passengers(w.v2(), entity, f)
+            v2::EntitiesRead::passengers(w, entity, f)
         })
     })
 }
@@ -117,9 +115,7 @@ pub(crate) unsafe extern "C" fn entity_viewers(
     count: *mut usize,
 ) -> Status {
     on_world(raw, world, |w| {
-        write_uuids(out, cap, count, |f| {
-            v2::EntitiesRead::viewers(w.v2(), entity, f)
-        })
+        write_uuids(out, cap, count, |f| v2::EntitiesRead::viewers(w, entity, f))
     })
 }
 
@@ -136,7 +132,7 @@ pub(crate) unsafe extern "C" fn entity_attribute_modifiers(
             return status::INVALID_ARGUMENT;
         };
         let mut list = Vec::new();
-        let found = v2::EntitiesRead::modifiers(w.v2(), entity, attribute, &mut |m| {
+        let found = v2::EntitiesRead::modifiers(w, entity, attribute, &mut |m| {
             // SAFETY: the host's string is valid for the call; ids are resource locations,
             // which need no escaping in JSON.
             let id = unsafe { super::str(m.id) };
@@ -161,7 +157,7 @@ pub(crate) unsafe extern "C" fn entity_vehicle(
     out: *mut abi::Uuid,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesRead::vehicle(w.v2(), entity), |v| write(out, v))
+        v2_status(v2::EntitiesRead::vehicle(w, entity), |v| write(out, v))
     })
 }
 
@@ -172,7 +168,7 @@ pub(crate) unsafe extern "C" fn entity_mount(
     vehicle: abi::Uuid,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesWrite::mount(w.v2(), passenger, vehicle), |()| {
+        v2_status(v2::EntitiesWrite::mount(w, passenger, vehicle), |()| {
             status::OK
         })
     })
@@ -184,9 +180,7 @@ pub(crate) unsafe extern "C" fn entity_dismount(
     passenger: abi::Uuid,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesWrite::dismount(w.v2(), passenger), |()| {
-            status::OK
-        })
+        v2_status(v2::EntitiesWrite::dismount(w, passenger), |()| status::OK)
     })
 }
 
@@ -206,7 +200,7 @@ pub(crate) unsafe extern "C" fn entity_attribute(
             return status::INVALID_ARGUMENT;
         }
         v2_status(
-            v2::EntitiesRead::attribute(w.v2(), entity, attribute),
+            v2::EntitiesRead::attribute(w, entity, attribute),
             |a| match write(base, a.base) {
                 status::OK => write(value, a.value),
                 s => s,
@@ -227,7 +221,7 @@ pub(crate) unsafe extern "C" fn entity_attribute_set_base(
             return status::INVALID_ARGUMENT;
         };
         v2_status(
-            v2::EntitiesWrite::set_attribute_base(w.v2(), entity, attribute, value),
+            v2::EntitiesWrite::set_attribute_base(w, entity, attribute, value),
             |()| status::OK,
         )
     })
@@ -253,9 +247,9 @@ pub(crate) unsafe extern "C" fn entity_attribute_modifier(
                 amount,
                 operation,
             };
-            v2::EntitiesWrite::add_modifier(w.v2(), entity, attribute, &modifier)
+            v2::EntitiesWrite::add_modifier(w, entity, attribute, &modifier)
         } else {
-            v2::EntitiesWrite::remove_modifier(w.v2(), entity, attribute, id)
+            v2::EntitiesWrite::remove_modifier(w, entity, attribute, id)
         };
         v2_status(result, |()| status::OK)
     })
@@ -268,7 +262,7 @@ pub(crate) unsafe extern "C" fn mob_target(
     out: *mut abi::Uuid,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::AiRead::target(w.v2(), mob), |t| write(out, t))
+        v2_status(v2::AiRead::target(w, mob), |t| write(out, t))
     })
 }
 
@@ -279,9 +273,7 @@ pub(crate) unsafe extern "C" fn mob_set_target(
     target: abi::Uuid,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::AiWrite::set_target(w.v2(), mob, target), |()| {
-            status::OK
-        })
+        v2_status(v2::AiWrite::set_target(w, mob, target), |()| status::OK)
     })
 }
 
@@ -293,9 +285,7 @@ pub(crate) unsafe extern "C" fn mob_navigate(
     speed: f64,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::AiWrite::navigate(w.v2(), mob, to, speed), |()| {
-            status::OK
-        })
+        v2_status(v2::AiWrite::navigate(w, mob, to, speed), |()| status::OK)
     })
 }
 
@@ -321,9 +311,7 @@ pub(crate) unsafe extern "C" fn mob_goal_add(
         // From here the ABI 2 goal owns the ABI 1 goal: dropping it frees the plugin's data.
         let goal = v1_goal::spec(*spec);
         on_world(raw, world, |w| {
-            v2_status(v2::AiWrite::add_goal(w.v2(), mob, &goal), |id| {
-                write(out, id)
-            })
+            v2_status(v2::AiWrite::add_goal(w, mob, &goal), |id| write(out, id))
         })
     })
 }
@@ -335,7 +323,7 @@ pub(crate) unsafe extern "C" fn mob_goal_remove(
     goal: u64,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::AiWrite::remove_goal(w.v2(), mob, goal), |()| status::OK)
+        v2_status(v2::AiWrite::remove_goal(w, mob, goal), |()| status::OK)
     })
 }
 
@@ -346,9 +334,7 @@ pub(crate) unsafe extern "C" fn mob_goals_clear(
     which: u32,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::AiWrite::clear_goals(w.v2(), mob, which), |()| {
-            status::OK
-        })
+        v2_status(v2::AiWrite::clear_goals(w, mob, which), |()| status::OK)
     })
 }
 

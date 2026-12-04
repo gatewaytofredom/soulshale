@@ -45,7 +45,7 @@ use crate::v2::{
     BedrockGlobal, BossBarsGlobal, HostingGlobal, PlayersGlobal, PlayersRead, PlayersWrite,
     ScoreboardGlobal, ServerGlobal,
 };
-use crate::{BlockBox, GlobalWorlds, Inner, Plugin, Text, WorldAccess};
+use crate::{BlockBox, GlobalWorlds, Inner, Plugin, Text};
 
 /// The table every plugin gets in `load`.
 pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
@@ -260,7 +260,7 @@ pub(crate) static HOST_API: abi::HostApi = abi::HostApi {
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
 /// on the global owner, every loaded world.
 pub(crate) struct CallCtx<'w, 'p> {
-    pub(crate) world: Option<&'w mut dyn WorldAccess>,
+    pub(crate) world: Option<&'w mut dyn crate::v2::World>,
     /// Every loaded world, for a callback of the global owner.
     pub(crate) worlds: Option<&'w mut dyn GlobalWorlds>,
     /// The plugin called.
@@ -268,7 +268,7 @@ pub(crate) struct CallCtx<'w, 'p> {
 }
 
 impl<'w, 'p> CallCtx<'w, 'p> {
-    pub(crate) fn new(world: Option<&'w mut dyn WorldAccess>, plugin: &'p Plugin) -> Self {
+    pub(crate) fn new(world: Option<&'w mut dyn crate::v2::World>, plugin: &'p Plugin) -> Self {
         CallCtx {
             world,
             worlds: None,
@@ -387,8 +387,8 @@ pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
 
 /// Reborrows an optional world for one call.
 pub(crate) fn reborrow<'s>(
-    world: &'s mut Option<&mut dyn WorldAccess>,
-) -> Option<&'s mut dyn WorldAccess> {
+    world: &'s mut Option<&mut dyn crate::v2::World>,
+) -> Option<&'s mut dyn crate::v2::World> {
     match world {
         Some(w) => Some(&mut **w),
         None => None,
@@ -485,7 +485,7 @@ fn on_server_v2(
     f: impl FnOnce(&dyn crate::v2::Server, &crate::v2::Caller<'_>) -> Status,
 ) -> Status {
     with(id, |inner, plugin| {
-        f(server!(inner).v2(), &crate::v2::Caller::new(plugin))
+        f(server!(inner).api(), &crate::v2::Caller::new(plugin))
     })
 }
 
@@ -982,14 +982,14 @@ unsafe extern "C" fn register_generator(
 fn with_owned(
     raw: *mut abi::Context,
     world: u32,
-    f: impl FnOnce(&mut dyn WorldAccess) -> Status,
+    f: impl FnOnce(&mut dyn crate::v2::World) -> Status,
 ) -> Status {
     // SAFETY: the plugin passes the context of the running callback.
     let Some(mut ctx) = (unsafe { ctx(raw) }) else {
         return status::INVALID_ARGUMENT;
     };
     if let Some(w) = ctx.world.as_deref_mut()
-        && w.id() == world
+        && w.handle().index == world
     {
         return f(w);
     }
@@ -1007,7 +1007,7 @@ unsafe extern "C" fn owner_world(raw: *mut abi::Context, out: *mut u32) -> Statu
             return status::INVALID_ARGUMENT;
         };
         match ctx.world.as_deref() {
-            Some(w) => write(out, w.id()),
+            Some(w) => write(out, w.handle().index),
             None => status::NOT_FOUND,
         }
     })
@@ -1734,7 +1734,7 @@ fn boss_bar(
     f: impl FnOnce(&dyn crate::v2::Server, &crate::v2::Caller<'_>, &str) -> Status,
 ) -> Status {
     with(id, |inner, plugin| match key_arg(plugin, key) {
-        Ok(key) => f(server!(inner).v2(), &crate::v2::Caller::new(plugin), &key),
+        Ok(key) => f(server!(inner).api(), &crate::v2::Caller::new(plugin), &key),
         Err(s) => s,
     })
 }
@@ -1937,7 +1937,7 @@ unsafe extern "C" fn access_get(
 fn on_world(
     raw: *mut abi::Context,
     world: u32,
-    f: impl FnOnce(&mut dyn WorldAccess) -> Status,
+    f: impl FnOnce(&mut dyn crate::v2::World) -> Status,
 ) -> Status {
     guard(|| with_owned(raw, world, f))
 }
@@ -1950,7 +1950,7 @@ unsafe extern "C" fn player_statistic(
     out: *mut i32,
 ) -> Status {
     on_world(raw, world, |w| match arg(name) {
-        Ok(name) => match PlayersRead::statistic(&*w.v2(), player, name) {
+        Ok(name) => match PlayersRead::statistic(&*w, player, name) {
             Ok(v) => write(out, v),
             Err(e) => e.code,
         },
@@ -1966,7 +1966,7 @@ unsafe extern "C" fn player_set_statistic(
     value: i32,
 ) -> Status {
     on_world(raw, world, |w| match arg(name) {
-        Ok(name) => v2_done(PlayersWrite::set_statistic(w.v2(), player, name, value)),
+        Ok(name) => v2_done(PlayersWrite::set_statistic(w, player, name, value)),
         Err(s) => s,
     })
 }
@@ -2230,7 +2230,7 @@ unsafe extern "C" fn advancement_set(
             return status::INVALID_ARGUMENT;
         };
         v2_done(PlayersWrite::set_advancement(
-            w.v2(),
+            w,
             player,
             advancement,
             criterion,
@@ -2247,7 +2247,7 @@ unsafe extern "C" fn advancement_done(
     out: *mut u32,
 ) -> Status {
     on_world(raw, world, |w| match name_arg(advancement) {
-        Ok(advancement) => match PlayersRead::advancement_done(&*w.v2(), player, advancement) {
+        Ok(advancement) => match PlayersRead::advancement_done(&*w, player, advancement) {
             Ok(done) => write(out, u32::from(done)),
             Err(e) => e.code,
         },

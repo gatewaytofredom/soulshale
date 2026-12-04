@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use soulshale_abi::{self as abi, Status, status};
 
 use super::{guard, with_owned, write_sink};
-use crate::{Inner, SendPtr, WorldAccess, v2};
+use crate::{Inner, SendPtr, v2};
 
 /// Blocks of a section.
 const VOLUME: usize = 4096;
@@ -89,7 +89,7 @@ fn run(
     id: abi::PluginId,
     raw: *mut abi::Context,
     world: u32,
-    f: impl FnOnce(&mut dyn WorldAccess) -> (Status, Option<Vec<u8>>) + Send + 'static,
+    f: impl FnOnce(&mut dyn crate::v2::World) -> (Status, Option<Vec<u8>>) + Send + 'static,
 ) -> (Status, Option<Vec<u8>>) {
     run_on_owner(id, raw, world, move |w| Ok(f(w))).unwrap_or_else(|e| (e.code, None))
 }
@@ -100,7 +100,7 @@ pub(crate) fn run_on_owner<R: Send + 'static>(
     id: abi::PluginId,
     raw: *mut abi::Context,
     world: u32,
-    f: impl FnOnce(&mut dyn WorldAccess) -> v2::Result<R> + Send + 'static,
+    f: impl FnOnce(&mut dyn crate::v2::World) -> v2::Result<R> + Send + 'static,
 ) -> v2::Result<R> {
     let Some((inner, _plugin)) = Inner::resolve(id) else {
         return Err(v2::Error::invalid("unknown plugin id"));
@@ -127,7 +127,7 @@ pub(crate) fn run_on_owner<R: Send + 'static>(
     }
     let server = inner.server().ok_or_else(v2::Error::wrong_phase)?;
     let (tx, rx) = mpsc::sync_channel(1);
-    let task = Box::new(move |w: &mut dyn WorldAccess| {
+    let task = Box::new(move |w: &mut dyn crate::v2::World| {
         let result = panic::catch_unwind(AssertUnwindSafe(|| f(w))).unwrap_or_else(|_| {
             log::error!("A batch block call panicked on the world's owner; it failed");
             Err(v2::Error::code(status::ERROR))
@@ -221,7 +221,7 @@ fn v2_record(
     Ok((record, list))
 }
 
-fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<Vec<u8>>) {
+fn read(w: &mut dyn crate::v2::World, data: &mut abi::ChunkData) -> (Status, Option<Vec<u8>>) {
     let mut collected = Vec::new();
     let sink = abi::ByteSink {
         size: abi::size_of::<abi::ByteSink>(),
@@ -238,7 +238,7 @@ fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<V
         Ok(r) => r,
         Err(s) => return (s, None),
     };
-    let world = w.v2();
+    let world = w;
     let handle = world.handle();
     if let Err(e) = v2::ChunksWrite::read(world, handle, &mut record) {
         return (super::worlds::v1_status(&e), None);
@@ -250,12 +250,12 @@ fn read(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> (Status, Option<V
     (status::OK, wanted.then_some(collected))
 }
 
-fn write(w: &mut dyn WorldAccess, data: &mut abi::ChunkData) -> Status {
+fn write(w: &mut dyn crate::v2::World, data: &mut abi::ChunkData) -> Status {
     let (mut record, _list) = match v2_record(data, false, std::ptr::null()) {
         Ok(r) => r,
         Err(s) => return s,
     };
-    let world = w.v2();
+    let world = w;
     let handle = world.handle();
     match v2::ChunksWrite::write(world, handle, &mut record) {
         Ok(()) => {

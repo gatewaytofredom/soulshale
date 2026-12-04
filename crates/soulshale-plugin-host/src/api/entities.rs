@@ -21,7 +21,7 @@ pub(crate) unsafe extern "C" fn player_position(
         let Some(world) = ctx.world.as_deref_mut() else {
             return status::WRONG_OWNER;
         };
-        match v2::EntitiesRead::location(world.v2(), player) {
+        match v2::EntitiesRead::location(world, player) {
             Ok(l) => write(out, l.pos),
             Err(_) => status::WRONG_OWNER,
         }
@@ -42,7 +42,7 @@ pub(crate) unsafe extern "C" fn entity_data_get(
             Err(s) => return s,
         };
         let mut result = status::NOT_FOUND;
-        let found = v2::EntitiesRead::data(w.v2(), entity, key, &mut |v| {
+        let found = v2::EntitiesRead::data(w, entity, key, &mut |v| {
             result = match write(kind, v.kind) {
                 status::OK => write_sink(sink, unsafe_bytes(v.bytes)),
                 s => s,
@@ -75,7 +75,7 @@ pub(crate) unsafe extern "C" fn entity_data_set(
             Err(s) => return s,
         };
         let value = abi::v2::DataValue { kind, bytes: value };
-        match v2::EntitiesWrite::set_data(w.v2(), entity, key, &value) {
+        match v2::EntitiesWrite::set_data(w, entity, key, &value) {
             Ok(()) => status::OK,
             // ABI 1 refuses a key over the limit as an invalid argument.
             Err(e) if e.code == abi::v2::status::LIMIT => status::INVALID_ARGUMENT,
@@ -91,7 +91,7 @@ pub(crate) unsafe extern "C" fn entity_data_remove(
     key: abi::Str,
 ) -> Status {
     on_world(raw, world, |w| match arg(key) {
-        Ok(key) => v2_status(v2::EntitiesWrite::remove_data(w.v2(), entity, key), |()| {
+        Ok(key) => v2_status(v2::EntitiesWrite::remove_data(w, entity, key), |()| {
             status::OK
         }),
         Err(s) => s,
@@ -106,7 +106,7 @@ pub(crate) unsafe extern "C" fn entity_data_keys(
 ) -> Status {
     on_world(raw, world, |w| {
         let mut keys = Vec::new();
-        let found = v2::EntitiesRead::data_keys(w.v2(), entity, &mut |k| {
+        let found = v2::EntitiesRead::data_keys(w, entity, &mut |k| {
             // SAFETY: the host's string is valid for the call.
             keys.push(unsafe { str(*k) }.to_owned());
         });
@@ -122,9 +122,7 @@ pub(crate) unsafe extern "C" fn player_get(
     out: *mut f64,
 ) -> Status {
     on_world(raw, world, |w| match player_prop(prop) {
-        Some(prop) => v2_status(v2::EntitiesRead::get(w.v2(), player, prop), |v| {
-            write(out, v.f)
-        }),
+        Some(prop) => v2_status(v2::EntitiesRead::get(w, player, prop), |v| write(out, v.f)),
         None => status::INVALID_ARGUMENT,
     })
 }
@@ -188,7 +186,7 @@ pub(crate) unsafe extern "C" fn player_set(
         }
         match player_prop(prop) {
             Some(prop) => v2_status(
-                v2::EntitiesWrite::set(w.v2(), player, prop, &float_value(value)),
+                v2::EntitiesWrite::set(w, player, prop, &float_value(value)),
                 |()| status::OK,
             ),
             None => status::INVALID_ARGUMENT,
@@ -203,7 +201,7 @@ pub(crate) unsafe extern "C" fn entity_location(
     out: *mut abi::Location,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesRead::location(w.v2(), entity), |l| {
+        v2_status(v2::EntitiesRead::location(w, entity), |l| {
             write(
                 out,
                 abi::Location {
@@ -224,7 +222,7 @@ pub(crate) unsafe extern "C" fn entity_type(
     out: *mut abi::StrBuf,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesRead::kind(w.v2(), entity), |k| {
+        v2_status(v2::EntitiesRead::kind(w, entity), |k| {
             write_str(out, v2::keys::name(k).unwrap_or_default())
         })
     })
@@ -248,9 +246,7 @@ pub(crate) unsafe extern "C" fn entity_teleport(
             yaw: to.yaw,
             pitch: to.pitch,
         };
-        v2_status(v2::EntitiesWrite::teleport(w.v2(), entity, &to), |()| {
-            status::OK
-        })
+        v2_status(v2::EntitiesWrite::teleport(w, entity, &to), |()| status::OK)
     })
 }
 
@@ -261,7 +257,7 @@ pub(crate) unsafe extern "C" fn entity_set_velocity(
     v: abi::Vec3,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesWrite::set_velocity(w.v2(), entity, v), |()| {
+        v2_status(v2::EntitiesWrite::set_velocity(w, entity, v), |()| {
             status::OK
         })
     })
@@ -279,7 +275,7 @@ pub(crate) unsafe extern "C" fn entity_spawn(
         let Some(kind) = name_arg(kind).ok().and_then(|k| v2::keys::intern(k).ok()) else {
             return status::INVALID_ARGUMENT;
         };
-        let handle = v2::Owned::handle(w.v2());
+        let handle = v2::Owned::handle(w);
         let spec = abi::v2::entities::SpawnSpec {
             size: v2::table_size::<abi::v2::entities::SpawnSpec>(),
             kind,
@@ -288,7 +284,7 @@ pub(crate) unsafe extern "C" fn entity_spawn(
             pitch: 0.0,
             nbt,
         };
-        match v2::EntitiesWrite::spawn(w.v2(), handle, &spec) {
+        match v2::EntitiesWrite::spawn(w, handle, &spec) {
             Ok(_) if out.is_null() => status::OK,
             Ok(uuid) => write(out, uuid),
             Err(e) => e.code,
@@ -302,7 +298,7 @@ pub(crate) unsafe extern "C" fn entity_remove(
     entity: abi::Uuid,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesWrite::remove(w.v2(), entity), |()| status::OK)
+        v2_status(v2::EntitiesWrite::remove(w, entity), |()| status::OK)
     })
 }
 
@@ -331,9 +327,9 @@ pub(crate) unsafe extern "C" fn entities_near(
         if cap > 0 && out.is_null() {
             return status::INVALID_ARGUMENT;
         }
-        let handle = v2::Owned::handle(w.v2());
+        let handle = v2::Owned::handle(w);
         let mut n = 0usize;
-        let found = v2::EntitiesRead::near(w.v2(), handle, center, radius, kind, &mut |uuid| {
+        let found = v2::EntitiesRead::near(w, handle, center, radius, kind, &mut |uuid| {
             if n < cap {
                 // SAFETY: the plugin passes `cap` writable entries.
                 unsafe { out.add(n).write(*uuid) };
@@ -361,10 +357,10 @@ pub(crate) unsafe extern "C" fn entities_in_box(
         if cap > 0 && out.is_null() {
             return status::INVALID_ARGUMENT;
         }
-        let handle = v2::Owned::handle(w.v2());
+        let handle = v2::Owned::handle(w);
         let area = abi::Aabb { min, max };
         let mut n = 0usize;
-        let found = v2::EntitiesRead::in_box(w.v2(), handle, area, kind, &mut |e| {
+        let found = v2::EntitiesRead::in_box(w, handle, area, kind, &mut |e| {
             if n < cap {
                 let kind = v2::keys::name(e.kind)
                     .and_then(soulshale_data::entity::EntityTypeId::by_name)
@@ -392,7 +388,7 @@ pub(crate) unsafe extern "C" fn entity_nbt(
     sink: *const abi::ByteSink,
 ) -> Status {
     on_world(raw, world, |w| {
-        v2_status(v2::EntitiesRead::nbt(w.v2(), entity), |snbt| {
+        v2_status(v2::EntitiesRead::nbt(w, entity), |snbt| {
             write_sink(sink, snbt.as_bytes())
         })
     })
@@ -405,7 +401,7 @@ pub(crate) unsafe extern "C" fn entity_nbt_merge(
     nbt: abi::Str,
 ) -> Status {
     on_world(raw, world, |w| match arg(nbt) {
-        Ok(nbt) => v2_status(v2::EntitiesWrite::merge_nbt(w.v2(), entity, nbt), |()| {
+        Ok(nbt) => v2_status(v2::EntitiesWrite::merge_nbt(w, entity, nbt), |()| {
             status::OK
         }),
         Err(s) => s,
@@ -432,7 +428,7 @@ pub(crate) unsafe extern "C" fn entity_effect_add(
             amplifier,
             flags,
         };
-        v2_status(v2::EntitiesWrite::add_effect(w.v2(), entity, &spec), |()| {
+        v2_status(v2::EntitiesWrite::add_effect(w, entity, &spec), |()| {
             status::OK
         })
     })
@@ -445,10 +441,9 @@ pub(crate) unsafe extern "C" fn entity_effect_remove(
     effect: abi::Str,
 ) -> Status {
     on_world(raw, world, |w| match kind_key(effect) {
-        Ok(effect) => v2_status(
-            v2::EntitiesWrite::remove_effect(w.v2(), entity, effect),
-            |()| status::OK,
-        ),
+        Ok(effect) => v2_status(v2::EntitiesWrite::remove_effect(w, entity, effect), |()| {
+            status::OK
+        }),
         Err(s) => s,
     })
 }

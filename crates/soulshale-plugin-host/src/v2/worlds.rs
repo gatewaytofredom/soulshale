@@ -38,12 +38,12 @@ impl WorldsHost for HostCall<'_> {
         if let Some(worlds) = ctx.worlds.as_deref_mut() {
             return worlds
                 .open_world(&creator, create)
-                .map(|index| world_handle(server.v2(), index))
+                .map(|index| world_handle(server.api(), index))
                 .map_err(Error::from);
         }
         // Without the worlds lent: created or loaded by the server in its next phase.
         <dyn crate::v2::Server as WorldsGlobal>::create(
-            server.v2(),
+            server.api(),
             &crate::v2::Caller::new(self.plugin),
             spec,
         )

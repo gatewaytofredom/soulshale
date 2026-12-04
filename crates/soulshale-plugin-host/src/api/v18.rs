@@ -4,7 +4,7 @@
 use soulshale_abi::{self as abi, Status, status};
 
 use super::worlds::{handle, on_server, v1_status, v1_write};
-use super::{arg, ctx, guard, with, write, write_str};
+use super::{arg, guard, with, write, write_str};
 use crate::WorldCreator;
 use crate::v2;
 
@@ -71,32 +71,28 @@ pub(crate) unsafe extern "C" fn world_open(
     out: *mut u32,
 ) -> Status {
     guard(|| {
-        // SAFETY: the plugin passes the context of the running callback.
-        let Some(mut ctx) = (unsafe { ctx(raw) }) else {
+        if creator(spec).is_none() {
             return status::INVALID_ARGUMENT;
-        };
-        let Some(creator) = creator(spec) else {
-            return status::INVALID_ARGUMENT;
-        };
+        }
         // SAFETY: checked by `creator`.
-        let create = unsafe { (*spec).flags } & abi::world_create_flag::EXISTING == 0;
-        let opened = match ctx.worlds.as_deref_mut() {
-            Some(worlds) => worlds.open_world(&creator, create),
-            None => {
-                let Some((inner, _)) = crate::Inner::resolve(ctx.plugin.abi_id) else {
-                    return status::INVALID_ARGUMENT;
-                };
-                let server = server!(inner);
-                if create {
-                    server.create_world(&creator)
-                } else {
-                    server.load_world(creator.name)
-                }
-            }
+        let spec = unsafe { &*spec };
+        let spec = abi::v2::worlds::WorldCreate {
+            size: v2::table_size::<abi::v2::worlds::WorldCreate>(),
+            name: spec.name,
+            environment: spec.environment,
+            generator: spec.generator,
+            seed: spec.seed,
+            flags: spec.flags,
         };
-        match opened {
-            Ok(world) => write(out, world),
-            Err(s) => s,
+        let mut opened = 0;
+        let result = v2::host_ctx(raw, |call, ctx| {
+            opened = <v2::HostCall<'_> as v2::worlds::WorldsHost>::open(call, ctx, &spec)?.index;
+            Ok(())
+        });
+        match result {
+            Ok(()) => write(out, opened),
+            Err(e) if e.code == status::WRONG_PHASE => status::INVALID_ARGUMENT,
+            Err(e) => e.code,
         }
     })
 }
@@ -190,7 +186,7 @@ pub(crate) unsafe extern "C" fn player_move(
         let Some(to) = (unsafe { to.as_ref() }) else {
             return status::INVALID_ARGUMENT;
         };
-        let server = server!(inner).v2();
+        let server = server!(inner).api();
         let to = abi::v2::Location {
             world: v2::world_handle(server, to.world),
             pos: to.pos,

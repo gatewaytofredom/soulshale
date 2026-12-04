@@ -17,7 +17,7 @@ use soulshale_plugin_host::v2::{
 };
 
 use super::owners::{handle_of, world_of};
-use super::{LevelView, PluginWorld, ReadWorld, Services, anticheat_api, world_api, world16_api};
+use super::{LevelView, PluginWorld, ReadWorld, Services, block_spawn, physics, world_effects};
 use crate::global::Global;
 use crate::world::WorldId;
 
@@ -300,7 +300,7 @@ fn border_flag(flags: u32) -> Result<bool> {
 }
 
 fn border(w: &impl ReadWorld) -> Result<BorderInfo> {
-    let b = world16_api::border(w)?;
+    let b = world_effects::border(w)?;
     Ok(BorderInfo {
         size: soulshale_plugin_host::v2::table_size::<BorderInfo>(),
         center_x: b.center_x,
@@ -330,7 +330,7 @@ fn raytrace(w: &impl ReadWorld, ray: &RaySpec) -> Result<RayHit> {
         return Err(Error::invalid("invalid ray"));
     }
     let ignore = (!ray.ignore.is_nil()).then(|| ray.ignore.to_u128());
-    let hit = world16_api::raytrace(
+    let hit = world_effects::raytrace(
         w,
         [from.x, from.y, from.z],
         [to.x, to.y, to.z],
@@ -355,7 +355,7 @@ fn collision_boxes(
 ) -> Result<()> {
     let (query, border) = (area(query)?, border_flag(flags)?);
     let mut boxes = Vec::new();
-    anticheat_api::collision_boxes(w, query, border, &mut boxes)?;
+    physics::collision_boxes(w, query, border, &mut boxes)?;
     for b in boxes {
         out(&aabb(b));
     }
@@ -363,11 +363,7 @@ fn collision_boxes(
 }
 
 fn box_check(w: &impl ReadWorld, query: Aabb, flags: u32) -> Result<u32> {
-    Ok(anticheat_api::box_check(
-        w,
-        area(query)?,
-        border_flag(flags)?,
-    )?)
+    Ok(physics::box_check(w, area(query)?, border_flag(flags)?)?)
 }
 
 fn collide_move(w: &impl ReadWorld, q: &MoveQuery) -> Result<MoveResult> {
@@ -382,8 +378,7 @@ fn collide_move(w: &impl ReadWorld, q: &MoveQuery) -> Result<MoveResult> {
     }
     let bounds = area(q.bounds)?;
     let on_ground = q.flags & move_flag::ON_GROUND != 0;
-    let (moved, flags) =
-        anticheat_api::collide_move(w, bounds, movement, q.step_height, on_ground)?;
+    let (moved, flags) = physics::collide_move(w, bounds, movement, q.step_height, on_ground)?;
     Ok(MoveResult {
         size: soulshale_plugin_host::v2::table_size::<MoveResult>(),
         flags,
@@ -397,7 +392,7 @@ fn collide_move(w: &impl ReadWorld, q: &MoveQuery) -> Result<MoveResult> {
 
 impl WorldsRead for PluginWorld<'_> {
     fn spawn(&self, _world: WorldHandle) -> Result<Location> {
-        let spawn = world_api::spawn(self);
+        let spawn = block_spawn::spawn(self);
         let [x, y, z] = spawn.pos;
         Ok(Location {
             world: self.handle(),
@@ -474,7 +469,7 @@ impl WorldsWrite for PluginWorld<'_> {
                 "the spawn is not finite or outside the world",
             ));
         }
-        world_api::set_spawn(self, [to.pos.x, to.pos.y, to.pos.z], to.yaw, to.pitch);
+        block_spawn::set_spawn(self, [to.pos.x, to.pos.y, to.pos.z], to.yaw, to.pitch);
         Ok(())
     }
 
@@ -504,7 +499,7 @@ impl WorldsWrite for PluginWorld<'_> {
             warning_blocks: b.warning_blocks,
             warning_time: b.warning_time,
         };
-        Ok(world16_api::set_border(self, &v1)?)
+        Ok(world_effects::set_border(self, &v1)?)
     }
 
     fn explode(&mut self, _world: WorldHandle, spec: &ExplosionSpec) -> Result<()> {
@@ -518,7 +513,7 @@ impl WorldsWrite for PluginWorld<'_> {
         }
         let source = (!spec.source.is_nil()).then(|| spec.source.to_u128());
         let c = spec.center;
-        Ok(world16_api::explode(
+        Ok(world_effects::explode(
             self,
             [c.x, c.y, c.z],
             spec.radius,

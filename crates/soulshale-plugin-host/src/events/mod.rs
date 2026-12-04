@@ -11,7 +11,7 @@ use std::sync::PoisonError;
 use soulshale_abi::v2::events as e2;
 use soulshale_abi::{self as abi, Status, status};
 
-use crate::{Inner, PluginHost, WorldAccess};
+use crate::{Inner, PluginHost};
 
 pub(crate) mod bus;
 mod game;
@@ -38,7 +38,7 @@ impl Inner {
     pub(crate) fn fire_kind(
         &self,
         kind: u32,
-        world: Option<&mut dyn WorldAccess>,
+        world: Option<&mut dyn crate::v2::World>,
         cancelled: bool,
         event: &mut dyn bus::Fire,
     ) -> bool {
@@ -54,7 +54,7 @@ impl PluginHost {
     /// message as JSON. Returns the message a plugin put in its place.
     pub fn player_join(
         &self,
-        world: &mut dyn WorldAccess,
+        world: &mut dyn crate::v2::World,
         player: u128,
         name: &str,
         message: &str,
@@ -67,7 +67,7 @@ impl PluginHost {
     /// plugin put in its place.
     pub fn player_leave(
         &self,
-        world: &mut dyn WorldAccess,
+        world: &mut dyn crate::v2::World,
         player: u128,
         name: &str,
         message: &str,
@@ -78,7 +78,7 @@ impl PluginHost {
     fn player_presence(
         &self,
         kind: u32,
-        world: &mut dyn WorldAccess,
+        world: &mut dyn crate::v2::World,
         player: u128,
         name: &str,
         message: &str,
@@ -86,7 +86,7 @@ impl PluginHost {
         if !self.wants(kind) {
             return None;
         }
-        let index = world.id();
+        let index = world.handle().index;
         let slot = TextSlot::new();
         let kind2 = kinds::to_v2(kind).unwrap_or_default();
         self.inner.fire_kind(
@@ -321,7 +321,11 @@ impl PluginHost {
     }
 
     /// The players of a world that moved this tick: `(player, from, to)`.
-    pub fn players_moved(&self, world: &mut dyn WorldAccess, moves: &[(u128, [f64; 3], [f64; 3])]) {
+    pub fn players_moved(
+        &self,
+        world: &mut dyn crate::v2::World,
+        moves: &[(u128, [f64; 3], [f64; 3])],
+    ) {
         let kind = abi::event::PLAYERS_MOVED;
         if moves.is_empty() || !self.wants(kind) {
             return;
@@ -335,7 +339,7 @@ impl PluginHost {
                 to: v(to),
             })
             .collect();
-        let index = world.id();
+        let index = world.handle().index;
         self.inner.fire_kind(
             kind,
             Some(world),
@@ -382,7 +386,7 @@ impl PluginHost {
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn entity_damage(
         &self,
-        access: Option<&mut dyn WorldAccess>,
+        access: Option<&mut dyn crate::v2::World>,
         world: u32,
         entity: u128,
         entity_type: &str,
@@ -457,7 +461,7 @@ impl PluginHost {
     /// plugin cancelled it.
     pub fn block_change(
         &self,
-        access: Option<&mut dyn WorldAccess>,
+        access: Option<&mut dyn crate::v2::World>,
         place: bool,
         world: u32,
         player: u128,
@@ -476,7 +480,7 @@ impl PluginHost {
     fn block_event(
         &self,
         kind: u32,
-        access: Option<&mut dyn WorldAccess>,
+        access: Option<&mut dyn crate::v2::World>,
         world: u32,
         player: u128,
         pos: [i32; 3],
@@ -651,7 +655,7 @@ impl Inner {
         kind: u32,
         source: (u32, &str),
         data: &[u8],
-        world: Option<&mut dyn WorldAccess>,
+        world: Option<&mut dyn crate::v2::World>,
         cancelled: bool,
     ) -> Result<bool, Status> {
         match Slot::of_v1(kind) {
@@ -667,7 +671,7 @@ impl Inner {
         index: usize,
         source: (u32, &str),
         data: &[u8],
-        world: Option<&mut dyn WorldAccess>,
+        world: Option<&mut dyn crate::v2::World>,
         cancelled: bool,
     ) -> Result<bool, Status> {
         let name = self

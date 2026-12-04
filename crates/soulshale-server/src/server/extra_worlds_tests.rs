@@ -2,8 +2,11 @@
 //! services, players moved between worlds, folders locked while loaded, the same index and
 //! seed after loading again, in both tick modes.
 
+use soulshale_abi::v2::worlds::{WorldCreate, WorldInfo, world_create_flag};
+use soulshale_abi::v2::{Location, Str, Uuid, Vec3, WorldHandle};
 use soulshale_abi::{environment, status, world_flag};
-use soulshale_plugin_host::{Location, ServerAccess, WorldCreator};
+use soulshale_plugin_host::WorldCreator;
+use soulshale_plugin_host::v2::{Caller, PlayersGlobal, WorldHandles, WorldsGlobal, WorldsRead};
 
 use super::*;
 use crate::dimensions::Environment;
@@ -98,13 +101,55 @@ impl Server {
     }
 }
 
-fn to(world: WorldId) -> Location {
+fn handle(services: &crate::plugins::Services, world: WorldId) -> WorldHandle {
+    services
+        .current_handle(u32::from(world.0))
+        .expect("the world exists")
+}
+
+fn to(services: &crate::plugins::Services, world: WorldId) -> Location {
     Location {
-        world: u32::from(world.0),
-        pos: [0.5, 5.0, 0.5],
+        world: handle(services, world),
+        pos: Vec3 {
+            x: 0.5,
+            y: 5.0,
+            z: 0.5,
+        },
         yaw: 0.0,
         pitch: 0.0,
     }
+}
+
+fn open(services: &crate::plugins::Services, name: &str, flags: u32) -> Result<WorldHandle, i32> {
+    let spec = WorldCreate {
+        size: soulshale_plugin_host::v2::table_size::<WorldCreate>(),
+        name: Str::new(name),
+        environment: environment::NETHER,
+        generator: Str::new("void"),
+        seed: 7,
+        flags,
+    };
+    services
+        .create(&Caller::server(), &spec)
+        .map_err(|e| e.code)
+}
+
+fn info(services: &crate::plugins::Services, world: WorldId) -> (u32, u32, i64, String) {
+    let mut found = None;
+    WorldsGlobal::info(
+        services,
+        &Caller::server(),
+        handle(services, world),
+        &mut |i: &WorldInfo| {
+            // SAFETY: the record's strings are valid during the call.
+            let folder = unsafe { soulshale_plugin_host::v2::record_str(i.folder) }
+                .unwrap_or_default()
+                .to_owned();
+            found = Some((i.environment, i.flags, i.seed, folder));
+        },
+    )
+    .expect("the world exists");
+    found.expect("one record")
 }
 
 #[test]
@@ -132,25 +177,21 @@ fn extra_worlds_load_move_players_and_unload() {
 
     // A plugin creates a world: its index now, loaded in the next global phase.
     let services = server.services();
-    let arena = services
-        .create_world(&WorldCreator {
-            name: "Arena",
-            environment: environment::NETHER,
-            generator: "void",
-            seed: Some(7),
-            structures: true,
-        })
-        .unwrap();
-    let arena = WorldId(u16::try_from(arena).unwrap());
+    let arena = open(&services, "Arena", 0).unwrap();
+    let arena = WorldId(u16::try_from(arena.index).unwrap());
     assert!(!dims.is_loaded(arena));
     server.step_until_loaded(arena);
     assert_eq!(dims.world("minecraft:arena"), Some(arena));
     assert_eq!(dims.extra_environment(arena), Some(Environment::Nether));
-    let info = services.world_info(u32::from(arena.0)).unwrap();
-    assert_eq!(info.environment, environment::NETHER);
-    assert_eq!(info.flags, world_flag::LOADED | world_flag::EXTRA);
-    assert_eq!((info.seed, info.folder.as_str()), (7, "Arena"));
-    assert_eq!(services.world_count(), 5);
+    let (env, flags, seed, folder) = info(&services, arena);
+    assert_eq!(env, environment::NETHER);
+    assert_eq!(flags, world_flag::LOADED | world_flag::EXTRA);
+    assert_eq!((seed, folder.as_str()), (7, "Arena"));
+    let mut count = 0;
+    services
+        .list(&Caller::server(), &mut |_: &WorldHandle| count += 1)
+        .unwrap();
+    assert_eq!(count, 5);
 
     // A player goes into the lobby and back; a world with players stays loaded.
     let uuid = 0x1234;
@@ -159,29 +200,56 @@ fn extra_worlds_load_move_players_and_unload() {
         server.step_once();
     }
     assert_eq!(server.world_of(uuid), Some(WorldId(0)));
-    services.move_player(uuid, to(lobby)).unwrap();
+    services
+        .move_to(
+            &Caller::server(),
+            Uuid::from_u128(uuid),
+            &to(&services, lobby),
+        )
+        .unwrap();
     server.step_until_held(lobby, uuid);
     assert_eq!(server.world_of(uuid), Some(lobby));
     assert!(server.holds_player(lobby, uuid));
     assert!(!server.holds_player(WorldId(0), uuid));
     assert_eq!(
-        services.unload_world(u32::from(lobby.0), true),
+        services
+            .unload(&Caller::server(), handle(&services, lobby), true)
+            .map_err(|e| e.code),
         Err(status::INVALID_ARGUMENT)
     );
     assert!(server.unload_world(lobby, true).is_err());
-    services.move_player(uuid, to(WorldId(0))).unwrap();
+    services
+        .move_to(
+            &Caller::server(),
+            Uuid::from_u128(uuid),
+            &to(&services, WorldId(0)),
+        )
+        .unwrap();
     server.step_until_held(WorldId(0), uuid);
     assert!(server.holds_player(WorldId(0), uuid));
 
     // Unloading releases the folder; loading again keeps the index and the seed.
-    assert_eq!(services.unload_world(1, true), Err(status::WRONG_OWNER));
-    services.unload_world(u32::from(lobby.0), true).unwrap();
+    assert_eq!(
+        services
+            .unload(&Caller::server(), handle(&services, WorldId(1)), true)
+            .map_err(|e| e.code),
+        Err(soulshale_abi::v2::status::DENIED)
+    );
+    services
+        .unload(&Caller::server(), handle(&services, lobby), true)
+        .unwrap();
     server.step_once();
     assert!(!dims.is_loaded(lobby));
     assert_eq!(dims.world("minecraft:lobby"), None);
     drop(lock_world(&dir.join("lobby")).expect("an unloaded world's folder is free"));
-    assert_eq!(services.load_world("missing"), Err(status::NOT_FOUND));
-    assert_eq!(services.load_world("lobby"), Ok(u32::from(lobby.0)));
+    assert_eq!(
+        open(&services, "missing", world_create_flag::EXISTING).map(|h| h.index),
+        Err(status::NOT_FOUND)
+    );
+    assert_eq!(
+        open(&services, "lobby", world_create_flag::EXISTING).map(|h| h.index),
+        Ok(u32::from(lobby.0))
+    );
     server.step_once();
     assert_eq!(dims.world("minecraft:lobby"), Some(lobby));
     assert_eq!(dims.seed(lobby), Some(42));
@@ -296,7 +364,7 @@ fn global_callbacks_use_every_world_and_open_worlds_at_once() {
             for world in 0..3 {
                 let mut seen = None;
                 let found = worlds.with_world(world, &mut |w| {
-                    seen = Some(w.id());
+                    seen = Some(w.handle().index);
                     status::OK
                 });
                 assert_eq!((found, seen), (status::OK, Some(world)), "{name}");
@@ -308,10 +376,14 @@ fn global_callbacks_use_every_world_and_open_worlds_at_once() {
             assert!(dims.is_loaded(WorldId(u16::try_from(arena).unwrap())));
             let mut spawn = None;
             let found = worlds.with_world(arena, &mut |w| {
-                spawn = w.spawn().ok();
+                let world = w.handle();
+                spawn = WorldsRead::spawn(&*w, world).ok();
                 status::OK
             });
-            assert_eq!((found, spawn.map(|s| s.world)), (status::OK, Some(arena)));
+            assert_eq!(
+                (found, spawn.map(|s| s.world.index)),
+                (status::OK, Some(arena))
+            );
             assert_eq!(worlds.open_world(&creator, true), Ok(arena));
             let missing = WorldCreator {
                 name: "missing",

@@ -200,7 +200,9 @@ pub(crate) fn each<T>(
 }
 
 /// The Rust type of a parameter type of a definition.
-macro_rules! rust_ty {
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __v2_rust_ty {
     (Str) => { &str };
     (Bytes) => { &[u8] };
     (Text) => { $crate::Text<'_> };
@@ -215,7 +217,9 @@ macro_rules! rust_ty {
 }
 
 /// The Rust type of a result type of a definition.
-macro_rules! rust_ret {
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __v2_rust_ret {
     (Str) => { String };
     (Bytes) => { Vec<u8> };
     (Bool) => { bool };
@@ -328,16 +332,18 @@ macro_rules! split {
     ([$g:ident $r:ident $w:ident $h:ident] $gf:tt $rf:tt $wf:tt $hf:tt) => {
         $crate::v2::generate::traits! {
             /// The functions of this interface the server answers (`[global]`).
-            pub $g (&self, caller: &$crate::v2::Caller<'_>) $gf
+            pub $g decl (&self, caller: &$crate::v2::Caller<'_>) $gf
         }
         $crate::v2::generate::traits! {
             /// The functions of this interface the owner of their subject answers read-only
             /// (`[read]`).
-            pub $r (&self) $rf
+            pub $r decl (&self) $rf
         }
         $crate::v2::generate::traits! {
             /// The functions of this interface the owner of their subject answers (`[write]`).
-            pub $w (&mut self) $wf
+            /// A view that cannot write (the read-only view events get while a world ticks)
+            /// keeps the default bodies, which answer `WRONG_OWNER`.
+            pub $w wrong_owner (&mut self) $wf
         }
         $crate::v2::generate::traits! {
             /// The functions of this interface the plugin host answers itself (`[host]`).
@@ -348,39 +354,45 @@ macro_rules! split {
 
 /// A trait of an interface, none without functions.
 macro_rules! traits {
-    ($(#[$m:meta])* pub $name:ident $recv:tt []) => {};
+    ($(#[$m:meta])* pub $name:ident $mode:ident $recv:tt []) => {};
     ($(#[$m:meta])* host $name:ident []) => {};
-    ($(#[$m:meta])* pub $name:ident $recv:tt [$($f:tt)+]) => {
+    ($(#[$m:meta])* pub $name:ident $mode:ident $recv:tt [$($f:tt)+]) => {
         $(#[$m])*
-        #[allow(unused_variables, reason = "the default bodies of the migration")]
         pub trait $name {
-            $( $crate::v2::generate::method! { $recv $f } )+
+            $( $crate::v2::generate::method! { $mode $recv $f } )+
         }
     };
     ($(#[$m:meta])* host $name:ident [$($f:tt)+]) => {
         $(#[$m])*
-        #[allow(unused_variables, reason = "the default bodies of the migration")]
         pub(crate) trait $name {
             $( $crate::v2::generate::host_method! { $f } )+
         }
     };
 }
 
-/// A trait method of a definition. The default body is temporary: it answers
-/// `UNSUPPORTED` until the server implements the function.
+/// A trait method of a definition: `decl` without a body, `wrong_owner` with a default body
+/// that answers `WRONG_OWNER`.
 macro_rules! method {
-    (($($recv:tt)*) { $(#[$m:meta])* fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) -> Each<$et:ident> }) => {
+    (decl ($($recv:tt)*) { $(#[$m:meta])* fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) -> Each<$et:ident> }) => {
         $(#[$m])*
-        fn $f($($recv)*, $($p: $crate::v2::generate::rust_ty!($pt $(< $pa >)?),)* out: &mut dyn FnMut(&$et)) -> $crate::v2::Result<()> {
+        fn $f($($recv)*, $($p: $crate::__v2_rust_ty!($pt $(< $pa >)?),)* out: &mut dyn FnMut(&$et)) -> $crate::v2::Result<()>;
+    };
+    (decl ($($recv:tt)*) { $(#[$m:meta])* fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $rty:ident $(< $rarg:ident >)?)? }) => {
+        $(#[$m])*
+        fn $f($($recv)*, $($p: $crate::__v2_rust_ty!($pt $(< $pa >)?),)*) -> $crate::v2::Result<$crate::__v2_ret_or_unit!($($rty $(< $rarg >)?)?)>;
+    };
+    (wrong_owner ($($recv:tt)*) { $(#[$m:meta])* fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) -> Each<$et:ident> }) => {
+        $(#[$m])*
+        fn $f($($recv)*, $($p: $crate::__v2_rust_ty!($pt $(< $pa >)?),)* out: &mut dyn FnMut(&$et)) -> $crate::v2::Result<()> {
             let _ = ($($p,)* out);
-            Err($crate::v2::Error::unsupported())
+            Err($crate::v2::Error::wrong_owner())
         }
     };
-    (($($recv:tt)*) { $(#[$m:meta])* fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $rty:ident $(< $rarg:ident >)?)? }) => {
+    (wrong_owner ($($recv:tt)*) { $(#[$m:meta])* fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $rty:ident $(< $rarg:ident >)?)? }) => {
         $(#[$m])*
-        fn $f($($recv)*, $($p: $crate::v2::generate::rust_ty!($pt $(< $pa >)?),)*) -> $crate::v2::Result<$crate::v2::generate::ret_or_unit!($($rty $(< $rarg >)?)?)> {
+        fn $f($($recv)*, $($p: $crate::__v2_rust_ty!($pt $(< $pa >)?),)*) -> $crate::v2::Result<$crate::__v2_ret_or_unit!($($rty $(< $rarg >)?)?)> {
             let _ = ($($p,)*);
-            Err($crate::v2::Error::unsupported())
+            Err($crate::v2::Error::wrong_owner())
         }
     };
 }
@@ -389,17 +401,19 @@ macro_rules! method {
 /// whose first parameter is a context gets it as `ctx`.
 macro_rules! host_method {
     ({ $(#[$m:meta])* fn $f:ident plugin $($rest:tt)* }) => {
-        $crate::v2::generate::method! { (&self) { $(#[$m])* fn $f $($rest)* } }
+        $crate::v2::generate::method! { decl (&self) { $(#[$m])* fn $f $($rest)* } }
     };
     ({ $(#[$m:meta])* fn $f:ident ctx $($rest:tt)* }) => {
-        $crate::v2::generate::method! { (&self, ctx: &mut $crate::api::CallCtx<'_, '_>) { $(#[$m])* fn $f $($rest)* } }
+        $crate::v2::generate::method! { decl (&self, ctx: &mut $crate::api::CallCtx<'_, '_>) { $(#[$m])* fn $f $($rest)* } }
     };
 }
 
 /// The Rust result type, `()` for none.
-macro_rules! ret_or_unit {
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __v2_ret_or_unit {
     () => { () };
-    ($($t:tt)+) => { $crate::v2::generate::rust_ret!($($t)+) };
+    ($($t:tt)+) => { $crate::__v2_rust_ret!($($t)+) };
 }
 
 /// The C function of a definition.
@@ -481,7 +495,77 @@ macro_rules! first_ty {
     };
 }
 
-pub(crate) use {
-    conv, first_ty, host_interface, host_method, method, ret_or_unit, rust_ret, rust_ty, shim,
-    split, traits,
-};
+pub(crate) use {conv, first_ty, host_interface, host_method, method, shim, split, traits};
+
+/// Implements a trait of an interface for a type with every function answering
+/// `UNSUPPORTED`: for test fakes and hosts that offer only part of the API.
+///
+/// ```ignore
+/// soulshale_plugin_host::unsupported!(
+///     soulshale_abi::soulshale_bossbars, soulshale_abi::v2::bossbars,
+///     global, v2::BossBarsGlobal, FakeServer
+/// );
+/// ```
+#[macro_export]
+macro_rules! unsupported {
+    ($definition:path, $module:path, $owner:ident, $tr:path, $ty:ty) => {
+        const _: () = {
+            #[allow(unused_imports, reason = "the definition names some of them")]
+            use soulshale_abi::v2::*;
+            #[allow(unused_imports, reason = "the definition names some of them")]
+            use $module::*;
+    $definition!($crate::__v2_unsupported { $owner [$tr] [$ty] [] });
+        };
+    };
+}
+
+/// The callback of [`unsupported!`]: collects the functions of one owner, then implements them.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __v2_unsupported {
+    ($owner:ident $tr:tt $ty:tt [$($acc:tt)*] interface $table:ident { $($fns:tt)* }) => {
+        $crate::__v2_unsupported! { @munch $owner $tr $ty [$($acc)*] $($fns)* }
+    };
+    (@munch $owner:ident $tr:tt $ty:tt [$($acc:tt)*]
+        $(#[doc = $d:literal])* fn $f:ident ( $first:ident : $fty:ident $(, $p:ident : $pt:ident $(< $pa:ident >)? )* ) $(-> $rty:ident $(< $rarg:ident >)?)? [ $kind:ident $($s:tt)* ];
+        $($rest:tt)*
+    ) => {
+        $crate::__v2_unsupported! { @pick $owner $kind $tr $ty [$($acc)*] { fn $f ( $($p : $pt $(< $pa >)?),* ) $(-> $rty $(< $rarg >)?)? } $($rest)* }
+    };
+    (@munch $owner:ident [$($tr:tt)*] [$($ty:tt)*] [$($acc:tt)*]) => {
+        impl $($tr)* for $($ty)* {
+            $( $crate::__v2_unsupported! { @method $owner $acc } )*
+        }
+    };
+    (@pick global global $tr:tt $ty:tt [$($acc:tt)*] $f:tt $($rest:tt)*) => {
+        $crate::__v2_unsupported! { @munch global $tr $ty [$($acc)* $f] $($rest)* }
+    };
+    (@pick read read $tr:tt $ty:tt [$($acc:tt)*] $f:tt $($rest:tt)*) => {
+        $crate::__v2_unsupported! { @munch read $tr $ty [$($acc)* $f] $($rest)* }
+    };
+    (@pick write write $tr:tt $ty:tt [$($acc:tt)*] $f:tt $($rest:tt)*) => {
+        $crate::__v2_unsupported! { @munch write $tr $ty [$($acc)* $f] $($rest)* }
+    };
+    (@pick $owner:ident $other:ident $tr:tt $ty:tt [$($acc:tt)*] $f:tt $($rest:tt)*) => {
+        $crate::__v2_unsupported! { @munch $owner $tr $ty [$($acc)*] $($rest)* }
+    };
+    (@method global { fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $($ret:tt)+)? }) => {
+        $crate::__v2_unsupported! { @body (&self, _: &$crate::v2::Caller<'_>) $f ( $($p : $pt $(< $pa >)?),* ) $(-> $($ret)+)? }
+    };
+    (@method read { fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $($ret:tt)+)? }) => {
+        $crate::__v2_unsupported! { @body (&self) $f ( $($p : $pt $(< $pa >)?),* ) $(-> $($ret)+)? }
+    };
+    (@method write { fn $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $($ret:tt)+)? }) => {
+        $crate::__v2_unsupported! { @body (&mut self) $f ( $($p : $pt $(< $pa >)?),* ) $(-> $($ret)+)? }
+    };
+    (@body ($($recv:tt)*) $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) -> Each<$et:ident>) => {
+        fn $f($($recv)*, $(_: $crate::__v2_rust_ty!($pt $(< $pa >)?),)* _: &mut dyn FnMut(&$et)) -> $crate::v2::Result<()> {
+            Err($crate::v2::Error::unsupported())
+        }
+    };
+    (@body ($($recv:tt)*) $f:ident ( $($p:ident : $pt:ident $(< $pa:ident >)?),* ) $(-> $rty:ident $(< $rarg:ident >)?)?) => {
+        fn $f($($recv)*, $(_: $crate::__v2_rust_ty!($pt $(< $pa >)?),)*) -> $crate::v2::Result<$crate::__v2_ret_or_unit!($($rty $(< $rarg >)?)?)> {
+            Err($crate::v2::Error::unsupported())
+        }
+    };
+}

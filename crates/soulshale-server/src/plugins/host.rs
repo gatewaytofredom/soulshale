@@ -1,0 +1,43 @@
+//! What the plugin host needs from the server beyond the plugin API.
+
+use soulshale_plugin_host::{ServerHost, WorldTask};
+
+use super::{BACKGROUND_PRIORITY, Services, chunk_state};
+
+impl ServerHost for Services {
+    fn spawn_background(&self, job: Box<dyn FnOnce() + Send>) {
+        self.compute.spawn_background(BACKGROUND_PRIORITY, job);
+    }
+
+    fn shutdown(&self, reason: &str) {
+        log::error!("Stopping the server: {reason}");
+        if let Some(global) = self.global.upgrade() {
+            global.stop();
+        }
+    }
+
+    fn run_on_world(&self, world: u32, task: WorldTask) -> bool {
+        self.batches.run(&self.global, world, task)
+    }
+
+    fn plugin_disabled(&self, plugin: &str) {
+        if let Some(global) = self.global.upgrade() {
+            chunk_state::plugin_disabled(&global, plugin);
+        }
+    }
+
+    fn is_operator(&self, player: u128) -> bool {
+        self.global
+            .upgrade()
+            .is_some_and(|g| g.access.op_level(player).is_some())
+    }
+
+    fn player_world(&self, player: u128) -> Option<u32> {
+        let global = self.global.upgrade()?;
+        let players = global.players.snapshot();
+        players
+            .iter()
+            .find(|p| p.uuid.0 == player)
+            .map(|p| u32::from(p.world.0))
+    }
+}

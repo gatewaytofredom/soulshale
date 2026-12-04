@@ -89,7 +89,7 @@ pub(crate) unsafe extern "C" fn player_state(
     out: *mut abi::PlayerState,
 ) -> Status {
     on_world(raw, world, |w| {
-        match crate::v2::PlayersRead::state(&*w.v2(), player) {
+        match crate::v2::PlayersRead::state(&*w, player) {
             Ok(s) => write(
                 out,
                 abi::PlayerState {
@@ -125,7 +125,7 @@ pub(crate) unsafe extern "C" fn client_info(
         };
         let caller = crate::v2::Caller::new(plugin);
         let mut result = status::NOT_FOUND;
-        let found = crate::v2::PlayersGlobal::client(server.v2(), &caller, player, &mut |c| {
+        let found = crate::v2::PlayersGlobal::client(server.api(), &caller, player, &mut |c| {
             // SAFETY: the server's strings are valid during the call.
             let texts = unsafe { [str(c.version), str(c.brand)] };
             for (buf, text) in [version, brand].into_iter().zip(texts) {

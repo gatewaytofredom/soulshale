@@ -1,4 +1,4 @@
-//! Plugin NPCs (ABI 1.27): spawning mobs and player NPCs a plugin controls, their profile,
+//! Plugin NPCs: spawning mobs and player NPCs a plugin controls, their profile,
 //! rotation, pose and AI switch, straight movement and melee attacks ([`soulshale_game::npc`]).
 
 use soulshale_abi::{entity_prop, npc_flag, status};
@@ -9,12 +9,12 @@ use soulshale_game::mob::{Kind, Tick};
 use soulshale_game::npc::{Npc, NpcPlayer};
 use soulshale_game::player::{GameProfile, ProfileProperty};
 use soulshale_nbt::{Compound, List, Tag};
-use soulshale_plugin_host::NpcSpawn;
 use soulshale_world::entity::{EntityId, Pose, Rotation};
 use soulshale_world::tracking::{EntityUpdate, TrackerOutput};
 
 use super::PluginWorld;
-use super::world_api::{any_entity, float, position, qualified, spawn_entity, whole};
+use super::entity_ops::spawn_entity;
+use super::player_props::{any_entity, float, position, qualified, whole};
 use crate::survival::WorldSurvival;
 
 type Result<T> = std::result::Result<T, i32>;
@@ -459,4 +459,25 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
         }
         _ => Err(status::INVALID_ARGUMENT),
     }
+}
+
+/// An NPC a plugin spawns (`npc_spawn`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct NpcSpawn<'a> {
+    /// The entity type (`minecraft:player` for a player NPC).
+    pub(crate) kind: &'a str,
+    /// Where.
+    pub(crate) pos: [f64; 3],
+    /// Yaw in degrees.
+    pub(crate) yaw: f32,
+    /// Pitch in degrees.
+    pub(crate) pitch: f32,
+    /// Its UUID; `None` for a random one.
+    pub(crate) uuid: Option<u128>,
+    /// A player NPC's profile name.
+    pub(crate) name: &'a str,
+    /// A player NPC's profile properties (a JSON array), empty for none.
+    pub(crate) properties: &'a str,
+    /// [`soulshale_abi::npc_flag`] bits.
+    pub(crate) flags: u32,
 }

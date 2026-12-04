@@ -19,7 +19,7 @@ use soulshale_plugin_host::v2::{
 };
 use soulshale_plugin_host::{Location as HostLocation, Text};
 
-use super::{LevelView, PluginWorld, ReadWorld, entity_api, world_api};
+use super::{LevelView, PluginWorld, ReadWorld, entity_ops, entity_props, player_props};
 
 /// The largest radius of `near` in blocks.
 const MAX_RADIUS: f64 = 1024.0;
@@ -264,7 +264,7 @@ pub(super) trait Viewers {
 
 impl Viewers for PluginWorld<'_> {
     fn viewers_of(&self, entity: u128) -> Result<Vec<u128>> {
-        entity_api::viewers(self, entity).map_err(err)
+        entity_props::viewers(self, entity).map_err(err)
     }
 }
 
@@ -275,7 +275,7 @@ impl Viewers for LevelView<'_> {
 }
 
 fn location(w: &(impl ReadWorld + Owned), entity: Uuid) -> Result<Location> {
-    let l = world_api::entity_location(w, entity.to_u128()).map_err(err)?;
+    let l = entity_ops::entity_location(w, entity.to_u128()).map_err(err)?;
     Ok(Location {
         world: w.handle(),
         pos: to_vec3(l.pos),
@@ -295,7 +295,7 @@ fn near(
     if !valid_pos(center) || !radius.is_finite() || !(0.0..=MAX_RADIUS).contains(&radius) {
         return Err(Error::invalid("the center or radius is out of range"));
     }
-    for uuid in world_api::entities_near(w, center, radius, opt_name(kind)?) {
+    for uuid in entity_ops::entities_near(w, center, radius, opt_name(kind)?) {
         out(&Uuid::from_u128(uuid));
     }
     Ok(())
@@ -313,7 +313,7 @@ fn in_box(
     if !valid_pos(min) || !valid_pos(max) || !sides_ok {
         return Err(Error::invalid("the box is out of range"));
     }
-    world_api::entities_in_box(w, min, max, opt_name(kind)?, &mut |e| {
+    entity_ops::entities_in_box(w, min, max, opt_name(kind)?, &mut |e| {
         out(&EntityInfo {
             uuid: Uuid::from_u128(e.uuid),
             pos: to_vec3(e.pos),
@@ -327,8 +327,8 @@ fn in_box(
 
 fn get(w: &impl ReadWorld, entity: Uuid, p: u32) -> Result<Value> {
     let v = match player_prop(p) {
-        Some(v1) => world_api::player_get(w, entity.to_u128(), v1),
-        None => entity_api::entity_get(w, entity.to_u128(), p),
+        Some(v1) => player_props::player_get(w, entity.to_u128(), v1),
+        None => entity_props::entity_get(w, entity.to_u128(), p),
     }
     .map_err(err)?;
     Ok(tagged(p, v))
@@ -385,7 +385,7 @@ fn modifiers(
     out: &mut dyn FnMut(&AttributeModifier),
 ) -> Result<()> {
     let name = keys::require(attribute)?;
-    entity_api::modifiers(w, entity.to_u128(), name, &mut |id, amount, operation| {
+    entity_props::modifiers(w, entity.to_u128(), name, &mut |id, amount, operation| {
         out(&AttributeModifier {
             id: Str::new(id),
             amount,
@@ -404,7 +404,7 @@ macro_rules! entities_read {
             }
 
             fn kind(&self, entity: Uuid) -> Result<Key> {
-                let name = world_api::entity_type(self, entity.to_u128()).map_err(err)?;
+                let name = entity_ops::entity_type(self, entity.to_u128()).map_err(err)?;
                 keys::intern(&name)
             }
 
@@ -434,20 +434,20 @@ macro_rules! entities_read {
             }
 
             fn name(&self, entity: Uuid) -> Result<String> {
-                entity_api::entity_name(self, entity.to_u128())
+                entity_props::entity_name(self, entity.to_u128())
                     .map_err(err)?
                     .ok_or_else(|| Error::not_found("the entity has no custom name"))
             }
 
             fn passengers(&self, entity: Uuid, out: &mut dyn FnMut(&Uuid)) -> Result<()> {
-                for p in entity_api::passengers(self, entity.to_u128()).map_err(err)? {
+                for p in entity_props::passengers(self, entity.to_u128()).map_err(err)? {
                     out(&Uuid::from_u128(p));
                 }
                 Ok(())
             }
 
             fn vehicle(&self, entity: Uuid) -> Result<Uuid> {
-                entity_api::vehicle(self, entity.to_u128())
+                entity_props::vehicle(self, entity.to_u128())
                     .map_err(err)?
                     .map(Uuid::from_u128)
                     .ok_or_else(|| Error::not_found("the entity rides nothing"))
@@ -456,7 +456,7 @@ macro_rules! entities_read {
             fn attribute(&self, entity: Uuid, attribute: Key) -> Result<AttributeValue> {
                 let name = keys::require(attribute)?;
                 let (base, value) =
-                    entity_api::attribute(self, entity.to_u128(), name).map_err(err)?;
+                    entity_props::attribute(self, entity.to_u128(), name).map_err(err)?;
                 Ok(AttributeValue { base, value })
             }
 
@@ -470,7 +470,7 @@ macro_rules! entities_read {
             }
 
             fn nbt(&self, entity: Uuid) -> Result<String> {
-                let c = world_api::entity_nbt(self, entity.to_u128()).map_err(err)?;
+                let c = entity_ops::entity_nbt(self, entity.to_u128()).map_err(err)?;
                 Ok(soulshale_nbt::snbt::to_string(&Tag::Compound(c)))
             }
 
@@ -521,7 +521,7 @@ impl EntitiesWrite for PluginWorld<'_> {
             yaw: to.yaw,
             pitch: to.pitch,
         };
-        world_api::teleport(self, entity.to_u128(), to).map_err(err)
+        entity_ops::teleport(self, entity.to_u128(), to).map_err(err)
     }
 
     fn set_velocity(&mut self, entity: Uuid, velocity: Vec3) -> Result<()> {
@@ -531,7 +531,7 @@ impl EntitiesWrite for PluginWorld<'_> {
                 "a velocity is above 10 blocks per tick per axis",
             ));
         }
-        world_api::set_velocity(self, entity.to_u128(), v).map_err(err)
+        entity_ops::set_velocity(self, entity.to_u128(), v).map_err(err)
     }
 
     fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
@@ -546,35 +546,35 @@ impl EntitiesWrite for PluginWorld<'_> {
         // SAFETY: the plugin's string is valid for the call.
         let text = unsafe { str_of(spec.nbt) }?;
         let nbt = with_rotation(parse_snbt(text)?, spec.yaw, spec.pitch)?;
-        world_api::spawn_entity(self, kind, pos, &nbt)
+        entity_ops::spawn_entity(self, kind, pos, &nbt)
             .map(Uuid::from_u128)
             .map_err(err)
     }
 
     fn remove(&mut self, entity: Uuid) -> Result<()> {
-        world_api::remove_entity(self, entity.to_u128()).map_err(err)
+        entity_ops::remove_entity(self, entity.to_u128()).map_err(err)
     }
 
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
         let v = number(value)?;
         match player_prop(p) {
-            Some(v1) => world_api::player_set(self, entity.to_u128(), v1, v),
-            None => entity_api::entity_set(self, entity.to_u128(), p, v),
+            Some(v1) => player_props::player_set(self, entity.to_u128(), v1, v),
+            None => entity_props::entity_set(self, entity.to_u128(), p, v),
         }
         .map_err(err)
     }
 
     fn set_name(&mut self, entity: Uuid, name: Text<'_>) -> Result<()> {
         let name = (!name.as_str().is_empty()).then_some(name);
-        entity_api::set_entity_name(self, entity.to_u128(), name).map_err(err)
+        entity_props::set_entity_name(self, entity.to_u128(), name).map_err(err)
     }
 
     fn mount(&mut self, entity: Uuid, vehicle: Uuid) -> Result<()> {
-        entity_api::mount(self, entity.to_u128(), vehicle.to_u128()).map_err(err)
+        entity_props::mount(self, entity.to_u128(), vehicle.to_u128()).map_err(err)
     }
 
     fn dismount(&mut self, entity: Uuid) -> Result<()> {
-        entity_api::dismount(self, entity.to_u128()).map_err(err)
+        entity_props::dismount(self, entity.to_u128()).map_err(err)
     }
 
     fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
@@ -582,7 +582,7 @@ impl EntitiesWrite for PluginWorld<'_> {
             return Err(Error::invalid("the base is not finite"));
         }
         let name = keys::require(attribute)?;
-        entity_api::set_attribute_base(self, entity.to_u128(), name, base).map_err(err)
+        entity_props::set_attribute_base(self, entity.to_u128(), name, base).map_err(err)
     }
 
     fn add_modifier(
@@ -599,13 +599,13 @@ impl EntitiesWrite for PluginWorld<'_> {
         // SAFETY: the plugin's string is valid for the call.
         let id = persistent::key(unsafe { str_of(modifier.id) }?)?;
         let change = Some((modifier.amount, modifier.operation));
-        entity_api::attribute_modifier(self, entity.to_u128(), name, &id, change).map_err(err)
+        entity_props::attribute_modifier(self, entity.to_u128(), name, &id, change).map_err(err)
     }
 
     fn remove_modifier(&mut self, entity: Uuid, attribute: Key, id: &str) -> Result<()> {
         let name = keys::require(attribute)?;
         let id = persistent::key(id)?;
-        entity_api::attribute_modifier(self, entity.to_u128(), name, &id, None).map_err(err)
+        entity_props::attribute_modifier(self, entity.to_u128(), name, &id, None).map_err(err)
     }
 
     fn add_effect(&mut self, entity: Uuid, effect: &EffectSpec) -> Result<()> {
@@ -617,7 +617,7 @@ impl EntitiesWrite for PluginWorld<'_> {
             return Err(Error::invalid("the effect spec is out of range"));
         }
         let name = keys::require(effect.effect)?;
-        world_api::add_effect(
+        entity_ops::add_effect(
             self,
             entity.to_u128(),
             name,
@@ -629,12 +629,12 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn remove_effect(&mut self, entity: Uuid, effect: Key) -> Result<()> {
-        world_api::remove_effect(self, entity.to_u128(), opt_name(effect)?).map_err(err)
+        entity_ops::remove_effect(self, entity.to_u128(), opt_name(effect)?).map_err(err)
     }
 
     fn merge_nbt(&mut self, entity: Uuid, snbt: &str) -> Result<()> {
         let nbt = parse_snbt(snbt)?;
-        world_api::merge_entity_nbt(self, entity.to_u128(), &nbt).map_err(err)
+        entity_ops::merge_entity_nbt(self, entity.to_u128(), &nbt).map_err(err)
     }
 
     fn set_data(&mut self, entity: Uuid, k: &str, value: &DataValue) -> Result<()> {

@@ -32,7 +32,7 @@ fn world_items<R>(
     let s = crate::v2::generate::run(|| {
         crate::v2::global(id, |server, caller| {
             let s = with_owned(raw, world, |w| {
-                let r = f(w.v2(), server, caller);
+                let r = f(w, server, caller);
                 let s = code(&r);
                 result = Some(r);
                 s

@@ -1,10 +1,10 @@
-//! The anti-cheat queries of plugin ABI 1.28: block collision boxes, box checks and movement
+//! Physics queries for plugins (anti-cheat): block collision boxes, box checks and movement
 //! collision with the physics the server's own movement check uses
 //! ([`soulshale_game::mob::physics`]), and a player's movement state. Reads only: they work on
 //! a world's owner and inside hooks that lend the level.
 
 use super::ReadWorld;
-use soulshale_abi::{self as abi, box_hit, move_flag};
+use soulshale_abi::{box_hit, move_flag};
 use soulshale_base::{Aabb, Vec3};
 use soulshale_game::mob::physics::{self, Blocks, Collider};
 
@@ -116,22 +116,4 @@ pub(super) fn collide_move(
         }
     }
     Ok(([moved.x, moved.y, moved.z], flags))
-}
-
-/// `player_state` of ABI 1.28 ([`super::players::state`]).
-pub(super) fn player_state(w: &impl ReadWorld, player: u128) -> Result<abi::PlayerState> {
-    let s = super::players::state(w, abi::Uuid::from_u128(player)).map_err(|e| e.code)?;
-    Ok(abi::PlayerState {
-        size: abi::size_of::<abi::PlayerState>(),
-        flags: s.flags,
-        pos: s.pos,
-        bounds: s.bounds,
-        velocity: s.velocity,
-        yaw: s.yaw,
-        pitch: s.pitch,
-        fall_distance: s.fall_distance,
-        attack_strength: s.attack_strength,
-        input: s.input,
-        teleport_id: s.teleport_id,
-    })
 }
