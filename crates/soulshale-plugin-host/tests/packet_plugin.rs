@@ -448,7 +448,6 @@ mod v2_fakes {
     impl v2::DataGlobal for FakeServer {}
     impl v2::HostingGlobal for FakeServer {}
     impl v2::ItemsGlobal for FakeServer {}
-    impl v2::NetworkGlobal for FakeServer {}
     impl v2::PlayersGlobal for FakeServer {
         fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
             for p in [super::ALEX, super::STEVE] {
@@ -493,6 +492,37 @@ mod v2_fakes {
             _: Text<'_>,
             _: Text<'_>,
         ) -> v2::Result<()> {
+            Ok(())
+        }
+    }
+    impl v2::NetworkGlobal for FakeServer {
+        fn send(
+            &self,
+            _: &v2::Caller<'_>,
+            player: Uuid,
+            body: &[u8],
+            flags: u32,
+        ) -> v2::Result<()> {
+            let skip = flags & soulshale_abi::v2::network::packet_send::SKIP_LISTENERS != 0;
+            self.packets
+                .lock()
+                .unwrap()
+                .push((player.to_u128(), body.to_vec(), skip));
+            Ok(())
+        }
+
+        fn receive(
+            &self,
+            _: &v2::Caller<'_>,
+            player: Uuid,
+            body: &[u8],
+            flags: u32,
+        ) -> v2::Result<()> {
+            let skip = flags & soulshale_abi::v2::network::packet_send::SKIP_LISTENERS != 0;
+            self.received
+                .lock()
+                .unwrap()
+                .push((player.to_u128(), body.to_vec(), skip));
             Ok(())
         }
     }

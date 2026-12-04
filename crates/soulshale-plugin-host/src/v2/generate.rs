@@ -53,7 +53,7 @@ pub(crate) fn run(f: impl FnOnce() -> Result<()>) -> Status {
 ///
 /// # Safety
 /// `s` points to `len` readable bytes or `len` is 0.
-pub(crate) unsafe fn str_arg<'a>(s: abi::Str) -> Result<&'a str> {
+pub unsafe fn str_arg<'a>(s: abi::Str) -> Result<&'a str> {
     // SAFETY: guaranteed by the caller.
     unsafe { crate::api::str_checked(s) }.ok_or_else(|| Error::invalid("a string is not UTF-8"))
 }
@@ -62,7 +62,7 @@ pub(crate) unsafe fn str_arg<'a>(s: abi::Str) -> Result<&'a str> {
 ///
 /// # Safety
 /// `b` points to `len` readable bytes or `len` is 0.
-pub(crate) unsafe fn bytes_arg<'a>(b: abi::Bytes) -> &'a [u8] {
+pub unsafe fn bytes_arg<'a>(b: abi::Bytes) -> &'a [u8] {
     if b.len == 0 || b.ptr.is_null() {
         return &[];
     }
@@ -74,7 +74,7 @@ pub(crate) unsafe fn bytes_arg<'a>(b: abi::Bytes) -> &'a [u8] {
 ///
 /// # Safety
 /// As [`str_arg`].
-pub(crate) unsafe fn text_arg<'a>(t: abi::Text) -> Result<crate::Text<'a>> {
+pub unsafe fn text_arg<'a>(t: abi::Text) -> Result<crate::Text<'a>> {
     // SAFETY: guaranteed by the caller.
     let s = unsafe { str_arg(t.text) }?;
     match t.format {
@@ -106,7 +106,7 @@ pub(crate) unsafe fn in_out_arg<'a, T>(p: *mut T) -> Result<&'a mut T> {
 ///
 /// # Safety
 /// `items` holds `len` valid elements or `len` is 0.
-pub(crate) unsafe fn items_arg<'a, T>(items: abi::Items<T>) -> &'a [T] {
+pub unsafe fn items_arg<'a, T>(items: abi::Items<T>) -> &'a [T] {
     if items.len == 0 || items.ptr.is_null() {
         return &[];
     }

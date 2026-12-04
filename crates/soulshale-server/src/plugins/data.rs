@@ -1,3 +1,209 @@
-//! `soulshale.data` for plugins (ABI 2).
+//! `soulshale.data` for plugins (ABI 2): server rules, registries, tags, data packs and the
+//! static facts of block and item types.
 
-impl soulshale_plugin_host::v2::DataGlobal for super::Services {}
+use soulshale_abi::v2::data::{BlockTypeInfo, ItemTypeInfo, block_type_flag, item_type_flag};
+use soulshale_abi::v2::{Key, Str, status};
+use soulshale_data::block::{BlockId, BlockKind, flags, ids};
+use soulshale_data::item::{ItemId, Rarity};
+use soulshale_plugin_host::v2::{Caller, DataGlobal, Error, Result, keys};
+
+use super::Services;
+
+/// The size of a record as its `size` field.
+fn size_of_record<T>() -> u32 {
+    u32::try_from(size_of::<T>()).unwrap_or(u32::MAX)
+}
+
+impl Services {
+    fn loaded_packs(&self) -> Result<std::sync::Arc<soulshale_datapack::LoadedPacks>> {
+        let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
+        global
+            .packs
+            .loaded()
+            .cloned()
+            .ok_or_else(|| Error::new(status::WRONG_PHASE, "the data packs are not loaded yet"))
+    }
+}
+
+/// The [`block_type_flag`]s of a block type (its default state).
+fn block_flags(block: BlockId) -> u32 {
+    let info = block.info();
+    let state = block.default_state();
+    let falls = matches!(
+        info.kind,
+        BlockKind::ColoredFallingBlock
+            | BlockKind::ConcretePowderBlock
+            | BlockKind::AnvilBlock
+            | BlockKind::DragonEggBlock
+            | BlockKind::BrushableBlock
+            | BlockKind::PointedDripstoneBlock
+    );
+    [
+        (state.is_air(), block_type_flag::AIR),
+        (
+            state.has(flags::SOLID) && block != ids::COBWEB && block != ids::BAMBOO_SAPLING,
+            block_type_flag::SOLID,
+        ),
+        (
+            state.has(flags::REDSTONE_CONDUCTOR),
+            block_type_flag::OCCLUDING,
+        ),
+        (
+            state.has(flags::IGNITED_BY_LAVA),
+            block_type_flag::FLAMMABLE,
+        ),
+        (
+            soulshale_game::block::fire::ignite_odds(state) > 0,
+            block_type_flag::BURNABLE,
+        ),
+        (falls, block_type_flag::GRAVITY),
+        (info.block_entity != u16::MAX, block_type_flag::BLOCK_ENTITY),
+        (state.has(flags::REPLACEABLE), block_type_flag::REPLACEABLE),
+        (state.has(flags::LIQUID), block_type_flag::LIQUID),
+        (info.item != u16::MAX, block_type_flag::ITEM),
+    ]
+    .into_iter()
+    .filter(|&(on, _)| on)
+    .fold(0, |f, (_, flag)| f | flag)
+}
+
+impl DataGlobal for Services {
+    fn server_rule(&self, _caller: &Caller<'_>, name: &str) -> Result<String> {
+        self.rules
+            .get(name)
+            .cloned()
+            .ok_or_else(|| Error::not_found(format!("no rule {name}")))
+    }
+
+    fn registry_entries(
+        &self,
+        _caller: &Caller<'_>,
+        registry: &str,
+        out: &mut dyn FnMut(&Str),
+    ) -> Result<()> {
+        if let Some(r) = soulshale_data::registry::Registry::by_name(registry) {
+            for e in r.entries {
+                out(&Str::new(e));
+            }
+            return Ok(());
+        }
+        let packs = self.loaded_packs()?;
+        let registry = packs
+            .registry(registry)
+            .ok_or_else(|| Error::not_found(format!("no registry {registry}")))?;
+        registry
+            .entries()
+            .iter()
+            .for_each(|e| out(&Str::new(&e.id)));
+        Ok(())
+    }
+
+    fn registry_entry(&self, _caller: &Caller<'_>, registry: &str, entry: &str) -> Result<String> {
+        let packs = self.loaded_packs()?;
+        packs
+            .registry(registry)
+            .and_then(|r| r.entries().iter().find(|e| e.id == entry))
+            .map(|e| e.json.get().to_owned())
+            .ok_or_else(|| Error::not_found(format!("no entry {entry} in {registry}")))
+    }
+
+    fn registry_tags(
+        &self,
+        _caller: &Caller<'_>,
+        registry: &str,
+        out: &mut dyn FnMut(&Str),
+    ) -> Result<()> {
+        let packs = self.loaded_packs()?;
+        let tags = packs
+            .tags(registry)
+            .ok_or_else(|| Error::not_found(format!("no tags of {registry}")))?;
+        for t in tags.keys() {
+            out(&Str::new(t));
+        }
+        Ok(())
+    }
+
+    fn tag_entries(
+        &self,
+        _caller: &Caller<'_>,
+        registry: &str,
+        tag: &str,
+        out: &mut dyn FnMut(&Str),
+    ) -> Result<()> {
+        let packs = self.loaded_packs()?;
+        let entries = packs
+            .tags(registry)
+            .and_then(|tags| tags.get(tag))
+            .ok_or_else(|| Error::not_found(format!("no tag {tag} of {registry}")))?;
+        for e in entries {
+            out(&Str::new(e));
+        }
+        Ok(())
+    }
+
+    fn data_pack_dir(&self, _caller: &Caller<'_>) -> Result<String> {
+        let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
+        let repo = global.packs.repository();
+        Ok(repo.folder().to_string_lossy().into_owned())
+    }
+
+    fn data_packs(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
+        let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
+        let repo = global.packs.repository();
+        repo.selected().iter().for_each(|p| out(&Str::new(p)));
+        Ok(())
+    }
+
+    fn block_type(&self, _caller: &Caller<'_>, block: Key) -> Result<BlockTypeInfo> {
+        let name = keys::require(block)?;
+        let block =
+            BlockId::by_name(name).ok_or_else(|| Error::not_found(format!("no block {name}")))?;
+        let info = block.info();
+        Ok(BlockTypeInfo {
+            size: size_of_record::<BlockTypeInfo>(),
+            default_state: u32::from(block.default_state().0),
+            state_count: u32::from(info.state_count),
+            flags: block_flags(block),
+            hardness: info.hardness,
+            blast_resistance: info.blast_resistance,
+            friction: info.friction,
+            speed_factor: info.speed_factor,
+            jump_factor: info.jump_factor,
+        })
+    }
+
+    fn item_type(&self, _caller: &Caller<'_>, item: Key) -> Result<ItemTypeInfo> {
+        let name = keys::require(item)?;
+        let item =
+            ItemId::by_name(name).ok_or_else(|| Error::not_found(format!("no item {name}")))?;
+        let info = item.info();
+        let flags = [
+            (info.food.is_some(), item_type_flag::EDIBLE),
+            (!info.jukebox_song.is_empty(), item_type_flag::RECORD),
+            (!info.compostable.is_empty(), item_type_flag::COMPOSTABLE),
+        ]
+        .into_iter()
+        .filter(|&(on, _)| on)
+        .fold(0, |f, (_, flag)| f | flag);
+        Ok(ItemTypeInfo {
+            size: size_of_record::<ItemTypeInfo>(),
+            max_stack_size: u32::from(info.max_stack_size),
+            max_damage: u32::from(info.max_damage),
+            block_state: item
+                .block()
+                .map_or(u32::MAX, |b| u32::from(b.default_state().0)),
+            flags,
+            rarity: match info.rarity {
+                Rarity::Common => 0,
+                Rarity::Uncommon => 1,
+                Rarity::Rare => 2,
+                Rarity::Epic => 3,
+            },
+            equip_slot: if info.equip_slot == 255 {
+                u32::MAX
+            } else {
+                u32::from(info.equip_slot)
+            },
+        })
+    }
+}

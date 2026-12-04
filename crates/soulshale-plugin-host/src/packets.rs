@@ -289,7 +289,7 @@ pub(crate) fn name_of(direction: u32, state: u32, id: i32) -> Result<&'static st
 }
 
 /// Whether `body` starts with the id of a clientbound play packet and is not too long.
-pub(crate) fn sendable(body: &[u8]) -> bool {
+pub fn sendable(body: &[u8]) -> bool {
     body.len() <= abi::packet_limits::MAX_BODY as usize
         && packet_id(body)
             .and_then(|id| usize::try_from(id).ok())
@@ -298,7 +298,7 @@ pub(crate) fn sendable(body: &[u8]) -> bool {
 
 /// Whether `body` is a serverbound play packet that decodes (the connection decodes it again
 /// after the packet listeners).
-pub(crate) fn receivable(body: &[u8]) -> bool {
+pub fn receivable(body: &[u8]) -> bool {
     body.len() <= abi::packet_limits::MAX_BODY as usize
         && soulshale_protocol::sets::ServerboundPlay::decode(body).is_ok()
 }

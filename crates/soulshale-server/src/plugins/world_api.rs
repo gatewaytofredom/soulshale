@@ -19,7 +19,6 @@ use soulshale_config::GameMode;
 use soulshale_data::entity::EntityTypeId;
 use soulshale_game::effect::{EffectInstance, MobEffect};
 use soulshale_game::entities::Entities;
-use soulshale_game::item::ItemStack;
 use soulshale_game::survival::player::MAX_AIR;
 use soulshale_nbt::Compound;
 use soulshale_plugin_host::Location;
@@ -27,7 +26,6 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::PluginWorld;
 use crate::commands::exec;
-use crate::commands::items::{self, EntitySlot};
 use crate::commands::{CommandSource, Env, SourceKind};
 
 type Result<T> = std::result::Result<T, i32>;
@@ -638,78 +636,34 @@ pub(super) fn remove_effect(
     Ok(())
 }
 
-/// An item stack from its NBT form; `INVALID_ARGUMENT` for an unknown item.
-fn stack(item: &Compound) -> Result<ItemStack> {
-    let stack = soulshale_game::inventory::stack_from_nbt(item);
-    if stack.is_empty() {
-        Err(status::INVALID_ARGUMENT)
-    } else {
-        Ok(stack)
-    }
-}
-
-/// `/give`: the count may go up to a hundred stacks; what does not fit drops for the player.
+/// `/give` ([`super::inventories::give_stack`]): the count may go up to a hundred stacks.
 pub(super) fn give_item(w: &mut PluginWorld<'_>, player: u128, item: &Compound) -> Result<()> {
-    let prototype = stack(item)?.with_count(1);
-    let count = match item.get("count") {
-        None => 1,
-        Some(tag) => tag
+    let mut stack = super::items::stack_of(item).map_err(|e| e.code)?;
+    if let Some(tag) = item.get("count") {
+        stack.count = tag
             .as_i64()
             .and_then(|n| i32::try_from(n).ok())
-            .ok_or(status::INVALID_ARGUMENT)?,
-    };
-    let max = soulshale_game::item::max_stack_size(&prototype);
-    if count < 1 || count > max.saturating_mul(100) {
-        return Err(status::INVALID_ARGUMENT);
+            .ok_or(status::INVALID_ARGUMENT)?;
     }
-    let level = w.0.level_mut();
-    let id = player_id(&level.entities, player)?;
-    items::give_to(level, id, &prototype, count, max);
-    Ok(())
-}
-
-/// The slot of an entity named as `/item` names it (`SlotArgument`: one slot only).
-fn entity_slot(entities: &Entities, id: EntityId, name: &str) -> Result<EntitySlot> {
-    match soulshale_command::slot_range(name).as_deref() {
-        Some(&[index]) => items::entity_slot(entities, id, index).ok_or(status::INVALID_ARGUMENT),
-        _ => Err(status::INVALID_ARGUMENT),
-    }
+    super::inventories::give_stack(w, player, &stack).map_err(|e| e.code)
 }
 
 /// The item in a slot of an entity (its NBT form; empty for an empty slot).
 pub(super) fn item(w: &impl ReadWorld, entity: u128, slot: &str) -> Result<Compound> {
-    let entities = w.entities()?;
-    let id = any_entity(entities, entity)?;
-    let slot = entity_slot(entities, id, slot)?;
-    let stack = items::slot_get(entities, id, slot);
-    Ok(if stack.is_empty() {
-        Compound::new()
-    } else {
-        soulshale_game::inventory::stack_to_nbt(&stack)
-    })
+    super::inventories::slot_stack(w, entity, slot)
+        .map(|stack| super::items::compound_of(&stack))
+        .map_err(|e| e.code)
 }
 
-/// `/item replace entity`: `INVALID_ARGUMENT` when the slot does not take the item (armour of
-/// another kind).
+/// `/item replace entity` ([`super::inventories::set_slot_stack`]).
 pub(super) fn set_item(
     w: &mut PluginWorld<'_>,
     entity: u128,
     slot: &str,
     item: &Compound,
 ) -> Result<()> {
-    let id = any_entity(w.0.entities(), entity)?;
-    let slot = entity_slot(w.0.entities(), id, slot)?;
-    let stack = if item.is_empty() {
-        ItemStack::EMPTY
-    } else {
-        stack(item)?
-    };
-    let entities = w.0.entities_mut();
-    if !items::slot_set(entities, id, slot, stack) {
-        return Err(status::INVALID_ARGUMENT);
-    }
-    items::sync_inventory(entities, id);
-    Ok(())
+    let stack = super::items::stack_of(item).map_err(|e| e.code)?;
+    super::inventories::set_slot_stack(w, entity, slot, stack).map_err(|e| e.code)
 }
 
 pub(super) fn block_entity_nbt(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Result<Compound> {

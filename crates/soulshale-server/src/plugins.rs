@@ -60,6 +60,7 @@ mod worlds;
 
 mod world_api;
 
+pub(crate) use items::Stacks;
 pub(crate) use populators::with_populators;
 pub(crate) use world16_api::PluginTickets;
 
@@ -191,6 +192,8 @@ pub(crate) struct Services {
     batches: batch_api::Queues,
     /// Mojang's server jar (`vanilla_server_jar`); `None` when the server has none.
     pub(super) server_jar: Option<soulshale_plugin_host::ServerJar>,
+    /// The item stacks plugins hold ([`Global::item_stacks`]).
+    stacks: Arc<Stacks>,
 }
 
 impl Services {
@@ -223,6 +226,7 @@ impl Services {
             player_store: player_store.clone(),
             batches: batch_api::Queues::default(),
             server_jar: None,
+            stacks: Arc::clone(&global.item_stacks),
         }
     }
 
@@ -1142,17 +1146,20 @@ pub(crate) struct LevelView<'a> {
     world: HookWorld<'a>,
     id: u32,
     generation: u32,
+    /// The item stacks plugins hold.
+    stacks: &'a Stacks,
     /// A leaving player's persistent data, taken out of the level for its quit event: plugins
     /// change it there (as on Paper) and it is saved with the player.
     leaving: Option<(u128, &'a mut soulshale_nbt::Compound)>,
 }
 
 impl<'a> LevelView<'a> {
-    pub(crate) fn new(world: HookWorld<'a>, id: u32, generation: u32) -> Self {
+    pub(crate) fn new(world: HookWorld<'a>, id: u32, generation: u32, stacks: &'a Stacks) -> Self {
         LevelView {
             world,
             id,
             generation,
+            stacks,
             leaving: None,
         }
     }
@@ -1867,6 +1874,8 @@ pub(crate) struct Hooks<'a> {
     pub(crate) generation: u32,
     /// The replay viewer's guard, first (#444).
     pub(crate) guard: Option<&'a crate::replay_guard::Guard>,
+    /// The item stacks plugins hold.
+    pub(crate) stacks: &'a Stacks,
 }
 
 impl<'a> Hooks<'a> {
@@ -1877,6 +1886,7 @@ impl<'a> Hooks<'a> {
             world: u32::from(world.0),
             generation: global.dimensions.generation(world).unwrap_or(0),
             guard: global.replay_guard.as_deref(),
+            stacks: &global.item_stacks,
         }
     }
 
@@ -1890,12 +1900,13 @@ impl<'a> Hooks<'a> {
                 .and_then(|w| global.dimensions.generation(w))
                 .unwrap_or(0),
             guard: global.replay_guard.as_deref(),
+            stacks: &global.item_stacks,
         }
     }
 
     /// A read-only view of this world for its plugin events.
-    pub(crate) fn view<'v>(&self, world: HookWorld<'v>) -> LevelView<'v> {
-        LevelView::new(world, self.world, self.generation)
+    pub(crate) fn view<'v>(&'v self, world: HookWorld<'v>) -> LevelView<'v> {
+        LevelView::new(world, self.world, self.generation, self.stacks)
     }
 
     /// Whether the replay viewer's guard takes `player`'s event (a viewer's).
@@ -1926,6 +1937,7 @@ pub(crate) struct WorldHooks {
     world: u32,
     generation: u32,
     guard: Option<Arc<crate::replay_guard::Guard>>,
+    stacks: Arc<Stacks>,
 }
 
 impl WorldHooks {
@@ -1935,6 +1947,7 @@ impl WorldHooks {
             world: u32::from(world.0),
             generation: global.dimensions.generation(world).unwrap_or(0),
             guard: global.replay_guard.clone(),
+            stacks: Arc::clone(&global.item_stacks),
         }
     }
 
@@ -1944,6 +1957,7 @@ impl WorldHooks {
             world: self.world,
             generation: self.generation,
             guard: self.guard.as_deref(),
+            stacks: &self.stacks,
         }
     }
 }

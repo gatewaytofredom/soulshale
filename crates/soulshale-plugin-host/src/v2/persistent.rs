@@ -8,7 +8,7 @@ use super::{Error, Result};
 
 /// A full key `namespace:path` of persistent data; without a namespace the id of `plugin`.
 /// `None` when it is no valid resource location or too long.
-pub(crate) fn qualified_key(plugin: &str, key: &str) -> Option<String> {
+pub fn qualified_key(plugin: &str, key: &str) -> Option<String> {
     let (namespace, path) = key.split_once(':').unwrap_or((plugin, key));
     let valid = |s: &str, slash: bool| {
         !s.is_empty()
@@ -48,7 +48,7 @@ pub fn to_tag(value: &DataValue) -> Result<Tag> {
 }
 
 /// The tag of a value of type `kind` ([`t`]) from its bytes (lists and compounds as SNBT).
-pub(crate) fn tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
+pub fn tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
     fn array<const N: usize, T>(bytes: &[u8], f: fn([u8; N]) -> T) -> Option<Vec<T>> {
         let (chunks, rest) = bytes.as_chunks::<N>();
         rest.is_empty()
@@ -77,7 +77,7 @@ pub(crate) fn tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
 }
 
 /// The type ([`t`]) and bytes of a tag (lists and compounds as SNBT).
-pub(crate) fn bytes_of(tag: &Tag) -> (u32, Vec<u8>) {
+pub fn bytes_of(tag: &Tag) -> (u32, Vec<u8>) {
     match tag {
         Tag::Byte(v) => (t::BYTE, v.to_le_bytes().to_vec()),
         Tag::Short(v) => (t::SHORT, v.to_le_bytes().to_vec()),

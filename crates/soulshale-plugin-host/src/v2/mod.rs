@@ -14,7 +14,7 @@ use soulshale_abi::v2::{self as abi, BlockPos, PluginId, Status, Uuid, WorldHand
 use crate::api::{CallCtx, ctx};
 use crate::{Inner, Plugin};
 
-pub(crate) mod generate;
+pub mod generate;
 pub(crate) mod root;
 
 pub mod ai;
@@ -40,6 +40,7 @@ pub mod server;
 pub mod slots;
 pub mod worlds;
 
+pub use crate::packets::{receivable, sendable};
 pub use ai::{AiRead, AiWrite};
 pub use bedrock::BedrockGlobal;
 pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
