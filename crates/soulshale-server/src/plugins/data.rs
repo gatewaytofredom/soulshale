@@ -1,9 +1,9 @@
 //! `soulshale.data` for plugins (ABI 2): server rules, registries, tags, data packs and the
-//! static facts of block and item types.
+//! static facts of block, item and entity types.
 
 use soulshale_abi::v2::data::{
-    BlockStateInfo, BlockTypeInfo, ItemTypeInfo, block_state_flag, block_type_flag, item_type_flag,
-    push_reaction,
+    BlockStateInfo, BlockTypeInfo, EntityTypeInfo, ItemTypeInfo, block_state_flag, block_type_flag,
+    entity_type_flag, item_type_flag, mob_category, push_reaction,
 };
 use soulshale_abi::v2::{BlockState, Key, Str, status};
 use soulshale_data::block::{BlockId, BlockKind, PushReaction, flags, ids};
@@ -256,6 +256,37 @@ impl DataGlobal for Services {
             place_sound: sound_key(sound.place_sound)?,
             hit_sound: sound_key(sound.hit_sound)?,
             fall_sound: sound_key(sound.fall_sound)?,
+        })
+    }
+
+    fn entity_type(&self, _caller: &Caller<'_>, entity_type: Key) -> Result<EntityTypeInfo> {
+        let name = keys::require(entity_type)?;
+        let info = soulshale_data::entity::EntityTypeId::by_name(name)
+            .ok_or_else(|| Error::not_found(format!("no entity type {name}")))?
+            .info();
+        let category = match info.category {
+            "monster" => mob_category::MONSTER,
+            "creature" => mob_category::CREATURE,
+            "ambient" => mob_category::AMBIENT,
+            "axolotls" => mob_category::AXOLOTLS,
+            "underground_water_creature" => mob_category::UNDERGROUND_WATER_CREATURE,
+            "water_creature" => mob_category::WATER_CREATURE,
+            "water_ambient" => mob_category::WATER_AMBIENT,
+            _ => mob_category::MISC,
+        };
+        let flags = [
+            (info.fire_immune, entity_type_flag::FIRE_IMMUNE),
+            (info.summonable, entity_type_flag::SUMMONABLE),
+        ]
+        .into_iter()
+        .filter(|&(on, _)| on)
+        .fold(0, |f, (_, flag)| f | flag);
+        Ok(EntityTypeInfo {
+            size: size_of_record::<EntityTypeInfo>(),
+            category,
+            flags,
+            width: info.width,
+            height: info.height,
         })
     }
 }

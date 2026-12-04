@@ -36,6 +36,7 @@ typedef struct SsServiceInfo SsServiceInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
 typedef struct SsItemTypeInfo SsItemTypeInfo;
 typedef struct SsBlockStateInfo SsBlockStateInfo;
+typedef struct SsEntityTypeInfo SsEntityTypeInfo;
 typedef struct SsSubscribeSpec SsSubscribeSpec;
 typedef struct SsCustomEvent SsCustomEvent;
 typedef struct SsPlayerJoinEvent SsPlayerJoinEvent;
@@ -1105,6 +1106,32 @@ struct SsBlockStateInfo {
      * Its fall sound event.
      */
     SsKey fall_sound;
+};
+
+/**
+ * Static facts of an entity type (`entity_type`), from Vanilla's `EntityType`. Since 2.2.
+ */
+struct SsEntityTypeInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * From `mob_category`.
+     */
+    uint32_t category;
+    /**
+     * Flags from `entity_type_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Width of its default dimensions.
+     */
+    float width;
+    /**
+     * Height of its default dimensions.
+     */
+    float height;
 };
 
 /**
@@ -5484,7 +5511,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 1
+#define SS_DATA_MINOR 2
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -5578,6 +5605,11 @@ struct SsData {
      * sounds, flags), as `BlockData` reports them.
      */
     SsStatus (*block_state_info)(SsPluginId plugin, SsBlockState state, SsBlockStateInfo *out);
+    /**
+     * Since 2.2. Static facts of an entity type (mob category, size, flags);
+     * `status::NOT_FOUND` for an unknown type.
+     */
+    SsStatus (*entity_type)(SsPluginId plugin, SsKey entity_type, SsEntityTypeInfo *out);
 };
 
 /**
@@ -7228,6 +7260,24 @@ struct SsMaps {
 #define SS_BLOCK_STATE_FLAG_SIGNAL_SOURCE 8u
 #define SS_BLOCK_STATE_FLAG_ANALOG_OUTPUT 16u
 #define SS_BLOCK_STATE_FLAG_REDSTONE_CONDUCTOR 32u
+
+/**
+ * The mob category of an entity type (`MobCategory`, in its order). Since 2.2.
+ */
+#define SS_MOB_CATEGORY_MONSTER 0u
+#define SS_MOB_CATEGORY_CREATURE 1u
+#define SS_MOB_CATEGORY_AMBIENT 2u
+#define SS_MOB_CATEGORY_AXOLOTLS 3u
+#define SS_MOB_CATEGORY_UNDERGROUND_WATER_CREATURE 4u
+#define SS_MOB_CATEGORY_WATER_CREATURE 5u
+#define SS_MOB_CATEGORY_WATER_AMBIENT 6u
+#define SS_MOB_CATEGORY_MISC 7u
+
+/**
+ * Flags of `EntityTypeInfo`. Since 2.2.
+ */
+#define SS_ENTITY_TYPE_FLAG_FIRE_IMMUNE 1u
+#define SS_ENTITY_TYPE_FLAG_SUMMONABLE 2u
 
 /**
  * How pistons treat a block state (`PushReaction`). Since 2.1.

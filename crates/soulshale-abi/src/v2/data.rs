@@ -53,6 +53,32 @@ decl! {
             /// A redstone conductor (`isRedstoneConductor`).
             REDSTONE_CONDUCTOR = 32,
         }
+        /// The mob category of an entity type (`MobCategory`, in its order). Since 2.2.
+        pub mod mob_category: u32 {
+            /// `monster`.
+            MONSTER = 0,
+            /// `creature`.
+            CREATURE = 1,
+            /// `ambient`.
+            AMBIENT = 2,
+            /// `axolotls`.
+            AXOLOTLS = 3,
+            /// `underground_water_creature`.
+            UNDERGROUND_WATER_CREATURE = 4,
+            /// `water_creature`.
+            WATER_CREATURE = 5,
+            /// `water_ambient`.
+            WATER_AMBIENT = 6,
+            /// `misc`.
+            MISC = 7,
+        }
+        /// Flags of [`EntityTypeInfo`]. Since 2.2.
+        pub mod entity_type_flag: u32 {
+            /// Immune to fire (`fireImmune`).
+            FIRE_IMMUNE = 1,
+            /// `/summon` can create it (`canSummon`).
+            SUMMONABLE = 2,
+        }
         /// How pistons treat a block state (`PushReaction`). Since 2.1.
         pub mod push_reaction: u32 {
             /// Moves with the piston.
@@ -134,14 +160,27 @@ decl! {
             /// Its fall sound event.
             pub fall_sound: Key,
         }
+        /// Static facts of an entity type (`entity_type`), from Vanilla's `EntityType`. Since 2.2.
+        pub struct EntityTypeInfo {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// From [`mob_category`].
+            pub category: u32,
+            /// Flags from [`entity_type_flag`].
+            pub flags: u32,
+            /// Width of its default dimensions.
+            pub width: f32,
+            /// Height of its default dimensions.
+            pub height: f32,
+        }
     }
 }
 
-output_by_pointer!(BlockTypeInfo, ItemTypeInfo, BlockStateInfo);
+output_by_pointer!(BlockTypeInfo, ItemTypeInfo, BlockStateInfo, EntityTypeInfo);
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (2, 1), export soulshale_data {
+    pub interface Data = "soulshale.data" (2, 2), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
@@ -191,6 +230,9 @@ interface! {
         /// Since 2.1. Static facts of a block state (light, map colour, piston reaction,
         /// sounds, flags), as `BlockData` reports them.
         fn block_state_info(plugin: PluginId, state: BlockState) -> BlockStateInfo [global];
+        /// Since 2.2. Static facts of an entity type (mob category, size, flags);
+        /// [`status::NOT_FOUND`] for an unknown type.
+        fn entity_type(plugin: PluginId, entity_type: Key) -> EntityTypeInfo [global];
     }
 }
 
