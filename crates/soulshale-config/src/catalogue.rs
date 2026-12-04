@@ -350,14 +350,28 @@ rules! {
             compression_level: AutoOr<u8> = "compression-level", Performance, range = [1, 12],
                 restart = true, vanilla = AutoOr::Auto;
         }
-        /// Player info forwarding from a proxy in front of the server (Velocity "modern"
-        /// forwarding, also used by `soulshale-proxy`).
+        /// Player info forwarding from a proxy in front of the server: Velocity "modern"
+        /// forwarding (also used by `soulshale-proxy`) or `BungeeCord` "legacy" forwarding.
         proxy: ProxyRules = "proxy" {
             /// Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns
             /// forwarding off. With a secret, players' identities and addresses come from the
             /// proxy, signed with it; `online-mode` then only applies to direct connections.
             velocity_secret: String = "velocity-secret", Setting, restart = true, secret = true,
                 vanilla = String::new();
+            /// `BungeeCord` forwarding (Spigot's `settings.bungeecord`), for BungeeCord,
+            /// Waterfall and Velocity with `player-info-forwarding-mode = "legacy"` or
+            /// `"bungeeguard"`: players' addresses, UUIDs and skins come from the proxy in the
+            /// handshake, and `online-mode` only applies to direct connections. The data is not
+            /// signed: without `bungeeguard-tokens`, anyone who reaches the server's port can
+            /// join as any player, so let only the proxy reach it (firewall). Prefer
+            /// `velocity-secret` where the proxy supports it.
+            bungeecord: bool = "bungeecord", Setting, restart = true, vanilla = false;
+            /// With `bungeecord`, the tokens of the `BungeeGuard` proxy plugin (or Velocity's
+            /// `bungeeguard` mode, whose token is its forwarding secret) the proxy must present;
+            /// a login without one of them is refused. Empty: no check. Like the `BungeeGuard`
+            /// backend plugin, which is not needed on Soulshale.
+            bungeeguard_tokens: Vec<String> = "bungeeguard-tokens", Setting, restart = true,
+                secret = true, vanilla = Vec::new();
             /// With forwarding on, also accept players who connect directly instead of through
             /// the proxy (authenticated as usual). Off: they are refused.
             allow_direct_connections: bool = "allow-direct-connections", Setting, restart = true,

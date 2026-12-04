@@ -383,6 +383,15 @@ impl NetState {
             forwarding_secret: soulshale_net::velocity::Secret::new(
                 config.server.proxy.velocity_secret.as_bytes(),
             ),
+            bungee_forwarding: config.server.proxy.bungeecord,
+            bungeeguard_tokens: soulshale_net::bungee::Tokens::new(
+                config
+                    .server
+                    .proxy
+                    .bungeeguard_tokens
+                    .iter()
+                    .map(String::as_str),
+            ),
             allow_direct_connections: config.server.proxy.allow_direct_connections,
             multiversion: soulshale_multiversion::Accepted::parse(
                 &config.server.multiversion.versions,
