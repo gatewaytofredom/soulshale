@@ -1,8 +1,8 @@
-//! The entity properties Paper adds to Vanilla's: `COLLIDABLE`, `AWARE`, `INCENDIARY`,
-//! `MAX_AIR` and the collidable exemptions (`COLLIDABLE_EXEMPT`, entities 2.5), a horse's
+//! The entity properties Paper adds to Vanilla's (entities 2.7): `COLLIDABLE`, `AWARE`,
+//! `INCENDIARY`, `MAX_AIR` and the collidable exemptions (`COLLIDABLE_EXEMPT`), a horse's
 //! maximum temper, an item's mob pickup, an armor stand's ticking and moving and a minecart's
-//! speed and motion factors (2.6). The game keeps them in [`soulshale_game::paper_entity`] and
-//! gives each its behaviour.
+//! speed and motion factors. The game keeps them in [`soulshale_game::paper_entity`] and gives
+//! each its behaviour.
 
 use soulshale_abi::status;
 use soulshale_abi::v2::Value;

@@ -131,38 +131,38 @@ decl! {
             /// Since 2.4. The game time a neutral mob's anger ends (`anger_end_time`; -1 or a
             /// time not after the world's game time: not angry).
             ANGER_END = 50,
-            /// Since 2.5. Whether a living entity collides (Paper's `LivingEntity.collides`): 0, it
+            /// Since 2.7. Whether a living entity collides (Paper's `LivingEntity.collides`): 0, it
             /// neither pushes nor is pushed. Not saved, as on Paper.
             COLLIDABLE = 51,
-            /// Since 2.5. Whether a mob is aware (Paper's `Mob.aware`): 0, it runs no AI (goals,
+            /// Since 2.7. Whether a mob is aware (Paper's `Mob.aware`): 0, it runs no AI (goals,
             /// brain, navigation), only physics. Saved as Paper's `Bukkit.Aware`.
             AWARE = 52,
-            /// Since 2.5. Whether a fireball's or primed TNT's explosion (a small fireball's hit)
+            /// Since 2.7. Whether a fireball's or primed TNT's explosion (a small fireball's hit)
             /// sets fire (`Explosive.isIncendiary`): 0 or 1; -1 (also to set) leaves it to
             /// Vanilla (`mobGriefing` for fireballs, no fire for TNT). Not saved, as on Paper.
             INCENDIARY = 53,
-            /// Since 2.5. A living entity's maximum air in ticks (`getMaxAirSupply`, 300 for most
+            /// Since 2.7. A living entity's maximum air in ticks (`getMaxAirSupply`, 300 for most
             /// types): the cap its air refills to. Saved as Paper's `Bukkit.MaxAirSupply`.
             MAX_AIR = 54,
-            /// Since 2.6. A horse's or llama's maximum temper (Paper's `maxDomestication`, the
+            /// Since 2.7. A horse's or llama's maximum temper (Paper's `maxDomestication`, the
             /// type's 100 or 30 without one): the cap feeding raises the temper to and the bound
             /// of the taming roll. 1 or more; saved as Paper's `Bukkit.MaxDomestication`.
             MAX_DOMESTICATION = 55,
-            /// Since 2.6. Whether mobs may pick a dropped item up (Paper's `canMobPickup`). Not
+            /// Since 2.7. Whether mobs may pick a dropped item up (Paper's `canMobPickup`). Not
             /// saved, as on Paper.
             MOB_PICKUP = 56,
-            /// Since 2.6. Whether an armor stand ticks (Paper's `ArmorStand.canTick`): 0, it
+            /// Since 2.7. Whether an armor stand ticks (Paper's `ArmorStand.canTick`): 0, it
             /// neither moves nor falls, only dies. Saved as Paper's `Paper.CanTickOverride`.
             ARMOR_STAND_TICKS = 57,
-            /// Since 2.6. Whether anything moves an armor stand (Paper's `ArmorStand.canMove`):
+            /// Since 2.7. Whether anything moves an armor stand (Paper's `ArmorStand.canMove`):
             /// 0, its own motion, pistons and pushes leave it in place. Not saved, as on Paper.
             ARMOR_STAND_MOVES = 58,
-            /// Since 2.6. A plugin's maximum speed of a minecart in blocks per tick on dry land
+            /// Since 2.7. A plugin's maximum speed of a minecart in blocks per tick on dry land
             /// (Bukkit's `maxSpeed`; halved in water, the furnace minecart's share of it) or -1
             /// (to set: any negative value): Vanilla's (0.4, or the `max_minecart_speed` rule /
             /// 20 with the minecart experiment). Not saved.
             MINECART_MAX_SPEED = 59,
-            /// Since 2.6. Whether an empty minecart slows down more than a ridden one (Bukkit's
+            /// Since 2.7. Whether an empty minecart slows down more than a ridden one (Bukkit's
             /// `slowWhenEmpty`, true in Vanilla). Not saved.
             MINECART_SLOW_WHEN_EMPTY = 60,
             /// Players: food level, 0 to 20.
@@ -213,20 +213,53 @@ decl! {
             /// Since 2.3. Players: ticks per starvation hit at food level 0 (Vanilla's 80, not
             /// saved).
             PLAYER_STARVATION_RATE = 82,
-            /// Since 2.6. Minecarts: the factor of the X motion off rails on the ground per tick
+            /// Since 2.7. Minecarts: the factor of the X motion off rails on the ground per tick
             /// (Bukkit's derailed velocity modifier, 0.5 in Vanilla). Not saved.
             MINECART_DERAILED_X = 96,
-            /// Since 2.6. Minecarts: as [`prop::MINECART_DERAILED_X`] for Y.
+            /// Since 2.7. Minecarts: as [`prop::MINECART_DERAILED_X`] for Y.
             MINECART_DERAILED_Y = 97,
-            /// Since 2.6. Minecarts: as [`prop::MINECART_DERAILED_X`] for Z.
+            /// Since 2.7. Minecarts: as [`prop::MINECART_DERAILED_X`] for Z.
             MINECART_DERAILED_Z = 98,
-            /// Since 2.6. Minecarts: the factor of the X motion off rails in the air per tick
+            /// Since 2.7. Minecarts: the factor of the X motion off rails in the air per tick
             /// (Bukkit's flying velocity modifier, the air drag 0.95 in Vanilla). Not saved.
             MINECART_FLYING_X = 99,
-            /// Since 2.6. Minecarts: as [`prop::MINECART_FLYING_X`] for Y.
+            /// Since 2.7. Minecarts: as [`prop::MINECART_FLYING_X`] for Y.
             MINECART_FLYING_Y = 100,
-            /// Since 2.6. Minecarts: as [`prop::MINECART_FLYING_X`] for Z.
+            /// Since 2.7. Minecarts: as [`prop::MINECART_FLYING_X`] for Z.
             MINECART_FLYING_Z = 101,
+            /// Since 2.6. A fishing hook's state (`FishHookState` id: 0 flying, 1 hooked in an
+            /// entity, 2 bobbing; read only).
+            HOOK_STATE = 128,
+            /// Since 2.6. Whether a fishing hook fishes in open water (`openWater`: treasure
+            /// can bite; read only).
+            HOOK_OPEN_WATER = 129,
+            /// Since 2.6. The entity a fishing hook is hooked in (`hookedIn`), a
+            /// [`value_tag::UUID`] (nil: none). Set: as `setHookedEntity`, an entity of the
+            /// hook's world or nil; the hook's next tick follows it.
+            HOOK_HOOKED = 130,
+            /// Since 2.6. Ticks until a fish starts to swim to a bobbing hook
+            /// (`timeUntilLured`).
+            HOOK_LURE_TIME = 131,
+            /// Since 2.6. Ticks until the fish that swims to the hook bites
+            /// (`timeUntilHooked`).
+            HOOK_BITE_TIME = 132,
+            /// Since 2.6. Where an eye of ender flies (`target`), a [`value_tag::VEC3`];
+            /// [`value_tag::NONE`] without one. Set: that target as it is, without the reset of
+            /// [`prop::EYE_SIGNAL_TO`].
+            EYE_TARGET = 133,
+            /// Since 2.6. Setting a [`value_tag::VEC3`] sends an eye of ender there as
+            /// `signalTo`: at most 12 blocks on and 8 up, its life starts over and it rolls
+            /// again whether it drops (reads [`value_tag::NONE`]).
+            EYE_SIGNAL_TO = 134,
+            /// Since 2.6. Ticks an eye of ender flew (`life`): after 80 it drops or shatters.
+            EYE_LIFE = 135,
+            /// Since 2.6. Whether an eye of ender drops as an item at its end
+            /// (`surviveAfterDeath`).
+            EYE_DROP = 136,
+            /// Since 2.6. A boat's status (`AbstractBoat.Status` id: 0 in water, 1 under water,
+            /// 2 under flowing water, 3 on land, 4 in the air; -1 before its first tick; read
+            /// only).
+            BOAT_STATUS = 137,
         }
         /// How [`prop::ITEM_USE_END`] ends an item use.
         pub mod item_use_end: u32 {
@@ -274,10 +307,28 @@ decl! {
             /// (`convertVillagerToZombieVillager`, on any difficulty). Writes the UUID of the
             /// zombie villager; [`status::ERROR`] when a plugin cancelled the conversion.
             VILLAGER_ZOMBIFY = 11,
-            /// Since 2.5. A living entity collides with the entity `target` against its
+            /// Since 2.7. A living entity collides with the entity `target` against its
             /// [`prop::COLLIDABLE`] (Paper's `collidableExemptions`, not saved): `arg` 1 adds
             /// `target`, 0 removes it, 2 removes all. Writes whether anything changed.
             COLLIDABLE_EXEMPT = 12,
+            /// Since 2.6. A mob or boat is tied to the entity `target` as `setLeashedTo(target,
+            /// true)`, after its old lead came off without a lead item (`removeLeash`); a nil
+            /// `target` only takes the old lead off. Writes whether anything changed.
+            LEASH = 32,
+            /// Since 2.6. A player lies down in the bed at `pos` as `startSleepInBed`, the bed
+            /// event included; `arg` 1 ignores the time of day and monsters nearby (Bukkit's
+            /// `force`). Writes whether the player sleeps now.
+            PLAYER_SLEEP = 33,
+            /// Since 2.6. A sleeping player wakes up as `stopSleepInBed(true, arg == 1)` (`arg`
+            /// 1 updates the world's sleeping players at once). Writes whether it slept.
+            PLAYER_WAKE_UP = 34,
+            /// Since 2.6. A fishing hook pulls the entity it is hooked in toward its owner
+            /// (`pullEntity`). Writes whether it is hooked in one.
+            HOOK_PULL = 35,
+            /// Since 2.6. Writes where part `arg` of an ender dragon is (`EnderDragonPart`, 0
+            /// head, 1 neck, 2 body, 3 to 5 tail, 6 and 7 wings), a [`value_tag::VEC3`]; its
+            /// network id is the dragon's plus `arg` plus 1.
+            DRAGON_PART = 36,
         }
         /// Flags of [`EffectSpec::flags`].
         pub mod effect_flag: u32 {
@@ -396,7 +447,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 6), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 7), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
