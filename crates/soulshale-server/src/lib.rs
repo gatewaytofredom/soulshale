@@ -38,6 +38,7 @@ mod scoreboard;
 mod server;
 mod session_recording;
 pub mod slot;
+mod spawn_speed;
 mod spectator;
 mod startup;
 mod survival;

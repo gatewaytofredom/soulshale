@@ -41,6 +41,7 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
 use crate::global::Global;
+use crate::spawn_speed::{PlayerSpeeds, live_players};
 
 /// The End's dimension key.
 const END_DIMENSION: &str = "minecraft:the_end";
@@ -127,6 +128,8 @@ pub(crate) struct WorldMobs {
     limits: SpawnLimits,
     /// Ticks between natural spawn rounds per category (`performance.spawning.*-interval`).
     spawn_intervals: [u16; 7],
+    /// The players' speeds for `performance.spawning.fast-player-speed`.
+    speeds: PlayerSpeeds,
     /// Generated chunks waiting to become live, with the ticks they waited.
     generated: Vec<(ChunkPos, u32)>,
     scratch: Vec<ChunkPos>,
@@ -195,6 +198,7 @@ impl WorldMobs {
             relief: crate::world::overload::Relief::default(),
             limits: spawn_limits(rules),
             spawn_intervals: spawn_intervals(rules),
+            speeds: PlayerSpeeds::new(rules),
             generated: Vec::new(),
             scratch: Vec::new(),
             ticks: 0,
@@ -447,6 +451,7 @@ impl WorldMobs {
         self.rule_settings = settings(rules);
         self.limits = spawn_limits(rules);
         self.rule_spawn_intervals = spawn_intervals(rules);
+        self.speeds = PlayerSpeeds::new(rules);
         self.apply_relief();
     }
 
@@ -613,14 +618,9 @@ impl WorldMobs {
             }
             self.generated = waiting;
         }
-        let players: Vec<(EntityId, Vec3)> = level
-            .entities
-            .players
-            .iter()
-            // A dead player is out of `level.players()` once `tickDeath` removed it.
-            .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
-            .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
-            .collect();
+        let mut players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
+        // `performance.spawning.fast-player-speed`: fast players make no chunks spawn.
+        self.speeds.retain_slow(&mut players);
         let input = SpawnInput {
             players: &players,
             spawn_point,
@@ -656,13 +656,7 @@ impl WorldMobs {
         let env = level.spawner_env.env;
         let roll_siege = day_time(global) == Some(18000);
         let difficulty = state.difficulty();
-        let players: Vec<(EntityId, Vec3)> = level
-            .entities
-            .players
-            .iter()
-            .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
-            .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
-            .collect();
+        let players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
         let spawn_enemies = difficulty != Difficulty::Peaceful && rules.bool(Rule::SPAWN_MONSTERS);
         self.custom_spawners(
             level,
@@ -880,13 +874,8 @@ impl WorldMobs {
         };
         self.activation_players.clear();
         if self.settings.activation.enabled() {
-            let ents = &level.entities;
-            self.activation_players.extend(
-                ents.players
-                    .iter()
-                    .filter(|(_, p)| p.game_mode != GameMode::Spectator && !p.survival.removed)
-                    .filter_map(|(id, _)| ents.store.get(id).map(|e| (id, e.pos()))),
-            );
+            self.activation_players
+                .extend(live_players(&level.entities));
         }
         self.activation.begin_tick(
             self.settings.activation,

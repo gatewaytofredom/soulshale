@@ -937,6 +937,17 @@ rules! {
             /// Mob cap of fish (`water_ambient`, Vanilla 20).
             water_ambient_cap: VanillaOr<u16> = "water-ambient-cap", Gameplay,
                 range = [0, 1000], vanilla = VanillaOr::Vanilla, performance = VanillaOr::Value(10);
+            /// Players moving faster than this many blocks per second (horizontally, averaged
+            /// over about a second; teleports do not count) do not make the chunks around
+            /// them spawn mobs naturally, so fast flight (elytra, creative flight, boats on
+            /// ice) does not pay for spawn attempts in chunks the player leaves again within
+            /// moments. The animals of newly generated chunks still appear. Deviation: no
+            /// natural spawns (and no thunder and inhabited time) in chunks near only fast
+            /// players; spawning resumes shortly after the player slows down.
+            /// "disabled" = Vanilla.
+            fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
+                range = [1, 1000], vanilla = DisabledOr::Disabled,
+                paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.

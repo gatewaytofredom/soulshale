@@ -25,9 +25,12 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::Result;
+
+mod servers;
 use crate::loadtest::{
     self, Options, Session, Target, bench_cmd, bench_json, install, round, show,
 };
+use servers::{PLAYER_SERVERS, SERVERS, THROTTLED_SERVERS, WORLD_SERVERS, display, target_of};
 
 const RESULTS: &str = "benchmarks/results";
 const REMOTE_RESULTS: &str = "/opt/soulshale/bench/suite";
@@ -89,16 +92,6 @@ struct Scenario {
     headline: (&'static str, &'static str, Better),
     kind: Kind,
 }
-
-const WORLD_SERVERS: &[&str] = &["soulshale", "paper", "vanilla", "pumpkin"];
-const PLAYER_SERVERS: &[&str] = &[
-    "soulshale",
-    "soulshale-paper",
-    "soulshale-performance",
-    "paper",
-    "vanilla",
-    "pumpkin",
-];
 
 const SCENARIOS: &[Scenario] = &[
     Scenario {
@@ -178,7 +171,7 @@ const SCENARIOS: &[Scenario] = &[
         title: "Mobs without players nearby: 4 000 animals in force-loaded chunks",
         what: "The animal farm in force-loaded chunks, with the only player 2 000 blocks away \
                (mob ticks nobody watches: despawn checks, AI, collisions, no tracking).",
-        servers: WORLD_SERVERS,
+        servers: THROTTLED_SERVERS,
         headline: ("mean MSPT", "ms", Better::Lower),
         kind: Kind::Built {
             setup: mobs_far,
@@ -309,7 +302,7 @@ const SCENARIOS: &[Scenario] = &[
                (circle) is there. Chunk wait: from a chunk entering a bot's view until it \
                arrived; missed: chunks that left the view again unsent. Server CPU per chunk: \
                CPU time of the server process divided by the chunks the bots received.",
-        servers: WORLD_SERVERS,
+        servers: THROTTLED_SERVERS,
         headline: ("holes near players at 100 boats", "%", Better::Lower),
         kind: Kind::Players {
             steps: &[
@@ -379,41 +372,6 @@ const SCENARIOS: &[Scenario] = &[
         },
     },
 ];
-
-/// Column order and display names of the servers.
-const SERVERS: &[(&str, &str)] = &[
-    ("soulshale", "Soulshale"),
-    ("soulshale-paper", "Soulshale (paper profile)"),
-    ("soulshale-performance", "Soulshale (performance profile)"),
-    ("paper", "Paper"),
-    ("vanilla", "Vanilla"),
-    ("pumpkin", "Pumpkin"),
-    ("soulshale-proxy", "soulshale-proxy"),
-    ("velocity", "Velocity"),
-];
-
-fn display(server: &str) -> &str {
-    SERVERS
-        .iter()
-        .find(|(id, _)| *id == server)
-        .map_or(server, |(_, name)| name)
-}
-
-/// The test server target and the Soulshale rule profile of a server id.
-fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> {
-    Ok(match server {
-        // Explicit (#319): the binary's default profile is paper.
-        "soulshale" => (Target::Soulshale, Some("vanilla")),
-        "soulshale-paper" => (Target::Soulshale, Some("paper")),
-        "soulshale-performance" => (Target::Soulshale, Some("performance")),
-        "paper" => (Target::Paper, None),
-        "vanilla" => (Target::Vanilla, None),
-        "pumpkin" => (Target::Pumpkin, None),
-        "velocity" => (Target::Velocity, None),
-        "soulshale-proxy" => (Target::SoulshaleProxy, None),
-        s => return Err(format!("unknown server {s:?}")),
-    })
-}
 
 struct Ctx<'a> {
     host: String,
@@ -1066,7 +1024,7 @@ fn built(
 ) -> Result<Value> {
     const HOLD: u64 = 60;
     let (x, y, z) = AREA;
-    fresh_start(ctx, server, target, None)?;
+    fresh_start(ctx, server, target, target_of(server)?.1)?;
     let o = options(&[(1, "still", None)], 0, 0);
     let mut session = Session::open(&ctx.host, target, &o, &["--movement", "still"])?;
     let result = (|| -> Result<Value> {
