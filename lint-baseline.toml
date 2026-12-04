@@ -39,7 +39,7 @@
 "crates/soulshale-game/src/mob/path.rs" = 2906
 "crates/soulshale-game/src/mob/projectile.rs" = 1562
 "crates/soulshale-game/src/mob/spawn.rs" = 2870
-"crates/soulshale-game/src/player/connection.rs" = 1718
+"crates/soulshale-game/src/player/connection.rs" = 1714
 "crates/soulshale-game/src/player/play.rs" = 2857
 "crates/soulshale-game/src/player/play/item_use.rs" = 1554
 "crates/soulshale-game/src/recipe/mod.rs" = 2327
@@ -52,7 +52,7 @@
 "crates/soulshale-server/src/commands/gametest.rs" = 2953
 "crates/soulshale-server/src/commands/items.rs" = 2131
 "crates/soulshale-server/src/mobs.rs" = 2293
-"crates/soulshale-server/src/players.rs" = 1979
+"crates/soulshale-server/src/players.rs" = 1977
 "crates/soulshale-server/src/server.rs" = 3094
 "crates/soulshale-server/src/server/replay.rs" = 2401
 "crates/soulshale-server/src/survival.rs" = 1677
@@ -62,7 +62,7 @@
 "crates/soulshale-storage/src/format.rs" = 2004
 "crates/soulshale-storage/src/service.rs" = 1697
 "crates/soulshale-test/src/fuzz.rs" = 1583
-"crates/soulshale-test/src/game_world.rs" = 3595
+"crates/soulshale-test/src/game_world.rs" = 3593
 "crates/soulshale-world/src/chunks/mod.rs" = 4038
 "crates/soulshale-worldgen/src/behaviour/class.rs" = 1593
 "crates/soulshale-worldgen/src/density/exec.rs" = 2382

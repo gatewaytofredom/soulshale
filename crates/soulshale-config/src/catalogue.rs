@@ -703,6 +703,13 @@ rules! {
             /// wrongly") or that move into a block are teleported back, like Vanilla's
             /// `handleMovePlayer`. Off accepts every move that passes the other checks.
             wrong_movement_check: bool = "wrong-movement-check", Security, vanilla = true;
+            /// Players that try to move into a chunk the server has not sent them yet (still
+            /// loading or generating) are held where they are (teleported back) until it is
+            /// there, so a fast flight (elytra, riptide) or a client that stopped waiting for
+            /// its terrain never falls through the missing ground into the void or ends up
+            /// inside the terrain once it arrives. Deviation: Vanilla accepts such moves, and its
+            /// client glides on through chunks it does not have. Spectators are not held.
+            unsent_chunk_check: bool = "unsent-chunk-check", Fix, vanilla = true;
             /// Players floating in the air (or steering a vehicle through it) longer than
             /// Vanilla allows are kicked unless `allow-flight` is on.
             flying_kick: bool = "flying-kick", Security, vanilla = true;
