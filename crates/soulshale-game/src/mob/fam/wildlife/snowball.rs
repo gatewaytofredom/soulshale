@@ -428,17 +428,38 @@ fn tick_egg_or_bottle(t: &mut MissileTick<'_, '_>) {
             crate::mob::missile::hit_block(t.level, t.cx, t.id, block, hit_at);
         }
         crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, block, hit_at);
-        // `onHit`: one chick in 8, four in 256.
-        if random.next_int_bounded(8) == 0 {
-            let count = if random.next_int_bounded(32) == 0 {
-                4
-            } else {
-                1
-            };
+        // `onHit`: one chick in 8, four in 256 (Bukkit's `PlayerEggThrowEvent` may change it).
+        let hatching = random.next_int_bounded(8) == 0;
+        let count = if hatching && random.next_int_bounded(32) == 0 {
+            4
+        } else {
+            u32::from(hatching)
+        };
+        let (hatching, count, hatched) = egg_throw_event(t, owner, hatching, count);
+        // Paper's `ThrownEggHatchEvent`: the hatching and the number may change.
+        let (hatching, count) = match crate::gameplay_actions::fire(
+            t.ents,
+            crate::gameplay_actions::action::EGG_HATCH,
+            t.id,
+            |a| {
+                a.key(hatched.name())
+                    .value(i64::from(count))
+                    .flags(u32::from(hatching))
+            },
+        ) {
+            Some(f) => (
+                f.flags & 1 != 0,
+                u32::try_from(f.value.clamp(0, 127)).unwrap_or(count),
+            ),
+            None => (hatching, count),
+        };
+        if hatching {
             let y_rot = t.core().map_or(0.0, |e| e.rot().y_rot);
             let variant = egg_variant(t.ents.missile(t.id).map(|d| &d.item));
             for _ in 0..count {
-                if !spawn_chick(t, at, y_rot, variant) {
+                if hatched != Kind::Chicken {
+                    spawn_hatched(t, hatched, at, y_rot);
+                } else if !spawn_chick(t, at, y_rot, variant) {
                     break;
                 }
             }
@@ -451,10 +472,30 @@ fn tick_egg_or_bottle(t: &mut MissileTick<'_, '_>) {
         crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, block, hit_at);
         // `ThrownExperienceBottle.onHit`: the splash particles and sound, 3 to 11 experience.
         let block = soulshale_base::BlockPos::containing(at.x, at.y, at.z);
-        t.cx.actions
-            .push(WorldAction::LevelEvent(2002, block, -13_083_194));
-        t.cx.actions.push(WorldAction::LevelEvent(1053, block, 0));
         let amount = 3 + random.next_int_bounded(5) + random.next_int_bounded(5);
+        // Bukkit's `ExpBottleEvent`: the experience and the effect may change.
+        let (amount, show) = match crate::gameplay_actions::fire(
+            t.ents,
+            crate::gameplay_actions::action::EXP_BOTTLE,
+            t.id,
+            |a| {
+                a.other_of(t.ents, target)
+                    .pos(block)
+                    .value(i64::from(amount))
+                    .flags(1)
+            },
+        ) {
+            Some(f) => (
+                i32::try_from(f.value.max(0)).unwrap_or(amount),
+                f.flags & 1 != 0,
+            ),
+            None => (amount, true),
+        };
+        if show {
+            t.cx.actions
+                .push(WorldAction::LevelEvent(2002, block, -13_083_194));
+        }
+        t.cx.actions.push(WorldAction::LevelEvent(1053, block, 0));
         let direction = match (target, before) {
             (None, Some((from, _))) => {
                 let to = from + velocity;
@@ -566,4 +607,67 @@ fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) 
         chick,
     );
     true
+}
+
+/// Bukkit's `PlayerEggThrowEvent` (`PLAYER_EGG_THROW`) of an egg a player threw: whether mobs
+/// hatch, how many (at most 127, a byte as in Bukkit) and which (an unknown type hatches none).
+fn egg_throw_event(
+    t: &MissileTick<'_, '_>,
+    owner: Option<EntityId>,
+    hatching: bool,
+    count: u32,
+) -> (bool, u32, Kind) {
+    let unchanged = (hatching, count, Kind::Chicken);
+    let kind = soulshale_abi::v2::events::event::PLAYER_EGG_THROW;
+    let Some(hooks) = t.level.hooks_for(kind) else {
+        return unchanged;
+    };
+    let Some(player) = owner
+        .and_then(|o| t.ents.store.get(o))
+        .filter(|e| e.kind() == soulshale_data::entity::ids::PLAYER)
+        .map(|e| e.uuid())
+    else {
+        return unchanged;
+    };
+    let egg = t.ents.store.get(t.id).map_or(0, |e| e.uuid());
+    let world = crate::hooks::HookWorld {
+        level: Some(t.level),
+        entities: Some(&*t.ents),
+    };
+    let Some(e) = crate::player::player_event(&*hooks, world, kind, player, |e| {
+        e.other = egg;
+        e.flags = u32::from(hatching);
+        e.value = i64::from(if hatching { count } else { 0 });
+        "minecraft:chicken".clone_into(&mut e.key);
+    }) else {
+        return unchanged;
+    };
+    let hatched = match &e.text_out {
+        Some(crate::hooks::NewText::Plain(name)) => Kind::by_name(name),
+        _ => Some(Kind::Chicken),
+    };
+    let count = u32::try_from(e.value.clamp(0, 127)).unwrap_or(0);
+    match hatched {
+        Some(hatched) => (e.flags != 0 && count > 0, count, hatched),
+        None => (false, 0, Kind::Chicken),
+    }
+}
+
+/// A mob of another type than a chick hatched from an egg (a handler of `PLAYER_EGG_THROW`
+/// chose it): spawned as an adult where the egg broke.
+fn spawn_hatched(t: &mut MissileTick<'_, '_>, kind: Kind, at: Vec3, y_rot: f32) {
+    let mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed());
+    let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
+    crate::mob::spawn(
+        t.ents,
+        &network_ids,
+        crate::mob::new_uuid(),
+        at,
+        Rotation {
+            y_rot,
+            x_rot: 0.0,
+            y_head_rot: y_rot,
+        },
+        mob,
+    );
 }

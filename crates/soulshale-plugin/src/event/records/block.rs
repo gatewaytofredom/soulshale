@@ -82,7 +82,7 @@ impl<'a> BlockDropEvent<'a> {
 ///  `BLOCK_GROW`, `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`, `LEAVES_DECAY` and
 ///  `BLOCK_BURN`.
 ///
-/// The record of [`BlockGrow`](super::super::BlockGrow), [`BlockForm`](super::super::BlockForm), [`BlockSpread`](super::super::BlockSpread), [`BlockFade`](super::super::BlockFade), [`LeavesDecay`](super::super::LeavesDecay), [`BlockBurn`](super::super::BlockBurn).
+/// The record of [`BlockGrow`](super::super::BlockGrow), [`BlockForm`](super::super::BlockForm), [`BlockSpread`](super::super::BlockSpread), [`BlockFade`](super::super::BlockFade), [`LeavesDecay`](super::super::LeavesDecay), [`BlockBurn`](super::super::BlockBurn), [`MoistureChange`](super::super::MoistureChange), [`FluidLevelChange`](super::super::FluidLevelChange), [`DragonEggForm`](super::super::DragonEggForm).
 #[derive(Debug)]
 pub struct BlockChangeEvent<'a> {
     raw: &'a mut abi::events::BlockChangeEvent,
@@ -473,5 +473,56 @@ impl<'a> DispenseEvent<'a> {
     ///  The stack it dispenses; changeable.
     pub fn item(&self) -> crate::event::ItemRef<'a> {
         crate::event::ItemRef::new(self.raw.item)
+    }
+}
+
+///  `BLOCK_RECEIVE_GAME_EVENT`. Since 2.3.
+///
+/// The record of [`BlockReceiveGameEvent`](super::super::BlockReceiveGameEvent).
+#[derive(Debug)]
+pub struct BlockGameEvent<'a> {
+    raw: &'a mut abi::events::BlockGameEvent,
+}
+
+impl<'a> Event<'a> for BlockGameEvent<'a> {
+    type Raw = abi::events::BlockGameEvent;
+
+    fn wrap(raw: &'a mut abi::events::BlockGameEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> BlockGameEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::BlockGameEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The listening block.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  The game event, e.g. the key of `minecraft:step`.
+    pub fn event(&self) -> abi::Key {
+        self.raw.event
+    }
+
+    ///  The entity that caused it (zero for none).
+    pub fn source(&self) -> abi::Uuid {
+        self.raw.source
     }
 }

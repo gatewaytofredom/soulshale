@@ -789,7 +789,9 @@ fn consume(
             pitch,
             crate::survival::sound_seed(),
         );
-        if let Some(p) = ents.player_mut(player) {
+        // Bukkit's `FoodLevelChangeEvent`: cancelled, nothing is eaten (the item is used up).
+        let food = food_event(ents, env, player, stack, food);
+        if let (Some(food), Some(p)) = (food, ents.player_mut(player)) {
             p.survival.food.eat(&food);
         }
         play_sound(
@@ -876,12 +878,7 @@ fn consume(
         }
     }
     // The `use_cooldown` of the used stack.
-    if let Some(p) = ents.player_mut(player) {
-        let sink = std::sync::Arc::clone(&p.connection.sink);
-        p.survival
-            .cooldowns
-            .apply_use_cooldown(stack, sink.as_ref());
-    }
+    crate::gameplay_actions::apply_use_cooldown(ents, player, stack);
     true
 }
 
@@ -1130,6 +1127,7 @@ fn crossbow_shoot(
     let Some(mut own) = ents.player(player).map(|p| p.survival.random.clone()) else {
         return;
     };
+    let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
     let random = &mut *env.random;
     let mut broke = false;
     crate::crossbow::shoot(
@@ -1145,7 +1143,7 @@ fn crossbow_shoot(
         1.0,
         None,
         |ents, amount| {
-            let b = !creative && hurt_held(ents, random, player, i, amount);
+            let b = !creative && hurt_held(ents, random, owner, player, i, amount);
             broke |= b;
             b
         },
@@ -1178,6 +1176,7 @@ fn crossbow_shoot(
 fn hurt_held(
     ents: &mut Entities,
     random: &mut soulshale_base::random::LegacyRandom,
+    owner: Option<crate::gameplay_events::ItemOwner<'_>>,
     player: EntityId,
     i: usize,
     amount: i32,
@@ -1185,7 +1184,7 @@ fn hurt_held(
     let Some(stack) = ents.player(player).map(|p| p.inventory.get(i).clone()) else {
         return false;
     };
-    let points = crate::durability::change(&stack, amount, false, random);
+    let points = crate::durability::change_by(&stack, amount, false, random, owner);
     if points == 0 {
         return false;
     }
@@ -1196,7 +1195,9 @@ fn hurt_held(
         return false;
     };
     let d = item::damage(s).saturating_add(points);
-    crate::advancements::view::apply_damage(Some(&mut p.advancements), Some(&mut p.stats), s, d)
+    crate::gameplay_events::apply_damage(owner, s, |s| {
+        crate::advancements::view::apply_damage(Some(&mut p.advancements), Some(&mut p.stats), s, d)
+    })
 }
 
 /// `BowItem.getPowerForTime`.
@@ -1221,6 +1222,13 @@ pub fn release(
         return;
     }
     let stack = held(ents, player, u.hand);
+    // Paper's `PlayerStopUsingItemEvent`.
+    crate::gameplay_actions::fire(
+        ents,
+        crate::gameplay_actions::action::STOP_USING_ITEM,
+        player,
+        |a| a.item(&stack).value(i64::from(u.ticks)),
+    );
     if stack.item == u.item && item::item_id(&stack).name() == "minecraft:spyglass" {
         let pos = ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos());
         // `releaseUsing` (the sound), then `stopUsingItem`.
@@ -1250,6 +1258,34 @@ pub fn release(
         let event = crate::level::game_event::events().item_interact_finish;
         player_game_event(ents, env, player, event);
     }
+}
+
+/// Bukkit's `FoodLevelChangeEvent` of `player` eating `stack`: the food with the nutrition a
+/// plugin left, `None` when cancelled.
+fn food_event(
+    ents: &Entities,
+    env: &Env<'_>,
+    player: EntityId,
+    stack: &ItemStack,
+    food: crate::survival::food::FoodProperties,
+) -> Option<crate::survival::food::FoodProperties> {
+    let uuid = ents.store.get(player).map(|e| e.uuid())?;
+    if !crate::hook_events::wants_food(env.hooks) {
+        return Some(food);
+    }
+    let old = ents
+        .player(player)
+        .map_or(0, |p| p.survival.food.food_level);
+    let world = crate::hooks::HookWorld {
+        level: env.hook_world.level,
+        entities: Some(ents),
+    };
+    let new = old.saturating_add(food.nutrition);
+    let level = crate::hook_events::food_level(env.hooks, world, uuid, new, Some(stack))?;
+    Some(crate::survival::food::FoodProperties {
+        nutrition: level.saturating_sub(old),
+        ..food
+    })
 }
 
 /// `BowItem.releaseUsing`.
@@ -1321,7 +1357,7 @@ fn shoot_bow(
     // Arrows that cost nothing can only be picked up in creative mode.
     let free = ammo_count == 0;
     let pickup = if free { 2 } else { 1 };
-    crate::mob::projectile::shoot_arrow(
+    let shot = crate::mob::projectile::shoot_arrow(
         ents,
         env.hook_world.level,
         network_ids,
@@ -1335,11 +1371,21 @@ fn shoot_bow(
         power >= 1.0,
         pickup,
     );
+    if shot.is_none() {
+        // Bukkit's `EntityShootBowEvent` cancelled: nothing is used up; the client sees its
+        // inventory again.
+        if let Some(p) = ents.player_mut(player) {
+            let sink = std::sync::Arc::clone(&p.connection.sink);
+            p.inventory.broadcast_full_state(sink.as_ref());
+        }
+        return;
+    }
     // `ProjectileWeaponItem.shoot`: the bow's `hurtAndBreak(1, player, hand)` comes before
     // the sound.
     if !creative {
         let i = hand_index(ents, player, u.hand);
-        if hurt_held(ents, env.random, player, i, 1) {
+        let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
+        if hurt_held(ents, env.random, owner, player, i, 1) {
             crate::durability::broken_in_env(ents, env, player, hand_slot(u.hand));
         }
     }

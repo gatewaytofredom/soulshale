@@ -80,6 +80,19 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
         && level.random().next_double()
             < f64::from(effective_difficulty(level, pos, input.clock_time)) * 0.01
         && !crate::block::place::tags::LIGHTNING_RODS.has(level.block(pos.below()));
+    let center = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    );
+    let cause = if trap {
+        soulshale_abi::v2::events::lightning_cause::TRAP
+    } else {
+        soulshale_abi::v2::events::lightning_cause::WEATHER
+    };
+    if !may_strike(level, center, trap, cause) {
+        return None;
+    }
     if trap {
         // `SkeletonHorse` (`setTrap(true)`, `setAge(0)`) at the block corner, without
         // `finalizeSpawn`: its `SkeletonTrapGoal` springs when a player comes near.
@@ -103,6 +116,19 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     level
         .spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
         .then_some(id)
+}
+
+/// Whether plugins let lightning strike at `pos` (`LIGHTNING_STRIKE`, Bukkit's
+/// `LightningStrikeEvent`; `cause` from `lightning_cause`). `true` when no plugin listens.
+pub fn may_strike(level: &Level, pos: Vec3, visual_only: bool, cause: u32) -> bool {
+    crate::block::hook_events::passes(level, soulshale_abi::host_slot::LIGHTNING_STRIKE, || {
+        crate::hooks::Event {
+            to: crate::hooks::Place::at(pos),
+            flags: u32::from(visual_only),
+            cause,
+            ..crate::hooks::Event::default()
+        }
+    })
 }
 
 /// Adds a lightning bolt at `pos` (`EntityTypes.LIGHTNING_BOLT.create`): it draws its seed and
@@ -516,11 +542,12 @@ pub fn thunder_hit(
     bolt: EntityId,
 ) {
     if ents.player(target).is_some() {
+        let bolt = ents.store.get(bolt).map_or(0, |e| e.uuid());
         let Entities { store, players, .. } = ents;
         if let Some(mut entity) = store.get_mut(target) {
             let row = entity.as_ref().kind_row();
             if let Some(data) = players.get_mut(row) {
-                player::thunder_hit(&mut entity, data, env);
+                player::thunder_hit(&mut entity, data, env, bolt);
             }
         }
         return;
@@ -624,15 +651,34 @@ pub fn thunder_hit(
     };
     m.fire_ticks += 1;
     if m.fire_ticks == 0 {
-        // `igniteForSeconds(8)`: scaled by the burning time, clears the freezing.
-        crate::mob::attack::ignite_mob(m, 160);
+        // `igniteForSeconds(8)`: scaled by the burning time, clears the freezing; Bukkit's
+        // `EntityCombustByEntityEvent` of the bolt.
+        let by = crate::hook_events::Combuster::of(ents, Some(bolt));
+        if let Some(ticks) = crate::hook_events::combust_of(Some(level), ents, target, 160, by)
+            && let Some(m) = ents.mob_mut(target)
+        {
+            crate::mob::attack::ignite_mob(m, ticks);
+        }
     }
+    let Some(m) = ents.mob(target) else {
+        return;
+    };
     let creeper = m.kind == Kind::Creeper;
     if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();
     }
     combat::hurt(level, ents, env, cx, target, source, 5.0);
+    // Bukkit's `CreeperPowerEvent` of the bolt.
     if creeper
+        && crate::gameplay_actions::allowed(
+            ents,
+            crate::gameplay_actions::action::CREEPER_POWER,
+            target,
+            |a| {
+                a.other_of(ents, Some(bolt))
+                    .cause(crate::gameplay_actions::power_cause::LIGHTNING)
+            },
+        )
         && let Some(c) = ents
             .mob_mut(target)
             .and_then(crate::mob::fam::classic::try_creeper_mut)

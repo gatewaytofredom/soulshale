@@ -23,10 +23,21 @@ use crate::loot::{BlockLootContext, LootTables};
 use crate::player::world::{PlayLevel, SoundSource, events};
 use crate::stats::{Stat, StatType, custom};
 
+mod block_effects;
+mod creative;
+mod dig_events;
 pub(crate) mod item_use;
+use block_effects::apply_player_effects;
+use dig_events::spawn_protection_message;
 
 pub use item_use::adventure_allows;
 pub(crate) use item_use::flush_equips;
+mod wear;
+use wear::break_event_stack;
+use wear::equipment_broken;
+use wear::hurt_and_break;
+use wear::item_break_event;
+use wear::item_damage_event;
 
 /// Static gameplay data the handlers read: tool rules, loot tables and enchantment ids.
 #[derive(Clone, Debug, Default)]
@@ -470,20 +481,6 @@ fn held<'a>(ctx: &'a PlayContext<'_>, hand: Hand) -> &'a ItemStack {
     }
 }
 
-fn spawn_protection_message(sink: &dyn PacketSink, pos: BlockPos) {
-    use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
-    sink.send(
-        &soulshale_protocol::packets::play::clientbound::SystemChat {
-            content: Component::translatable_args(
-                "build.spawn_protection",
-                vec![Arg::String(format!("{}, {}, {}", pos.x, pos.y, pos.z))],
-            )
-            .color(Color::Named(NamedColor::Red)),
-            overlay: true,
-        },
-    );
-}
-
 /// `wasBlockPlacementAttempt`: a block item or a bucket with a fluid, not on cooldown.
 fn was_block_placement_attempt(ctx: &PlayContext<'_>, stack: &ItemStack) -> bool {
     if stack.is_empty() {
@@ -807,6 +804,7 @@ impl Digging {
         let progress = destroy_progress(ctx, state) * factor;
         let crack = crack_state(progress);
         if crack != self.last_sent_state {
+            dig_events::progress(ctx, pos, progress);
             ctx.level.destroy_progress(ctx.actor.network_id, pos, crack);
             self.last_sent_state = crack;
         }
@@ -893,6 +891,11 @@ impl Digging {
                         level.attack_block(pos, player);
                     }
                     progress = destroy_progress(ctx, state);
+                    let Some(p) = dig_events::damage(ctx, pos, direction, progress) else {
+                        block_update(sink, ctx.level, pos);
+                        return;
+                    };
+                    progress = p;
                 }
                 if !state.is_air() && progress >= 1.0 {
                     self.destroy_and_ack(ctx, pos, sink);
@@ -955,6 +958,9 @@ impl Digging {
     }
 
     fn abort(&mut self, ctx: &mut PlayContext<'_>, pos: BlockPos) {
+        if self.is_destroying {
+            dig_events::abort(ctx, self.destroy_pos.unwrap_or(pos));
+        }
         self.is_destroying = false;
         if let Some(old) = self.destroy_pos
             && old != pos
@@ -1161,7 +1167,10 @@ impl Digging {
             if !ctx.actor.creative()
                 && let Some(food) = ctx.food.as_deref_mut()
             {
-                food.add_exhaustion(0.005);
+                food.exhaust(
+                    crate::gameplay_events::exhaustion_reason::BLOCK_MINED,
+                    0.005,
+                );
             }
             if !double_plant {
                 drop_resources(ctx, state, pos, &tool, entity.as_ref(), kept.as_ref());
@@ -1218,6 +1227,14 @@ impl Digging {
             infinite,
             &mut LevelRandom(&mut *ctx.level),
         );
+        let tool = ctx.inventory.selected_item().clone();
+        let amount = item_damage_event(
+            ctx,
+            &tool,
+            amount,
+            i32::try_from(damage).unwrap_or(i32::MAX),
+            infinite,
+        );
         let Some(tool) = ctx.inventory.selected_item_mut() else {
             return;
         };
@@ -1225,6 +1242,7 @@ impl Digging {
             return;
         }
         let new_damage = item::damage(tool).saturating_add(amount);
+        let before = break_event_stack(ctx.hooks, tool);
         let broke = crate::advancements::view::apply_damage(
             ctx.advancements.as_deref_mut(),
             ctx.stats.as_deref_mut(),
@@ -1232,6 +1250,7 @@ impl Digging {
             new_damage,
         );
         if broke {
+            item_break_event(ctx, before);
             equipment_broken(ctx, Hand::MainHand);
         }
     }
@@ -2072,6 +2091,7 @@ impl Digging {
         {
             state = with;
         }
+        let mut buildable = true;
         if let Some(level) = ctx.level.level_mut() {
             state = crate::block::creaking_heart::placement_state(level, state, target);
             // `canSurvive` with the light the placement rules take as met: crops and pitcher
@@ -2082,10 +2102,11 @@ impl Digging {
                 Class::Crop | Class::Mushroom | Class::PitcherCrop
             ) && !level.can_survive(state, target)
             {
-                return false;
+                buildable = false;
             }
         }
-        if !ctx.level.is_unobstructed(state, target) {
+        buildable = buildable && ctx.level.is_unobstructed(state, target);
+        if !dig_events::can_build(ctx, target, state, hand_index(hand), buildable) {
             return false;
         }
         if !ctx
@@ -2412,30 +2433,6 @@ impl Digging {
         }
     }
 
-    /// `handleSetCreativeModeSlot`.
-    pub fn set_creative_slot(&mut self, ctx: &mut PlayContext<'_>, slot: i16, stack: ItemStack) {
-        if !ctx.actor.creative() {
-            return;
-        }
-        let valid_data = stack.is_empty() || stack.count <= item::max_stack_size(&stack);
-        if (1..=45).contains(&slot) && valid_data {
-            ctx.inventory
-                .set_creative_slot(usize::try_from(slot).unwrap_or(0), stack);
-            flush_equips(ctx);
-        } else if slot < 0 && valid_data && !stack.is_empty() {
-            // `dropSpamThrottler`: 20 per drop, threshold 1480.
-            if self.drop_spam < 1480 {
-                self.drop_spam = self.drop_spam.saturating_add(20);
-                ctx.drops.push(Drop {
-                    stack,
-                    thrown: true,
-                });
-            } else {
-                log::warn!("A player was dropping items too fast in creative mode, ignoring.");
-            }
-        }
-    }
-
     /// The block change sequence to acknowledge this tick, reset afterwards.
     pub fn take_ack(&mut self) -> Option<i32> {
         let ack = self.ack_up_to;
@@ -2501,45 +2498,6 @@ fn after_item_use(
     }
     if let Some(c) = ctx.cooldowns.as_deref_mut() {
         c.apply_use_cooldown(before, sink);
-    }
-}
-
-/// Applies what blocks did to the player during a use ([`crate::block::PlayerEffect`]).
-fn apply_player_effects(ctx: &mut PlayContext<'_>, hand: Hand) {
-    use crate::block::PlayerEffect;
-    let Some(level) = ctx.level.level_mut() else {
-        return;
-    };
-    let effects = level.take_player_effects();
-    for (player, effect) in effects {
-        if Some(player) != ctx.actor.entity {
-            continue;
-        }
-        match effect {
-            PlayerEffect::Eat(nutrition, saturation) => {
-                if let Some(food) = ctx.food.as_deref_mut() {
-                    food.eat(&crate::survival::food::FoodProperties {
-                        nutrition,
-                        saturation,
-                        can_always_eat: false,
-                    });
-                }
-            }
-            PlayerEffect::GiveIfMissing(mut stack) => {
-                if !ctx.inventory.contains(&stack) {
-                    ctx.inventory.add(None, &mut stack, true);
-                }
-            }
-            PlayerEffect::SetHand(stack) => {
-                let slot = match hand {
-                    Hand::MainHand => ctx.inventory.selected_item_mut(),
-                    Hand::OffHand => Some(&mut ctx.inventory.offhand),
-                };
-                if let Some(slot) = slot {
-                    *slot = stack;
-                }
-            }
-        }
     }
 }
 
@@ -2640,41 +2598,6 @@ fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
     true
 }
 
-/// `ItemStack.hurtAndBreak(amount, player, hand)`: the item in `hand` loses durability (the
-/// unbreaking enchantment may save each point); creative players' items do not.
-fn hurt_and_break(ctx: &mut PlayContext<'_>, hand: Hand, amount: i32) {
-    let stack = match hand {
-        Hand::MainHand => ctx.inventory.selected_item().clone(),
-        Hand::OffHand => ctx.inventory.offhand.clone(),
-    };
-    let damage = crate::durability::change(
-        &stack,
-        amount,
-        ctx.actor.creative(),
-        &mut LevelRandom(&mut *ctx.level),
-    );
-    let slot = match hand {
-        Hand::MainHand => ctx.inventory.selected_item_mut(),
-        Hand::OffHand => Some(&mut ctx.inventory.offhand),
-    };
-    let Some(tool) = slot else {
-        return;
-    };
-    if damage == 0 {
-        return;
-    }
-    let new_damage = item::damage(tool).saturating_add(damage);
-    let broke = crate::advancements::view::apply_damage(
-        ctx.advancements.as_deref_mut(),
-        ctx.stats.as_deref_mut(),
-        tool,
-        new_damage,
-    );
-    if broke {
-        equipment_broken(ctx, hand);
-    }
-}
-
 /// The world's random source as the enchantment effects draw from it.
 impl crate::enchant::FloatRandom for LevelRandom<'_> {
     fn next_float(&mut self) -> f32 {
@@ -2682,20 +2605,6 @@ impl crate::enchant::FloatRandom for LevelRandom<'_> {
     }
     fn next_gaussian(&mut self) -> f64 {
         self.0.random_gaussian()
-    }
-}
-
-/// `LivingEntity.onEquippedItemBroken`: entity event 47 (main hand) or 48 (off hand), the
-/// break sound and particles for the player and everyone tracking it.
-fn equipment_broken(ctx: &mut PlayContext<'_>, hand: Hand) {
-    let slot = match hand {
-        Hand::MainHand => crate::item::EquipmentSlot::MainHand,
-        Hand::OffHand => crate::item::EquipmentSlot::OffHand,
-    };
-    let (network_id, pos) = (ctx.actor.network_id, ctx.actor.pos);
-    if let Some(level) = ctx.level.level_mut() {
-        let packet = crate::durability::break_packet(network_id, slot);
-        level.output().nearby_packets.push((pos, 128.0, packet));
     }
 }
 
