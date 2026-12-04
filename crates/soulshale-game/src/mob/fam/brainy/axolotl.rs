@@ -385,7 +385,7 @@ fn dry_out(t: &mut Tick<'_, '_>) {
             );
         }
     } else {
-        t.mob().air = 6000;
+        t.mob().air = t.ents.max_air(t.id, 6000);
     }
 }
 

@@ -303,10 +303,11 @@ fn affect_entities_around(
     let mut axolotls = Vec::new();
     ents.store.for_each_in(&area, false, |id| axolotls.push(id));
     for id in axolotls {
+        let max = ents.max_air(id, 6000);
         if let Some(m) = ents.mob_mut(id)
             && m.kind == crate::mob::Kind::Axolotl
         {
-            m.air = (m.air + 1800).min(6000);
+            m.air = (m.air + 1800).min(max);
         }
     }
 }

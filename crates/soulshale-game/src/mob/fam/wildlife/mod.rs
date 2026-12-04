@@ -870,7 +870,7 @@ impl FamilyHooks for Hooks {
         } else if kind == Kind::Dolphin {
             // `increaseAirSupply` gives the full 4800 out of water.
             if !t.mob_ref().fluids.eye_in_water {
-                t.mob().air = 4800;
+                t.mob().air = t.ents.max_air(t.id, 4800);
             }
         } else if kind == Kind::IronGolem {
             // `decreaseAirSupply` keeps the air.

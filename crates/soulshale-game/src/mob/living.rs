@@ -197,7 +197,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         if !t.exists() {
             return;
         }
-        let eye_in_water = t.mob_ref().fluids.eye_in_water;
+        let (eye_in_water, max_air) = (t.mob_ref().fluids.eye_in_water, t.ents.max_air(t.id, 300));
         let bubble = {
             let p = t.pos();
             t.env
@@ -226,15 +226,15 @@ fn base_tick(t: &mut Tick<'_, '_>) {
                     let source = DamageSource::of(t.env.types.drown);
                     hurt_self(t, source, 2.0);
                 }
-            } else if t.mob_ref().air < 300 && t.mob_ref().effects.refills_air() {
-                set_air(t, (m_air(t) + 4).min(300));
+            } else if t.mob_ref().air < max_air && t.mob_ref().effects.refills_air() {
+                set_air(t, (m_air(t) + 4).min(max_air));
             }
             if t.exists() {
                 let id = t.id;
                 crate::riding::dismount_underwater(t.ents, t.env, id);
             }
-        } else if t.mob_ref().air < 300 {
-            set_air(t, (m_air(t) + 4).min(300));
+        } else if t.mob_ref().air < max_air {
+            set_air(t, (m_air(t) + 4).min(max_air));
         }
         if !t.exists() {
             return;
@@ -320,7 +320,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
 }
 
 /// `LivingEntity.tickDeath`.
-fn tick_death(t: &mut Tick<'_, '_>) {
+pub(crate) fn tick_death(t: &mut Tick<'_, '_>) {
     if super::boss::tick_death(t) {
         return;
     }
@@ -1489,42 +1489,6 @@ fn fluid_falling_adjusted(gravity: f64, falling: bool, movement: Vec3) -> Vec3 {
         movement.y - gravity / 16.0
     };
     Vec3::new(movement.x, y, movement.z)
-}
-
-/// `Entity.move(MoverType.SELF, delta)`.
-pub fn move_self(t: &mut Tick<'_, '_>, delta: Vec3) {
-    let mut delta = delta;
-    let stuck = t.mob_ref().stuck_speed;
-    if stuck.length_sqr() > 1.0e-7 {
-        delta = delta.multiply(stuck.x, stuck.y, stuck.z);
-        let m = t.mob();
-        m.stuck_speed = Vec3::ZERO;
-        t.set_velocity(Vec3::ZERO);
-    }
-    move_and_collide(t, delta);
-}
-
-/// `PistonMovingBlockEntity.moveEntityByPiston` of a mob: `move(MoverType.PISTON, delta)` (the
-/// stuck speed is dropped, not applied), then `applyEffectsFromBlocks(previousPos, position)`
-/// without keeping the move for the mob's own tick (`removeLatestMovementRecording`).
-pub fn move_by_piston(t: &mut Tick<'_, '_>, delta: Vec3) {
-    if t.mob_ref().stuck_speed.length_sqr() > 1.0e-7 {
-        t.mob().stuck_speed = Vec3::ZERO;
-        t.set_velocity(Vec3::ZERO);
-    }
-    let from = t.pos();
-    let kept = std::mem::take(&mut t.cx.movements);
-    move_and_collide(t, delta);
-    if !t.exists() || t.mob_ref().removed {
-        t.cx.movements = kept;
-        return;
-    }
-    let to = t.pos();
-    t.cx.movements.clear();
-    t.cx.movements
-        .push(crate::survival::inside::Movement::plain(from, to));
-    apply_effects_from_blocks(t);
-    t.cx.movements = kept;
 }
 
 /// The part of `Entity.move` after the mover's own adjustments: collide, move, the collision
@@ -2886,9 +2850,7 @@ fn push_entities(t: &mut Tick<'_, '_>) {
                     && p.game_mode != soulshale_config::GameMode::Spectator
             })
     });
-    if let Some(teams) = &t.cx.team_push {
-        retain_team_pushable(t.ents, teams, id, &mut ids);
-    }
+    pushable::retain(t.ents, t.cx.team_push.as_ref(), id, &mut ids);
     if ids.is_empty() {
         t.cx.ids = ids;
         return;
@@ -3087,22 +3049,6 @@ pub fn player_ai_step_end(
     cx.ids = ids;
 }
 
-/// `EntitySelector.pushableBy(id)`, the team part: keeps the entities whose and `id`'s team
-/// collision rules allow a push.
-pub fn retain_team_pushable(
-    ents: &super::Entities,
-    teams: &crate::scoreboard::TeamPush,
-    id: EntityId,
-    ids: &mut Vec<EntityId>,
-) {
-    let team = |e: EntityId| {
-        let uuid = ents.store.get(e).map_or(0, |e| e.uuid());
-        teams.team(ents.player(e).map(|p| p.profile.name.as_str()), uuid)
-    };
-    let own = team(id);
-    ids.retain(|&o| crate::scoreboard::TeamPush::may_push(own, team(o)));
-}
-
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed
 /// by the mobs, minecarts and players in its box.
 pub fn player_push_entities(
@@ -3134,9 +3080,7 @@ pub fn player_push_entities(
                     && p.game_mode != soulshale_config::GameMode::Spectator
             })
     });
-    if let Some(teams) = teams {
-        retain_team_pushable(ents, teams, player, &mut ids);
-    }
+    pushable::retain(ents, teams, player, &mut ids);
     for other in ids {
         if ents.minecart(other).is_some() {
             crate::minecart::push_by(ents, other, player);
@@ -3191,6 +3135,10 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
         m.no_action_time += 1;
         m.seen.clear();
         m.unseen.clear();
+    }
+    // Paper's `Mob.aware`: an unaware mob thinks nothing, only its physics run.
+    if !t.ents.aware(t.id) {
+        return;
     }
     let id_based = t.mob_ref().tick_count + t.core().network_id().0;
     let full = id_based % 2 == 0 || t.mob_ref().tick_count <= 1;
@@ -3335,7 +3283,10 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
 }
 
 mod hooked;
+mod moving;
+mod pushable;
 pub use hooked::{heal, heal_entity, heal_for, ignite_by, ignite_self, regain};
+pub use moving::{move_by_piston, move_self};
 mod sun_burn;
 #[cfg(test)]
 mod tests;

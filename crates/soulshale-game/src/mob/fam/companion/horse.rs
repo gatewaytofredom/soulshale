@@ -647,7 +647,7 @@ fn handle_eating(ix: &mut Interact<'_, '_>) -> bool {
     let Some(m) = ix.ents.mob(ix.target) else {
         return false;
     };
-    let llama = matches!(m.kind, Kind::Llama | Kind::TraderLlama);
+    let (kind, llama) = (m.kind, matches!(m.kind, Kind::Llama | Kind::TraderLlama));
     let love_ok = m.tame && m.age == 0 && m.in_love <= 0;
     let (heal, age_up, temper, love) = if llama {
         match name {
@@ -670,6 +670,7 @@ fn handle_eating(ix: &mut Interact<'_, '_>) -> bool {
         }
     };
     let player_uuid = super::player_uuid(ix);
+    let max = ix.ents.max_temper(ix.target, kind);
     let Some(m) = ix.ents.mob_mut(ix.target) else {
         return false;
     };
@@ -687,7 +688,6 @@ fn handle_eating(ix: &mut Interact<'_, '_>) -> bool {
         crate::mob::animal::age_up(m, age_up, false);
         used = true;
     }
-    let max = max_temper(m.kind);
     if temper > 0 && (used || !m.tame) && st(m).temper < max {
         let s = st_mut(m);
         s.temper = (s.temper + temper).clamp(0, max);
@@ -1306,7 +1306,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             };
             if t.ents.player(passenger).is_some() {
                 let temper = st(t.mob_ref()).temper;
-                let max = max_temper(t.mob_ref().kind);
+                let max = t.ents.max_temper(t.id, t.mob_ref().kind);
                 let owner = t.ents.store.get(passenger).map(|e| e.uuid());
                 if max > 0
                     && t.mob().random.next_int_bounded(max) < temper
@@ -1325,9 +1325,8 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     t.core_mut().mark_data_dirty();
                     return;
                 }
-                let m = t.mob();
-                let max = max_temper(m.kind);
-                let s = st_mut(m);
+                let max = t.ents.max_temper(t.id, t.mob_ref().kind);
+                let s = st_mut(t.mob());
                 s.temper = (s.temper + 5).clamp(0, max);
             }
             crate::riding::eject_passengers(t.ents, t.env, t.id);
