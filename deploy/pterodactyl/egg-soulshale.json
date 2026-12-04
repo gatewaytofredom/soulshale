@@ -2483,6 +2483,16 @@
       "field_type": "text"
     },
     {
+      "name": "Plugins: Bukkit › Pins",
+      "description": "Allowed Paper and Spigot plugin jars by SHA-256, comma-separated (`hex` or `name=hex`). Empty: every Bukkit jar in `plugins/` loads, and the first one makes the server install and start the layer with its Java runtime. Set: the layer only starts when every Bukkit jar in `plugins/` has a listed hash; otherwise the log names each jar with its hash and no Java runtime starts. Empty: the profile's value (paper profile: ). soulshale.toml: plugins.bukkit.pins.",
+      "env_variable": "SOULSHALE_PLUGINS__BUKKIT__PINS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
       "name": "Network: Compression Level",
       "description": "zlib level of compressed packets: 1 (fastest) to 9 (smallest) as in zlib, 10 to 12 smaller still but many times slower (a chunk packet takes about 15 times as long at 10 as at 4). \"auto\": level 4; while a player's connection is slower than what is sent (a slow upload), its chunk packets get the smallest of the levels 6, 9 and 10 that still compresses at least four times as fast as the connection carries the data, measured per connection: 4 to 10 % fewer bytes, and the CPU never holds the connection up. With a single network thread always level 4. A chunk packet compressed at a slower level is kept and serves every player. Range: 1 to 12. Also accepts auto. Empty: the profile's value (paper profile: auto). soulshale.toml: network.compression-level.",
       "env_variable": "SOULSHALE_NETWORK__COMPRESSION_LEVEL",
