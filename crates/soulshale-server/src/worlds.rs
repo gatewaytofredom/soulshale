@@ -400,8 +400,14 @@ impl WorldFactory {
                 .facts(id)
                 .is_some_and(|t| t.has_ender_dragon_fight),
         );
+        if dimension != "minecraft:overworld" {
+            world.players.own_spawn = crate::plugins::block_spawn::own_spawn(&world.data);
+        }
         world.set_lent_levels(lent_levels);
         world.set_memory_limit(self.memory_limit);
+        let (view, simulation) = world.rule_distances();
+        global.dimensions.set_view_distance(id, view);
+        global.dimensions.set_simulation_distance(id, simulation);
         world.restore_tickets(saved_tickets);
         Ok(world)
     }

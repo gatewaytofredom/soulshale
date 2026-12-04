@@ -119,6 +119,12 @@ pub struct NetConfig {
     /// Secret of Velocity modern forwarding; with it, identities come from the proxy. Default
     /// none (off).
     pub forwarding_secret: Option<crate::velocity::Secret>,
+    /// `BungeeCord` (legacy) forwarding: identities come unsigned from the handshake. Default
+    /// false.
+    pub bungee_forwarding: bool,
+    /// With legacy forwarding, the `BungeeGuard` tokens one of which the proxy must present.
+    /// Default none (unchecked).
+    pub bungeeguard_tokens: Option<crate::bungee::Tokens>,
     /// With forwarding on, also accept clients that connect directly (they log in normally).
     /// Default false: direct connections are refused (SEC-14).
     pub allow_direct_connections: bool,
@@ -184,6 +190,8 @@ impl Default for NetConfig {
             rate_limits: RateLimit::buckets(500.0, 7.0),
             brand: "soulshale".into(),
             forwarding_secret: None,
+            bungee_forwarding: false,
+            bungeeguard_tokens: None,
             allow_direct_connections: false,
             multiversion: soulshale_multiversion::Accepted::default(),
             enable_status: true,

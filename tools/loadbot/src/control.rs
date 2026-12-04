@@ -4,7 +4,8 @@
 use soulshale_protocol::codec::write_str;
 use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::serverbound::{
-    DigAction, Hand, PlayerActionPacket, SetCarriedItem, UseItemOn,
+    ContainerClick, ContainerClose, ContainerInput, DigAction, Hand, HashedStack,
+    PlayerActionPacket, SetCarriedItem, UseItemOn,
 };
 use soulshale_protocol::types::BlockPos;
 
@@ -33,8 +34,9 @@ pub(crate) fn log_text(bot: &str, kind: &str, json: &str, name: Option<&str>) {
     println!("{line}");
 }
 
-/// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`), a command or chat.
-pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32) -> BotResult<()> {
+/// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`), a click into the menu
+/// `screen` opened last (`!click <slot> [button]`, `!close`), a command or chat.
+pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) -> BotResult<()> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let num = |i: usize| words.get(i).and_then(|w| w.parse::<i32>().ok());
     let pos = || {
@@ -75,6 +77,23 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32) -> BotResult<
                 conn.queue(&SetCarriedItem { slot })?;
             }
         }
+        Some("!click") => {
+            if let Some(slot) = num(1).and_then(|n| i16::try_from(n).ok()) {
+                // State id 0: the server resends the menu, the click counts all the same.
+                conn.queue(&ContainerClick {
+                    container_id: screen,
+                    state_id: 0,
+                    slot,
+                    button: num(2).and_then(|n| i8::try_from(n).ok()).unwrap_or(0),
+                    input: ContainerInput::Pickup,
+                    changed: Vec::new(),
+                    carried: HashedStack { item: None },
+                })?;
+            }
+        }
+        Some("!close") => conn.queue(&ContainerClose {
+            container_id: screen,
+        })?,
         _ => match text.strip_prefix('/') {
             Some(command) => {
                 let mut b = body(ids::play::serverbound::CHAT_COMMAND);

@@ -28,6 +28,7 @@ mod operator;
 mod pack_cmd;
 mod particle;
 mod player_data;
+pub(crate) mod plugin_manager;
 pub(crate) mod plugins_cmd;
 mod schedule;
 mod scores;
@@ -352,6 +353,32 @@ pub(crate) enum BookAt {
     PlacedLectern(soulshale_base::BlockPos),
 }
 
+/// `WrittenBookContent.resolveForItem` of a stack outside the world (`Player.openBook`), with
+/// the player's command source.
+pub(crate) fn resolve_book_stack(
+    level: &mut soulshale_game::level::Level,
+    global: &Global,
+    id: EntityId,
+    world: WorldId,
+    stack: &mut soulshale_game::item::ItemStack,
+) {
+    if !soulshale_game::book::needs_resolving(stack) {
+        return;
+    }
+    let Some(source) = player_source(&level.entities, global, id, world) else {
+        return;
+    };
+    let env = Env {
+        level,
+        global,
+        world,
+        others: Vec::new(),
+    };
+    soulshale_game::book::resolve_for_item(stack, &mut |c| {
+        text::resolve(&env, &source, c, None).ok()
+    });
+}
+
 /// `WrittenBookContent.resolveForItem` with the player's command source.
 pub(crate) fn resolve_book(
     level: &mut soulshale_game::level::Level,
@@ -523,10 +550,11 @@ pub(crate) fn permissions_changed(global: &Global, uuid: u128) {
 }
 
 /// Vanilla's two error lines: the message and, for syntax errors, the context with a click
-/// that suggests the command again (`Commands.performCommand`).
+/// that suggests the command again (`Commands.performCommand`). With
+/// `commands.joined-parse-error` both go out as one message.
 fn send_error(source: &CommandSource, global: &Global, error: &CommandError, command: &str) {
-    source.send_failure(global, error_message(error));
     let Some(context) = error.context() else {
+        source.send_failure(global, error_message(error));
         return;
     };
     let mut line = Component::empty()
@@ -551,7 +579,17 @@ fn send_error(source: &CommandSource, global: &Global, error: &CommandError, com
             .color(Color::Named(NamedColor::Red))
             .italic(true),
     );
-    source.send_failure(global, line);
+    if global.chat.joined_parse_error {
+        let joined = Component::empty()
+            .color(Color::Named(NamedColor::Red))
+            .append(error_message(error))
+            .append(Component::text("\n"))
+            .append(line);
+        source.send_failure(global, joined);
+    } else {
+        source.send_failure(global, error_message(error));
+        source.send_failure(global, line);
+    }
 }
 
 /// A command line that did not parse: Bukkit's `UnknownCommandEvent` first when no command of

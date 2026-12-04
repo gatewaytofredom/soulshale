@@ -24,7 +24,7 @@ use soulshale_game::mob::fam::wildlife::ender_pearl;
 use soulshale_game::player::chat::ChatInbox;
 use soulshale_game::player::encode::EQUIPMENT_SLOTS;
 use soulshale_game::player::encode::encode_update;
-use soulshale_game::player::join::{self, InfoEntry, LevelInfo};
+use soulshale_game::player::join::{self, LevelInfo};
 use soulshale_game::player::play::{Actor, PlayContext, Swing, throw_item};
 use soulshale_game::player::{
     Body, ChatContext, ChunkSource, ChunkView, ClientInformation, Connection, GameProfile, Handled,
@@ -368,6 +368,9 @@ pub(crate) struct Arrival {
 /// The players' side of a world.
 pub(crate) struct WorldPlayers {
     pub(crate) level: LevelInfo,
+    /// A plugin's own spawn of the default world's Nether or End (Paper's level overrides);
+    /// the server's respawn data stays untouched.
+    pub(crate) own_spawn: Option<soulshale_storage::level_dat::Spawn>,
     store: PlayerDataStore,
     view_distance: i32,
     leaving: Vec<(EntityId, Option<Box<Component>>)>,
@@ -404,6 +407,7 @@ impl WorldPlayers {
         WorldPlayers {
             view_distance: level.view_distance,
             level,
+            own_spawn: None,
             store,
             leaving: Vec::new(),
             left: Vec::new(),
@@ -661,7 +665,7 @@ impl WorldPlayers {
         if let Some(own) = entries.iter().find(|e| e.uuid == arrival.uuid) {
             global
                 .players
-                .broadcast(&join::player_info_add([own]), Some(Uuid(arrival.uuid)));
+                .broadcast_info(&join::player_info_add([own]), Some(Uuid(arrival.uuid)));
         }
         join::send_level_info(
             sink.as_ref(),
@@ -2059,18 +2063,6 @@ pub(crate) fn game_mode_id(mode: GameMode) -> i32 {
         GameMode::Creative => 1,
         GameMode::Adventure => 2,
         GameMode::Spectator => 3,
-    }
-}
-
-/// The tab list entry of a joining player.
-pub(crate) fn info_entry(arrival: &Arrival) -> InfoEntry {
-    InfoEntry {
-        uuid: arrival.uuid,
-        profile: arrival.profile.clone(),
-        game_mode: arrival.game_mode,
-        latency: arrival.sink.latency_ms(),
-        model_customisation: arrival.client.model_customisation,
-        chat_session: None,
     }
 }
 
