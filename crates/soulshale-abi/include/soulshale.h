@@ -1323,8 +1323,8 @@ struct SsPlayerTextEvent {
     SsStr text;
     /**
      * Replaces the text: for chat what the players see (the message stays signed, the
-     * new text is sent as its unsigned content), for commands the command line that
-     * runs (plain).
+     * new text is sent as its unsigned content; `chat_format::CHAT_LINE` replaces the
+     * whole line), for commands the command line that runs (plain).
      */
     const SsTextOut *text_out;
 };
@@ -5842,7 +5842,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 1
+#define SS_EVENTS_MINOR 2
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -7818,6 +7818,12 @@ struct SsMaps {
 #define SS_FISH_STATE_CAUGHT_FISH 2u
 #define SS_FISH_STATE_IN_GROUND 3u
 #define SS_FISH_STATE_REEL_IN 4u
+
+/**
+ * Since 2.2. Formats of `PlayerTextEvent::text_out` beyond `text_format`, for
+ * `PLAYER_CHAT` only; hosts before 2.2 ignore them.
+ */
+#define SS_CHAT_FORMAT_CHAT_LINE 2u
 
 /**
  * Why an entity spawns (`EntitySpawnEvent::reason`): Vanilla's `EntitySpawnReason`
