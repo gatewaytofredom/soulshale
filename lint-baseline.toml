@@ -4,7 +4,6 @@
 
 # Source files longer than 1500 lines: they may not grow.
 [lines]
-"crates/soulshale-abi/src/lib.rs" = 3834
 "crates/soulshale-bedrock/src/items.rs" = 1615
 "crates/soulshale-bedrock/src/packets.rs" = 2751
 "crates/soulshale-bedrock/src/session.rs" = 2299
@@ -84,13 +83,6 @@
 "xtask/src/bench.rs" = 3021
 "xtask/src/loadtest.rs" = 1634
 "xtask/src/parity_worlds.rs" = 1518
-
-[lints."crates/soulshale-abi/src/layout.rs"]
-"clippy::match_same_arms" = 1
-
-[lints."crates/soulshale-abi/src/lib.rs"]
-"clippy::cast_possible_truncation" = 2
-"clippy::doc_markdown" = 1
 
 [lints."crates/soulshale-base/src/aabb.rs"]
 "clippy::needless_bitwise_bool" = 1

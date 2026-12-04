@@ -1,14 +1,16 @@
-//! The ABI as data: every type alias, constant and record with its field offsets, and the
-//! compatibility rules between two versions of it.
+//! The ABI as data: every type alias, constant group, record and interface with its
+//! documentation, field offsets and function signatures, and the compatibility rules between two
+//! versions of it.
 //!
-//! The recorded snapshot (`abi.snapshot` next to this crate's manifest) is the ABI of the
-//! last release of the current major version. [`check`] compares the current declarations with
-//! it:
+//! The ABI is checked in units, each with its own version and snapshot under `snapshots/`:
+//! ABI 1 (`v1.snapshot`, frozen: no change at all), the core of ABI 2 (`v2/core.snapshot`) and
+//! each interface of ABI 2 with its records and constants (`v2/<area>.snapshot`). [`check`]
+//! compares a unit with its snapshot:
 //!
-//! - removing or changing a declaration, a field, its type or its offset is a **breaking**
-//!   change and needs a new [`ABI_MAJOR`](crate::ABI_MAJOR);
-//! - appending fields at the end of a record and adding declarations is an **extension** and
-//!   needs a new [`ABI_MINOR`](crate::ABI_MINOR);
+//! - removing or changing a declaration, a field, a function, its type or its offset is a
+//!   **breaking** change and needs a new major version;
+//! - appending fields at the end of a record or functions at the end of a table and adding
+//!   declarations is an **extension** and needs a new minor version;
 //! - either way the snapshot is then recorded again (`SOULSHALE_BLESS=1 cargo test -p
 //!   soulshale-abi`).
 
@@ -19,16 +21,29 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-/// A type alias of the ABI.
+/// A type alias.
 #[derive(Debug, Clone, Copy)]
 pub struct TypeLayout {
     /// Name.
     pub name: &'static str,
     /// The aliased type as written.
     pub definition: &'static str,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
 }
 
-/// A constant of the ABI.
+/// A group of constants (a module of them).
+#[derive(Debug, Clone, Copy)]
+pub struct GroupLayout {
+    /// Name.
+    pub name: &'static str,
+    /// The constants' type.
+    pub ty: &'static str,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
+}
+
+/// A constant.
 #[derive(Debug, Clone, Copy)]
 pub struct ConstLayout {
     /// `group::NAME`.
@@ -37,6 +52,8 @@ pub struct ConstLayout {
     pub ty: &'static str,
     /// Its value.
     pub value: i64,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
 }
 
 /// A field of a record.
@@ -48,9 +65,11 @@ pub struct FieldLayout {
     pub ty: &'static str,
     /// Offset in bytes.
     pub offset: usize,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
 }
 
-/// A `repr(C)` record of the ABI.
+/// A `repr(C)` record.
 #[derive(Debug, Clone, Copy)]
 pub struct StructLayout {
     /// Name.
@@ -59,38 +78,152 @@ pub struct StructLayout {
     pub size: usize,
     /// Alignment in bytes.
     pub align: usize,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
     /// Fields in declaration order.
     pub fields: &'static [FieldLayout],
 }
 
-/// The type aliases.
-pub const TYPES: &[TypeLayout] = crate::declared::TYPES;
-/// The constants.
-pub const CONSTS: &[ConstLayout] = crate::declared::CONSTS;
-/// The records.
-pub const STRUCTS: &[StructLayout] = crate::declared::STRUCTS;
+/// A parameter of an interface function.
+#[derive(Debug, Clone, Copy)]
+pub struct ParamLayout {
+    /// Name.
+    pub name: &'static str,
+    /// Type as written in the definition (`Uuid`, `In<Location>`).
+    pub ty: &'static str,
+}
+
+/// A function of an interface table.
+#[derive(Debug, Clone, Copy)]
+pub struct FunctionLayout {
+    /// Name.
+    pub name: &'static str,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
+    /// The owner annotation (`global`, `read(entity)`, `write(world, pos)`, `host`).
+    pub owner: &'static str,
+    /// Parameters.
+    pub params: &'static [ParamLayout],
+    /// The result type as written after `->`, passed as the last parameter `out`.
+    pub result: Option<&'static str>,
+    /// Offset of the function pointer in its table.
+    pub offset: usize,
+}
+
+/// An interface of ABI 2: a function table with its own version.
+#[derive(Debug, Clone, Copy)]
+pub struct InterfaceLayout {
+    /// Name, e.g. `soulshale.players`.
+    pub name: &'static str,
+    /// The Rust name of its table, e.g. `Players`.
+    pub table: &'static str,
+    /// Major version.
+    pub major: u16,
+    /// Minor version.
+    pub minor: u16,
+    /// Size of the table in bytes.
+    pub size: usize,
+    /// Documentation lines.
+    pub docs: &'static [&'static str],
+    /// Functions in table order.
+    pub functions: &'static [FunctionLayout],
+}
+
+/// A unit of the ABI with one version and one snapshot.
+#[derive(Debug, Clone, Copy)]
+pub struct Abi {
+    /// Major version.
+    pub major: u16,
+    /// Minor version.
+    pub minor: u16,
+    /// Type aliases.
+    pub types: &'static [TypeLayout],
+    /// Constant groups.
+    pub groups: &'static [GroupLayout],
+    /// Constants.
+    pub consts: &'static [ConstLayout],
+    /// Records.
+    pub structs: &'static [StructLayout],
+    /// Interfaces (one for an area of ABI 2, none otherwise).
+    pub interfaces: &'static [InterfaceLayout],
+}
+
+/// The type aliases of ABI 1.
+pub const TYPES: &[TypeLayout] = crate::v1::LAYOUT.types;
+/// The constants of ABI 1.
+pub const CONSTS: &[ConstLayout] = crate::v1::LAYOUT.consts;
+/// The records of ABI 1.
+pub const STRUCTS: &[StructLayout] = crate::v1::LAYOUT.structs;
+
+/// `N` items: the parts one after another (`N` is the sum of their lengths).
+///
+/// # Panics
+///
+/// At compile time when `N` does not match.
+pub const fn concat<T: Copy, const N: usize>(parts: &[&[T]]) -> [T; N] {
+    let mut first = 0;
+    while parts[first].is_empty() {
+        first += 1;
+    }
+    let mut out = [parts[first][0]; N];
+    let (mut i, mut n) = (0, 0);
+    while i < parts.len() {
+        let mut j = 0;
+        while j < parts[i].len() {
+            out[n] = parts[i][j];
+            n += 1;
+            j += 1;
+        }
+        i += 1;
+    }
+    assert!(n == N, "concat: wrong length");
+    out
+}
 
 /// Types as written by `stringify!`, without whitespace (its spacing differs between
 /// compiler versions).
-fn normalize(ty: &str) -> String {
+pub fn normalize(ty: &str) -> String {
     ty.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// The current ABI in the snapshot's text form. Sizes and offsets are those of the target
-/// the check runs on (64-bit).
-pub fn render() -> String {
+/// A unit in the snapshot's text form. Sizes and offsets are those of the target the check
+/// runs on (64-bit).
+pub fn render(abi: &Abi) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "abi {}.{}", crate::ABI_MAJOR, crate::ABI_MINOR);
-    for t in TYPES {
+    let _ = writeln!(out, "abi {}.{}", abi.major, abi.minor);
+    for t in abi.types {
         let _ = writeln!(out, "type {} = {}", t.name, normalize(t.definition));
     }
-    for c in CONSTS {
+    for c in abi.consts {
         let _ = writeln!(out, "const {}: {} = {}", c.name, normalize(c.ty), c.value);
     }
-    for s in STRUCTS {
+    for s in abi.structs {
         let _ = writeln!(out, "struct {} size={} align={}", s.name, s.size, s.align);
         for f in s.fields {
             let _ = writeln!(out, "  {}: {} @{}", f.name, normalize(f.ty), f.offset);
+        }
+    }
+    for i in abi.interfaces {
+        let _ = writeln!(out, "struct {} size={} align=8", i.table, i.size);
+        for f in i.functions {
+            let params: Vec<String> = f
+                .params
+                .iter()
+                .map(|p| format!("{}:{}", p.name, normalize(p.ty)))
+                .collect();
+            let result = f
+                .result
+                .map(|r| format!("->{}", normalize(r)))
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "  {}({}){} [{}] @{}",
+                f.name,
+                params.join(","),
+                result,
+                normalize(f.owner),
+                f.offset
+            );
         }
     }
     out
@@ -207,13 +340,13 @@ pub fn compare(old: &str, new: &str) -> Result<Change, String> {
     })
 }
 
-/// Checks the current ABI against the recorded snapshot. `Ok(true)` when the snapshot must be
-/// recorded again (a correctly versioned change), `Ok(false)` when nothing changed; `Err` with
-/// the reason when the version does not match the change.
-pub fn check(snapshot: &str) -> Result<bool, String> {
-    let current = render();
+/// Checks a unit against its recorded snapshot. `Ok(true)` when the snapshot must be recorded
+/// again (a correctly versioned change), `Ok(false)` when nothing changed; `Err` with the reason
+/// when the version does not match the change.
+pub fn check(abi: &Abi, snapshot: &str) -> Result<bool, String> {
+    let current = render(abi);
     let old = parse(snapshot)?;
-    let (major, minor) = (crate::ABI_MAJOR, crate::ABI_MINOR);
+    let (major, minor) = (abi.major, abi.minor);
     match compare(snapshot, &current)? {
         Change::None if (old.major, old.minor) == (major, minor) => Ok(false),
         Change::None => Err(format!(
@@ -221,45 +354,76 @@ pub fn check(snapshot: &str) -> Result<bool, String> {
             old.major, old.minor
         )),
         Change::Breaking(changes) if major <= old.major => Err(format!(
-            "breaking ABI change without a new ABI_MAJOR (still {major}):\n  {}",
+            "breaking ABI change without a new major version (still {major}):\n  {}",
             changes.join("\n  ")
         )),
-        Change::Breaking(_) => Ok(true),
         Change::Extension(changes) if major == old.major && minor <= old.minor => Err(format!(
-            "ABI extension without a new ABI_MINOR (still {major}.{minor}):\n  {}",
+            "ABI extension without a new minor version (still {major}.{minor}):\n  {}",
             changes.join("\n  ")
         )),
-        Change::Extension(_) => Ok(true),
+        Change::Breaking(_) | Change::Extension(_) => Ok(true),
     }
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
+#[cfg(test)]
 mod tests {
     extern crate std;
 
     use super::*;
 
-    const SNAPSHOT: &str = "abi.snapshot";
-
-    /// The ABI check of CI: fails on a breaking change without a major version bump and on any
-    /// change that is not recorded in the snapshot.
-    #[test]
-    fn abi_snapshot() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(SNAPSHOT);
+    /// Compares `abi` with `snapshots/<name>.snapshot`: fails on a breaking change without a
+    /// major version bump and on any change that is not recorded (`SOULSHALE_BLESS=1` records).
+    fn check_snapshot(name: &str, abi: &Abi) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("snapshots")
+            .join(std::format!("{name}.snapshot"));
         let bless = std::env::var_os("SOULSHALE_BLESS").is_some();
         let snapshot = std::fs::read_to_string(&path).unwrap_or_default();
         if snapshot.is_empty() && bless {
-            std::fs::write(&path, render()).expect("write the ABI snapshot");
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).expect("create the snapshot folder");
+            }
+            std::fs::write(&path, render(abi)).expect("write the ABI snapshot");
             return;
         }
-        match check(&snapshot) {
+        match check(abi, &snapshot) {
             Ok(false) => {}
-            Ok(true) if bless => std::fs::write(&path, render()).expect("write the ABI snapshot"),
+            Ok(true) if bless => {
+                std::fs::write(&path, render(abi)).expect("write the ABI snapshot");
+            }
             Ok(true) => panic!(
-                "the ABI changed with a correct version bump; record it with \
+                "{name}: the ABI changed with a correct version bump; record it with \
                  SOULSHALE_BLESS=1 cargo test -p soulshale-abi"
             ),
-            Err(e) => panic!("{e}"),
+            Err(e) => panic!("{name}: {e}"),
+        }
+    }
+
+    /// ABI 1 is frozen: not even an extension.
+    #[test]
+    #[cfg_attr(
+        not(target_pointer_width = "64"),
+        ignore = "snapshots record 64-bit layouts"
+    )]
+    fn v1_frozen() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("snapshots/v1.snapshot");
+        let snapshot = std::fs::read_to_string(path).expect("read the ABI 1 snapshot");
+        assert_eq!(
+            compare(&snapshot, &render(&crate::v1::LAYOUT)),
+            Ok(Change::None),
+            "ABI 1 is frozen; add new declarations to ABI 2"
+        );
+    }
+
+    /// Every unit of ABI 2 against its snapshot.
+    #[test]
+    #[cfg_attr(
+        not(target_pointer_width = "64"),
+        ignore = "snapshots record 64-bit layouts"
+    )]
+    fn v2_snapshots() {
+        for (name, abi) in crate::v2::UNITS {
+            check_snapshot(&std::format!("v2/{name}"), abi);
         }
     }
 
