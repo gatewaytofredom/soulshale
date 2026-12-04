@@ -64,6 +64,7 @@ typedef struct SsGameModeEvent SsGameModeEvent;
 typedef struct SsAdvancementEvent SsAdvancementEvent;
 typedef struct SsPluginMessageEvent SsPluginMessageEvent;
 typedef struct SsCustomClickEvent SsCustomClickEvent;
+typedef struct SsFoodLevelEvent SsFoodLevelEvent;
 typedef struct SsEntityDamageEvent SsEntityDamageEvent;
 typedef struct SsEntityDeathEvent SsEntityDeathEvent;
 typedef struct SsEntitySpawnEvent SsEntitySpawnEvent;
@@ -82,6 +83,11 @@ typedef struct SsAttributeChangeEvent SsAttributeChangeEvent;
 typedef struct SsProjectileLaunchEvent SsProjectileLaunchEvent;
 typedef struct SsProjectileHitEvent SsProjectileHitEvent;
 typedef struct SsVehicleEvent SsVehicleEvent;
+typedef struct SsRegainHealthEvent SsRegainHealthEvent;
+typedef struct SsCombustEvent SsCombustEvent;
+typedef struct SsShootBowEvent SsShootBowEvent;
+typedef struct SsChangeBlockEvent SsChangeBlockEvent;
+typedef struct SsPotionSplashEvent SsPotionSplashEvent;
 typedef struct SsBlockDropEvent SsBlockDropEvent;
 typedef struct SsBlockChangeEvent SsBlockChangeEvent;
 typedef struct SsFluidFlowEvent SsFluidFlowEvent;
@@ -460,6 +466,9 @@ typedef struct SsItemsMut_BlockState { SsBlockState *ptr; size_t len; } SsItemsM
 
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_ChunkSection { SsChunkSection *ptr; size_t len; } SsItemsMut_ChunkSection;
+
+/** A caller-owned array the callee fills. */
+typedef struct SsItemsMut_f64 { double *ptr; size_t len; } SsItemsMut_f64;
 
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_u16 { uint16_t *ptr; size_t len; } SsItemsMut_u16;
@@ -1801,6 +1810,29 @@ struct SsCustomClickEvent {
 };
 
 /**
+ * `PLAYER_FOOD_LEVEL_CHANGE`. Since 2.2.
+ */
+struct SsFoodLevelEvent {
+    /**
+     * Header; cancellable: the food level stays.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The new food level (may be above 20 when eating; the server clamps it);
+     * changeable.
+     */
+    int32_t food_level;
+    /**
+     * The food item eaten; empty for exhaustion, the Saturation effect and cake.
+     */
+    SsItemStack item;
+};
+
+/**
  * `ENTITY_DAMAGE`.
  */
 struct SsEntityDamageEvent {
@@ -2312,6 +2344,165 @@ struct SsVehicleEvent {
      * The vehicle.
      */
     SsUuid vehicle;
+};
+
+/**
+ * `ENTITY_REGAIN_HEALTH`. Since 2.2.
+ */
+struct SsRegainHealthEvent {
+    /**
+     * Header; cancellable: no health is regained.
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The health regained; changeable.
+     */
+    float amount;
+    /**
+     * One of `regain_reason`.
+     */
+    uint32_t reason;
+};
+
+/**
+ * `ENTITY_COMBUST`. Since 2.2.
+ */
+struct SsCombustEvent {
+    /**
+     * Header; cancellable: the entity does not catch fire.
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * How long it burns, in seconds; changeable.
+     */
+    float seconds;
+    /**
+     * One of `combust_cause`.
+     */
+    uint32_t cause;
+    /**
+     * The entity that sets it on fire (`Uuid::NIL` unless the cause is an entity).
+     */
+    SsUuid combuster;
+    /**
+     * The block that sets it on fire (for the cause block).
+     */
+    SsBlockPos pos;
+};
+
+/**
+ * `ENTITY_SHOOT_BOW`. Since 2.2.
+ */
+struct SsShootBowEvent {
+    /**
+     * Header; cancellable: no projectile, the ammunition stays.
+     */
+    SsEventHeader header;
+    /**
+     * The shooter.
+     */
+    SsUuid shooter;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The bow or crossbow.
+     */
+    SsItemStack bow;
+    /**
+     * The ammunition shot.
+     */
+    SsItemStack consumable;
+    /**
+     * The projectile (not in the world yet).
+     */
+    SsUuid projectile;
+    /**
+     * Its type.
+     */
+    SsKey projectile_kind;
+    /**
+     * The hand holding the bow (`hand`).
+     */
+    uint32_t hand;
+    /**
+     * The force: a bow's draw (0 to 1), a crossbow's projectile speed.
+     */
+    float force;
+};
+
+/**
+ * `ENTITY_CHANGE_BLOCK`. Since 2.2.
+ */
+struct SsChangeBlockEvent {
+    /**
+     * Header; cancellable: the block stays.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The block.
+     */
+    SsBlockPos pos;
+    /**
+     * The state the block is about to get.
+     */
+    SsBlockState state;
+};
+
+/**
+ * `POTION_SPLASH`. Since 2.2.
+ */
+struct SsPotionSplashEvent {
+    /**
+     * Header; cancellable: no effects are applied (the potion breaks anyway).
+     */
+    SsEventHeader header;
+    /**
+     * The potion.
+     */
+    SsUuid potion;
+    /**
+     * Its thrower (`Uuid::NIL` for none).
+     */
+    SsUuid shooter;
+    /**
+     * The entities in reach.
+     */
+    SsItems_Uuid entities;
+    /**
+     * Their intensities (0 to 1) in the order of `entities`; changeable (0 leaves the
+     * entity out).
+     */
+    SsItemsMut_f64 intensities;
 };
 
 /**
@@ -5585,7 +5776,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 1
+#define SS_EVENTS_MINOR 2
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -7274,6 +7465,7 @@ struct SsMaps {
 #define SS_EVENT_PLAYER_ADVANCEMENT_DONE 288u
 #define SS_EVENT_PLAYER_PLUGIN_MESSAGE 289u
 #define SS_EVENT_PLAYER_CUSTOM_CLICK 290u
+#define SS_EVENT_PLAYER_FOOD_LEVEL_CHANGE 291u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -7289,8 +7481,13 @@ struct SsMaps {
 #define SS_EVENT_SHEEP_DYE_WOOL 525u
 #define SS_EVENT_ENTITY_DROP_ITEM 526u
 #define SS_EVENT_ENTITY_ATTRIBUTE_CHANGE 527u
+#define SS_EVENT_ENTITY_REGAIN_HEALTH 528u
+#define SS_EVENT_ENTITY_COMBUST 529u
+#define SS_EVENT_ENTITY_SHOOT_BOW 530u
+#define SS_EVENT_ENTITY_CHANGE_BLOCK 531u
 #define SS_EVENT_PROJECTILE_LAUNCH 769u
 #define SS_EVENT_PROJECTILE_HIT 770u
+#define SS_EVENT_POTION_SPLASH 771u
 #define SS_EVENT_VEHICLE_ENTER 1025u
 #define SS_EVENT_VEHICLE_EXIT 1026u
 #define SS_EVENT_BLOCK_BREAK 1281u
@@ -7456,6 +7653,26 @@ struct SsMaps {
 #define SS_ATTRIBUTE_CHANGE_BASE 0u
 #define SS_ATTRIBUTE_CHANGE_MODIFIER_ADD 1u
 #define SS_ATTRIBUTE_CHANGE_MODIFIER_REMOVE 2u
+
+/**
+ * Why a living entity regains health (`RegainHealthEvent::reason`).
+ */
+#define SS_REGAIN_REASON_REGEN 0u
+#define SS_REGAIN_REASON_SATIATED 1u
+#define SS_REGAIN_REASON_EATING 2u
+#define SS_REGAIN_REASON_ENDER_CRYSTAL 3u
+#define SS_REGAIN_REASON_MAGIC 4u
+#define SS_REGAIN_REASON_MAGIC_REGEN 5u
+#define SS_REGAIN_REASON_WITHER_SPAWN 6u
+#define SS_REGAIN_REASON_WITHER 7u
+#define SS_REGAIN_REASON_CUSTOM 8u
+
+/**
+ * What sets an entity on fire (`CombustEvent::cause`).
+ */
+#define SS_COMBUST_CAUSE_OTHER 0u
+#define SS_COMBUST_CAUSE_ENTITY 1u
+#define SS_COMBUST_CAUSE_BLOCK 2u
 
 /**
  * What set a block on fire (`IgniteEvent::cause`).
