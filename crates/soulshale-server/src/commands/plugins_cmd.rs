@@ -91,6 +91,12 @@ fn name(entry: &PluginEntry) -> Component {
     if !entry.description.is_empty() {
         hover = hover.append(Component::text(format!("\n{}", entry.description)));
     }
+    if !entry.reason.is_empty() {
+        hover = hover.append(named(
+            format!("\nDisabled: {}", entry.reason),
+            NamedColor::Red,
+        ));
+    }
     named(
         entry.name.clone(),
         if entry.enabled {
@@ -213,6 +219,7 @@ mod tests {
             authors: Vec::new(),
             website: String::new(),
             enabled,
+            reason: String::new(),
         }
     }
 

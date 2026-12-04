@@ -488,6 +488,7 @@ pub(crate) unsafe fn copy_hosted(
                 .collect(),
             website: text(raw.website, SHORT)?,
             enabled: raw.enabled != 0,
+            reason: String::new(),
         });
     }
     Some(entries)

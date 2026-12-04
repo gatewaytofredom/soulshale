@@ -95,13 +95,12 @@ pub(crate) use populators::with_populators;
 /// Priority of plugin background jobs in the compute pool (after urgent world work).
 const BACKGROUND_PRIORITY: u32 = 1 << 20;
 
-/// Loads the plugins of `dir/plugins` with the `plugins.*` settings; fails when a plugin
-/// crashed the server at the last run and `plugins.skip-crashed` is off.
+/// Loads the plugins of `dir/plugins` with the `plugins.*` settings.
 pub(crate) fn load(
     dir: &std::path::Path,
     config: &Config,
     pack: &crate::net::VanillaPack,
-) -> Result<PluginHost, String> {
+) -> PluginHost {
     let rules = &config.server.plugins;
     let mut skip = Vec::new();
     if rules.enabled {

@@ -2,9 +2,10 @@
 //!
 //! Around every call into a plugin the host records the plugin in a per-thread slot. The
 //! watchdog lists the slots of hanging threads; a fatal signal (segfault, abort) and a
-//! watchdog kill append the plugins active at that moment to `plugins/.crashed`. At the next
-//! start a plugin listed there with the same build (same SHA-256) stops the server with an
-//! error naming it, or is skipped with `plugins.skip-crashed`.
+//! watchdog kill append the plugins active at that moment to `plugins/.crashed`. The server
+//! always starts again: a plugin listed there with the same build (same SHA-256) loads again,
+//! unless it crashed the server at the last two runs in a row within a short time (a crash
+//! loop); then one start goes without it (see [`review`]).
 
 use soulshale_abi as abi;
 use std::cell::{Cell, RefCell};
@@ -201,50 +202,104 @@ pub fn record_crash() -> Vec<String> {
     ids
 }
 
-/// Reads the crash file: `(plugin id, sha256)` of plugins that crashed the server.
-pub(crate) fn read_crashed(plugins_dir: &Path) -> Vec<(String, String)> {
-    let text = std::fs::read_to_string(plugins_dir.join(CRASH_FILE)).unwrap_or_default();
-    let mut out: Vec<(String, String)> = Vec::new();
+/// How soon after a start the next one must follow for crashes in a plugin at both runs to
+/// count as a crash loop.
+pub(crate) const LOOP_WINDOW_SECS: u64 = 10 * 60;
+
+/// What the crash file says about a plugin at this start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Crashed {
+    /// It crashed the server at the last run; it loads again (`streak` runs in a row).
+    Retry { id: String, streak: u32 },
+    /// It crashed the server at the last runs in a row (a crash loop) or
+    /// `plugins.skip-crashed` is on: this start goes without it.
+    Skip { id: String, persistent: bool },
+}
+
+/// Reads the crash file, decides for every installed plugin `(id, sha256)` that crashed the
+/// server at the last run and rewrites the file for this start. Never refuses a start: a
+/// plugin is skipped only in a crash loop (or with `skip_crashed`), and once.
+pub(crate) fn review(
+    plugins_dir: &Path,
+    installed: &[(&str, &str)],
+    now: u64,
+    skip_crashed: bool,
+) -> Vec<Crashed> {
+    let path = plugins_dir.join(CRASH_FILE);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let (verdicts, kept) = decide(&text, installed, now, skip_crashed);
+    if kept.is_empty() {
+        let _ = std::fs::remove_file(&path);
+    } else {
+        let _ = std::fs::write(&path, kept);
+    }
+    verdicts
+}
+
+/// [`review`] on the text of the crash file: the verdicts and the new text.
+///
+/// Lines are `<id>\t<sha256>` for a crash (appended by the signal handler and the watchdog) and
+/// `<id>\t<sha256>\t<streak>\t<unix seconds>` for a plugin that loaded again at that start
+/// after `streak` crashes in a row (or was skipped with `skip_crashed`).
+fn decide(
+    text: &str,
+    installed: &[(&str, &str)],
+    now: u64,
+    skip_crashed: bool,
+) -> (Vec<Crashed>, String) {
+    let mut crashes: Vec<(&str, &str)> = Vec::new();
+    let mut records: Vec<(&str, &str, u32, u64)> = Vec::new();
     for line in text.lines() {
-        if let Some((id, sha)) = line.split_once('\t')
-            && !out.iter().any(|(i, s)| i == id && s == sha)
-        {
-            out.push((id.to_owned(), sha.to_owned()));
+        let fields: Vec<&str> = line.split('\t').collect();
+        match fields[..] {
+            [id, sha] if !crashes.contains(&(id, sha)) => crashes.push((id, sha)),
+            [id, sha, streak, at] => {
+                if let (Ok(streak), Ok(at)) = (streak.parse(), at.parse()) {
+                    records.push((id, sha, streak, at));
+                }
+            }
+            _ => {}
         }
     }
-    out
-}
-
-/// The start error for plugins that crashed the server at the last run: names them and what
-/// the operator can do.
-pub(crate) fn refusal(plugins_dir: &Path, ids: &[&str]) -> String {
-    let file = plugins_dir.join(CRASH_FILE);
-    let (subject, it) = match ids {
-        [id] => (format!("Plugin {id}"), "it"),
-        _ => (format!("Plugins {}", ids.join(", ")), "them"),
-    };
-    format!(
-        "{subject} crashed the server at the last run (recorded in {file}), so the server does \
-         not start. Update or fix {it} (a changed library is loaded again), remove {it} from \
-         {dir}, delete {file} to try again, or set plugins.skip-crashed = true to start \
-         without {it}.",
-        file = file.display(),
-        dir = plugins_dir.display(),
-    )
-}
-
-/// Rewrites the crash file with `entries` (deletes it when empty).
-pub(crate) fn write_crashed(plugins_dir: &Path, entries: &[(String, String)]) {
-    let path = plugins_dir.join(CRASH_FILE);
-    if entries.is_empty() {
-        let _ = std::fs::remove_file(path);
-        return;
+    let mut verdicts = Vec::new();
+    let mut kept = String::new();
+    for &(id, sha) in installed {
+        let record = records.iter().find(|r| r.0 == id && r.1 == sha);
+        let fresh = crashes.contains(&(id, sha));
+        if skip_crashed && (fresh || record.is_some()) {
+            let streak = record.map_or(1, |r| r.2);
+            let _ = writeln!(kept, "{id}\t{sha}\t{streak}\t{now}");
+            verdicts.push(Crashed::Skip {
+                id: id.to_owned(),
+                persistent: true,
+            });
+            continue;
+        }
+        if !fresh {
+            // The last run did not crash in it: the streak ends.
+            continue;
+        }
+        let streak = match record {
+            Some(&(_, _, streak, at)) if now.saturating_sub(at) <= LOOP_WINDOW_SECS => {
+                streak.saturating_add(1)
+            }
+            _ => 1,
+        };
+        if streak >= 2 {
+            // Skipped once; without a record it is loaded again at the next start.
+            verdicts.push(Crashed::Skip {
+                id: id.to_owned(),
+                persistent: false,
+            });
+        } else {
+            let _ = writeln!(kept, "{id}\t{sha}\t{streak}\t{now}");
+            verdicts.push(Crashed::Retry {
+                id: id.to_owned(),
+                streak,
+            });
+        }
     }
-    let mut text = String::new();
-    for (id, sha) in entries {
-        let _ = writeln!(text, "{id}\t{sha}");
-    }
-    let _ = std::fs::write(path, text);
+    (verdicts, kept)
 }
 
 #[cfg(unix)]
@@ -319,5 +374,70 @@ mod signals {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Crashed, LOOP_WINDOW_SECS, decide};
+
+    const INSTALLED: [(&str, &str); 2] = [("a", "1"), ("b", "2")];
+
+    fn retry(id: &str, streak: u32) -> Crashed {
+        Crashed::Retry {
+            id: id.into(),
+            streak,
+        }
+    }
+
+    #[test]
+    fn a_crash_retries_and_a_quick_second_one_skips_once() {
+        let (v, text) = decide("a\t1\na\t1\nc\t3\n", &INSTALLED, 100, false);
+        assert_eq!(v, [retry("a", 1)]);
+        assert_eq!(text, "a\t1\t1\t100\n");
+        let (v, text) = decide(&format!("{text}a\t1\n"), &INSTALLED, 200, false);
+        assert_eq!(
+            v,
+            [Crashed::Skip {
+                id: "a".into(),
+                persistent: false
+            }]
+        );
+        assert_eq!(text, "");
+        // The next start loads it again.
+        assert_eq!(
+            decide(&text, &INSTALLED, 300, false),
+            (Vec::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn slow_crashes_other_builds_and_clean_runs_reset_the_streak() {
+        let late = 100 + LOOP_WINDOW_SECS + 1;
+        let (v, _) = decide("a\t1\t1\t100\na\t1\n", &INSTALLED, late, false);
+        assert_eq!(v, [retry("a", 1)]);
+        let (v, _) = decide("a\t0\t1\t100\na\t1\n", &INSTALLED, 200, false);
+        assert_eq!(v, [retry("a", 1)]);
+        assert_eq!(
+            decide("a\t1\t1\t100\n", &INSTALLED, 200, false),
+            (Vec::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn skip_crashed_skips_until_the_library_changes() {
+        let skip = |id: &str| Crashed::Skip {
+            id: id.into(),
+            persistent: true,
+        };
+        let (v, text) = decide("b\t2\n", &INSTALLED, 100, true);
+        assert_eq!(v, [skip("b")]);
+        let (v, text) = decide(&text, &INSTALLED, 5000, true);
+        assert_eq!(v, [skip("b")]);
+        assert_eq!(text, "b\t2\t1\t5000\n");
+        assert_eq!(
+            decide(&text, &[("b", "new")], 6000, true),
+            (Vec::new(), String::new())
+        );
     }
 }

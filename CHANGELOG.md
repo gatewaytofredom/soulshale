@@ -15,6 +15,12 @@ Minecraft Java Edition 26.3.
   villager trading menus, minecart speeds and more world and chunk calls. EssentialsX no longer
   falls back to its mode for server internals at start; Quests, Duels, BetterHud,
   InteractionVisualizer and Emotecraft now run.
+- A plugin that crashed the server no longer stops the next start: the server starts and loads
+  it again. Only when it crashed the last two runs in a row within ten minutes does one start go
+  without it, shown red in `/plugins`. `plugins.skip-crashed = true` still skips a crashed
+  plugin until its library changes.
+- `/plugins` lists plugins that failed to load (missing dependency, wrong plugin API, pin
+  mismatch) in red, with the reason on hover.
 
 ### Proxy
 

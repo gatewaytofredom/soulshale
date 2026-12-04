@@ -136,15 +136,14 @@ fn packet_plugin_listens_rewrites_and_cancels() {
         &dir.join("plugins"),
         Settings {
             enabled: true,
-            skip_crashed: true,
+            skip_crashed: false,
             development: true,
             pins: String::new(),
             skip: Vec::new(),
             data_version: 1,
             server_jar: None,
         },
-    )
-    .expect("plugins load");
+    );
     assert_eq!(host.plugins(), ["packets"]);
     let server = Arc::new(FakeServer::default());
     host.set_server(Arc::clone(&server) as Arc<dyn ServerHost>);

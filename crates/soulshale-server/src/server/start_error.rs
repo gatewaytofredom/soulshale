@@ -21,8 +21,6 @@ pub enum StartError {
     Slot(SlotError),
     /// The EULA is not accepted in `eula.txt` (its full path).
     Eula(PathBuf),
-    /// A plugin crashed the server at the last run (the message names it).
-    Plugins(String),
 }
 
 impl StartError {
@@ -35,7 +33,7 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StartError::Config(e) => write!(f, "invalid configuration: {e}"),
-            StartError::Io(e) | StartError::Plugins(e) => f.write_str(e),
+            StartError::Io(e) => f.write_str(e),
             StartError::WorldInUse(path) => write!(
                 f,
                 "the world is in use by another server ({} is locked)",

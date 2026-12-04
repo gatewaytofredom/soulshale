@@ -109,13 +109,17 @@ library in `native/<target-triple>/` (one per platform, e.g.
   `soulshale plugin reload <id>` loads a new build at runtime. The old build stays in memory;
   `Plugin::save_state` and `restore_state` move the state across. Not for production servers.
 - **Crash safety:** a crash inside a plugin's code (a fatal signal or a watchdog kill) is
-  logged with the plugin's name and written to `plugins/.crashed`. At the next start the server
-  refuses to start and names the plugin, so it never runs without, for example, its anti-cheat
-  or region protection. Update or fix the plugin (a changed library is loaded again), remove it,
-  or delete `plugins/.crashed` to try it again. To start without the crashed plugin instead (for
-  example so Docker or systemd brings the server back on its own), set
-  `plugins.skip-crashed = true`: the plugin is then skipped until its library changes or that
-  file is removed.
+  logged with the plugin's name and written to `plugins/.crashed`. The server always starts
+  again, and the plugin loads again with a warning. If the same build crashed the server at the
+  last two runs in a row within ten minutes (a crash loop, for example under Docker or systemd),
+  one start goes without it: it is shown red in `/plugins` ("crashed the server") and a warning
+  says so. The start after that, or a changed library, loads it again; update or remove a plugin
+  that keeps crashing. With `plugins.skip-crashed = true` a plugin is skipped after its first
+  crash instead, until its library changes or `plugins/.crashed` is deleted (for plugins the
+  server should rather run without than crash again).
+- **Failed plugins:** a plugin that does not load (a load or enable error, a missing
+  dependency, a library built for another plugin API or game version, a pin mismatch) is
+  skipped, the server keeps running, and `/plugins` shows it red with the reason on hover.
 - **Pinning:** `plugins.pins = "id=sha256,..."` refuses libraries with another hash.
 - Plugins are trusted code with the server's rights; install only plugins you trust.
 
