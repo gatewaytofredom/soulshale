@@ -50,6 +50,18 @@ const MAX_BODY: usize = 64 << 10;
 const MAX_HTTP: usize = 64;
 const MAX_HTTP_PER_IP: u32 = 4;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
+/// Time to send the request head.
+const HEAD_TIMEOUT: Duration = Duration::from_secs(3);
+/// New signaling connections per network (IPv4 /24, IPv6 /64) in [`HTTP_WINDOW`].
+const HTTP_PER_NETWORK: u32 = 30;
+const HTTP_WINDOW: Duration = Duration::from_secs(10);
+/// Host names resolved at the same time, how long a result is kept, and how many are kept.
+const LOOKUPS: usize = 2;
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
+const LOOKUP_TTL: Duration = Duration::from_secs(300);
+const MAX_LOOKUPS_KEPT: usize = 64;
+/// Source addresses one session's STUN requests may route (a client uses one).
+const MAX_ADDRESSES: u8 = 2;
 /// Payload of one segment; a message has at most 255 segments. A segment and its count byte
 /// must fit str0m's limit for outgoing messages: its direct API never learns the client's
 /// `a=max-message-size` and keeps the 64 KiB default, refusing anything larger (#182).
@@ -59,11 +71,25 @@ const MAX_MESSAGE: u32 = 256 << 10;
 /// Data the SCTP layer may hold unacknowledged.
 const SCTP_BUFFER: usize = 1 << 20;
 const STUN_COOKIE: [u8; 4] = [0x21, 0x12, 0xa4, 0x42];
+const STUN_USERNAME: u16 = 0x0006;
+const STUN_INTEGRITY: u16 = 0x0008;
+
+/// A session's UDP path as the hub routes it.
+struct Route {
+    inbox: Inbox,
+    /// The local ICE password (the key of the STUN message integrity).
+    pwd: String,
+    /// Source addresses routed to the session so far.
+    addresses: u8,
+}
 
 /// Sessions waiting for or using their UDP path, by local ICE username.
 pub(crate) struct Hub {
-    sessions: Mutex<FxHashMap<String, Inbox>>,
+    sessions: Mutex<FxHashMap<String, Route>>,
     per_ip: Mutex<raknet::PerIp>,
+    /// Resolved `Host` names (address, when resolved) and the lookups running.
+    names: Mutex<FxHashMap<String, (Option<SocketAddr>, Instant)>>,
+    lookups: tokio::sync::Semaphore,
     key: p384::SecretKey,
     /// Tells the UDP loop to forget the addresses of ended sessions.
     closed: mpsc::UnboundedSender<Option<SocketAddr>>,
@@ -85,14 +111,25 @@ impl Hub {
             closed,
             sessions: Mutex::new(FxHashMap::default()),
             per_ip: Mutex::new(raknet::PerIp::default()),
+            names: Mutex::default(),
+            lookups: tokio::sync::Semaphore::new(LOOKUPS),
             key: load_key(key_file),
         }
     }
 
-    /// The session a STUN request from an unknown address belongs to.
+    /// The session a STUN request from an unknown address belongs to: the request must carry
+    /// the session's message integrity, and a session takes only a few addresses.
     pub(crate) fn route(&self, datagram: &[u8]) -> Option<Inbox> {
-        let ufrag = stun_ufrag(datagram)?;
-        self.sessions.lock().ok()?.get(ufrag).cloned()
+        let (ufrag, integrity) = stun_request(datagram)?;
+        let mut sessions = self.sessions.lock().ok()?;
+        let route = sessions.get_mut(ufrag)?;
+        if route.addresses >= MAX_ADDRESSES
+            || !stun_integrity_ok(datagram, integrity, route.pwd.as_bytes())
+        {
+            return None;
+        }
+        route.addresses = route.addresses.saturating_add(1);
+        Some(route.inbox.clone())
     }
 
     fn leave(&self, ufrag: &str, ip: IpAddr) {
@@ -145,24 +182,51 @@ fn hex(s: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// The local ICE username of a STUN binding request (`server:client`).
-fn stun_ufrag(d: &[u8]) -> Option<&str> {
+/// The local ICE username of a STUN binding request (`server:client`) and the offset of its
+/// MESSAGE-INTEGRITY attribute.
+fn stun_request(d: &[u8]) -> Option<(&str, usize)> {
     if d.get(4..8)? != STUN_COOKIE || *d.first()? > 1 {
         return None;
     }
+    let mut ufrag = None;
     let mut at = 20usize;
     while let Some(head) = d.get(at..at.checked_add(4)?) {
         let kind = u16::from_be_bytes([*head.first()?, *head.get(1)?]);
         let len = usize::from(u16::from_be_bytes([*head.get(2)?, *head.get(3)?]));
         let start = at.checked_add(4)?;
         let value = d.get(start..start.checked_add(len)?)?;
-        if kind == 0x0006 {
-            let user = std::str::from_utf8(value).ok()?;
-            return user.split(':').next();
+        match kind {
+            STUN_USERNAME => ufrag = std::str::from_utf8(value).ok()?.split(':').next(),
+            STUN_INTEGRITY => return Some((ufrag?, at)),
+            _ => {}
         }
         at = start.checked_add(len.checked_add(3)? & !3)?;
     }
     None
+}
+
+/// Checks the HMAC-SHA1 of the MESSAGE-INTEGRITY attribute at `at` (RFC 5389 15.4): it covers
+/// the message before the attribute, with the header length as if the attribute ended it.
+fn stun_integrity_ok(d: &[u8], at: usize, key: &[u8]) -> bool {
+    use hmac::{KeyInit, Mac};
+    let (Some(kind), Some(rest), Some(mac)) = (
+        d.get(..2),
+        d.get(4..at),
+        at.checked_add(4)
+            .and_then(|start| d.get(start..start.checked_add(20)?)),
+    ) else {
+        return false;
+    };
+    let Ok(length) = u16::try_from(at.saturating_add(4)) else {
+        return false;
+    };
+    let Ok(mut hmac) = hmac::Hmac::<sha1::Sha1>::new_from_slice(key) else {
+        return false;
+    };
+    hmac.update(kind);
+    hmac.update(&length.to_be_bytes());
+    hmac.update(rest);
+    hmac.verify_slice(mac).is_ok()
 }
 
 // ---- Signaling ----------------------------------------------------------------------------
@@ -175,6 +239,7 @@ pub(crate) async fn serve(
     socket: Arc<UdpSocket>,
 ) {
     let limiter = soulshale_net::ConnectionLimiter::new(MAX_HTTP, MAX_HTTP_PER_IP);
+    let mut rate = raknet::PerNetwork::new(HTTP_WINDOW, HTTP_PER_NETWORK, Instant::now());
     loop {
         let (stream, from) = match listener.accept().await {
             Ok(v) => v,
@@ -184,6 +249,9 @@ pub(crate) async fn serve(
                 continue;
             }
         };
+        if !rate.allow(from.ip(), Instant::now()) {
+            continue;
+        }
         let Some(permit) = limiter.admit(from.ip()) else {
             continue;
         };
@@ -224,17 +292,10 @@ async fn request(
         return;
     };
     let mut buf = Vec::with_capacity(2048);
-    let head_end = loop {
-        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i;
-        }
-        if buf.len() > MAX_HEAD || !read_more(&mut stream, &mut buf).await {
-            return;
-        }
-        // HTTPS is probed first: refuse TLS at once so the client goes on to HTTP.
-        if !buf.first().is_some_and(u8::is_ascii_uppercase) {
-            return;
-        }
+    let Ok(Some(head_end)) =
+        tokio::time::timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut buf)).await
+    else {
+        return;
     };
     let Ok(head) = std::str::from_utf8(buf.get(..head_end).unwrap_or_default()) else {
         return;
@@ -321,6 +382,22 @@ async fn request(
     let _ = stream.shutdown().await;
 }
 
+/// Reads until the end of the request head; its offset, `None` for a closed or non-HTTP stream.
+async fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<usize> {
+    loop {
+        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            return Some(i);
+        }
+        if buf.len() > MAX_HEAD || !read_more(stream, buf).await {
+            return None;
+        }
+        // HTTPS is probed first: refuse TLS at once so the client goes on to HTTP.
+        if !buf.first().is_some_and(u8::is_ascii_uppercase) {
+            return None;
+        }
+    }
+}
+
 async fn read_more(stream: &mut TcpStream, buf: &mut Vec<u8>) -> bool {
     let mut chunk = [0u8; 4096];
     match stream.read(&mut chunk).await {
@@ -395,8 +472,15 @@ fn parse_offer(sdp: &str) -> Option<Offer<'_>> {
     usable.then_some(o)
 }
 
-/// The candidate address: where the client reached the signaling, with the UDP port.
-async fn public_address(host: &str, local: SocketAddr, udp_port: u16) -> Option<SocketAddr> {
+/// The candidate address: where the client reached the signaling, with the UDP port. A host
+/// name (behind NAT the only way to learn the public address) must be a valid DNS name; it is
+/// resolved by at most [`LOOKUPS`] lookups at a time and the result is kept for a while.
+async fn public_address(
+    hub: &Hub,
+    host: &str,
+    local: SocketAddr,
+    udp_port: u16,
+) -> Option<SocketAddr> {
     if host.is_empty() {
         return Some(SocketAddr::new(local.ip(), udp_port));
     }
@@ -406,17 +490,57 @@ async fn public_address(host: &str, local: SocketAddr, udp_port: u16) -> Option<
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
         return Some(SocketAddr::new(ip, udp_port));
     }
-    let with_port = if host.contains(':') {
-        host.to_owned()
-    } else {
-        format!("{host}:{udp_port}")
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, port.parse::<u16>().ok()?),
+        None => (host, udp_port),
     };
-    let found: Vec<SocketAddr> = tokio::net::lookup_host(with_port).await.ok()?.collect();
-    found
+    if !is_dns_name(name) {
+        return None;
+    }
+    let key = format!("{}:{port}", name.to_ascii_lowercase());
+    let now = Instant::now();
+    if let Some(&(found, at)) = hub.names.lock().ok()?.get(&key)
+        && now.saturating_duration_since(at) < LOOKUP_TTL
+    {
+        return found;
+    }
+    let _lookup = hub.lookups.try_acquire().ok()?;
+    let found: Vec<SocketAddr> =
+        tokio::time::timeout(LOOKUP_TIMEOUT, tokio::net::lookup_host(key.as_str()))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .map(Iterator::collect)
+            .unwrap_or_default();
+    let found = found
         .iter()
         .find(|a| a.is_ipv4())
         .or_else(|| found.first())
-        .copied()
+        .copied();
+    if let Ok(mut names) = hub.names.lock() {
+        if names.len() >= MAX_LOOKUPS_KEPT {
+            names.retain(|_, (_, at)| now.saturating_duration_since(*at) < LOOKUP_TTL);
+            if names.len() >= MAX_LOOKUPS_KEPT {
+                names.clear();
+            }
+        }
+        names.insert(key, (found, now));
+    }
+    found
+}
+
+/// Whether `name` is a DNS host name (letters, digits and hyphens in dot-separated labels).
+fn is_dns_name(name: &str) -> bool {
+    let name = name.strip_suffix('.').unwrap_or(name);
+    (1..=253).contains(&name.len())
+        && name.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
 }
 
 /// Sets up a session for an offer and returns the answer.
@@ -440,11 +564,11 @@ async fn accept(
         .local_addr()
         .map_err(|e| (503, e.to_string()))?
         .port();
-    let candidate_addr = public_address(host, tcp_local, udp_port)
+    let candidate_addr = public_address(hub, host, tcp_local, udp_port)
         .await
         .filter(|a| !a.ip().is_unspecified())
         .ok_or_else(|| bad("cannot resolve the Host header"))?;
-    let (conn, answer) = connect(
+    let (mut conn, answer) = connect(
         &offer,
         candidate_addr,
         client_key,
@@ -453,6 +577,7 @@ async fn accept(
         Instant::now(),
     )?;
     let ufrag = conn.ufrag.clone();
+    let pwd = std::mem::take(&mut conn.pwd);
     let (tx, rx) = mpsc::channel(512);
     {
         let mut sessions = hub.sessions.lock().map_err(|_| (503, "poisoned".into()))?;
@@ -465,10 +590,18 @@ async fn accept(
         if !admitted {
             return Err((503, "too many connections".into()));
         }
-        sessions.insert(ufrag.clone(), tx);
+        sessions.insert(
+            ufrag.clone(),
+            Route {
+                inbox: tx,
+                pwd,
+                addresses: 0,
+            },
+        );
     }
     let (shared, hub, socket) = (Arc::clone(shared), Arc::clone(hub), Arc::clone(socket));
     tokio::spawn(async move {
+        let _leave = crate::Defer(Some(move || hub.leave(&ufrag, from.ip())));
         crate::session::run(
             shared,
             socket,
@@ -477,7 +610,6 @@ async fn accept(
             rx,
         )
         .await;
-        hub.leave(&ufrag, from.ip());
     });
     Ok(answer)
 }
@@ -524,6 +656,7 @@ fn connect(
         last_receive: now,
         client_key,
         ufrag: String::new(),
+        pwd: String::new(),
     };
     // The client offers `actpass` (or `active`): the server is the DTLS server then.
     let dtls_active = offer.setup == "passive";
@@ -559,6 +692,7 @@ fn connect(
         key,
     );
     conn.ufrag = local_creds.ufrag;
+    conn.pwd = local_creds.pass;
     Ok((conn, answer))
 }
 
@@ -758,6 +892,8 @@ pub(crate) struct NetConn {
     pub client_key: Option<p384::PublicKey>,
     /// The local ICE username (the session's key in the hub).
     ufrag: String,
+    /// The local ICE password (handed to the hub).
+    pwd: String,
 }
 
 impl std::fmt::Debug for NetConn {
@@ -1098,12 +1234,58 @@ mod tests {
         assert!(conn.closed().is_some());
     }
 
-    #[test]
-    fn stun_username() {
-        let mut d = vec![0, 1, 0, 12, 0x21, 0x12, 0xa4, 0x42];
+    /// A binding request with USERNAME `abc:xyz` and MESSAGE-INTEGRITY keyed with `key`.
+    fn binding_request(key: &[u8]) -> Vec<u8> {
+        use hmac::{KeyInit, Mac};
+        let mut d = vec![0, 1, 0, 36, 0x21, 0x12, 0xa4, 0x42];
         d.extend([0u8; 12]);
         d.extend([0, 6, 0, 7]);
         d.extend(b"abc:xyz\0");
-        assert_eq!(stun_ufrag(&d), Some("abc"));
+        let mut mac = hmac::Hmac::<sha1::Sha1>::new_from_slice(key).unwrap();
+        mac.update(&d);
+        d.extend([0, 8, 0, 20]);
+        d.extend(mac.finalize().into_bytes());
+        d
+    }
+
+    #[test]
+    fn stun_username_and_integrity() {
+        let d = binding_request(b"secret");
+        let (ufrag, at) = stun_request(&d).unwrap();
+        assert_eq!(ufrag, "abc");
+        assert!(stun_integrity_ok(&d, at, b"secret"));
+        assert!(!stun_integrity_ok(&d, at, b"other"));
+        // Without the attribute nothing routes.
+        assert_eq!(stun_request(d.get(..32).unwrap()), None);
+    }
+
+    #[test]
+    fn stun_routes_few_addresses_and_only_with_integrity() {
+        let (closed, _rx) = mpsc::unbounded_channel();
+        let hub = Hub::new(None, closed);
+        let (tx, _inbox) = mpsc::channel(1);
+        hub.sessions.lock().unwrap().insert(
+            "abc".into(),
+            Route {
+                inbox: tx,
+                pwd: "secret".into(),
+                addresses: 0,
+            },
+        );
+        assert!(hub.route(&binding_request(b"guess")).is_none());
+        let good = binding_request(b"secret");
+        for _ in 0..MAX_ADDRESSES {
+            assert!(hub.route(&good).is_some());
+        }
+        assert!(hub.route(&good).is_none());
+    }
+
+    #[test]
+    fn host_names_are_checked() {
+        assert!(is_dns_name("play.example.com"));
+        assert!(is_dns_name("localhost"));
+        for bad in ["", "a..b", "-a.com", "a_b.com", "a b", &"a".repeat(64)] {
+            assert!(!is_dns_name(bad), "{bad:?}");
+        }
     }
 }

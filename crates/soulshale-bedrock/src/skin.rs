@@ -42,6 +42,11 @@ const HUMANOID_GEOMETRY: &str = include_str!("humanoid_geometry.json");
 /// Deepest JSON nesting a skin field may have (the client rejects deeper ones; serde_json's own
 /// recursion limit is 128).
 const MAX_JSON_DEPTH: usize = 64;
+/// Largest geometry, resource patch and geometry version taken from a client: every viewer
+/// receives them.
+const MAX_GEOMETRY: usize = 256 << 10;
+const MAX_PATCH: usize = 8 << 10;
+const MAX_GEOMETRY_VERSION: usize = 64;
 
 /// `bytes` if it is a JSON object no deeper than [`MAX_JSON_DEPTH`].
 fn json_object(bytes: Vec<u8>) -> Option<Vec<u8>> {
@@ -196,8 +201,13 @@ impl Skin {
         // Patch and geometry go to other clients as they are: the client rejects the whole
         // packet if either is not valid JSON, so anything else falls back to the built-in model.
         let custom = decode("SkinResourcePatch")
+            .filter(|p| p.len() <= MAX_PATCH)
             .and_then(json_object)
-            .zip(decode("SkinGeometryData").and_then(json_object));
+            .zip(
+                decode("SkinGeometryData")
+                    .filter(|g| g.len() <= MAX_GEOMETRY)
+                    .and_then(json_object),
+            );
         let (resource_patch, geometry) = custom.unwrap_or_else(|| {
             let patch = if slim { SLIM_PATCH } else { DEFAULT_PATCH };
             (patch.into(), HUMANOID_GEOMETRY.into())
@@ -214,7 +224,9 @@ impl Skin {
             height,
             data,
             geometry,
-            geometry_version: decode("SkinGeometryDataEngineVersion").unwrap_or_default(),
+            geometry_version: decode("SkinGeometryDataEngineVersion")
+                .filter(|v| v.len() <= MAX_GEOMETRY_VERSION)
+                .unwrap_or_default(),
             slim,
         })
     }
@@ -320,7 +332,8 @@ mod tests {
             })
         };
         let deep = format!("{}1{}", r#"{"a":"#.repeat(100), "}".repeat(100));
-        for geometry in ["", "null", "{", &deep] {
+        let huge = format!(r#"{{"a":"{}"}}"#, "x".repeat(MAX_GEOMETRY));
+        for geometry in ["", "null", "{", &deep, &huge] {
             let Some(skin) = Skin::from_client_data(&client(geometry)) else {
                 panic!("no skin for geometry {geometry:?}");
             };
