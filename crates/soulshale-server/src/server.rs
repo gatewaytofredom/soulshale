@@ -690,6 +690,7 @@ impl ServerBuilder {
             game_data: std::sync::RwLock::new(game),
             recipes_packet: std::sync::RwLock::new(recipes_packet),
             spawn_protection: config.properties.spawn_protection,
+            allow_flight: config.properties.allow_flight,
             systems: crate::systems::GameSystems::new(
                 level_dir.clone(),
                 u8::try_from(config.properties.function_permission_level).unwrap_or(2),
@@ -955,49 +956,6 @@ impl ServerBuilder {
         // Loading the data packs and worlds peaks well above what stays.
         server.release_memory_soon();
         Ok(server)
-    }
-}
-
-/// The command parser limits from `soulshale.toml` (`commands.*`).
-fn command_limits(config: &Config) -> soulshale_command::limits::Limits {
-    let c = &config.server.commands;
-    let size = |v: u32| usize::try_from(v).unwrap_or(usize::MAX);
-    soulshale_command::limits::Limits {
-        max_command_length: size(c.max_command_length),
-        max_suggestion_input: size(c.max_suggestion_input),
-        max_suggestions: size(c.max_suggestions),
-        max_message_length: size(c.max_message_length),
-        max_nbt_depth: c.max_nbt_depth,
-        max_nbt_path_nodes: size(c.max_nbt_path_nodes),
-        max_selector_options: size(c.max_selector_options),
-        max_message_selectors: size(c.max_message_selectors),
-        max_redirect_depth: size(c.max_redirect_depth),
-    }
-}
-
-/// The chat settings: secure chat is enforced when `enforce-secure-profile` is on, the server
-/// runs in online mode and Mojang's keys could be fetched (`enforceSecureProfile`).
-fn chat_settings(
-    config: &Config,
-    services_keys: Option<JoinHandle<Result<Vec<Vec<u8>>, String>>>,
-) -> soulshale_game::player::chat::ChatSettings {
-    use soulshale_game::player::chat::{ChatSettings, ServicesKeys};
-    let keys = match services_keys.map(JoinHandle::join) {
-        Some(Ok(Ok(keys))) => ServicesKeys::from_der(keys.iter().map(Vec::as_slice)),
-        Some(Ok(Err(e))) => {
-            log::warn!("Failed to fetch Mojang's services keys, chat cannot be verified: {e}");
-            ServicesKeys::default()
-        }
-        Some(Err(_)) | None => ServicesKeys::default(),
-    };
-    let p = &config.properties;
-    ChatSettings {
-        enforce_secure: p.enforce_secure_profile && p.online_mode && !keys.is_empty(),
-        keys: Arc::new(keys),
-        chat_spam_threshold: p.chat_spam_threshold_seconds.saturating_mul(20),
-        command_spam_threshold: p.command_spam_threshold_seconds.saturating_mul(20),
-        max_pending_messages: usize::try_from(config.server.chat.max_pending_messages)
-            .unwrap_or(4096),
     }
 }
 
@@ -1750,29 +1708,12 @@ impl Server {
     /// player's world.
     fn place_new_player(&mut self, arrival: crate::players::Arrival, ip: String) {
         let players = &self.global.players;
-        let uuid = arrival.uuid;
-        let sink = Arc::clone(&arrival.sink);
         let world = arrival
             .saved
             .as_ref()
             .and_then(|s| self.global.dimensions.world(&s.dimension))
             .unwrap_or(WorldId(0));
-        players.add(PlayerEntry {
-            uuid: Uuid(uuid),
-            name: arrival.profile.name.clone(),
-            world,
-            info: crate::players::info_entry(&arrival),
-            sink,
-            inbox: Arc::clone(&arrival.inbox),
-            ip,
-            allows_listing: arrival.client.allows_listing,
-            details: arrival.details.clone(),
-            bedrock: arrival.virtual_connection && !arrival.memory_connection,
-            debug_subscriptions: 0,
-            presence: Arc::default(),
-            own_time: None,
-            own_weather: None,
-        });
+        players.add(PlayerEntry::joining(&arrival, world, ip));
         let global = Arc::clone(&self.global);
         self.run_in_world(
             world,
@@ -3203,6 +3144,10 @@ use idle::START_RELEASE_TICKS;
 
 #[path = "server/lent.rs"]
 mod lent;
+
+#[path = "server/settings.rs"]
+mod settings;
+use settings::{chat_settings, command_limits};
 
 #[path = "server/startup.rs"]
 mod startup;

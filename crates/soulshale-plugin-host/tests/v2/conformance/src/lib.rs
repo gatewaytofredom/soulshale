@@ -535,6 +535,21 @@ mod raids {
     }
 }
 
+mod maps {
+    use super::*;
+    use soulshale_abi::v2::maps::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_maps!(call_all { root, plugin, ctx, out; });
+    }
+}
+
 static ROOT: OnceLock<(&'static HostRoot, PluginId)> = OnceLock::new();
 static RESULTS: Mutex<String> = Mutex::new(String::new());
 
@@ -567,6 +582,7 @@ fn run(phase: &str, ctx: Ctx) {
     bedrock::call(root, plugin, ctx, &mut out);
     loot::call(root, plugin, ctx, &mut out);
     raids::call(root, plugin, ctx, &mut out);
+    maps::call(root, plugin, ctx, &mut out);
     let mut results = RESULTS.lock().unwrap_or_else(PoisonError::into_inner);
     for (name, status) in out {
         let _ = writeln!(results, "{phase} {name} {status}");

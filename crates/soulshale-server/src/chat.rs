@@ -100,23 +100,45 @@ fn chat(
         .chat
         .chain
         .unpack(uuid, signature, body, enforce);
-    let mut message = match unpacked {
+    let message = match unpacked {
         Ok(message) => message,
         Err(e) => {
             decode_failure(player.connection.sink.as_ref(), &name, e);
             return None;
         }
     };
+    if !deliver(global, &name, uuid, message) {
+        return None;
+    }
+    let spam = &mut player.connection.chat.chat_spam;
+    spam.increment();
+    (!spam.is_under_threshold() && global.access.op_level(uuid).is_none())
+        .then(|| Component::translatable("disconnect.spam", vec![]))
+}
+
+/// Bukkit's `Player.chat` by a plugin: `text` as an unsigned message of the player
+/// (`PlayerChatMessage.unsigned`), delivered like the player's own.
+pub(crate) fn plugin_chat(global: &Global, name: &str, uuid: u128, text: &str) {
+    deliver(
+        global,
+        name,
+        uuid,
+        ChatMessage::unsigned(uuid, text.to_owned()),
+    );
+}
+
+/// The chat event, then the broadcast of a player's message; `false` when a plugin cancelled
+/// it.
+fn deliver(global: &Global, name: &str, uuid: u128, mut message: ChatMessage) -> bool {
     // Bukkit's `AsyncPlayerChatEvent`: cancelled, nobody sees the message; a new text is
     // shown as its unsigned content (`PlayerChatMessage.withUnsignedContent`), the signature
     // stays.
     if global.plugins.wants(soulshale_abi::event::PLAYER_CHAT) {
-        let decision =
-            global
-                .plugins
-                .player_chat(uuid, &name, &message.decorated_content().plain());
+        let decision = global
+            .plugins
+            .player_chat(uuid, name, &message.decorated_content().plain());
         if decision.cancelled {
-            return None;
+            return false;
         }
         if let Some(text) = decision.text {
             message.unsigned_content = Some(crate::plugins::new_component(&text));
@@ -124,14 +146,11 @@ fn chat(
     }
     let chat_type = ChatTypeBound {
         chat_type: global.chat_types.chat,
-        name: crate::scoreboard::display_name(global, &name, uuid),
+        name: crate::scoreboard::display_name(global, name, uuid),
         target_name: None,
     };
     broadcast_chat(global, &message, &chat_type, "chat.type.text");
-    let spam = &mut player.connection.chat.chat_spam;
-    spam.increment();
-    (!spam.is_under_threshold() && global.access.op_level(uuid).is_none())
-        .then(|| Component::translatable("disconnect.spam", vec![]))
+    true
 }
 
 /// `handleMessageDecodeFailure`: logged and shown to the sender in red.
@@ -201,6 +220,6 @@ fn session(global: &Global, uuid: u128, data: ChatSessionData) {
             actions: info_action::INITIALIZE_CHAT,
             ..soulshale_game::player::join::player_info_add([&entry])
         };
-        global.players.broadcast(&update, None);
+        global.players.broadcast_info(&update, None);
     }
 }

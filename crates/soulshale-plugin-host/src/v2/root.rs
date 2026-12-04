@@ -18,7 +18,7 @@ pub(crate) static ROOT: abi::HostRoot = abi::HostRoot {
 };
 
 /// Every interface: its name, version and table.
-fn tables() -> [(&'static str, u16, u16, *const c_void); 24] {
+fn tables() -> [(&'static str, u16, u16, *const c_void); 25] {
     macro_rules! entry {
         ($module:ident :: $table:ident) => {
             (
@@ -54,6 +54,7 @@ fn tables() -> [(&'static str, u16, u16, *const c_void); 24] {
         entry!(bedrock::Bedrock),
         entry!(loot::Loot),
         entry!(raids::Raids),
+        entry!(maps::Maps),
     ]
 }
 

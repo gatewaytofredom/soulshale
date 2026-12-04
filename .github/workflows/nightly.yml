@@ -1,7 +1,8 @@
 name: Nightly
 
 # Bulk parity tests (ignored tests: chunk goldens by seed, large scenario runs), release build,
-# fuzzing, random parity scenarios against Vanilla and the Minecraft version check. Runs on dev
+# fuzzing, random parity scenarios against Vanilla, the Minecraft version check and cargo-deny
+# (new RustSec advisories also between pushes). Runs on dev
 # once a night and on demand.
 on:
   schedule:
@@ -14,6 +15,9 @@ on:
       parity_minutes:
         description: Time for random parity scenarios in minutes
         default: "40"
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -30,11 +34,11 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: dev
       - run: rustup toolchain install --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Fails when Mojang released a newer version than data/vanilla/version.toml pins.
       - id: check
         run: cargo xtask version check
@@ -53,35 +57,49 @@ jobs:
           2. Do the work the report lists, then switch with \`cargo xtask version update $NEWER --final\` and commit the pins (data/**/version.toml) and goldens."
           fi
 
+  # The same check as CI's dependency job, against the advisory database of the night.
+  deny:
+    name: Dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: dev
+      - run: rustup toolchain install --profile minimal
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny
+      - run: cargo deny --log-level warn --all-features check
+
   bulk-tests:
     name: Bulk parity tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: dev
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
       # extracted by the build and saved with the new key.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "25"
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-nextest
       # Bulk goldens and the Mojang jars are regenerated from the pinned jar when missing,
       # never skipped; the cache only saves the time to regenerate them.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             target/vanilla
@@ -97,19 +115,19 @@ jobs:
     name: Release build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: dev
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
       # extracted by the build and saved with the new key.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
       - run: cargo build --release --locked -p soulshale
@@ -119,34 +137,36 @@ jobs:
     name: Fuzzing
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: dev
       - run: rustup toolchain install nightly --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
       # extracted by the build and saved with the new key.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-fuzz
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: fuzz
       # The corpus grows from night to night; every run saves it under a new key and restores
       # the newest one.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: fuzz/corpus
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
       - name: Every fuzz target in parallel, each with the time budget
-        run: scripts/fuzz.sh "${{ inputs.fuzz_seconds || 300 }}"
-      - uses: actions/upload-artifact@v4
+        env:
+          FUZZ_SECONDS: ${{ inputs.fuzz_seconds || 300 }}
+        run: scripts/fuzz.sh "$FUZZ_SECONDS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: fuzz-artifacts
@@ -158,40 +178,41 @@ jobs:
     name: Random parity scenarios
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: dev
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
       # extracted by the build and saved with the new key.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "25"
       # The unpacked Mojang jar; recompiled from the pinned jar when missing.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: target/vanilla
           key: vanilla-jar-${{ hashFiles('data/vanilla/version.toml') }}
       # New seeds every night; found divergences are shrunk and listed in the job summary
       # (not a failure: known ones go into scenarios/divergences/ with their owner).
       - name: Random scenarios with a packet-level player, compared with Vanilla
-        run: >-
-          cargo xtask parity fuzz --seed ${{ github.run_number }}000
-          --minutes ${{ inputs.parity_minutes || 40 }} --jobs 2
+        env:
+          SEED: ${{ github.run_number }}000
+          PARITY_MINUTES: ${{ inputs.parity_minutes || 40 }}
+        run: cargo xtask parity fuzz --seed "$SEED" --minutes "$PARITY_MINUTES" --jobs 2
       - name: Summary
         if: always()
         run: cat target/parity-fuzz/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: parity-fuzz

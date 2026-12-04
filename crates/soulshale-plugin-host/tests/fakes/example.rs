@@ -339,6 +339,13 @@ mod v2_fakes {
         v2::HostingGlobal,
         FakeServer
     );
+    soulshale_plugin_host::unsupported!(
+        soulshale_abi::soulshale_maps,
+        soulshale_abi::v2::maps,
+        global,
+        v2::MapsGlobal,
+        FakeServer
+    );
     impl v2::PlayersGlobal for FakeServer {
         fn online(&self, _: &v2::Caller<'_>, out: &mut dyn FnMut(&Uuid)) -> v2::Result<()> {
             self.online_calls.fetch_add(1, Ordering::Relaxed);
@@ -473,6 +480,65 @@ mod v2_fakes {
             _: &soulshale_plugin_host::v2::Caller<'_>,
             _: soulshale_abi::Uuid,
             _: &[u8],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_block_changes(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &[soulshale_abi::v2::players::BlockChange],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_sign(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_abi::v2::BlockPos,
+            _: &soulshale_abi::v2::players::SignSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn send_equipment(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: i32,
+            _: &[soulshale_abi::v2::players::EquipmentItem],
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn push_resource_pack(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: &soulshale_abi::v2::players::ResourcePackSpec,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn pop_resource_pack(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_abi::Uuid,
+            _: bool,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_list_name(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_plugin_host::Text<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn set_list_order(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: i32,
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }

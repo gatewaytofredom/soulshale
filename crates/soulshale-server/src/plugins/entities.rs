@@ -167,7 +167,10 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_TIME
         | prop::PLAYER_WEATHER
         | prop::INCENDIARY
-        | prop::MAX_AIR => value_tag::INT,
+        | prop::MAX_AIR
+        | prop::PLAYER_SATURATED_REGEN_RATE
+        | prop::PLAYER_UNSATURATED_REGEN_RATE
+        | prop::PLAYER_STARVATION_RATE => value_tag::INT,
         _ => value_tag::FLOAT,
     }
 }

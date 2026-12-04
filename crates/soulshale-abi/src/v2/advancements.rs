@@ -84,13 +84,21 @@ decl! {
 
 interface! {
     /// The advancements of the data packs and the progress of players.
-    pub interface Advancements = "soulshale.advancements" (2, 0), export soulshale_advancements {
+    pub interface Advancements = "soulshale.advancements" (2, 1), export soulshale_advancements {
         /// The ids of all advancements.
         fn list(plugin: PluginId) -> Each<Str> [global];
         /// An advancement (one element); [`status::NOT_FOUND`] for an unknown id.
         fn info(plugin: PluginId, key: Str) -> Each<AdvancementInfo> [global];
         /// A player's progress of an advancement: every criterion.
         fn progress(ctx: Ctx, player: Uuid, key: Str) -> Each<CriterionProgress> [read(player)];
+        /// Since 2.1. Adds an advancement from its JSON (as a data pack's advancement file,
+        /// read by the same parser); false when one of this id exists, [`status::INVALID`] for
+        /// JSON the parser rejects. It stays over `/reload` until `remove`; every online
+        /// player gets the new tree.
+        fn load(plugin: PluginId, key: Str, json: Str) -> Bool [global];
+        /// Since 2.1. Removes an advancement `load` added (false for others and unknown ids);
+        /// its children leave the tree with it.
+        fn remove(plugin: PluginId, key: Str) -> Bool [global];
     }
 }
 

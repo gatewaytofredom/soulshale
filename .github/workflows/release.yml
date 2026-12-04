@@ -8,10 +8,16 @@ name: Release
 # release is published (in the zip and as the bare soulshale-<version>-mc<mc>-windows-x86_64.exe;
 # every platform also gets its bare binary next to its archive) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
+# A tag also gets build provenance attestations of every release file and a keyless Sigstore
+# signature of SHA256SUMS (SHA256SUMS.sigstore.json) and of the Docker image.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+
+# Every job reads only; the jobs that publish, attest or sign widen it.
+permissions:
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -33,7 +39,7 @@ jobs:
       name: ${{ steps.meta.outputs.name }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # A tag must match the workspace version and the generated Minecraft version.
       - id: meta
         env:
@@ -78,10 +84,10 @@ jobs:
     steps:
       # Scripts and text files keep LF line ends on Windows (package.sh converts the texts).
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # Windows: the build folder on a Dev Drive (ReFS, no real-time virus scan of every file the
       # build writes), linked in as target/.
-      - uses: samypr100/setup-dev-drive@v3
+      - uses: samypr100/setup-dev-drive@cf663fdf88945e3faaa980ec525b5bc2350fbf9d # v3.4.3
         if: runner.os == 'Windows'
         with:
           drive-size: 40GB
@@ -96,24 +102,24 @@ jobs:
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
       # extracted by the build and saved with the new key.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/soulshale-cache/vanilla-data
           key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
           restore-keys: vanilla-data-
       # Tag builds cannot see the caches of other refs: this one helps a re-run of the same tag.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ matrix.target }}-${{ matrix.file }}
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         if: matrix.zig
         with:
           version: 0.14.1
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: matrix.zig
         with:
           tool: cargo-zigbuild
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-about
       # The third-party licences of the platform's targets: into the archive and embedded in the
@@ -155,7 +161,7 @@ jobs:
           grep -q 'Apache License' "$RUNNER_TEMP/license.txt"
           bin/${{ matrix.file }} license --third-party > "$RUNNER_TEMP/embedded.txt"
           cmp "$RUNNER_TEMP/embedded.txt" bin/THIRD-PARTY-LICENSES
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: bin-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.file }}
           path: bin/*
@@ -177,8 +183,8 @@ jobs:
           - { os: macos, arch: aarch64, main: soulshale }
           - { os: macos, arch: x86_64, main: soulshale }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: bin-${{ matrix.os }}-${{ matrix.arch }}-*
           path: bin
@@ -198,7 +204,7 @@ jobs:
           SOULSHALE_THIRD_PARTY_LICENSES="$main/THIRD-PARTY-LICENSES" scripts/release/package.sh \
               "$main/$MAIN_FILE" ${{ matrix.os }} ${{ matrix.arch }} dist ${extra[@]+"${extra[@]}"}
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: soulshale-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
@@ -214,14 +220,20 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The Docker Hub secrets belong to the docker-hub environment; a manual run needs none.
+    environment: ${{ github.ref_type == 'tag' && 'docker-hub' || '' }}
+    permissions:
+      contents: read
+      # Keyless cosign signature of the pushed image.
+      id-token: write
     env:
       PUSH: ${{ github.ref_type == 'tag' && secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - name: Docker Hub secrets
         if: github.ref_type == 'tag' && env.PUSH != 'true'
         run: echo "::notice::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not set; the image is built and checked but not pushed."
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: bin-linux-*
           path: bin
@@ -239,7 +251,7 @@ jobs:
             done
           done
           find target/docker -type f | sort
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - id: release
         if: env.PUSH == 'true'
         env:
@@ -252,7 +264,7 @@ jobs:
             echo EOF
           } >> "$GITHUB_OUTPUT"
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.PUSH == 'true' && secrets.DOCKERHUB_USERNAME || 'soulshale' }}/soulshale
           tags: |
@@ -260,7 +272,7 @@ jobs:
             type=sha,format=short,enable=${{ env.PUSH != 'true' }}
           flavor: latest=false
       # The amd64 image, loaded to look inside.
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
@@ -281,13 +293,14 @@ jobs:
             test -s "licenses/$file" || { echo "::error::/licenses/$file missing"; exit 1; }
           done
           cmp embedded.txt licenses/THIRD-PARTY-LICENSES
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         if: env.PUSH == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       # Both platforms; a manual run builds them without pushing.
-      - uses: docker/build-push-action@v6
+      - id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -295,6 +308,15 @@ jobs:
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.PUSH == 'true'
+      # Keyless (GitHub OIDC): `cosign verify` checks it against this workflow.
+      - name: Sign the image
+        if: env.PUSH == 'true'
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/soulshale
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
 
   # Signs soulshale.exe in the Windows archive (and puts the signed one in place of the bare
   # executable asset) with the Certum cloud certificate (SimplySign
@@ -315,16 +337,18 @@ jobs:
       run:
         shell: pwsh
     env:
-      CERTUM_SIMPLYSIGN_USER: ${{ secrets.CERTUM_SIMPLYSIGN_USER }}
-      CERTUM_TOTP_URI: ${{ secrets.CERTUM_TOTP_URI }}
       # The official installer, pinned by version and checksum.
       SIMPLYSIGN_MSI_URL: https://files.certum.eu/software/SimplySignDesktop/Windows/9.4.5.95/SimplySignDesktop-9.4.5.95-64-bit-en.msi
       SIMPLYSIGN_MSI_SHA256: 6309e8b46f1f4e786288e777aef515a2c30d885165b71a21191e9941badebd6b
     steps:
+      # Only whether the secrets are set; their values reach the login step alone.
       - id: secrets
         name: Signing secrets
+        env:
+          HAS_USER: ${{ secrets.CERTUM_SIMPLYSIGN_USER != '' }}
+          HAS_TOTP: ${{ secrets.CERTUM_TOTP_URI != '' }}
         run: |
-          $present = @($env:CERTUM_SIMPLYSIGN_USER, $env:CERTUM_TOTP_URI | Where-Object { $_ }).Count
+          $present = @($env:HAS_USER, $env:HAS_TOTP | Where-Object { $_ -eq 'true' }).Count
           if ($present -eq 0) {
             Write-Host "::notice::No signing secrets in the release-signing environment: soulshale.exe is published unsigned."
             "enabled=false" >> $env:GITHUB_OUTPUT
@@ -334,12 +358,12 @@ jobs:
           } else {
             "enabled=true" >> $env:GITHUB_OUTPUT
           }
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         if: steps.secrets.outputs.enabled == 'true'
       - name: TOTP tests
         if: steps.secrets.outputs.enabled == 'true'
         run: scripts/release/totp.tests.ps1
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.secrets.outputs.enabled == 'true'
         with:
           name: soulshale-windows-x86_64
@@ -358,6 +382,9 @@ jobs:
       - name: Log in to SimplySign
         if: steps.secrets.outputs.enabled == 'true'
         timeout-minutes: 8
+        env:
+          CERTUM_SIMPLYSIGN_USER: ${{ secrets.CERTUM_SIMPLYSIGN_USER }}
+          CERTUM_TOTP_URI: ${{ secrets.CERTUM_TOTP_URI }}
         run: scripts/release/simplysign-login.ps1
       - name: Sign and verify soulshale.exe
         if: steps.secrets.outputs.enabled == 'true'
@@ -367,7 +394,7 @@ jobs:
           $select = if ($env:CERT_THUMBPRINT) { @{ Thumbprint = $env:CERT_THUMBPRINT } } else { @{ CertificateSubject = 'Open Source Developer' } }
           scripts/release/sign-windows.ps1 -ArchiveDir dist -Repository $env:GITHUB_REPOSITORY @select
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.secrets.outputs.enabled == 'true'
         with:
           name: soulshale-windows-x86_64
@@ -388,9 +415,12 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # Build provenance attestations and the keyless signature of SHA256SUMS.
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: soulshale-*
           path: dist
@@ -419,7 +449,7 @@ jobs:
             else
               signature="\`soulshale.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS. $signature"
+            echo "Download the archive for your system, unpack it and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: `gh attestation verify <file> --repo ${REPO}`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then
@@ -431,6 +461,19 @@ jobs:
             fi
           } > notes.md
           cat notes.md
+      # Provenance of every release file (`gh attestation verify <file> --repo <repository>`).
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.ref_type == 'tag'
+        with:
+          subject-path: |
+            dist/soulshale-*
+            dist/SHA256SUMS
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: github.ref_type == 'tag'
+      # SHA256SUMS signed apart from the release: `cosign verify-blob --bundle SHA256SUMS.sigstore.json`.
+      - name: Sign SHA256SUMS
+        if: github.ref_type == 'tag'
+        run: cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
       - name: Create the GitHub release
         if: github.ref_type == 'tag'
         env:
