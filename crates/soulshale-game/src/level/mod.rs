@@ -1909,12 +1909,10 @@ impl Level {
     pub fn new_uuid_and_seed(&mut self) -> (u128, i64) {
         // A new entity: it takes its seed like Vanilla's constructor.
         let seed = crate::mob::new_entity_seed();
-        let most = self.sound_seeds.next_long() as u64;
-        let least = self.sound_seeds.next_long() as u64;
-        // Version 4, IETF variant.
-        let most = (most & !0xF000) | 0x4000;
-        let least = (least & !(0xC000_0000_0000_0000)) | 0x8000_0000_0000_0000;
-        ((u128::from(most) << 64) | u128::from(least), seed)
+        // Unique per process like Vanilla's: a random seeded from the world seed would give
+        // every dimension and every restart the same UUIDs, and a loaded entity whose UUID is
+        // live already is discarded.
+        (crate::mob::new_uuid(), seed)
     }
 
     /// Whether `pos` lies in a chunk where blocks tick.
