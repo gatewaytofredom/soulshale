@@ -229,7 +229,7 @@ output_by_pointer!(PlayerInfo, PlayerState);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 1), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 2), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -291,6 +291,13 @@ interface! {
         /// [`super::entities::prop::VISIBLE_BY_DEFAULT`] is off. Kept with the player while it
         /// is online; the entity leaves or enters the player's view with the next tick.
         fn set_entity_hidden(ctx: Ctx, player: Uuid, entity: Uuid, hidden: Bool) [write(player)];
+        /// Since 2.2. Shows the player a dialog, as `/dialog show`: a registered dialog's id
+        /// (e.g. `minecraft:server_links`) or an inline dialog definition as SNBT (a compound,
+        /// as `/dialog show` takes it); [`status::NOT_FOUND`] for an unknown id,
+        /// [`status::INVALID`] for SNBT that does not parse.
+        fn show_dialog(ctx: Ctx, player: Uuid, dialog: Str) [write(player)];
+        /// Since 2.2. Closes the player's dialog, as `/dialog clear`.
+        fn clear_dialog(ctx: Ctx, player: Uuid) [write(player)];
     }
 }
 

@@ -394,5 +394,16 @@ decl! {
             /// The payload.
             pub data: Bytes,
         }
+        /// `PLAYER_CUSTOM_CLICK`. Since 2.1.
+        pub struct CustomClickEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The action's id, e.g. `myplugin:confirm`.
+            pub id: Str,
+            /// The action's payload as SNBT (a dialog's inputs as a compound); empty without one.
+            pub payload: Str,
+        }
     }
 }
