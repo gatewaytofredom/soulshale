@@ -1696,9 +1696,12 @@ impl WorldPlayers {
             .map(std::mem::take)
             .unwrap_or_default();
         let message = crate::plugins::player_message(global, message, |json| {
-            let mut view =
-                crate::plugins::LevelView::new(soulshale_game::hooks::HookWorld::of(level), world)
-                    .with_leaving(uuid, &mut data);
+            let mut view = crate::plugins::LevelView::new(
+                soulshale_game::hooks::HookWorld::of(level),
+                world,
+                &global.item_stacks,
+            )
+            .with_leaving(uuid, &mut data);
             global.plugins.player_leave(&mut view, uuid, &name, json)
         });
         if let Some(d) = level.entities.persistent_data_mut(id) {

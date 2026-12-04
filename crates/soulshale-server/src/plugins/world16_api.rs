@@ -20,9 +20,8 @@ use soulshale_game::level::forced::FORCED_TICKET_LEVEL;
 use soulshale_game::menu::container;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_plugin_host::{BlockBox, Menu};
-use soulshale_protocol::components_nbt as conv;
 use soulshale_protocol::packets::play::clientbound::{
-    ContainerSetSlot, SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
+    SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
     SetBorderWarningDistance,
 };
 use soulshale_world::chunks::{
@@ -725,24 +724,8 @@ pub(super) fn raytrace(
 // --- Menus --------------------------------------------------------------------------------
 
 /// A player of this world by UUID.
-fn player_id(w: &PluginWorld<'_>, player: u128) -> Result<EntityId> {
-    w.0.entities()
-        .player_by_uuid(player)
-        .ok_or(status::NOT_FOUND)
-}
-
-/// An item stack from its compound (`{}`: none); [`status::INVALID_ARGUMENT`] for an unknown
-/// item.
 fn stack_of(item: &Compound) -> Result<ItemStack> {
-    if item.is_empty() {
-        return Ok(ItemStack::EMPTY);
-    }
-    let stack = soulshale_game::inventory::stack_from_nbt(item);
-    let air = item.get("id").and_then(Tag::as_str) == Some("minecraft:air");
-    if stack.is_empty() && !air {
-        return Err(status::INVALID_ARGUMENT);
-    }
-    Ok(stack)
+    super::items::stack_of(item).map_err(|e| e.code)
 }
 
 /// The stacks of a plugin menu from an SNBT list of stacks with `Slot`.
@@ -773,121 +756,67 @@ fn menu_items(snbt: &str, slots: usize) -> Result<Vec<ItemStack>> {
     Ok(items)
 }
 
-/// Opens a plugin menu like `ServerPlayer.openMenu`; returns the container id.
+/// Opens a plugin menu ([`super::inventories::open_menu`]); returns the container id.
 pub(super) fn open_menu(w: &mut PluginWorld<'_>, player: u128, menu: &Menu<'_>) -> Result<u32> {
     let kind =
         container::plugin_kind(&qualified(menu.menu_type)).ok_or(status::INVALID_ARGUMENT)?;
     let items = menu_items(menu.items, kind.container_slots())?;
-    let title = super::component(menu.title);
-    let id = player_id(w, player)?;
-    let container =
-        container::open_plugin(w.0.level_mut(), id, kind, title, items).ok_or(status::NOT_FOUND)?;
-    u32::try_from(container).map_err(|_| status::ERROR)
+    super::inventories::open_menu(
+        w,
+        player,
+        menu.menu_type,
+        menu.title,
+        items.into_iter().enumerate(),
+    )
+    .map_err(|e| e.code)
 }
 
 /// The stack in a slot of a player's open menu (`{}` for none).
 pub(super) fn menu_item(w: &PluginWorld<'_>, player: u128, slot: u32) -> Result<Compound> {
-    let id = player_id(w, player)?;
-    let slot = usize::try_from(slot).map_err(|_| status::INVALID_ARGUMENT)?;
-    let stack = container::open_menu_item(w.0.level(), id, slot).ok_or(status::INVALID_ARGUMENT)?;
-    Ok(if stack.is_empty() {
-        Compound::new()
-    } else {
-        soulshale_game::inventory::stack_to_nbt(&stack)
-    })
+    super::inventories::menu_stack(w.0.level(), player, slot)
+        .map(|stack| super::items::compound_of(&stack))
+        .map_err(|e| e.code)
 }
 
-/// Puts a stack into a slot of a player's open menu (`Slot.set`) and sends the slot.
+/// Puts a stack into a slot of a player's open menu ([`super::inventories::set_menu_stack`]).
 pub(super) fn set_menu_item(
     w: &mut PluginWorld<'_>,
     player: u128,
     slot: u32,
     item: &Compound,
 ) -> Result<()> {
-    let id = player_id(w, player)?;
-    let slot = usize::try_from(slot).map_err(|_| status::INVALID_ARGUMENT)?;
     let stack = stack_of(item)?;
-    let set = container::with_open_menu(w.0.level_mut(), id, |slots, sink| {
-        if slot >= slots.slot_count() {
-            return false;
-        }
-        slots.set_item(slot, stack);
-        slots.set_changed(slot);
-        let current = slots.item(slot).clone();
-        let state = slots.state();
-        state.set_remote(slot, &current);
-        let state_id = state.next_state_id();
-        sink.send(&ContainerSetSlot {
-            container_id: state.container_id,
-            state_id,
-            slot: i16::try_from(slot).unwrap_or(0),
-            item: current,
-        });
-        true
-    })
-    .ok_or(status::NOT_FOUND)?;
-    if set {
-        Ok(())
-    } else {
-        Err(status::INVALID_ARGUMENT)
-    }
+    super::inventories::set_menu_stack(w, player, slot, stack).map_err(|e| e.code)
 }
 
-/// `ServerPlayer.closeContainer` of a player's open container menu.
+/// `ServerPlayer.closeContainer` ([`super::inventories::close_menu`]).
 pub(super) fn close_menu(w: &mut PluginWorld<'_>, player: u128) -> Result<()> {
-    let id = player_id(w, player)?;
-    if container::close_for(w.0.level_mut(), id) {
-        Ok(())
-    } else {
-        Err(status::NOT_FOUND)
-    }
+    super::inventories::close_menu(w, player).map_err(|e| e.code)
 }
 
 // --- Item components ----------------------------------------------------------------------
 
-use soulshale_game::item_nbt::default_component;
-
-/// An item and a persistent component type from the plugin's arguments.
-fn item_and_type(item: &Compound, component: &str) -> Result<(ItemStack, u16)> {
+/// An item from the plugin's arguments; [`status::INVALID_ARGUMENT`] for none.
+fn item_stack(item: &Compound) -> Result<ItemStack> {
     let stack = soulshale_game::inventory::stack_from_nbt(item);
     if stack.is_empty() {
         return Err(status::INVALID_ARGUMENT);
     }
-    let type_id = conv::type_by_name(component)
-        .filter(|&t| !conv::is_transient(t))
-        .ok_or(status::INVALID_ARGUMENT)?;
-    Ok((stack, type_id))
+    Ok(stack)
 }
 
-/// `ItemStack.get(type)` (its patch over its type's defaults) in the persistent form.
+/// `ItemStack.get(type)` ([`super::items::component_of`]).
 pub(super) fn item_component(item: &Compound, component: &str) -> Result<Option<Tag>> {
-    let (stack, type_id) = item_and_type(item, component)?;
-    let patch = stack.patch();
-    if patch.is_some_and(|p| p.is_removed(type_id)) {
-        return Ok(None);
-    }
-    let wire = match stack.component(type_id) {
-        Some(wire) => Some(std::borrow::Cow::Borrowed(wire)),
-        None => default_component(stack.item, type_id),
-    };
-    Ok(wire.and_then(|w| soulshale_game::item_nbt::component_to_nbt(type_id, &w)))
+    super::items::component_of(&item_stack(item)?, component).map_err(|e| e.code)
 }
 
-/// `ItemStack.set(type, value)` (the value read by the component's codec; a value equal to
-/// the default leaves no patch entry) or `remove(type)` (a default is marked removed).
+/// `ItemStack.set(type, value)` or `remove(type)` ([`super::items::set_component_of`]).
 pub(super) fn item_set_component(
     item: &Compound,
     component: &str,
     value: Option<&Tag>,
 ) -> Result<Compound> {
-    let (mut stack, type_id) = item_and_type(item, component)?;
-    match value {
-        Some(tag) => {
-            let wire = soulshale_game::item_nbt::component_from_nbt(type_id, tag)
-                .ok_or(status::INVALID_ARGUMENT)?;
-            stack.set_component(type_id, wire);
-        }
-        None => stack.remove_component(type_id),
-    }
+    let mut stack = item_stack(item)?;
+    super::items::set_component_of(&mut stack, component, value).map_err(|e| e.code)?;
     Ok(soulshale_game::inventory::stack_to_nbt(&stack))
 }

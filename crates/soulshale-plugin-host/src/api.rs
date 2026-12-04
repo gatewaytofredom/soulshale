@@ -15,10 +15,16 @@ use soulshale_abi::{self as abi, Status, status};
 use soulshale_nbt::Tag;
 
 mod batch;
+mod stacks;
 mod v16;
 mod v18;
 mod v27;
 mod v28;
+use stacks::{
+    entity_item_get, entity_item_set, item_component, item_data_get, item_data_keys,
+    item_data_remove, item_data_set, item_set_component, lines, menu_close, menu_item, menu_open,
+    menu_set_item, player_give, server_items, v1_status, write_lines,
+};
 use v16::*;
 use v18::*;
 use v27::*;
@@ -581,14 +587,13 @@ unsafe extern "C" fn server_rule(
     key: abi::Str,
     out: *mut abi::StrBuf,
 ) -> Status {
-    with(id, |inner, _| {
-        // SAFETY: the plugin's string is valid for the call.
-        let key = unsafe { str(key) };
-        match server!(inner).rule(key) {
-            Some(value) => write_str(out, &value),
-            None => status::NOT_FOUND,
-        }
-    })
+    let Ok(key) = arg(key) else {
+        return status::INVALID_ARGUMENT;
+    };
+    match server_items(id, |server, caller| server.server_rule(caller, key)) {
+        Ok(value) => write_str(out, &value),
+        Err(s) => s,
+    }
 }
 
 unsafe extern "C" fn online_players(
@@ -884,15 +889,12 @@ unsafe extern "C" fn block_state_name(
 }
 
 unsafe extern "C" fn run_command(id: abi::PluginId, command: abi::Str) -> Status {
-    with(id, |inner, plugin| {
-        // SAFETY: the plugin's string is valid for the call.
-        let Some(command) = (unsafe { str_checked(command) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        log::info!("[{}] runs the console command: {command}", plugin.id());
-        server!(inner).run_command(command);
-        status::OK
-    })
+    let Ok(command) = arg(command) else {
+        return status::INVALID_ARGUMENT;
+    };
+    v1_status(server_items(id, |server, caller| {
+        server.run_console(caller, command)
+    }))
 }
 
 unsafe extern "C" fn schedule(
@@ -1342,88 +1344,13 @@ pub(crate) unsafe extern "C" fn collect_bytes(state: *mut c_void, data: abi::Byt
     });
 }
 
-/// The full persistent data key of a plugin's key: `namespace:path` as given, or the plugin's
-/// id as namespace. `None` for keys that are no resource location or too long.
+/// The full persistent data key of a plugin's key ([`crate::v2::values::data_key`]).
 fn data_key(plugin: &Plugin, key: abi::Str) -> Option<String> {
     // SAFETY: the plugin's string is valid for the call.
-    let key = unsafe { str_checked(key) }?;
-    let (namespace, path) = key.split_once(':').unwrap_or((plugin.id(), key));
-    let valid = |s: &str, slash: bool| {
-        !s.is_empty()
-            && s.bytes().all(|b| {
-                b.is_ascii_lowercase()
-                    || b.is_ascii_digit()
-                    || matches!(b, b'_' | b'-' | b'.')
-                    || (slash && b == b'/')
-            })
-    };
-    let full = format!("{namespace}:{path}");
-    (valid(namespace, false)
-        && valid(path, true)
-        && full.len() <= abi::data_limits::MAX_KEY as usize)
-        .then_some(full)
+    crate::v2::values::data_key(plugin.id(), unsafe { str_checked(key) }?)
 }
 
-/// A persistent data value from its type and bytes.
-fn data_tag(kind: u32, bytes: &[u8]) -> Option<Tag> {
-    fn array<const N: usize, T>(bytes: &[u8], f: fn([u8; N]) -> T) -> Option<Vec<T>> {
-        let (chunks, rest) = bytes.as_chunks::<N>();
-        rest.is_empty()
-            .then(|| chunks.iter().map(|c| f(*c)).collect())
-    }
-    use abi::data_type as t;
-    Some(match kind {
-        t::BYTE => Tag::Byte(i8::from_le_bytes(bytes.try_into().ok()?)),
-        t::SHORT => Tag::Short(i16::from_le_bytes(bytes.try_into().ok()?)),
-        t::INT => Tag::Int(i32::from_le_bytes(bytes.try_into().ok()?)),
-        t::LONG => Tag::Long(i64::from_le_bytes(bytes.try_into().ok()?)),
-        t::FLOAT => Tag::Float(f32::from_le_bytes(bytes.try_into().ok()?)),
-        t::DOUBLE => Tag::Double(f64::from_le_bytes(bytes.try_into().ok()?)),
-        t::BYTE_ARRAY => Tag::ByteArray(array(bytes, i8::from_le_bytes)?),
-        t::STRING => Tag::String(std::str::from_utf8(bytes).ok()?.to_owned()),
-        t::INT_ARRAY => Tag::IntArray(array(bytes, i32::from_le_bytes)?),
-        t::LONG_ARRAY => Tag::LongArray(array(bytes, i64::from_le_bytes)?),
-        t::LIST | t::COMPOUND => {
-            let tag = soulshale_nbt::snbt::parse(std::str::from_utf8(bytes).ok()?).ok()?;
-            match (&tag, kind) {
-                (Tag::List(_), t::LIST) | (Tag::Compound(_), t::COMPOUND) => tag,
-                _ => return None,
-            }
-        }
-        _ => return None,
-    })
-}
-
-/// The type and bytes of a persistent data value (lists and compounds as SNBT).
-fn tag_data(tag: &Tag) -> Option<(u32, Vec<u8>)> {
-    use abi::data_type as t;
-    Some(match tag {
-        Tag::Byte(v) => (t::BYTE, v.to_le_bytes().to_vec()),
-        Tag::Short(v) => (t::SHORT, v.to_le_bytes().to_vec()),
-        Tag::Int(v) => (t::INT, v.to_le_bytes().to_vec()),
-        Tag::Long(v) => (t::LONG, v.to_le_bytes().to_vec()),
-        Tag::Float(v) => (t::FLOAT, v.to_le_bytes().to_vec()),
-        Tag::Double(v) => (t::DOUBLE, v.to_le_bytes().to_vec()),
-        Tag::ByteArray(v) => (
-            t::BYTE_ARRAY,
-            v.iter().flat_map(|b| b.to_le_bytes()).collect(),
-        ),
-        Tag::String(v) => (t::STRING, v.as_bytes().to_vec()),
-        Tag::IntArray(v) => (
-            t::INT_ARRAY,
-            v.iter().flat_map(|b| b.to_le_bytes()).collect(),
-        ),
-        Tag::LongArray(v) => (
-            t::LONG_ARRAY,
-            v.iter().flat_map(|b| b.to_le_bytes()).collect(),
-        ),
-        Tag::List(_) => (t::LIST, soulshale_nbt::snbt::to_string(tag).into_bytes()),
-        Tag::Compound(_) => (
-            t::COMPOUND,
-            soulshale_nbt::snbt::to_string(tag).into_bytes(),
-        ),
-    })
-}
+use crate::v2::values::{data_tag, tag_data};
 
 /// Hands bytes to a plugin's sink.
 fn write_sink(sink: *const abi::ByteSink, data: &[u8]) -> Status {
@@ -2124,24 +2051,16 @@ unsafe extern "C" fn player_send_plugin_message(
     channel: abi::Str,
     data: abi::Bytes,
 ) -> Status {
-    with(id, |inner, _| {
-        let channel = match arg(channel) {
-            Ok(c) if valid_channel(c) => c,
-            _ => return status::INVALID_ARGUMENT,
-        };
-        // SAFETY: the plugin passes bytes valid for the call.
-        let Some(data) = (unsafe { bytes(data) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if data.len() > 1 << 20 {
-            return status::INVALID_ARGUMENT;
-        }
-        if server!(inner).send_plugin_message(player.to_u128(), channel, data) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
-    })
+    let Ok(channel) = arg(channel) else {
+        return status::INVALID_ARGUMENT;
+    };
+    // SAFETY: the plugin passes bytes valid for the call.
+    let Some(data) = (unsafe { bytes(data) }) else {
+        return status::INVALID_ARGUMENT;
+    };
+    v1_status(server_items(id, |server, caller| {
+        server.send_plugin_message(caller, player, channel, data)
+    }))
 }
 
 /// Runs a scoreboard operation.
@@ -2917,74 +2836,26 @@ unsafe extern "C" fn block_type_info(
     name: abi::Str,
     out: *mut abi::BlockTypeInfo,
 ) -> Status {
-    use soulshale_data::block::{BlockId, BlockKind, flags, ids};
-    with(id, |inner, _| {
-        // SAFETY: the plugin's string is valid for the call.
-        let Some(block) = BlockId::by_name(unsafe { str(name) }) else {
-            return status::NOT_FOUND;
-        };
-        let info = block.info();
-        let state = block.default_state();
-        let mut f = 0;
-        let mut set = |on: bool, flag: u32| {
-            if on {
-                f |= flag;
-            }
-        };
-        set(state.is_air(), abi::block_type_flag::AIR);
-        set(
-            state.has(flags::SOLID) && block != ids::COBWEB && block != ids::BAMBOO_SAPLING,
-            abi::block_type_flag::SOLID,
-        );
-        set(
-            state.has(flags::REDSTONE_CONDUCTOR),
-            abi::block_type_flag::OCCLUDING,
-        );
-        set(
-            state.has(flags::IGNITED_BY_LAVA),
-            abi::block_type_flag::FLAMMABLE,
-        );
-        set(
-            server!(inner).block_burnable(u32::from(state.0)),
-            abi::block_type_flag::BURNABLE,
-        );
-        set(
-            matches!(
-                info.kind,
-                BlockKind::ColoredFallingBlock
-                    | BlockKind::ConcretePowderBlock
-                    | BlockKind::AnvilBlock
-                    | BlockKind::DragonEggBlock
-                    | BlockKind::BrushableBlock
-                    | BlockKind::PointedDripstoneBlock
-            ),
-            abi::block_type_flag::GRAVITY,
-        );
-        set(
-            info.block_entity != u16::MAX,
-            abi::block_type_flag::BLOCK_ENTITY,
-        );
-        set(
-            state.has(flags::REPLACEABLE),
-            abi::block_type_flag::REPLACEABLE,
-        );
-        set(state.has(flags::LIQUID), abi::block_type_flag::LIQUID);
-        set(info.item != u16::MAX, abi::block_type_flag::ITEM);
-        write(
+    let Ok(Ok(block)) = arg(name).map(crate::v2::keys::intern) else {
+        return status::NOT_FOUND;
+    };
+    match server_items(id, |server, caller| server.block_type(caller, block)) {
+        Ok(i) => write(
             out,
             abi::BlockTypeInfo {
                 size: abi::size_of::<abi::BlockTypeInfo>(),
-                default_state: u32::from(state.0),
-                state_count: u32::from(info.state_count),
-                flags: f,
-                hardness: info.hardness,
-                blast_resistance: info.blast_resistance,
-                friction: info.friction,
-                speed_factor: info.speed_factor,
-                jump_factor: info.jump_factor,
+                default_state: i.default_state,
+                state_count: i.state_count,
+                flags: i.flags,
+                hardness: i.hardness,
+                blast_resistance: i.blast_resistance,
+                friction: i.friction,
+                speed_factor: i.speed_factor,
+                jump_factor: i.jump_factor,
             },
-        )
-    })
+        ),
+        Err(s) => s,
+    }
 }
 
 unsafe extern "C" fn item_type_info(
@@ -2992,47 +2863,24 @@ unsafe extern "C" fn item_type_info(
     name: abi::Str,
     out: *mut abi::ItemTypeInfo,
 ) -> Status {
-    use soulshale_data::item::{ItemId, Rarity};
-    with(id, |_, _| {
-        // SAFETY: the plugin's string is valid for the call.
-        let Some(item) = ItemId::by_name(unsafe { str(name) }) else {
-            return status::NOT_FOUND;
-        };
-        let info = item.info();
-        let mut f = 0;
-        if info.food.is_some() {
-            f |= abi::item_type_flag::EDIBLE;
-        }
-        if !info.jukebox_song.is_empty() {
-            f |= abi::item_type_flag::RECORD;
-        }
-        if !info.compostable.is_empty() {
-            f |= abi::item_type_flag::COMPOSTABLE;
-        }
-        write(
+    let Ok(Ok(item)) = arg(name).map(crate::v2::keys::intern) else {
+        return status::NOT_FOUND;
+    };
+    match server_items(id, |server, caller| server.item_type(caller, item)) {
+        Ok(i) => write(
             out,
             abi::ItemTypeInfo {
                 size: abi::size_of::<abi::ItemTypeInfo>(),
-                max_stack_size: u32::from(info.max_stack_size),
-                max_damage: u32::from(info.max_damage),
-                block_state: item
-                    .block()
-                    .map_or(u32::MAX, |b| u32::from(b.default_state().0)),
-                flags: f,
-                rarity: match info.rarity {
-                    Rarity::Common => 0,
-                    Rarity::Uncommon => 1,
-                    Rarity::Rare => 2,
-                    Rarity::Epic => 3,
-                },
-                equip_slot: if info.equip_slot == 255 {
-                    u32::MAX
-                } else {
-                    u32::from(info.equip_slot)
-                },
+                max_stack_size: i.max_stack_size,
+                max_damage: i.max_damage,
+                block_state: i.block_state,
+                flags: i.flags,
+                rarity: i.rarity,
+                equip_slot: i.equip_slot,
             },
-        )
-    })
+        ),
+        Err(s) => s,
+    }
 }
 
 unsafe extern "C" fn registry_entries(
@@ -3040,19 +2888,15 @@ unsafe extern "C" fn registry_entries(
     name: abi::Str,
     sink: *const abi::ByteSink,
 ) -> Status {
-    with(id, |inner, _| {
-        let Ok(name) = arg(name) else {
-            return status::INVALID_ARGUMENT;
-        };
-        let list = match soulshale_data::registry::Registry::by_name(name) {
-            Some(r) => r.entries.join("\n"),
-            None => match server!(inner).registry_entries(name) {
-                Some(entries) => entries.join("\n"),
-                None => return status::NOT_FOUND,
-            },
-        };
-        write_sink(sink, list.as_bytes())
-    })
+    let Ok(name) = arg(name) else {
+        return status::INVALID_ARGUMENT;
+    };
+    write_lines(
+        sink,
+        server_items(id, |server, caller| {
+            lines(|out| server.registry_entries(caller, name, out))
+        }),
+    )
 }
 
 unsafe extern "C" fn registry_tag(
@@ -3061,15 +2905,21 @@ unsafe extern "C" fn registry_tag(
     tag: abi::Str,
     sink: *const abi::ByteSink,
 ) -> Status {
-    with(id, |inner, _| {
-        let (Ok(registry), Ok(tag)) = (arg(registry), arg(tag)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match server!(inner).registry_tag(registry, tag) {
-            Some(entries) => write_sink(sink, entries.join("\n").as_bytes()),
-            None => status::NOT_FOUND,
-        }
-    })
+    let (Ok(registry), Ok(tag)) = (arg(registry), arg(tag)) else {
+        return status::INVALID_ARGUMENT;
+    };
+    write_lines(
+        sink,
+        server_items(id, |server, caller| {
+            lines(|out| {
+                if tag.is_empty() {
+                    server.registry_tags(caller, registry, out)
+                } else {
+                    server.tag_entries(caller, registry, tag, out)
+                }
+            })
+        }),
+    )
 }
 
 /// Captures of `chunk_capture` by handle (and the last handle given out), until
@@ -3141,15 +2991,15 @@ unsafe extern "C" fn registry_entry(
     key: abi::Str,
     sink: *const abi::ByteSink,
 ) -> Status {
-    with(id, |inner, _| {
-        let (Ok(registry), Ok(key)) = (arg(registry), arg(key)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match server!(inner).registry_entry(registry, key) {
-            Some(json) => write_sink(sink, json.as_bytes()),
-            None => status::NOT_FOUND,
-        }
-    })
+    let (Ok(registry), Ok(key)) = (arg(registry), arg(key)) else {
+        return status::INVALID_ARGUMENT;
+    };
+    match server_items(id, |server, caller| {
+        server.registry_entry(caller, registry, key)
+    }) {
+        Ok(json) => write_sink(sink, json.as_bytes()),
+        Err(s) => s,
+    }
 }
 
 /// Copies the records of `set_hosted_plugins`; `None` when one is invalid.
@@ -3264,26 +3114,23 @@ unsafe extern "C" fn data_packs(
     folder: *mut abi::StrBuf,
     sink: *const abi::ByteSink,
 ) -> Status {
-    with(id, |inner, _| {
-        let Some((dir, ids)) = server!(inner).data_packs() else {
-            return status::UNSUPPORTED;
-        };
-        let s = write_str(folder, &dir.to_string_lossy());
-        if s != status::OK {
-            return s;
-        }
-        write_sink(sink, ids.join("\n").as_bytes())
-    })
+    let r = server_items(id, |server, caller| {
+        let dir = server.data_pack_dir(caller)?;
+        Ok((dir, lines(|out| server.data_packs(caller, out))?))
+    });
+    match r {
+        Ok((dir, packs)) => match write_str(folder, &dir) {
+            status::OK => write_sink(sink, packs.as_bytes()),
+            s => s,
+        },
+        Err(s) => s,
+    }
 }
 
 unsafe extern "C" fn player_update_commands(id: abi::PluginId, player: abi::Uuid) -> Status {
-    with(id, |inner, _| {
-        if server!(inner).update_commands(player.to_u128()) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
-    })
+    v1_status(server_items(id, |server, caller| {
+        server.update(caller, player)
+    }))
 }
 
 unsafe extern "C" fn entity_nbt(
@@ -3339,52 +3186,6 @@ unsafe extern "C" fn entity_effect_remove(
     on_world(raw, world, |w| match opt_arg(effect) {
         Ok(effect) => done(w.remove_effect(entity.to_u128(), effect)),
         Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn player_give(
-    raw: *mut abi::Context,
-    world: u32,
-    player: abi::Uuid,
-    item: abi::Str,
-) -> Status {
-    on_world(raw, world, |w| match snbt(item) {
-        Ok(item) if !item.is_empty() => done(w.give_item(player.to_u128(), &item)),
-        Ok(_) => status::INVALID_ARGUMENT,
-        Err(s) => s,
-    })
-}
-
-unsafe extern "C" fn entity_item_get(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    slot: abi::Str,
-    sink: *const abi::ByteSink,
-) -> Status {
-    on_world(raw, world, |w| {
-        let Ok(slot) = name_arg(slot) else {
-            return status::INVALID_ARGUMENT;
-        };
-        match w.item(entity.to_u128(), slot) {
-            Ok(item) => write_snbt(sink, item),
-            Err(s) => s,
-        }
-    })
-}
-
-unsafe extern "C" fn entity_item_set(
-    raw: *mut abi::Context,
-    world: u32,
-    entity: abi::Uuid,
-    slot: abi::Str,
-    item: abi::Str,
-) -> Status {
-    on_world(raw, world, |w| {
-        let (Ok(slot), Ok(item)) = (name_arg(slot), snbt(item)) else {
-            return status::INVALID_ARGUMENT;
-        };
-        done(w.set_item(entity.to_u128(), slot, &item))
     })
 }
 
@@ -3522,24 +3323,13 @@ unsafe extern "C" fn packet_send(
     body: abi::Bytes,
     flags: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        if flags & !abi::packet_send::SKIP_LISTENERS != 0 {
-            return status::UNSUPPORTED;
-        }
-        // SAFETY: the plugin passes bytes valid for the call.
-        let Some(body) = (unsafe { bytes(body) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if !crate::packets::sendable(body) {
-            return status::INVALID_ARGUMENT;
-        }
-        let skip = flags & abi::packet_send::SKIP_LISTENERS != 0;
-        if server!(inner).send_packet(player.to_u128(), body.to_vec(), skip) {
-            status::OK
-        } else {
-            status::NOT_FOUND
-        }
-    })
+    // SAFETY: the plugin passes bytes valid for the call.
+    let Some(body) = (unsafe { bytes(body) }) else {
+        return status::INVALID_ARGUMENT;
+    };
+    v1_status(server_items(id, |server, caller| {
+        server.send(caller, player, body, flags)
+    }))
 }
 
 unsafe extern "C" fn packet_receive(
@@ -3548,23 +3338,13 @@ unsafe extern "C" fn packet_receive(
     body: abi::Bytes,
     flags: u32,
 ) -> Status {
-    with(id, |inner, _| {
-        if flags & !abi::packet_send::SKIP_LISTENERS != 0 {
-            return status::UNSUPPORTED;
-        }
-        // SAFETY: the plugin passes bytes valid for the call.
-        let Some(body) = (unsafe { bytes(body) }) else {
-            return status::INVALID_ARGUMENT;
-        };
-        if !crate::packets::receivable(body) {
-            return status::INVALID_ARGUMENT;
-        }
-        let skip = flags & abi::packet_send::SKIP_LISTENERS != 0;
-        match server!(inner).receive_packet(player.to_u128(), body.to_vec(), skip) {
-            Ok(()) => status::OK,
-            Err(s) => s,
-        }
-    })
+    // SAFETY: the plugin passes bytes valid for the call.
+    let Some(body) = (unsafe { bytes(body) }) else {
+        return status::INVALID_ARGUMENT;
+    };
+    v1_status(server_items(id, |server, caller| {
+        server.receive(caller, player, body, flags)
+    }))
 }
 
 unsafe extern "C" fn protocol_version(id: abi::PluginId, out: *mut i32) -> Status {

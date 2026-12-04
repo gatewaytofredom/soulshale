@@ -72,6 +72,8 @@ pub struct Global {
     pub(crate) force_game_mode: bool,
     /// The plugins.
     pub(crate) plugins: soulshale_plugin_host::PluginHost,
+    /// The item stacks plugins hold (`soulshale.items`).
+    pub(crate) item_stacks: Arc<crate::plugins::Stacks>,
     /// The replay viewer's guard of its viewers (`debug.replay-library`), in front of the
     /// plugins' hooks.
     pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,

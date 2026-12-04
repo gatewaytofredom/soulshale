@@ -883,10 +883,146 @@ fn example_plugin_runs_through_the_abi() {
 mod v2_fakes {
     //! The ABI 2 side of the fakes.
 
-    use soulshale_abi::v2::WorldHandle;
-    use soulshale_plugin_host::v2::{self, Owned, Subject};
+    use std::sync::Mutex;
+
+    use soulshale_abi::v2::inventories::MenuSpec;
+    use soulshale_abi::v2::{DataValue, ItemStack, Uuid, WorldHandle};
+    use soulshale_nbt::{Compound, Tag, snbt};
+    use soulshale_plugin_host::v2::{self, Error, Owned, Subject, values};
 
     use super::{FakeServer, FakeWorld};
+
+    /// The stacks plugins hold, by handle - 1.
+    static STACKS: Mutex<Vec<Option<Compound>>> = Mutex::new(Vec::new());
+
+    fn stack_of(stack: ItemStack) -> v2::Result<Compound> {
+        let stacks = STACKS.lock().unwrap();
+        let index = usize::try_from(stack).unwrap().wrapping_sub(1);
+        stacks
+            .get(index)
+            .cloned()
+            .flatten()
+            .ok_or_else(|| Error::not_found("no stack"))
+    }
+
+    fn edit(stack: ItemStack, f: impl FnOnce(&mut Compound)) -> v2::Result<()> {
+        let mut stacks = STACKS.lock().unwrap();
+        let index = usize::try_from(stack).unwrap().wrapping_sub(1);
+        let item = stacks
+            .get_mut(index)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| Error::not_found("no stack"))?;
+        f(item);
+        Ok(())
+    }
+
+    /// A compound inside `c`, created when missing.
+    fn child<'a>(c: &'a mut Compound, key: &str) -> &'a mut Compound {
+        if !matches!(c.get(key), Some(Tag::Compound(_))) {
+            c.insert(key.to_owned(), Tag::Compound(Compound::new()));
+        }
+        match c.get_mut(key) {
+            Some(Tag::Compound(c)) => c,
+            _ => unreachable!(),
+        }
+    }
+
+    /// The persistent data of an item, as the server keeps it.
+    fn values_of(item: &mut Compound) -> &mut Compound {
+        child(
+            child(child(item, "components"), "minecraft:custom_data"),
+            "PublicBukkitValues",
+        )
+    }
+
+    impl v2::ItemsGlobal for FakeServer {
+        fn from_snbt(&self, _: &v2::Caller<'_>, text: &str) -> v2::Result<ItemStack> {
+            let item = snbt::parse_compound(text).map_err(|_| Error::invalid("SNBT"))?;
+            let mut stacks = STACKS.lock().unwrap();
+            stacks.push(Some(item));
+            Ok(u64::try_from(stacks.len()).unwrap())
+        }
+
+        fn to_snbt(&self, _: &v2::Caller<'_>, stack: ItemStack) -> v2::Result<String> {
+            Ok(snbt::to_string(&Tag::Compound(stack_of(stack)?)))
+        }
+
+        fn release(&self, _: &v2::Caller<'_>, stack: ItemStack) -> v2::Result<()> {
+            edit(stack, |_| ())?;
+            let index = usize::try_from(stack).unwrap() - 1;
+            STACKS.lock().unwrap()[index] = None;
+            Ok(())
+        }
+
+        fn set_count(&self, _: &v2::Caller<'_>, stack: ItemStack, count: u32) -> v2::Result<()> {
+            edit(stack, |item| {
+                item.insert("count".to_owned(), Tag::Int(i32::try_from(count).unwrap()));
+            })
+        }
+
+        fn set_component(
+            &self,
+            _: &v2::Caller<'_>,
+            stack: ItemStack,
+            name: &str,
+            value: &str,
+        ) -> v2::Result<()> {
+            let value = (!value.is_empty())
+                .then(|| snbt::parse(value).map_err(|_| Error::invalid("SNBT")))
+                .transpose()?;
+            edit(stack, |item| {
+                let components = child(item, "components");
+                match value {
+                    Some(v) => {
+                        components.insert(name.to_owned(), v);
+                    }
+                    None => {
+                        components.remove(name);
+                    }
+                }
+            })
+        }
+
+        fn data(
+            &self,
+            caller: &v2::Caller<'_>,
+            stack: ItemStack,
+            key: &str,
+            out: &mut dyn FnMut(&DataValue),
+        ) -> v2::Result<()> {
+            let key = values::data_key(caller.id(), key).ok_or_else(|| Error::invalid("key"))?;
+            let mut item = stack_of(stack)?;
+            let tag = values_of(&mut item)
+                .get(&key)
+                .cloned()
+                .ok_or_else(|| Error::not_found("no data"))?;
+            let (kind, bytes) = values::tag_data(&tag).unwrap();
+            out(&DataValue {
+                kind,
+                bytes: soulshale_abi::v2::Bytes {
+                    ptr: bytes.as_ptr(),
+                    len: bytes.len(),
+                },
+            });
+            Ok(())
+        }
+
+        fn set_data(
+            &self,
+            caller: &v2::Caller<'_>,
+            stack: ItemStack,
+            key: &str,
+            value: &DataValue,
+        ) -> v2::Result<()> {
+            let key = values::data_key(caller.id(), key).ok_or_else(|| Error::invalid("key"))?;
+            // SAFETY: the plugin's bytes are valid for the call.
+            let bytes = unsafe { v2::generate::bytes_arg(value.bytes) };
+            let tag = values::data_tag(value.kind, bytes).ok_or_else(|| Error::invalid("value"))?;
+            edit(stack, |item| {
+                values_of(item).insert(key, tag);
+            })
+        }
+    }
 
     impl v2::BedrockGlobal for FakeServer {}
     impl v2::BlocksGlobal for FakeServer {}
@@ -895,8 +1031,21 @@ mod v2_fakes {
     impl v2::CommandsGlobal for FakeServer {}
     impl v2::DataGlobal for FakeServer {}
     impl v2::HostingGlobal for FakeServer {}
-    impl v2::ItemsGlobal for FakeServer {}
-    impl v2::NetworkGlobal for FakeServer {}
+    impl v2::NetworkGlobal for FakeServer {
+        fn send_plugin_message(
+            &self,
+            _: &v2::Caller<'_>,
+            _: Uuid,
+            channel: &str,
+            data: &[u8],
+        ) -> v2::Result<()> {
+            self.record(format!(
+                "message {channel} {}",
+                String::from_utf8_lossy(data)
+            ));
+            Ok(())
+        }
+    }
     impl v2::PlayersGlobal for FakeServer {}
     impl v2::SchedulerGlobal for FakeServer {}
     impl v2::ScoreboardGlobal for FakeServer {}
@@ -911,7 +1060,45 @@ mod v2_fakes {
     impl v2::EntitiesRead for FakeWorld {}
     impl v2::EntitiesWrite for FakeWorld {}
     impl v2::InventoriesRead for FakeWorld {}
-    impl v2::InventoriesWrite for FakeWorld {}
+    impl v2::InventoriesWrite for FakeWorld {
+        fn give(&mut self, _: Uuid, stack: ItemStack) -> v2::Result<()> {
+            let item = stack_of(stack)?;
+            self.changes
+                .push(format!("give {}", snbt::to_string(&Tag::Compound(item))));
+            Ok(())
+        }
+
+        fn open_menu(&mut self, player: Uuid, spec: &MenuSpec) -> v2::Result<u32> {
+            assert_eq!(player.to_u128(), super::PLAYER);
+            // SAFETY: the host passes strings and items valid for the call.
+            let (menu_type, items) = unsafe {
+                (
+                    v2::generate::str_arg(spec.menu_type)?,
+                    v2::generate::items_arg(spec.items),
+                )
+            };
+            self.changes.push(format!("menu {menu_type}"));
+            let mut list = Vec::new();
+            for item in items {
+                let mut c = Compound::new();
+                c.insert(
+                    "Slot".to_owned(),
+                    Tag::Byte(i8::try_from(item.slot).unwrap()),
+                );
+                for (k, v) in stack_of(item.stack)?.iter() {
+                    c.insert(k.to_owned(), v.clone());
+                }
+                list.push(Tag::Compound(c));
+            }
+            self.menu_items = snbt::to_string(&Tag::List(soulshale_nbt::List(list)));
+            Ok(3)
+        }
+
+        fn close_menu(&mut self, _: Uuid) -> v2::Result<()> {
+            self.changes.push("close menu".to_owned());
+            Ok(())
+        }
+    }
     impl v2::PlayersRead for FakeWorld {}
     impl v2::PlayersWrite for FakeWorld {}
     impl v2::WorldsRead for FakeWorld {}

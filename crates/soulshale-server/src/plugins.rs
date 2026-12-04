@@ -60,6 +60,7 @@ mod worlds;
 
 mod world_api;
 
+pub(crate) use items::Stacks;
 pub(crate) use populators::with_populators;
 pub(crate) use world16_api::PluginTickets;
 
@@ -215,6 +216,8 @@ pub(crate) struct Services {
     pub(crate) player_store: soulshale_storage::player_data::PlayerDataStore,
     /// Batch block calls of plugin threads, per world (`chunk_read`, `chunk_write`).
     batches: batch_api::Queues,
+    /// The item stacks plugins hold ([`Global::item_stacks`]).
+    stacks: Arc<Stacks>,
 }
 
 impl Services {
@@ -246,6 +249,7 @@ impl Services {
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),
             batches: batch_api::Queues::default(),
+            stacks: Arc::clone(&global.item_stacks),
         }
     }
 
@@ -1164,16 +1168,19 @@ impl ReadWorld for PluginWorld<'_> {
 pub(crate) struct LevelView<'a> {
     world: HookWorld<'a>,
     id: u32,
+    /// The item stacks plugins hold.
+    stacks: &'a Stacks,
     /// A leaving player's persistent data, taken out of the level for its quit event: plugins
     /// change it there (as on Paper) and it is saved with the player.
     leaving: Option<(u128, &'a mut soulshale_nbt::Compound)>,
 }
 
 impl<'a> LevelView<'a> {
-    pub(crate) fn new(world: HookWorld<'a>, id: u32) -> Self {
+    pub(crate) fn new(world: HookWorld<'a>, id: u32, stacks: &'a Stacks) -> Self {
         LevelView {
             world,
             id,
+            stacks,
             leaving: None,
         }
     }
@@ -1901,6 +1908,8 @@ pub(crate) struct Hooks<'a> {
     pub(crate) world: u32,
     /// The replay viewer's guard, first (#444).
     pub(crate) guard: Option<&'a crate::replay_guard::Guard>,
+    /// The item stacks plugins hold.
+    pub(crate) stacks: &'a Stacks,
 }
 
 impl<'a> Hooks<'a> {
@@ -1910,6 +1919,7 @@ impl<'a> Hooks<'a> {
             host: &global.plugins,
             world: u32::from(world.0),
             guard: global.replay_guard.as_deref(),
+            stacks: &global.item_stacks,
         }
     }
 
@@ -1919,6 +1929,7 @@ impl<'a> Hooks<'a> {
             host: &global.plugins,
             world: world_index(global, dimension),
             guard: global.replay_guard.as_deref(),
+            stacks: &global.item_stacks,
         }
     }
 
@@ -1949,6 +1960,7 @@ pub(crate) struct WorldHooks {
     host: PluginHost,
     world: u32,
     guard: Option<Arc<crate::replay_guard::Guard>>,
+    stacks: Arc<Stacks>,
 }
 
 impl WorldHooks {
@@ -1957,6 +1969,7 @@ impl WorldHooks {
             host: global.plugins.clone(),
             world: u32::from(world.0),
             guard: global.replay_guard.clone(),
+            stacks: Arc::clone(&global.item_stacks),
         }
     }
 
@@ -1965,6 +1978,7 @@ impl WorldHooks {
             host: &self.host,
             world: self.world,
             guard: self.guard.as_deref(),
+            stacks: &self.stacks,
         }
     }
 }
@@ -2151,7 +2165,7 @@ impl GameHooks for Hooks<'_> {
         if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
             return;
         }
-        let mut view = LevelView::new(world, self.world);
+        let mut view = LevelView::new(world, self.world, self.stacks);
         self.event_in(Some(&mut view), event);
     }
 
@@ -2169,7 +2183,7 @@ impl GameHooks for Hooks<'_> {
             return Some(amount);
         }
         self.host.entity_damage(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut LevelView::new(world, self.world, self.stacks)),
             self.world,
             entity,
             entity_type,
@@ -2193,7 +2207,7 @@ impl GameHooks for Hooks<'_> {
         }
         !self.host.wants(event::BLOCK_BREAK)
             || self.host.block_change(
-                Some(&mut LevelView::new(world, self.world)),
+                Some(&mut LevelView::new(world, self.world, self.stacks)),
                 false,
                 self.world,
                 player,
@@ -2215,7 +2229,7 @@ impl GameHooks for Hooks<'_> {
         }
         !self.host.wants(event::BLOCK_PLACE)
             || self.host.block_change(
-                Some(&mut LevelView::new(world, self.world)),
+                Some(&mut LevelView::new(world, self.world, self.stacks)),
                 true,
                 self.world,
                 player,
@@ -2258,7 +2272,7 @@ impl GameHooks for Hooks<'_> {
             .map(Component::to_json_string)
             .unwrap_or_default();
         let Some(outcome) = self.host.player_death(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut LevelView::new(world, self.world, self.stacks)),
             self.world,
             player,
             damage_type,
@@ -2286,7 +2300,7 @@ impl GameHooks for Hooks<'_> {
             return;
         }
         self.host.entity_death(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut LevelView::new(world, self.world, self.stacks)),
             self.world,
             entity,
             entity_type,
@@ -2320,7 +2334,7 @@ impl GameHooks for Hooks<'_> {
             state: state.as_deref().unwrap_or(""),
         });
         self.host.player_interact(
-            Some(&mut LevelView::new(world, self.world)),
+            Some(&mut LevelView::new(world, self.world, self.stacks)),
             self.world,
             player,
             action,
