@@ -2820,10 +2820,21 @@ def main():
         return
     mem = dict(line.split() for line in read(f"{cgroup}/memory.stat").splitlines())
     used = int(read(f"{cgroup}/memory.current")) - int(mem.get("inactive_file", 0))
-    limit = read(f"{cgroup}/memory.max")
-    ram = f"{used / 2**20:.0f}" + (f" / {int(limit) / 2**20:.0f} MiB" if limit.isdigit() else " MiB")
-    quota, period = read(f"{cgroup}/cpu.max").split()
-    cores = f"{int(quota) / int(period):g}" if quota != "max" else f"{os.cpu_count()}"
+    # The tightest limit of the unit and its parent slices is what the server really gets.
+    limit, cpu_limit, path = None, float(os.cpu_count()), cgroup
+    while path.startswith("/sys/fs/cgroup/"):
+        try:
+            value = read(f"{path}/memory.max")
+            if value.isdigit():
+                limit = min(limit or int(value), int(value))
+            quota, period = read(f"{path}/cpu.max").split()
+            if quota != "max":
+                cpu_limit = min(cpu_limit, int(quota) / int(period))
+        except (OSError, ValueError):
+            pass
+        path = os.path.dirname(path)
+    ram = f"{used / 2**20:.0f}" + (f" / {limit / 2**20:.0f} MiB" if limit else " MiB")
+    cores = f"{cpu_limit:g}"
     parts = [t("RAM ", "gold"), t(ram, "white")]
     if last_usage is not None and usage >= last_usage and 0 < now - last_time < 300:
         load = (usage - last_usage) / 1e6 / (now - last_time)
