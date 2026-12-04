@@ -70,6 +70,10 @@ minecraft = "data/vanilla/version.toml"
 # Accepted findings of the header scan: path (glob), rule ("*" = every rule), optional text the
 # line must contain, reason.
 [[allow]]
+path = "scripts/provenance.py"
+rule = "*"
+reason = "The search patterns of this check."
+[[allow]]
 path = "NOTICE"
 rule = "*"
 reason = "The attributions of third-party material, as the licences require."
