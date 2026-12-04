@@ -598,6 +598,57 @@ impl RuleValue for ColdChunks {
     }
 }
 
+/// The hardware class of `performance.hardware.class`: measured at startup or set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum HardwareClass {
+    /// Measured at startup.
+    #[default]
+    Auto,
+    /// Slow cores, few cores or little memory (a Raspberry Pi, a small VPS).
+    Weak,
+    /// An ordinary server or desktop.
+    Normal,
+    /// Many fast cores and plenty of memory.
+    Strong,
+}
+
+impl HardwareClass {
+    const NAMES: [&'static str; 4] = ["auto", "weak", "normal", "strong"];
+
+    /// Its name in the configuration.
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+impl fmt::Display for HardwareClass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl RuleValue for HardwareClass {
+    const SHAPE: ValueShape = ValueShape::one_of(&Self::NAMES);
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        match value
+            .as_str()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("auto") => Ok(HardwareClass::Auto),
+            Some("weak") => Ok(HardwareClass::Weak),
+            Some("normal") => Ok(HardwareClass::Normal),
+            Some("strong") => Ok(HardwareClass::Strong),
+            _ => Err(format!(
+                "expected \"auto\", \"weak\", \"normal\" or \"strong\", found {value}"
+            )),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::String(self.name().to_owned())
+    }
+}
+
 /// A list of strings (block ids, …), written as a TOML array or as one comma-separated string
 /// (for environment variables and panels).
 impl RuleValue for Vec<String> {

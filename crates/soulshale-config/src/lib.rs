@@ -23,13 +23,13 @@ pub use properties::{
     Difficulty, GameMode, PropertyInfo, PropertyKind, RegionFileCompression, ServerProperties,
 };
 pub use rule::{
-    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, Kind, PluginRuntime, Profile,
-    RedstoneImplementation, RuleInfo, RuleSet, RuleValue, StorageLayout, ValueShape, ValueType,
-    VanillaOr, WorldFormat,
+    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass, Kind,
+    PluginRuntime, Profile, RedstoneImplementation, RuleInfo, RuleSet, RuleValue, StorageLayout,
+    ValueShape, ValueType, VanillaOr, WorldFormat,
 };
 pub use toml;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
@@ -77,6 +77,10 @@ pub struct Config {
     worlds: BTreeMap<String, WorldRules>,
     /// The extra worlds the server loads at startup (`[extra-worlds.<name>]`), by name.
     pub extra_worlds: Vec<ExtraWorld>,
+    /// Keys the operator set at the top level of the file or in an environment variable.
+    explicit: BTreeSet<String>,
+    /// Keys the operator set in a world's section, by dimension.
+    explicit_worlds: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// An extra world of `[extra-worlds.<name>]`: a world with its own folder `<name>/`, its own
@@ -359,24 +363,32 @@ impl Config {
 
         let mut server = ServerRules::for_profile(profile);
         let mut world_defaults = WorldRules::for_profile(profile);
+        let mut explicit = BTreeSet::new();
         for (key, value) in flatten(&table) {
             let known = set_rule(&mut server, &key, value).map_err(|e| format!("{key}: {e}"))?
                 | set_rule(&mut world_defaults, &key, value).map_err(|e| format!("{key}: {e}"))?;
-            if !known {
+            if known {
+                explicit.extend(rule_keys(&key));
+            } else {
                 log::warn!("{SOULSHALE_FILE}: unknown key {key:?} is ignored");
             }
         }
+        explicit.extend(env.values.keys().cloned());
 
         let mut worlds = BTreeMap::new();
+        let mut explicit_worlds = BTreeMap::new();
         for (dimension, section) in world_sections {
             let toml::Value::Table(section) = section else {
                 return Err(format!("worlds.{dimension:?}: expected a table"));
             };
             let mut rules = world_defaults.clone();
+            let mut set = BTreeSet::new();
             for (key, value) in flatten(&section) {
                 let known = set_rule(&mut rules, &key, value)
                     .map_err(|e| format!("worlds.{dimension:?}.{key}: {e}"))?;
-                if !known {
+                if known {
+                    set.extend(rule_keys(&key));
+                } else {
                     let hint = if ServerRules::RULES.iter().any(|r| r.key == key) {
                         " (a server-wide key cannot be set per world)"
                     } else {
@@ -387,6 +399,7 @@ impl Config {
                     );
                 }
             }
+            explicit_worlds.insert(dimension.clone(), set);
             worlds.insert(dimension, rules);
         }
 
@@ -424,7 +437,68 @@ impl Config {
             world_defaults,
             worlds,
             extra_worlds,
+            explicit,
+            explicit_worlds,
         })
+    }
+
+    /// Whether the operator set `key` at the top level of `soulshale.toml` or in an
+    /// environment variable (not only in a world's section).
+    pub fn is_explicit(&self, key: &str) -> bool {
+        self.explicit.contains(key)
+    }
+
+    /// The value of `key` in the server rules or the world defaults.
+    pub fn value(&self, key: &str) -> Option<toml::Value> {
+        self.server
+            .get(key)
+            .or_else(|| self.world_defaults.get(key))
+    }
+
+    /// Changes the default of `key` where the operator did not set it: `change` gets the
+    /// current value and returns the new one (`None` keeps it), for the server rules, the world
+    /// defaults and every world section that does not set the key. Returns the old and the new
+    /// value of the server rules or the world defaults when they changed.
+    pub fn adapt_default(
+        &mut self,
+        key: &str,
+        change: impl Fn(&toml::Value) -> Option<toml::Value>,
+    ) -> Result<Option<(toml::Value, toml::Value)>, String> {
+        if self.is_explicit(key) {
+            return Ok(None);
+        }
+        let mut changed = None;
+        if let Some(old) = self.server.get(key)
+            && let Some(new) = change(&old).filter(|new| *new != old)
+        {
+            self.server
+                .set(key, &new)
+                .map_err(|e| format!("{key}: {e}"))?;
+            changed = Some((old, new));
+        }
+        if let Some(old) = self.world_defaults.get(key)
+            && let Some(new) = change(&old).filter(|new| *new != old)
+        {
+            self.world_defaults
+                .set(key, &new)
+                .map_err(|e| format!("{key}: {e}"))?;
+            changed = Some((old, new));
+        }
+        for (dimension, rules) in &mut self.worlds {
+            if self
+                .explicit_worlds
+                .get(dimension)
+                .is_some_and(|set| set.contains(key))
+            {
+                continue;
+            }
+            if let Some(old) = rules.get(key)
+                && let Some(new) = change(&old).filter(|new| *new != old)
+            {
+                rules.set(key, &new).map_err(|e| format!("{key}: {e}"))?;
+            }
+        }
+        Ok(changed)
     }
 
     /// The rules of a world, by its dimension key (e.g. `minecraft:the_nether`).
@@ -449,6 +523,14 @@ const REPLACED_KEYS: &[(&str, &[&str])] = &[(
         "performance.spawning.water-ambient-interval",
     ],
 )];
+
+/// The rule keys a key of `soulshale.toml` sets: itself, or the rules that replaced it.
+fn rule_keys(key: &str) -> Vec<String> {
+    match REPLACED_KEYS.iter().find(|(old, _)| *old == key) {
+        Some((_, keys)) => keys.iter().map(|k| (*k).to_owned()).collect(),
+        None => vec![key.to_owned()],
+    }
+}
 
 /// Sets one key of `soulshale.toml` in `rules`; `Ok(false)` if the key is not one of them.
 fn set_rule<R: RuleSet>(rules: &mut R, key: &str, value: &toml::Value) -> Result<bool, String> {

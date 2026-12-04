@@ -23,6 +23,7 @@ mod dimensions;
 pub mod eula;
 mod generator_choice;
 mod global;
+mod hardware;
 mod level;
 mod mobs;
 mod net;
