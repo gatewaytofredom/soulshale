@@ -1808,6 +1808,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha1",
+ "sha2",
  "soulshale-data",
  "soulshale-nbt",
  "ureq",
@@ -2683,6 +2684,7 @@ version = "0.1.0-beta.6"
 dependencies = [
  "serde_json",
  "sha1",
+ "sha2",
  "soulshale-config",
  "soulshale-datagen",
  "toml",

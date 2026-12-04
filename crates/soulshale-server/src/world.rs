@@ -179,6 +179,8 @@ pub struct ServerWorld {
     kept_tickets: Vec<soulshale_nbt::Tag>,
     /// The portal tickets changed since the last save.
     tickets_dirty: bool,
+    /// The generator is not built: the world is new in this run (it is built when first used,
+    /// so a weak machine does not build every world's tables at start) or
     /// [`ServerWorld::release_memory`] ran and no player has been here since.
     memory_released: bool,
     /// Players arriving from other worlds or respawning, waiting for their destination.
@@ -334,7 +336,7 @@ impl ServerWorld {
             data,
             kept_tickets: Vec::new(),
             tickets_dirty: false,
-            memory_released: false,
+            memory_released: true,
             arrivals: Vec::new(),
             entity_arrivals: Vec::new(),
             gateway_waits: Vec::new(),
@@ -1677,7 +1679,8 @@ impl ServerWorld {
         self.level.entities.store.clear_sync_flags();
     }
 
-    /// Builds the generator [`Self::release_memory`] freed again ahead, off the tick.
+    /// Builds the generator ahead, off the tick, if it is not built yet or
+    /// [`Self::release_memory`] freed it.
     pub(crate) fn prepare_generator(&mut self) {
         if std::mem::take(&mut self.memory_released) {
             self.level.chunks.prepare_generator();

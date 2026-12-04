@@ -895,7 +895,7 @@ impl ServerBuilder {
             next_tick: 0,
             empty_ticks: 0,
             memory_settle_ticks: 0,
-            generators_released: false,
+            generators_released: true,
             warmed_up: false,
             ticks_until_autosave: 0,
             average_tick_nanos: 0.0,
@@ -1185,7 +1185,8 @@ pub struct Server {
     /// Ticks until the memory an empty server released is handed back to the system; 0 = no
     /// hand-back is due.
     memory_settle_ticks: u32,
-    /// The worlds released their generators: the next login has them built ahead.
+    /// The worlds' generators are not built (none is at start) or were released: the next
+    /// login has them built ahead.
     generators_released: bool,
     /// [`Server::warm_up`] ran after the start.
     warmed_up: bool,
