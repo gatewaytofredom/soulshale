@@ -40,7 +40,7 @@ use crate::global::Global;
 mod landing;
 mod placement;
 mod stop;
-use landing::Landing;
+use landing::{Landing, respawn_dimension};
 use placement::{containing, free_position, size, valid_destination};
 
 /// The overworld: where players respawn and where the End's exit portal leads.
@@ -803,6 +803,10 @@ impl ServerWorld {
                     Some(w) => crate::commands::exec::plugin_world(global, w).unwrap_or(target),
                 };
                 (pos, y_rot, x_rot) = (place.vec(), place.yaw, place.pitch);
+            }
+            // `ServerPlayer.teleportTo`: `resetFlyingTicks`.
+            if let Some(p) = self.level.entities.player_mut(id) {
+                p.connection.movement.floating.reset_ticks();
             }
             let Some(mut traveller) = self.take_player(id, Route::Command { pos, y_rot, x_rot })
             else {
@@ -2126,15 +2130,4 @@ fn arrival_area(route: &Route) -> Option<(ChunkPos, i32)> {
         )),
         Route::Spawn | Route::Respawn { .. } | Route::Back | Route::Pearl(_) => None,
     }
-}
-
-/// `MinecraftServer.findRespawnDimension` and the pitch of the world's respawn data: the
-/// dimension of `/setworldspawn` if it is loaded, else the overworld.
-fn respawn_dimension(global: &Global) -> (WorldId, f32) {
-    global.level.spawn().map_or((OVERWORLD, 0.0), |s| {
-        (
-            global.dimensions.world(&s.dimension).unwrap_or(OVERWORLD),
-            s.pitch,
-        )
-    })
 }

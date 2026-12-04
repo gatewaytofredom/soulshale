@@ -67,6 +67,13 @@ impl Floating {
         };
     }
 
+    /// `resetFlyingTicks` of `ServerPlayer.teleportTo` (`/tp`, `/spreadplayers`, a
+    /// spectator's teleport): the counts start over, the floating flags stay.
+    pub fn reset_ticks(&mut self) {
+        self.above_ground_ticks = 0;
+        self.above_ground_vehicle_ticks = 0;
+    }
+
     /// The floating part of `tickPlayer`: a kick once the player or its vehicle floated
     /// longer than `getMaximumFlyingTicks` allows.
     pub fn tick(&mut self, t: &FloatTick) -> Option<Kick> {
@@ -224,6 +231,30 @@ mod tests {
             );
         }
         assert!(!f.active());
+    }
+
+    #[test]
+    fn a_teleport_starts_the_count_over() {
+        let t = FloatTick {
+            grounded: false,
+            gravity: 0.08,
+            vehicle_gravity: Some(0.08),
+        };
+        let mut f = Floating {
+            player: true,
+            vehicle: true,
+            ..Floating::default()
+        };
+        for _ in 0..80 {
+            assert!(f.tick(&t).is_none());
+        }
+        // `/tp` of a falling player (#621): `resetFlyingTicks`, the flags stay.
+        f.reset_ticks();
+        assert!(f.active());
+        for _ in 0..80 {
+            assert!(f.tick(&t).is_none());
+        }
+        assert!(f.tick(&t).is_some());
     }
 
     #[test]
