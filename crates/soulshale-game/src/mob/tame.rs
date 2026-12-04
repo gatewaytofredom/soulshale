@@ -78,6 +78,18 @@ pub fn owner_of(ents: &Entities, m: &MobData) -> Option<EntityId> {
 /// `setInSittingPose`.
 pub fn set_in_sitting_pose(t: &mut Tick<'_, '_>, on: bool) {
     if t.mob_ref().in_sitting_pose != on {
+        // Paper's `EntityToggleSitEvent`.
+        let id = t.id;
+        let world = crate::hooks::HookWorld::split(t.level, t.ents);
+        if !crate::gameplay_events::toggle_of(
+            t.ents,
+            world,
+            id,
+            crate::gameplay_events::toggle_kind::SIT,
+            on,
+        ) {
+            return;
+        }
         t.mob().in_sitting_pose = on;
         t.core_mut().mark_data_dirty();
     }

@@ -1,4 +1,4 @@
-abi 2.2
+abi 2.3
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -60,6 +60,15 @@ const event::ENTITY_REGAIN_HEALTH: u32 = 528
 const event::ENTITY_COMBUST: u32 = 529
 const event::ENTITY_SHOOT_BOW: u32 = 530
 const event::ENTITY_CHANGE_BLOCK: u32 = 531
+const event::ENTITY_EXHAUSTION: u32 = 532
+const event::ITEM_DAMAGE: u32 = 533
+const event::ITEM_BREAK: u32 = 534
+const event::PLAYER_ITEM_MEND: u32 = 535
+const event::PLAYER_LEVEL_CHANGE: u32 = 536
+const event::ENTITY_TOGGLE: u32 = 537
+const event::ITEM_DESPAWN: u32 = 538
+const event::ENTITY_MERGE: u32 = 539
+const event::PRE_CREATURE_SPAWN: u32 = 540
 const event::PROJECTILE_LAUNCH: u32 = 769
 const event::PROJECTILE_HIT: u32 = 770
 const event::POTION_SPLASH: u32 = 771
@@ -198,6 +207,23 @@ const regain_reason::CUSTOM: u32 = 8
 const combust_cause::OTHER: u32 = 0
 const combust_cause::ENTITY: u32 = 1
 const combust_cause::BLOCK: u32 = 2
+const exhaustion_reason::UNKNOWN: u32 = 0
+const exhaustion_reason::BLOCK_MINED: u32 = 1
+const exhaustion_reason::HUNGER_EFFECT: u32 = 2
+const exhaustion_reason::DAMAGED: u32 = 3
+const exhaustion_reason::ATTACK: u32 = 4
+const exhaustion_reason::JUMP_SPRINT: u32 = 5
+const exhaustion_reason::JUMP: u32 = 6
+const exhaustion_reason::SWIM: u32 = 7
+const exhaustion_reason::WALK_UNDERWATER: u32 = 8
+const exhaustion_reason::WALK_ON_WATER: u32 = 9
+const exhaustion_reason::CROUCH: u32 = 10
+const exhaustion_reason::WALK: u32 = 11
+const exhaustion_reason::REGEN: u32 = 12
+const exhaustion_reason::SPRINT: u32 = 13
+const toggle_kind::GLIDE: u32 = 0
+const toggle_kind::SWIM: u32 = 1
+const toggle_kind::SIT: u32 = 2
 const ignite_cause::UNKNOWN: u32 = 0
 const ignite_cause::FLINT_AND_STEEL: u32 = 1
 const ignite_cause::LAVA: u32 = 2
@@ -333,10 +359,14 @@ struct LaunchProjectileEvent size=40 align=8
   header: EventHeader @0
   player: Uuid @16
   projectile: Key @32
-struct FishEvent size=40 align=8
+struct FishEvent size=80 align=8
   header: EventHeader @0
   player: Uuid @16
   state: u32 @32
+  hook: Uuid @40
+  caught: Uuid @56
+  hand: u32 @72
+  experience: i32 @76
 struct PlayerBlockEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -576,6 +606,54 @@ struct PotionSplashEvent size=80 align=8
   shooter: Uuid @32
   entities: Items<Uuid> @48
   intensities: ItemsMut<f64> @64
+struct ExhaustionEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  reason: u32 @32
+  amount: f32 @36
+struct ItemDamageEvent size=56 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  item: ItemStack @40
+  damage: i32 @48
+  original: i32 @52
+struct EntityItemEvent size=48 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  item: ItemStack @40
+struct ItemMendEvent size=72 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  item: ItemStack @32
+  slot: u32 @40
+  orb: Uuid @48
+  repair: i32 @64
+  experience: i32 @68
+struct LevelChangeEvent size=40 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  old_level: i32 @32
+  new_level: i32 @36
+struct EntityToggleEvent size=48 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  toggle: u32 @36
+  on: Bool @40
+struct MergeEvent size=56 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  target: Uuid @40
+struct PreSpawnEvent size=80 align=8
+  header: EventHeader @0
+  kind: Key @12
+  at: Location @16
+  reason: u32 @56
+  spawner: BlockPos @60
+  abort: Bool @72
 struct BlockDropEvent size=88 align=8
   header: EventHeader @0
   world: WorldHandle @12

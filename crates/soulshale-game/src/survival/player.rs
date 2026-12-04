@@ -62,6 +62,10 @@ use freeze::{player_can_freeze, tick_freezing};
 mod lend;
 use lend::lend_world;
 pub use lend::{LendSpares, PlayerLend, with_player};
+mod body;
+use body::exhaustion_events;
+use body::hurt_armor;
+use body::update_swimming;
 
 pub mod entity_event {
     pub const DEATH: i8 = 3;
@@ -350,6 +354,8 @@ pub struct Survival {
     pub take_xp_delay: i32,
     /// `lastLevelUpTime`: the tick of the last level-up sound.
     pub last_level_up_time: i32,
+    /// Bukkit's `oldLevel`: the level its `PlayerLevelChangeEvent` last saw (-1: none yet).
+    pub old_level: i32,
     /// `activeEffects` with their attribute modifiers.
     pub effects: crate::effect::ActiveEffects,
     /// `wardenSpawnTracker`.
@@ -1105,10 +1111,10 @@ pub fn regain(entity: &EntityMut<'_>, env: &Env<'_>, amount: f32, reason: u32) -
     )
 }
 
-/// `causeFoodExhaustion`.
-pub fn cause_food_exhaustion(player: &mut PlayerData, amount: f32) {
+/// `causeFoodExhaustion` with Bukkit's reason (`gameplay_events::exhaustion_reason`).
+pub fn cause_food_exhaustion(player: &mut PlayerData, amount: f32, reason: u32) {
     if !player.survival.abilities.invulnerable {
-        player.survival.food.add_exhaustion(amount);
+        player.survival.food.exhaust(reason, amount);
     }
 }
 
@@ -1746,7 +1752,11 @@ fn actually_hurt(
     }
     if remaining != 0.0 {
         let exhaustion = types.get(kind).exhaustion;
-        cause_food_exhaustion(player, exhaustion);
+        cause_food_exhaustion(
+            player,
+            exhaustion,
+            crate::gameplay_events::exhaustion_reason::DAMAGED,
+        );
         let s = &mut player.survival;
         let entry = CombatEntry {
             source,
@@ -1789,60 +1799,6 @@ pub fn armor_values(player: &PlayerData) -> (f32, f32) {
         crate::item::attribute_value(0.0, &armor, 0.0, 30.0) as f32,
         crate::item::attribute_value(0.0, &toughness, 0.0, 20.0) as f32,
     )
-}
-
-/// `hurtArmor` → `doHurtEquipment`: each armour piece takes `hurtAndBreak(max(1, damage / 4))`
-/// (Unbreaking through the `item_damage` effects, the break event of its slot).
-fn hurt_armor(
-    entity: &EntityMut<'_>,
-    player: &mut PlayerData,
-    env: &mut Env<'_>,
-    source: &DamageSource,
-    damage: f32,
-    slots: std::ops::Range<usize>,
-) {
-    if damage <= 0.0 || player.game_mode == GameMode::Creative {
-        return;
-    }
-    let amount = (damage / 4.0).max(1.0) as i32;
-    for index in slots {
-        let Some(stack) = player.inventory.get_mut(index) else {
-            continue;
-        };
-        // `doHurtEquipment`: only `equippable` items with `damage_on_hurt` (not elytra) that
-        // `canBeHurtBy` the source (`damage_resistant`, e.g. netherite against fire).
-        if stack.is_empty()
-            || !crate::item::is_damageable(stack)
-            || !crate::item::equippable(stack).is_some_and(|e| e.damage_on_hurt)
-            || !crate::item::can_be_hurt_by(stack, env.types, source.kind)
-        {
-            continue;
-        }
-        let n = crate::durability::change(stack, amount, false, env.random);
-        if n != 0 {
-            let d = crate::item::damage(stack) + n;
-            let broke = crate::advancements::view::apply_damage(
-                Some(&mut player.advancements),
-                Some(&mut player.stats),
-                stack,
-                d,
-            );
-            let slot = match index {
-                36 => EquipmentSlot::Feet,
-                37 => EquipmentSlot::Legs,
-                38 => EquipmentSlot::Chest,
-                _ => EquipmentSlot::Head,
-            };
-            if broke {
-                let e = entity.as_ref();
-                env.out.push(Effect::Tracking {
-                    entity: e.id(),
-                    with_self: true,
-                    packet: crate::durability::break_packet(e.network_id().0, slot),
-                });
-            }
-        }
-    }
 }
 
 /// `EnchantmentHelper.getDamageProtection` of a player's equipment.
@@ -1995,17 +1951,26 @@ fn apply_item_blocking(
     let points = blocks.item_damage(blocked);
     if points > 0 {
         let creative = player.game_mode == GameMode::Creative;
-        let points = crate::durability::change(&stack, points, creative, env.random);
+        let owner = crate::gameplay_events::wants_item(env.hooks).then(|| {
+            crate::gameplay_events::ItemOwner::player(
+                env.hooks,
+                env.hook_world,
+                entity.as_ref().uuid(),
+            )
+        });
+        let points = crate::durability::change_by(&stack, points, creative, env.random, owner);
         if points != 0
             && let Some(s) = player.inventory.get_mut(index)
         {
             let d = crate::item::damage(s) + points;
-            let broke = crate::advancements::view::apply_damage(
-                Some(&mut player.advancements),
-                Some(&mut player.stats),
-                s,
-                d,
-            );
+            let broke = crate::gameplay_events::apply_damage(owner, s, |s| {
+                crate::advancements::view::apply_damage(
+                    Some(&mut player.advancements),
+                    Some(&mut player.stats),
+                    s,
+                    d,
+                )
+            });
             if broke {
                 // `onEquippedItemBroken`: the shield's break event (sound and particles).
                 let slot = if index == crate::inventory::OFFHAND {
@@ -2536,7 +2501,7 @@ pub fn base_tick_after_portal(
     let id = entity.as_ref().id();
     player.survival.in_powder_snow = false;
     update_fluids(entity, player, env);
-    update_swimming(entity, player);
+    update_swimming(entity, player, env);
     {
         let s = &mut player.survival;
         if s.fire_ticks > 0 {
@@ -2803,6 +2768,7 @@ pub fn do_tick_end(
     }
     player.survival.last_box = Some(entity.as_ref().aabb());
     // `FoodData.tick`, with Bukkit's `FoodLevelChangeEvent` for a point lost to exhaustion.
+    exhaustion_events(entity, player, env);
     let s = &mut player.survival;
     let (hooks, world, uuid) = (env.hooks, env.hook_world, entity.as_ref().uuid());
     let action = s.food.tick_with(
@@ -2828,6 +2794,22 @@ pub fn do_tick_end(
             let source = DamageSource::of(env.types.starve);
             hurt(entity, player, env, source, 1.0);
         }
+    }
+    // Bukkit's `PlayerLevelChangeEvent` in `doTick`.
+    let s = &mut player.survival;
+    if s.old_level == -1 {
+        s.old_level = s.xp.level;
+    }
+    if s.old_level != s.xp.level {
+        let (old, new) = (s.old_level, s.xp.level);
+        s.old_level = new;
+        crate::gameplay_events::level_change(
+            env.hooks,
+            env.hook_world,
+            entity.as_ref().uuid(),
+            old,
+            new,
+        );
     }
     // `ServerPlayer.doTick`'s time statistics.
     let stats = &mut player.stats;
@@ -2997,22 +2979,6 @@ fn water_splash(entity: &EntityMut<'_>, env: &mut Env<'_>) {
         e.pos(),
         Some(id),
     );
-}
-
-/// `updateSwimming`: sprinting under water swims.
-fn update_swimming(entity: &mut EntityMut<'_>, player: &PlayerData) {
-    let flags = entity.as_ref().flags();
-    let fluids = player.survival.fluids;
-    let sprinting = flags.contains(EntityFlags::SPRINTING);
-    let swimming = if flags.contains(EntityFlags::SWIMMING) {
-        sprinting && fluids.in_water()
-    } else {
-        sprinting && fluids.eye_in_water && fluids.in_water()
-    };
-    let swimming = swimming && player.game_mode != GameMode::Spectator;
-    if swimming != flags.contains(EntityFlags::SWIMMING) {
-        entity.set_flags(EntityFlags::SWIMMING, swimming);
-    }
 }
 
 /// The portal blocks the player touched on its way this tick (`entityInside` of nether and
@@ -3464,7 +3430,12 @@ pub fn on_move(
         };
         jump_from_ground(entity, player, env, mv.from, sprinting);
         player.stats.award(custom::JUMP, 1);
-        cause_food_exhaustion(player, cost);
+        let reason = if sprinting {
+            crate::gameplay_events::exhaustion_reason::JUMP_SPRINT
+        } else {
+            crate::gameplay_events::exhaustion_reason::JUMP
+        };
+        cause_food_exhaustion(player, cost, reason);
     }
     let dy = mv.to.y - mv.from.y;
     check_fall_damage(entity, player, env, dy, mv.on_ground, crouching);
@@ -4068,19 +4039,36 @@ fn movement_statistics(
             .blocks
             .block_state(block_pos(entity.as_ref().pos()))
             .is_some_and(|s| env.facts.is_climbable(s.block()));
-    let in_fluid = |player: &mut PlayerData, stat, d: i32| {
+    let in_fluid = |player: &mut PlayerData, stat, d: i32, reason: u32| {
         if d > 0 {
             player.stats.award(stat, d);
-            cause_food_exhaustion(player, cost(exhaustion::SWIM, d));
+            cause_food_exhaustion(player, cost(exhaustion::SWIM, d), reason);
         }
     };
     if flags.contains(EntityFlags::SWIMMING) {
-        in_fluid(player, custom::SWIM_ONE_CM, cm(dx * dx + dy * dy + dz * dz));
+        let d = cm(dx * dx + dy * dy + dz * dz);
+        in_fluid(
+            player,
+            custom::SWIM_ONE_CM,
+            d,
+            crate::gameplay_events::exhaustion_reason::SWIM,
+        );
     } else if fluids.eye_in_water {
         let d = cm(dx * dx + dy * dy + dz * dz);
-        in_fluid(player, custom::WALK_UNDER_WATER_ONE_CM, d);
+        in_fluid(
+            player,
+            custom::WALK_UNDER_WATER_ONE_CM,
+            d,
+            crate::gameplay_events::exhaustion_reason::WALK_UNDERWATER,
+        );
     } else if fluids.in_water() {
-        in_fluid(player, custom::WALK_ON_WATER_ONE_CM, cm(dx * dx + dz * dz));
+        let d = cm(dx * dx + dz * dz);
+        in_fluid(
+            player,
+            custom::WALK_ON_WATER_ONE_CM,
+            d,
+            crate::gameplay_events::exhaustion_reason::WALK_ON_WATER,
+        );
     } else if climbable {
         if dy > 0.0 {
             let up = (dy * 100.0).round() as i32;
@@ -4091,7 +4079,11 @@ fn movement_statistics(
         if d > 0 {
             if flags.contains(EntityFlags::SPRINTING) {
                 player.stats.award(custom::SPRINT_ONE_CM, d);
-                cause_food_exhaustion(player, cost(exhaustion::SPRINT, d));
+                cause_food_exhaustion(
+                    player,
+                    cost(exhaustion::SPRINT, d),
+                    crate::gameplay_events::exhaustion_reason::SPRINT,
+                );
             } else if entity.as_ref().pose() == Pose::Crouching {
                 player.stats.award(custom::CROUCH_ONE_CM, d);
             } else {
@@ -4287,8 +4279,10 @@ pub fn lift_player(
 fn travel_fall_flying(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
     if player.survival.last_climbable.is_some() {
         travel_in_air(entity, player, env);
-        entity.set_flags(EntityFlags::FALL_FLYING, false);
-        entity.mark_data_dirty();
+        if crate::elytra::may_stop_gliding(entity, env) {
+            entity.set_flags(EntityFlags::FALL_FLYING, false);
+            entity.mark_data_dirty();
+        }
         return;
     }
     let last = entity.as_ref().velocity();

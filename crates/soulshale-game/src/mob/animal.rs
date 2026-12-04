@@ -26,6 +26,8 @@ use crate::level::Level;
 use crate::survival::player::Env;
 use crate::survival::rules::Rule;
 use crate::survival::{Effect, play_sound};
+mod held_wear;
+pub use held_wear::hurt_held;
 
 /// `InteractionResult`, as far as the server acts on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -534,47 +536,6 @@ pub fn fill_held(
             pickup_delay: 40,
             stack: filled,
         });
-    }
-}
-
-/// `hurtAndBreak(amount, player, hand)` of the stack in a hand: the `item_damage` effects
-/// (Unbreaking) from the level random, and the break event of the hand when it breaks.
-pub fn hurt_held(
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    player: EntityId,
-    hand: Hand,
-    amount: i32,
-) {
-    let n = crate::durability::change(
-        &held(ents, player, hand),
-        amount,
-        infinite(ents, player),
-        env.random,
-    );
-    if n == 0 {
-        return;
-    }
-    let i = hand_index(ents, player, hand);
-    let Some(p) = ents.player_mut(player) else {
-        return;
-    };
-    let crate::player::PlayerData {
-        inventory,
-        advancements,
-        stats,
-        ..
-    } = p;
-    let Some(s) = inventory.get_mut(i) else {
-        return;
-    };
-    let d = item::damage(s) + n;
-    if crate::advancements::view::apply_damage(Some(advancements), Some(stats), s, d) {
-        let slot = match hand {
-            Hand::MainHand => item::EquipmentSlot::MainHand,
-            Hand::OffHand => item::EquipmentSlot::OffHand,
-        };
-        crate::durability::broken_in_env(ents, env, player, slot);
     }
 }
 

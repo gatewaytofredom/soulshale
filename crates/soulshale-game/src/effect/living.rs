@@ -151,7 +151,11 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
         self.player.survival.tick_count
     }
     fn exhaust(&mut self, amount: f32) {
-        player::cause_food_exhaustion(self.player, amount);
+        player::cause_food_exhaustion(
+            self.player,
+            amount,
+            crate::gameplay_events::exhaustion_reason::HUNGER_EFFECT,
+        );
     }
     fn eat(&mut self, food: i32, saturation: f32) {
         // Bukkit's `FoodLevelChangeEvent` of the Saturation effect.

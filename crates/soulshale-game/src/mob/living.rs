@@ -23,6 +23,8 @@ use crate::survival::Effect;
 use crate::survival::blocks::{Landing, fluid_contact, inside_blocks, is_in_wall};
 use crate::survival::damage::DamageSource;
 use crate::survival::rules::Rule;
+mod wear;
+pub use wear::hurt_equipment;
 
 /// `Entity.EntityEvent` ids used by mobs.
 pub mod event {
@@ -990,24 +992,6 @@ fn tick_ridden(t: &mut Tick<'_, '_>, rider: EntityId) {
     rot.y_head_rot = y_rot;
     t.core_mut().set_rot(rot);
     t.mob().y_body_rot = y_rot;
-}
-
-/// `hurtAndBreak(amount, mob, slot)` of a mob's equipment: the `item_damage` effects
-/// (Unbreaking) from the level random, and the slot's break event when it breaks.
-pub fn hurt_equipment(t: &mut Tick<'_, '_>, slot: crate::item::EquipmentSlot, amount: i32) {
-    let mut s = t.mob_ref().equipment.get(slot).clone();
-    let change = crate::durability::change(&s, amount, false, &mut *t.env.random);
-    if change == 0 {
-        return;
-    }
-    let d = crate::item::damage(&s) + change;
-    let broke = crate::durability::apply(&mut s, d);
-    t.mob().equipment.set(slot, s);
-    if broke {
-        let id = t.id;
-        entity_event(t, id, crate::durability::break_event(slot));
-    }
-    super::equipment::broadcast(t);
 }
 
 /// `Mob.jumpInLiquid`.

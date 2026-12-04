@@ -294,7 +294,7 @@ fn more(
                 }
             );
         }
-        _ => {}
+        _ => super::gameplay::fire(e, c, conv, h),
     }
 }
 

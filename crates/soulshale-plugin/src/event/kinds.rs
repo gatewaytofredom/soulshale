@@ -575,6 +575,94 @@ impl EventKind for EntityChangeBlock {
     type Event<'a> = ChangeBlockEvent<'a>;
 }
 
+///  Since 2.3. A player is about to get exhaustion (`ExhaustionEvent`);
+///  cancellable.
+#[derive(Debug)]
+pub enum EntityExhaustion {}
+
+impl EventKind for EntityExhaustion {
+    const KIND: u32 = abi::events::event::ENTITY_EXHAUSTION;
+    type Event<'a> = ExhaustionEvent<'a>;
+}
+
+///  Since 2.3. An item of an entity is about to lose durability
+///  (`ItemDamageEvent`); cancellable.
+#[derive(Debug)]
+pub enum ItemDamage {}
+
+impl EventKind for ItemDamage {
+    const KIND: u32 = abi::events::event::ITEM_DAMAGE;
+    type Event<'a> = ItemDamageEvent<'a>;
+}
+
+///  Since 2.3. An item of an entity broke (`EntityItemEvent`).
+#[derive(Debug)]
+pub enum ItemBreak {}
+
+impl EventKind for ItemBreak {
+    const KIND: u32 = abi::events::event::ITEM_BREAK;
+    type Event<'a> = EntityItemEvent<'a>;
+}
+
+///  Since 2.3. An experience orb is about to mend an item of a player
+///  (`ItemMendEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerItemMend {}
+
+impl EventKind for PlayerItemMend {
+    const KIND: u32 = abi::events::event::PLAYER_ITEM_MEND;
+    type Event<'a> = ItemMendEvent<'a>;
+}
+
+///  Since 2.3. A player's experience level changed (`LevelChangeEvent`).
+#[derive(Debug)]
+pub enum PlayerLevelChange {}
+
+impl EventKind for PlayerLevelChange {
+    const KIND: u32 = abi::events::event::PLAYER_LEVEL_CHANGE;
+    type Event<'a> = LevelChangeEvent<'a>;
+}
+
+///  Since 2.3. An entity is about to start or stop gliding, swimming or sitting
+///  (`EntityToggleEvent`); cancellable.
+#[derive(Debug)]
+pub enum EntityToggle {}
+
+impl EventKind for EntityToggle {
+    const KIND: u32 = abi::events::event::ENTITY_TOGGLE;
+    type Event<'a> = EntityToggleEvent<'a>;
+}
+
+///  Since 2.3. An item entity is about to despawn of age (`EntityEvent`);
+///  cancellable: its age starts again.
+#[derive(Debug)]
+pub enum ItemDespawn {}
+
+impl EventKind for ItemDespawn {
+    const KIND: u32 = abi::events::event::ITEM_DESPAWN;
+    type Event<'a> = EntityEvent<'a>;
+}
+
+///  Since 2.3. An item or experience orb is about to merge into another
+///  (`MergeEvent`); cancellable.
+#[derive(Debug)]
+pub enum EntityMerge {}
+
+impl EventKind for EntityMerge {
+    const KIND: u32 = abi::events::event::ENTITY_MERGE;
+    type Event<'a> = MergeEvent<'a>;
+}
+
+///  Since 2.3. A mob is about to be made by natural spawning or a spawner
+///  (`PreSpawnEvent`); cancellable.
+#[derive(Debug)]
+pub enum PreCreatureSpawn {}
+
+impl EventKind for PreCreatureSpawn {
+    const KIND: u32 = abi::events::event::PRE_CREATURE_SPAWN;
+    type Event<'a> = PreSpawnEvent<'a>;
+}
+
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.
 #[derive(Debug)]
 pub enum ProjectileLaunch {}

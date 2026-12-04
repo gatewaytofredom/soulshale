@@ -95,6 +95,14 @@ typedef struct SsCombustEvent SsCombustEvent;
 typedef struct SsShootBowEvent SsShootBowEvent;
 typedef struct SsChangeBlockEvent SsChangeBlockEvent;
 typedef struct SsPotionSplashEvent SsPotionSplashEvent;
+typedef struct SsExhaustionEvent SsExhaustionEvent;
+typedef struct SsItemDamageEvent SsItemDamageEvent;
+typedef struct SsEntityItemEvent SsEntityItemEvent;
+typedef struct SsItemMendEvent SsItemMendEvent;
+typedef struct SsLevelChangeEvent SsLevelChangeEvent;
+typedef struct SsEntityToggleEvent SsEntityToggleEvent;
+typedef struct SsMergeEvent SsMergeEvent;
+typedef struct SsPreSpawnEvent SsPreSpawnEvent;
 typedef struct SsBlockDropEvent SsBlockDropEvent;
 typedef struct SsBlockChangeEvent SsBlockChangeEvent;
 typedef struct SsFluidFlowEvent SsFluidFlowEvent;
@@ -1684,6 +1692,22 @@ struct SsFishEvent {
      * One of `fish_state`.
      */
     uint32_t state;
+    /**
+     * Since 2.3. The bobber (`Uuid::NIL` when the rod is cast: it is not made yet).
+     */
+    SsUuid hook;
+    /**
+     * Since 2.3. The entity hooked or the item caught (`Uuid::NIL` for none).
+     */
+    SsUuid caught;
+    /**
+     * Since 2.3. The hand holding the rod, one of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * Since 2.3. The experience a fish drops; changeable.
+     */
+    int32_t experience;
 };
 
 /**
@@ -2721,6 +2745,215 @@ struct SsPotionSplashEvent {
      * entity out).
      */
     SsItemsMut_f64 intensities;
+};
+
+/**
+ * `ENTITY_EXHAUSTION`. Since 2.3.
+ */
+struct SsExhaustionEvent {
+    /**
+     * Header; cancellable.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * One of `exhaustion_reason`.
+     */
+    uint32_t reason;
+    /**
+     * The exhaustion; changeable.
+     */
+    float amount;
+};
+
+/**
+ * `ITEM_DAMAGE`. Since 2.3.
+ */
+struct SsItemDamageEvent {
+    /**
+     * Header; cancellable: the item keeps its durability.
+     */
+    SsEventHeader header;
+    /**
+     * The entity holding or wearing it.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The item.
+     */
+    SsItemStack item;
+    /**
+     * The damage after Unbreaking; changeable.
+     */
+    int32_t damage;
+    /**
+     * The damage before Unbreaking.
+     */
+    int32_t original;
+};
+
+/**
+ * `ITEM_BREAK`. Since 2.3.
+ */
+struct SsEntityItemEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The item (before it broke).
+     */
+    SsItemStack item;
+};
+
+/**
+ * `PLAYER_ITEM_MEND`. Since 2.3.
+ */
+struct SsItemMendEvent {
+    /**
+     * Header; cancellable: the experience goes to the player instead.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The item.
+     */
+    SsItemStack item;
+    /**
+     * The equipment slot, one of `players::equipment_slot`.
+     */
+    uint32_t slot;
+    /**
+     * The orb.
+     */
+    SsUuid orb;
+    /**
+     * The durability it repairs; changeable.
+     */
+    int32_t repair;
+    /**
+     * The experience it uses for that.
+     */
+    int32_t experience;
+};
+
+/**
+ * `PLAYER_LEVEL_CHANGE`. Since 2.3.
+ */
+struct SsLevelChangeEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * The level before.
+     */
+    int32_t old_level;
+    /**
+     * The level now.
+     */
+    int32_t new_level;
+};
+
+/**
+ * `ENTITY_TOGGLE`. Since 2.3.
+ */
+struct SsEntityToggleEvent {
+    /**
+     * Header; cancellable: nothing changes.
+     */
+    SsEventHeader header;
+    /**
+     * The entity.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * One of `toggle_kind`.
+     */
+    uint32_t toggle;
+    /**
+     * Whether it starts.
+     */
+    SsBool on;
+};
+
+/**
+ * `ENTITY_MERGE`. Since 2.3.
+ */
+struct SsMergeEvent {
+    /**
+     * Header; cancellable: both stay.
+     */
+    SsEventHeader header;
+    /**
+     * The item or orb that merges into the other and goes.
+     */
+    SsUuid entity;
+    /**
+     * Its type.
+     */
+    SsKey kind;
+    /**
+     * The one that stays.
+     */
+    SsUuid target;
+};
+
+/**
+ * `PRE_CREATURE_SPAWN`. Since 2.3.
+ */
+struct SsPreSpawnEvent {
+    /**
+     * Header; cancellable: no mob is made.
+     */
+    SsEventHeader header;
+    /**
+     * The mob's type.
+     */
+    SsKey kind;
+    /**
+     * Where.
+     */
+    SsLocation at;
+    /**
+     * One of `spawn_reason`.
+     */
+    uint32_t reason;
+    /**
+     * The spawner (`spawn_reason::SPAWNER` only).
+     */
+    SsBlockPos spawner;
+    /**
+     * When cancelled: whether the spawner or the spawn cycle stops trying this tick;
+     * changeable.
+     */
+    SsBool abort;
 };
 
 /**
@@ -6143,7 +6376,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 2
+#define SS_EVENTS_MINOR 3
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -7943,6 +8176,15 @@ struct SsMaps {
 #define SS_EVENT_ENTITY_COMBUST 529u
 #define SS_EVENT_ENTITY_SHOOT_BOW 530u
 #define SS_EVENT_ENTITY_CHANGE_BLOCK 531u
+#define SS_EVENT_ENTITY_EXHAUSTION 532u
+#define SS_EVENT_ITEM_DAMAGE 533u
+#define SS_EVENT_ITEM_BREAK 534u
+#define SS_EVENT_PLAYER_ITEM_MEND 535u
+#define SS_EVENT_PLAYER_LEVEL_CHANGE 536u
+#define SS_EVENT_ENTITY_TOGGLE 537u
+#define SS_EVENT_ITEM_DESPAWN 538u
+#define SS_EVENT_ENTITY_MERGE 539u
+#define SS_EVENT_PRE_CREATURE_SPAWN 540u
 #define SS_EVENT_PROJECTILE_LAUNCH 769u
 #define SS_EVENT_PROJECTILE_HIT 770u
 #define SS_EVENT_POTION_SPLASH 771u
@@ -8138,6 +8380,31 @@ struct SsMaps {
 #define SS_COMBUST_CAUSE_OTHER 0u
 #define SS_COMBUST_CAUSE_ENTITY 1u
 #define SS_COMBUST_CAUSE_BLOCK 2u
+
+/**
+ * Since 2.3. What makes a player exhausted (`ExhaustionEvent::reason`).
+ */
+#define SS_EXHAUSTION_REASON_UNKNOWN 0u
+#define SS_EXHAUSTION_REASON_BLOCK_MINED 1u
+#define SS_EXHAUSTION_REASON_HUNGER_EFFECT 2u
+#define SS_EXHAUSTION_REASON_DAMAGED 3u
+#define SS_EXHAUSTION_REASON_ATTACK 4u
+#define SS_EXHAUSTION_REASON_JUMP_SPRINT 5u
+#define SS_EXHAUSTION_REASON_JUMP 6u
+#define SS_EXHAUSTION_REASON_SWIM 7u
+#define SS_EXHAUSTION_REASON_WALK_UNDERWATER 8u
+#define SS_EXHAUSTION_REASON_WALK_ON_WATER 9u
+#define SS_EXHAUSTION_REASON_CROUCH 10u
+#define SS_EXHAUSTION_REASON_WALK 11u
+#define SS_EXHAUSTION_REASON_REGEN 12u
+#define SS_EXHAUSTION_REASON_SPRINT 13u
+
+/**
+ * Since 2.3. What `EntityToggleEvent::toggle` toggles.
+ */
+#define SS_TOGGLE_KIND_GLIDE 0u
+#define SS_TOGGLE_KIND_SWIM 1u
+#define SS_TOGGLE_KIND_SIT 2u
 
 /**
  * What set a block on fire (`IgniteEvent::cause`).

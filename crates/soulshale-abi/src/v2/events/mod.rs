@@ -12,6 +12,7 @@ use super::prelude::*;
 
 mod block;
 mod entity;
+mod gameplay;
 mod inventory;
 mod kinds;
 mod player;
@@ -19,6 +20,7 @@ mod world;
 
 pub use block::*;
 pub use entity::*;
+pub use gameplay::*;
 pub use inventory::*;
 pub use kinds::*;
 pub use player::*;
@@ -34,6 +36,7 @@ pub(crate) mod declared {
                 super::kinds::declared::$field,
                 super::player::declared::$field,
                 super::entity::declared::$field,
+                super::gameplay::declared::$field,
                 super::block::declared::$field,
                 super::inventory::declared::$field,
                 super::world::declared::$field,
@@ -59,7 +62,7 @@ pub(crate) mod declared {
 
 interface! {
     /// Subscribing to events, and plugin events.
-    pub interface Events = "soulshale.events" (2, 2), export soulshale_events {
+    pub interface Events = "soulshale.events" (2, 3), export soulshale_events {
         /// Adds a handler (`load` only); writes its handle.
         fn subscribe(plugin: PluginId, spec: In<SubscribeSpec>) -> u64 [host];
         /// Removes a handler by its handle, at any time; calls that are running finish first.

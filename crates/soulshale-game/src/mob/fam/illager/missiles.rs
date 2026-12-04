@@ -1101,6 +1101,10 @@ pub fn attacked_by_player(t: &mut MissileTick<'_, '_>, player: EntityId) {
     t.cx.discarded.push(t.id);
     // The hit counts (`causeFoodExhaustion(0.1F)`).
     if let Some(p) = t.ents.player_mut(player) {
-        crate::survival::player::cause_food_exhaustion(p, 0.1);
+        crate::survival::player::cause_food_exhaustion(
+            p,
+            0.1,
+            crate::gameplay_events::exhaustion_reason::ATTACK,
+        );
     }
 }

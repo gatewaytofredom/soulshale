@@ -1132,6 +1132,7 @@ fn crossbow_shoot(
     let Some(mut own) = ents.player(player).map(|p| p.survival.random.clone()) else {
         return;
     };
+    let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
     let random = &mut *env.random;
     let mut broke = false;
     crate::crossbow::shoot(
@@ -1146,7 +1147,7 @@ fn crossbow_shoot(
         1.0,
         None,
         |ents, amount| {
-            let b = !creative && hurt_held(ents, random, player, i, amount);
+            let b = !creative && hurt_held(ents, random, owner, player, i, amount);
             broke |= b;
             b
         },
@@ -1179,6 +1180,7 @@ fn crossbow_shoot(
 fn hurt_held(
     ents: &mut Entities,
     random: &mut soulshale_base::random::LegacyRandom,
+    owner: Option<crate::gameplay_events::ItemOwner<'_>>,
     player: EntityId,
     i: usize,
     amount: i32,
@@ -1186,7 +1188,7 @@ fn hurt_held(
     let Some(stack) = ents.player(player).map(|p| p.inventory.get(i).clone()) else {
         return false;
     };
-    let points = crate::durability::change(&stack, amount, false, random);
+    let points = crate::durability::change_by(&stack, amount, false, random, owner);
     if points == 0 {
         return false;
     }
@@ -1197,7 +1199,9 @@ fn hurt_held(
         return false;
     };
     let d = item::damage(s).saturating_add(points);
-    crate::advancements::view::apply_damage(Some(&mut p.advancements), Some(&mut p.stats), s, d)
+    crate::gameplay_events::apply_damage(owner, s, |s| {
+        crate::advancements::view::apply_damage(Some(&mut p.advancements), Some(&mut p.stats), s, d)
+    })
 }
 
 /// `BowItem.getPowerForTime`.
@@ -1376,7 +1380,8 @@ fn shoot_bow(
     // the sound.
     if !creative {
         let i = hand_index(ents, player, u.hand);
-        if hurt_held(ents, env.random, player, i, 1) {
+        let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
+        if hurt_held(ents, env.random, owner, player, i, 1) {
             crate::durability::broken_in_env(ents, env, player, hand_slot(u.hand));
         }
     }
