@@ -764,10 +764,8 @@ impl FeatureSet {
                 let placed = serde_json::json!({
                     "feature": {
                         "type": "minecraft:fill_layer",
-                        "config": {
-                            "height": height,
-                            "state": {"Name": state.block().name(), "Properties": properties},
-                        },
+                        "height": height,
+                        "state": {"Name": state.block().name(), "Properties": properties},
                     },
                     "placement": [],
                 });
