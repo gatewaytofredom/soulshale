@@ -669,7 +669,7 @@ impl<'a> TransformEvent<'a> {
 
 ///  `ENTITY_RESURRECT`.
 ///
-/// The record of [`EntityResurrect`](super::super::EntityResurrect).
+/// The record of [`EntityResurrect`](super::super::EntityResurrect), [`ItemDespawn`](super::super::ItemDespawn).
 #[derive(Debug)]
 pub struct EntityEvent<'a> {
     raw: &'a mut abi::events::EntityEvent,
@@ -869,7 +869,7 @@ impl<'a> AttributeChangeEvent<'a> {
     }
 }
 
-///  `ENTITY_REGAIN_HEALTH`. Since 2.2.
+///  `ENTITY_REGAIN_HEALTH`. Since 2.3.
 ///
 /// The record of [`EntityRegainHealth`](super::super::EntityRegainHealth).
 #[derive(Debug)]
@@ -925,7 +925,7 @@ impl<'a> RegainHealthEvent<'a> {
     }
 }
 
-///  `ENTITY_COMBUST`. Since 2.2.
+///  `ENTITY_COMBUST`. Since 2.3.
 ///
 /// The record of [`EntityCombust`](super::super::EntityCombust).
 #[derive(Debug)]
@@ -991,7 +991,7 @@ impl<'a> CombustEvent<'a> {
     }
 }
 
-///  `ENTITY_SHOOT_BOW`. Since 2.2.
+///  `ENTITY_SHOOT_BOW`. Since 2.3.
 ///
 /// The record of [`EntityShootBow`](super::super::EntityShootBow).
 #[derive(Debug)]
@@ -1062,7 +1062,7 @@ impl<'a> ShootBowEvent<'a> {
     }
 }
 
-///  `ENTITY_CHANGE_BLOCK`. Since 2.2.
+///  `ENTITY_CHANGE_BLOCK`. Since 2.3.
 ///
 /// The record of [`EntityChangeBlock`](super::super::EntityChangeBlock).
 #[derive(Debug)]
@@ -1225,7 +1225,7 @@ impl<'a> ProjectileHitEvent<'a> {
     }
 }
 
-///  `POTION_SPLASH`. Since 2.2.
+///  `POTION_SPLASH`. Since 2.3.
 ///
 /// The record of [`PotionSplash`](super::super::PotionSplash).
 #[derive(Debug)]

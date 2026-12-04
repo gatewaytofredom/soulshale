@@ -17,7 +17,7 @@ use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
 
-use super::living::{add_to_entity_from, with_host_from};
+use super::living::{add_to_entity_by, with_host_from};
 use super::potion::{self, PotionContents};
 use super::{EffectInstance, HurtKind, active};
 use crate::entities::Entities;
@@ -303,10 +303,11 @@ fn affect_entities_around(
     let mut axolotls = Vec::new();
     ents.store.for_each_in(&area, false, |id| axolotls.push(id));
     for id in axolotls {
+        let max = ents.max_air(id, 6000);
         if let Some(m) = ents.mob_mut(id)
             && m.kind == crate::mob::Kind::Axolotl
         {
-            m.air = (m.air + 1800).min(6000);
+            m.air = (m.air + 1800).min(max);
         }
     }
 }
@@ -378,7 +379,16 @@ fn splash(
                 );
                 // `getEffectSource()`: the owner, else the potion.
                 if !new.ends_within(20) {
-                    add_to_entity_from(level, ents, env, cx, id, new, owner.or(projectile));
+                    add_to_entity_by(
+                        level,
+                        ents,
+                        env,
+                        cx,
+                        id,
+                        new,
+                        owner.or(projectile),
+                        crate::effect::active::effect_cause::POTION_SPLASH,
+                    );
                 }
             }
         }
@@ -618,7 +628,16 @@ pub fn tick(
                 });
             } else {
                 // The cloud is the source (`addEffect(effect, this)`).
-                add_to_entity_from(level, ents, env, cx, target, e.clone(), Some(id));
+                add_to_entity_by(
+                    level,
+                    ents,
+                    env,
+                    cx,
+                    target,
+                    e.clone(),
+                    Some(id),
+                    crate::effect::active::effect_cause::AREA_EFFECT_CLOUD,
+                );
             }
         }
         let Some(c) = ents.cloud_mut(id) else {
@@ -679,6 +698,15 @@ pub fn arrow_hit(
     // `forEachEffect(mob.addEffect(effect, effectSource))`: instant effects too, as one-tick
     // effects.
     for e in contents.scaled_effects(scale) {
-        add_to_entity_from(level, ents, env, cx, target, e, Some(effect_source));
+        add_to_entity_by(
+            level,
+            ents,
+            env,
+            cx,
+            target,
+            e,
+            Some(effect_source),
+            crate::effect::active::effect_cause::ARROW,
+        );
     }
 }

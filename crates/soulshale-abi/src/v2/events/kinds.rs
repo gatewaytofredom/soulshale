@@ -95,27 +95,57 @@ decl! {
             /// Since 2.7. A done advancement was revoked from a player, after its last
             /// criterion ([`AdvancementEvent`](crate::v2::events::AdvancementEvent)).
             PLAYER_ADVANCEMENT_REVOKE = 0x142,
-            /// Since 2.2. A player's food level is about to change: eating, exhaustion, the
+            /// Since 2.3. A player's food level is about to change: eating, exhaustion, the
             /// Saturation effect, cake ([`FoodLevelEvent`](crate::v2::events::FoodLevelEvent)); cancellable.
             PLAYER_FOOD_LEVEL_CHANGE = 0x123,
-            /// Since 2.2. A player is about to empty or fill a bucket
+            /// Since 2.3. A player is about to empty or fill a bucket
             /// ([`BucketEvent`](crate::v2::events::BucketEvent)); cancellable.
             PLAYER_BUCKET = 0x124,
-            /// Since 2.2. A player's client reported another language
+            /// Since 2.3. A player's client reported another language
             /// ([`LocaleChangeEvent`](crate::v2::events::LocaleChangeEvent)).
             PLAYER_LOCALE_CHANGE = 0x125,
-            /// Since 2.2. A player is about to pick up an arrow or trident from the ground
+            /// Since 2.3. A player is about to pick up an arrow or trident from the ground
             /// ([`PickupArrowEvent`](crate::v2::events::PickupArrowEvent)); cancellable.
             PLAYER_PICKUP_ARROW = 0x126,
-            /// Since 2.2. An egg a player threw hit something and may hatch
+            /// Since 2.3. An egg a player threw hit something and may hatch
             /// ([`EggThrowEvent`](crate::v2::events::EggThrowEvent)).
             PLAYER_EGG_THROW = 0x127,
-            /// Since 2.2. A player clicked a recipe in the recipe book
+            /// Since 2.3. A player clicked a recipe in the recipe book
             /// ([`RecipeBookClickEvent`](crate::v2::events::RecipeBookClickEvent)); cancellable.
             PLAYER_RECIPE_BOOK_CLICK = 0x128,
-            /// Since 2.2. A player is about to be granted a criterion of an advancement
+            /// Since 2.3. A player is about to be granted a criterion of an advancement
             /// ([`AdvancementCriterionEvent`](crate::v2::events::AdvancementCriterionEvent)); cancellable.
             PLAYER_ADVANCEMENT_CRITERION = 0x129,
+            /// Since 2.3. A player's client sent its options: language, view distance, chat,
+            /// skin parts, main hand ([`ClientOptionsEvent`](crate::v2::events::ClientOptionsEvent)).
+            PLAYER_CLIENT_OPTIONS = 0x12A,
+            /// Since 2.3. A player's client loaded the world after joining or respawning, or the
+            /// server stopped waiting for it ([`ClientLoadedEvent`](crate::v2::events::ClientLoadedEvent)).
+            PLAYER_CLIENT_LOADED = 0x12B,
+            /// Since 2.3. A player pressed or released movement keys
+            /// ([`InputEvent`](crate::v2::events::InputEvent)).
+            PLAYER_INPUT = 0x12C,
+            /// Since 2.3. A player swings its arm (a left click)
+            /// ([`ArmSwingEvent`](crate::v2::events::ArmSwingEvent)); cancellable.
+            PLAYER_ARM_SWING = 0x12D,
+            /// Since 2.3. A player attacked or used an entity id the server does not know
+            /// ([`UnknownEntityEvent`](crate::v2::events::UnknownEntityEvent)).
+            PLAYER_USE_UNKNOWN_ENTITY = 0x12E,
+            /// Since 2.3. A player opened, closed or filtered a recipe book
+            /// ([`RecipeBookSettingsEvent`](crate::v2::events::RecipeBookSettingsEvent)).
+            PLAYER_RECIPE_BOOK_SETTINGS = 0x12F,
+            /// Since 2.3. A player's connection closed after it joined
+            /// ([`ConnectionCloseEvent`](crate::v2::events::ConnectionCloseEvent)), after `PLAYER_LEAVE`.
+            PLAYER_CONNECTION_CLOSE = 0x130,
+            /// Since 2.3. Where a joining player appears is decided
+            /// ([`SpawnLocationEvent`](crate::v2::events::SpawnLocationEvent)); runs on the global owner.
+            PLAYER_SPAWN_LOCATION = 0x131,
+            /// Since 2.3. The console or RCON is about to run a command
+            /// ([`ServerCommandEvent`](crate::v2::events::ServerCommandEvent)); cancellable.
+            SERVER_COMMAND = 0x132,
+            /// Since 2.3. A player or the console ran a command the server does not know
+            /// ([`UnknownCommandEvent`](crate::v2::events::UnknownCommandEvent)).
+            UNKNOWN_COMMAND = 0x133,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::v2::events::EntityDamageEvent)); cancellable.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::v2::events::EntityDeathEvent)).
@@ -162,24 +192,67 @@ decl! {
             /// destination ([`PortalEvent`](crate::v2::events::PortalEvent): `to` changeable in the destination world;
             /// not cancellable).
             ENTITY_PORTAL_EXIT = 0x242,
-            /// Since 2.2. A living entity is about to regain health
+            /// Since 2.3. A living entity is about to regain health
             /// ([`RegainHealthEvent`](crate::v2::events::RegainHealthEvent)); cancellable.
             ENTITY_REGAIN_HEALTH = 0x210,
-            /// Since 2.2. An entity is about to be set on fire
+            /// Since 2.3. An entity is about to be set on fire
             /// ([`CombustEvent`](crate::v2::events::CombustEvent)); cancellable.
             ENTITY_COMBUST = 0x211,
-            /// Since 2.2. An entity is about to shoot a bow or crossbow
+            /// Since 2.3. An entity is about to shoot a bow or crossbow
             /// ([`ShootBowEvent`](crate::v2::events::ShootBowEvent)); cancellable.
             ENTITY_SHOOT_BOW = 0x212,
-            /// Since 2.2. An entity is about to change a block (players only where Bukkit fires it
+            /// Since 2.3. An entity is about to change a block (players only where Bukkit fires it
             /// for them: melting powder snow, trampling farmland)
             /// ([`ChangeBlockEvent`](crate::v2::events::ChangeBlockEvent)); cancellable.
             ENTITY_CHANGE_BLOCK = 0x213,
+            /// Since 2.4. A player is about to get exhaustion ([`ExhaustionEvent`](crate::v2::events::ExhaustionEvent));
+            /// cancellable.
+            ENTITY_EXHAUSTION = 0x214,
+            /// Since 2.4. An item of an entity is about to lose durability
+            /// ([`ItemDamageEvent`](crate::v2::events::ItemDamageEvent)); cancellable.
+            ITEM_DAMAGE = 0x215,
+            /// Since 2.4. An item of an entity broke ([`EntityItemEvent`](crate::v2::events::EntityItemEvent)).
+            ITEM_BREAK = 0x216,
+            /// Since 2.4. An experience orb is about to mend an item of a player
+            /// ([`ItemMendEvent`](crate::v2::events::ItemMendEvent)); cancellable.
+            PLAYER_ITEM_MEND = 0x217,
+            /// Since 2.4. A player's experience level changed ([`LevelChangeEvent`](crate::v2::events::LevelChangeEvent)).
+            PLAYER_LEVEL_CHANGE = 0x218,
+            /// Since 2.4. An entity is about to start or stop gliding, swimming or sitting
+            /// ([`EntityToggleEvent`](crate::v2::events::EntityToggleEvent)); cancellable.
+            ENTITY_TOGGLE = 0x219,
+            /// Since 2.4. An item entity is about to despawn of age ([`EntityEvent`](crate::v2::events::EntityEvent));
+            /// cancellable: its age starts again.
+            ITEM_DESPAWN = 0x21A,
+            /// Since 2.4. An item or experience orb is about to merge into another
+            /// ([`MergeEvent`](crate::v2::events::MergeEvent)); cancellable.
+            ENTITY_MERGE = 0x21B,
+            /// Since 2.4. A mob is about to be made by natural spawning or a spawner
+            /// ([`PreSpawnEvent`](crate::v2::events::PreSpawnEvent)); cancellable.
+            PRE_CREATURE_SPAWN = 0x21C,
+            /// Since 2.4. A status effect of a living entity is about to be added, changed or
+            /// removed ([`PotionEffectEvent`](crate::v2::events::PotionEffectEvent)); cancellable.
+            ENTITY_POTION_EFFECT = 0x21D,
+            /// Since 2.4. An entity's smaller action ([`ActionEvent`](crate::v2::events::ActionEvent)):
+            /// teleports, explosions, leads, shearing, knockback, air and more; cancellable where
+            /// its [`gameplay_action`](crate::v2::events::gameplay_action) says so.
+            GAMEPLAY_ACTION = 0x21E,
+            /// Since 2.4. The air of an entity is about to change
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::AIR_CHANGE`](crate::v2::events::gameplay_action::AIR_CHANGE));
+            /// cancellable. Its own kind: it comes every tick while an entity is under water.
+            ENTITY_AIR_CHANGE = 0x21F,
+            /// Since 2.4. An entity was added to or removed from a world
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ADD_TO_WORLD`](crate::v2::events::gameplay_action::ADD_TO_WORLD)
+            /// or [`gameplay_action::REMOVE_FROM_WORLD`](crate::v2::events::gameplay_action::REMOVE_FROM_WORLD)).
+            /// Its own kind: it comes for every entity of a chunk that loads or unloads.
+            ENTITY_WORLD_CHANGE = 0x220,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::v2::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::v2::events::ProjectileHitEvent)); cancellable.
             PROJECTILE_HIT = 0x302,
-            /// Since 2.2. A splash potion is about to apply its effects
+            /// Since 2.3. A splash potion is about to apply its effects
             /// ([`PotionSplashEvent`](crate::v2::events::PotionSplashEvent)); cancellable.
             POTION_SPLASH = 0x303,
             /// An entity is about to mount a vehicle ([`VehicleEvent`](crate::v2::events::VehicleEvent)); cancellable.
@@ -224,7 +297,7 @@ decl! {
             SIGN_CHANGE = 0x50F,
             /// A dispenser or dropper is about to dispense ([`DispenseEvent`](crate::v2::events::DispenseEvent)); cancellable.
             BLOCK_DISPENSE = 0x510,
-            /// Since 2.2. A sculk sensor or shrieker is about to receive a game event
+            /// Since 2.3. A sculk sensor or shrieker is about to receive a game event
             /// ([`BlockGameEvent`](crate::v2::events::BlockGameEvent)); cancellable.
             BLOCK_RECEIVE_GAME_EVENT = 0x511,
             /// Since 2.7. A note block is about to play ([`NotePlayEvent`](crate::v2::events::NotePlayEvent)); cancellable.

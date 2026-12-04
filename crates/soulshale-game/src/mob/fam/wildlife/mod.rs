@@ -336,11 +336,12 @@ pub(crate) fn add_effect(
     amplifier: u8,
     source: Option<EntityId>,
 ) {
-    effects::living::add_detached_from(
+    effects::living::add_detached_by(
         ents,
         target,
         EffectInstance::new(effect, duration, i32::from(amplifier)),
         source,
+        crate::effect::active::effect_cause::ATTACK,
     );
 }
 
@@ -869,7 +870,7 @@ impl FamilyHooks for Hooks {
         } else if kind == Kind::Dolphin {
             // `increaseAirSupply` gives the full 4800 out of water.
             if !t.mob_ref().fluids.eye_in_water {
-                t.mob().air = 4800;
+                t.mob().air = t.ents.max_air(t.id, 4800);
             }
         } else if kind == Kind::IronGolem {
             // `decreaseAirSupply` keeps the air.

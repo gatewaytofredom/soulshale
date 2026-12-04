@@ -11,14 +11,18 @@
 use super::prelude::*;
 
 mod block;
+mod client;
 mod entity;
+mod gameplay;
 mod inventory;
 mod kinds;
 mod player;
 mod world;
 
 pub use block::*;
+pub use client::*;
 pub use entity::*;
+pub use gameplay::*;
 pub use inventory::*;
 pub use kinds::*;
 pub use player::*;
@@ -34,9 +38,11 @@ pub(crate) mod declared {
                 super::kinds::declared::$field,
                 super::player::declared::$field,
                 super::entity::declared::$field,
+                super::gameplay::declared::$field,
                 super::block::declared::$field,
                 super::inventory::declared::$field,
                 super::world::declared::$field,
+                super::client::declared::$field,
             ];
             const N: usize = {
                 let (mut n, mut i) = (0, 0);

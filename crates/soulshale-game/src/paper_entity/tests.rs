@@ -1,0 +1,263 @@
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::ids;
+use soulshale_world::entity::EntityId;
+use soulshale_worldgen::behaviour::StateExt;
+
+use crate::level::Level;
+use crate::level::tests::{flat_level, tick};
+use crate::mob::brain::tests::with_tick;
+use crate::mob::{Kind, MobData};
+
+fn load(level: &mut Level, snbt: &str) -> EntityId {
+    let before: Vec<EntityId> = level.entities.store.columns().id.clone();
+    let nbt = soulshale_nbt::snbt::parse_compound(snbt).expect("snbt");
+    assert!(level.load_entity(nbt));
+    *level
+        .entities
+        .store
+        .columns()
+        .id
+        .iter()
+        .find(|id| !before.contains(id))
+        .expect("loaded")
+}
+
+fn zombie(level: &mut Level, seed: i64, pos: Vec3) -> EntityId {
+    let m = MobData::new(Kind::Zombie, seed);
+    crate::mob::spawn::add_mob(level, m, pos, 0.0, crate::mob::fam::SpawnReason::Command)
+}
+
+/// Runs `n` mob ticks of `id`.
+fn tick_mob(level: &mut Level, id: EntityId, n: i64) {
+    for time in 0..n {
+        with_tick(level, id, time, |t| {
+            crate::mob::tick(t.level, t.ents, t.env, t.cx, t.id);
+        });
+    }
+}
+
+/// A plugin's collidable state (`setCollidable`, `getCollidableExemptions`): a non-collidable
+/// entity pushes and is pushed by nobody; an exemption stops both sides of one pair.
+#[test]
+fn collidable_state_filters_pushes() {
+    let mut level = flat_level();
+    let [a, b, c] = [1, 2, 3].map(|i| zombie(&mut level, i, Vec3::new(4.5, -60.0, 4.5)));
+    let ents = &mut level.entities;
+    let mut ids = vec![b, c];
+    ents.retain_collidable(a, &mut ids);
+    assert_eq!(ids, [b, c], "nothing changed: all collide");
+    assert!(ents.change_paper(a, |p| p.collidable = false));
+    let mut ids = vec![b, c];
+    ents.retain_collidable(a, &mut ids);
+    assert_eq!(ids, Vec::<EntityId>::new());
+    let mut ids = vec![a, c];
+    ents.retain_collidable(b, &mut ids);
+    assert_eq!(ids, [c]);
+    let c_uuid = ents.store.get(c).expect("c").uuid();
+    assert!(ents.change_paper(a, |p| p.collidable = true));
+    assert!(ents.change_paper(b, |p| p.exemptions.push(c_uuid)));
+    let (mut of_b, mut of_c) = (vec![a, c], vec![a, b]);
+    ents.retain_collidable(b, &mut of_b);
+    ents.retain_collidable(c, &mut of_c);
+    assert_eq!((of_b, of_c), (vec![a], vec![a]));
+}
+
+/// An unaware mob (`Mob.setAware(false)`, saved as Paper's `Bukkit.Aware`) runs no goals but
+/// still falls.
+#[test]
+fn unaware_mob_thinks_nothing_but_falls() {
+    let mut level = flat_level();
+    let id = zombie(&mut level, 1, Vec3::new(4.5, -55.0, 4.5));
+    assert!(level.entities.set_aware(id, false));
+    assert!(!level.entities.aware(id));
+    tick_mob(&mut level, id, 100);
+    let m = level.entities.mob(id).expect("zombie");
+    assert!(
+        !m.goals
+            .slots
+            .iter()
+            .chain(&m.targets.slots)
+            .any(|s| s.running)
+    );
+    let y = level.entities.store.get(id).expect("zombie").pos().y;
+    assert!(y < -59.0, "fell to the ground: {y}");
+    let saved = level.save_entity(id).expect("saved");
+    assert_eq!(
+        saved.get(super::AWARE_KEY),
+        Some(&soulshale_nbt::Tag::Byte(0))
+    );
+    assert!(level.entities.set_aware(id, true));
+    assert!(level.entities.paper(id).is_none());
+    let loaded = load(
+        &mut level,
+        "{id:\"minecraft:zombie\",Pos:[8.5d,-60.0d,4.5d],UUID:[I;1,2,3,4],\"Bukkit.Aware\":0b}",
+    );
+    assert!(!level.entities.aware(loaded));
+}
+
+/// A plugin's maximum air caps what a mob breathes back out of water and is saved as Paper's
+/// `Bukkit.MaxAirSupply`.
+#[test]
+fn maximum_air_caps_refilling() {
+    let mut level = flat_level();
+    let id = zombie(&mut level, 1, Vec3::new(4.5, -60.0, 4.5));
+    level.entities.mob_mut(id).expect("zombie").air = 0;
+    assert!(level.entities.set_max_air(id, 100));
+    tick_mob(&mut level, id, 60);
+    assert_eq!(level.entities.mob(id).expect("zombie").air, 100);
+    let saved = level.save_entity(id).expect("saved");
+    assert_eq!(
+        saved.get(super::MAX_AIR_KEY),
+        Some(&soulshale_nbt::Tag::Int(100))
+    );
+    assert!(level.entities.set_max_air(id, 300));
+    assert!(level.entities.paper(id).is_none());
+    assert_eq!(
+        level
+            .save_entity(id)
+            .expect("saved")
+            .get(super::MAX_AIR_KEY),
+        None
+    );
+}
+
+/// Incendiary primed TNT (`Explosive.setIsIncendiary`) sets fire to the crater; Vanilla's does
+/// not.
+#[test]
+fn incendiary_tnt_sets_fire() {
+    let fires = |incendiary: Option<bool>| {
+        let mut level = flat_level();
+        let tnt = load(
+            &mut level,
+            "{id:\"minecraft:tnt\",Pos:[4.5d,-60.0d,4.5d],fuse:1s}",
+        );
+        level
+            .entities
+            .change_paper(tnt, |p| p.incendiary = incendiary);
+        for _ in 0..3 {
+            tick(&mut level);
+        }
+        let mut n = 0;
+        for x in -2..12 {
+            for z in -2..12 {
+                for y in -64..-56 {
+                    n += usize::from(level.block(BlockPos::new(x, y, z)).is(ids::FIRE));
+                }
+            }
+        }
+        n
+    };
+    assert_eq!(fires(None), 0);
+    assert!(fires(Some(true)) > 0);
+}
+
+/// An armor stand that may not tick (`setCanTick(false)`, saved as Paper's
+/// `Paper.CanTickOverride`) or not move (`setCanMove(false)`) stays in the air.
+#[test]
+fn stopped_armor_stand_stays_in_the_air() {
+    let mut level = flat_level();
+    let stand = |level: &mut Level, extra: &str| {
+        load(
+            level,
+            &format!(
+                "{{id:\"minecraft:armor_stand\",Pos:[4.5d,-55.0d,4.5d],UUID:[I;11,1,1,1]{extra}}}"
+            ),
+        )
+    };
+    let y = |level: &Level, id| level.entities.store.get(id).expect("stand").pos().y;
+    let frozen = stand(&mut level, ",\"Paper.CanTickOverride\":0b");
+    tick_mob(&mut level, frozen, 40);
+    assert!((y(&level, frozen) + 55.0).abs() < 1e-9);
+    assert_eq!(
+        level
+            .save_entity(frozen)
+            .expect("saved")
+            .get(super::CAN_TICK_KEY),
+        Some(&soulshale_nbt::Tag::Byte(0))
+    );
+    assert!(level.entities.set_stand_ticks(frozen, true));
+    assert!(level.entities.change_paper(frozen, |p| p.moves = false));
+    tick_mob(&mut level, frozen, 40);
+    assert!((y(&level, frozen) + 55.0).abs() < 1e-9);
+    assert!(level.entities.change_paper(frozen, |p| p.moves = true));
+    tick_mob(&mut level, frozen, 40);
+    assert!(y(&level, frozen) < -59.0, "fell: {}", y(&level, frozen));
+}
+
+/// A horse's maximum temper from Paper's `Bukkit.MaxDomestication`; the type's own is no entry.
+#[test]
+fn max_domestication_loads_and_saves() {
+    let mut level = flat_level();
+    let horse = load(
+        &mut level,
+        "{id:\"minecraft:horse\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;12,1,1,1],\"Bukkit.MaxDomestication\":5}",
+    );
+    assert_eq!(level.entities.max_temper(horse, Kind::Horse), 5);
+    let llama = load(
+        &mut level,
+        "{id:\"minecraft:llama\",Pos:[8.5d,-60.0d,4.5d],UUID:[I;13,1,1,1],\"Bukkit.MaxDomestication\":30}",
+    );
+    assert!(level.entities.paper(llama).is_none());
+    assert!(level.entities.set_max_domestication(horse, 100));
+    assert!(level.entities.paper(horse).is_none());
+    assert_eq!(
+        level
+            .save_entity(horse)
+            .expect("saved")
+            .get(super::MAX_DOMESTICATION_KEY),
+        None
+    );
+}
+
+/// A zombie that may pick up loot leaves an item mobs may not pick up (`setCanMobPickup`).
+#[test]
+fn mobs_leave_items_they_may_not_pick_up() {
+    let left = |blocked: bool| {
+        let mut level = flat_level();
+        let zombie = load(
+            &mut level,
+            "{id:\"minecraft:zombie\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;14,1,1,1],CanPickUpLoot:1b}",
+        );
+        let item = load(
+            &mut level,
+            "{id:\"minecraft:item\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;15,1,1,1],PickupDelay:0s,\
+             Item:{id:\"minecraft:diamond_sword\",count:1}}",
+        );
+        level
+            .entities
+            .change_paper(item, |p| p.mob_pickup = !blocked);
+        tick_mob(&mut level, zombie, 5);
+        let zombie = level.entities.mob(zombie).expect("zombie");
+        zombie
+            .equipment
+            .get(crate::item::EquipmentSlot::MainHand)
+            .is_empty()
+    };
+    assert!(!left(false));
+    assert!(left(true));
+}
+
+/// Bukkit's derailed velocity modifier scales a minecart's motion off rails on the ground.
+#[test]
+fn derailed_modifier_scales_motion() {
+    let moved = |stop: bool| {
+        let mut level = flat_level();
+        let cart = load(
+            &mut level,
+            "{id:\"minecraft:minecart\",Pos:[4.5d,-60.0d,4.5d],UUID:[I;16,1,1,1],Motion:[0.3d,0.0d,0.0d],OnGround:1b}",
+        );
+        if stop {
+            level
+                .entities
+                .change_paper(cart, |p| p.cart.derailed = Vec3::ZERO);
+        }
+        for time in 0..2 {
+            with_tick(&mut level, cart, time, |t| {
+                crate::minecart::tick(t.level, t.ents, t.env, t.cx, t.id);
+            });
+        }
+        level.entities.store.get(cart).expect("cart").pos().x - 4.5
+    };
+    assert!(moved(false) > 0.1);
+    assert!(moved(true).abs() < 1e-9);
+}

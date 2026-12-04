@@ -300,7 +300,7 @@ pub(super) fn player_set(
                 .send(&soulshale_protocol::packets::play::clientbound::SetHeldSlot { slot });
         }
         player_prop::AIR => {
-            s.air = whole(value, i32::MIN..=MAX_AIR)?;
+            s.air = whole(value, i32::MIN..=s.max_air.unwrap_or(MAX_AIR).max(MAX_AIR))?;
             data_changed = true;
         }
         player_prop::FIRE_TICKS => s.fire_ticks = whole(value, i32::MIN..=i32::MAX)?,

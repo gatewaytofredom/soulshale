@@ -143,7 +143,13 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_SLEEPING_IGNORED
         | prop::PLAYER_TIME_FIXED
         | prop::VISIBLE_BY_DEFAULT
-        | prop::READY_TO_SHEAR => value_tag::BOOL,
+        | prop::READY_TO_SHEAR
+        | prop::COLLIDABLE
+        | prop::AWARE
+        | prop::MOB_PICKUP
+        | prop::ARMOR_STAND_TICKS
+        | prop::ARMOR_STAND_MOVES
+        | prop::MINECART_SLOW_WHEN_EMPTY => value_tag::BOOL,
         prop::FIRE_TICKS
         | prop::FREEZE_TICKS
         | prop::AIR
@@ -165,6 +171,9 @@ fn prop_tag(p: u32) -> u32 {
         | prop::PLAYER_SELECTED_SLOT
         | prop::PLAYER_TIME
         | prop::PLAYER_WEATHER
+        | prop::INCENDIARY
+        | prop::MAX_AIR
+        | prop::MAX_DOMESTICATION
         | prop::PLAYER_SATURATED_REGEN_RATE
         | prop::PLAYER_UNSATURATED_REGEN_RATE
         | prop::PLAYER_STARVATION_RATE => value_tag::INT,
@@ -624,6 +633,9 @@ impl EntitiesWrite for PluginWorld<'_> {
         }
         if let Some(r) = entity_objects::act(self, entity.to_u128(), spec) {
             return r.map_err(err);
+        }
+        if spec.action == soulshale_abi::v2::entities::entity_action::COLLIDABLE_EXEMPT {
+            return super::paper_props::exempt(self, entity.to_u128(), spec).map_err(err);
         }
         entity_actions::act(self, entity.to_u128(), spec).map_err(err)
     }

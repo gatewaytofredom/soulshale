@@ -463,6 +463,10 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
         if data.stack.is_empty() || data.pickup_delay > 0 || t.cx.discarded.contains(&id) {
             continue;
         }
+        // Paper's `canMobPickup`.
+        if t.ents.mob_pickup_blocked(id) {
+            continue;
+        }
         let stack = data.stack.clone();
         if !wants_to_pick_up(t.mob_ref(), griefing, &stack) {
             continue;
