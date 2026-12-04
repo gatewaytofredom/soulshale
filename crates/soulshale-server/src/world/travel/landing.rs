@@ -3,8 +3,10 @@
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
 
+use super::OVERWORLD;
 use super::placement::containing;
-use crate::world::ServerWorld;
+use crate::global::Global;
+use crate::world::{ServerWorld, WorldId};
 
 /// Where a player lands and what the teleport keeps (`TeleportTransition`).
 pub(super) struct Landing {
@@ -40,4 +42,15 @@ impl ServerWorld {
             landing.ticket = Some(containing(landing.pos));
         }
     }
+}
+
+/// `MinecraftServer.findRespawnDimension` and the pitch of the world's respawn data: the
+/// dimension of `/setworldspawn` if it is loaded, else the overworld.
+pub(super) fn respawn_dimension(global: &Global) -> (WorldId, f32) {
+    global.level.spawn().map_or((OVERWORLD, 0.0), |s| {
+        (
+            global.dimensions.world(&s.dimension).unwrap_or(OVERWORLD),
+            s.pitch,
+        )
+    })
 }

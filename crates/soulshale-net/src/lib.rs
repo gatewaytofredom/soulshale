@@ -21,7 +21,13 @@ pub mod rcon;
 mod sent_log;
 pub mod services;
 mod status;
+mod urgent;
 pub mod velocity;
+
+/// The play plugin channel on which a server asks the `soulshale-proxy` in front of it to run
+/// one of the proxy's commands for the player (`portals.proxy-command`): the command line
+/// without the slash, as UTF-8.
+pub const PROXY_COMMAND_CHANNEL: &str = "soulshale:proxy_command";
 
 pub use auth::{
     AuthResult, Authenticator, KeyPair, SessionServer, is_valid_player_name, off_io, server_hash,

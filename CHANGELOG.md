@@ -15,6 +15,9 @@ version shows its section.
   memory, Typewriter, GSit, GrimAC and HoloMobHealth work better, Simple Voice Chat hears
   players by their current position, WorldEdit brushes place their blocks, and small servers
   no longer run out of memory while the layer writes its class cache.
+- Portals can run a command of `soulshale-proxy` instead of travelling, for example a lobby
+  portal that takes each player to their own world: `portals.proxy-command` on the server and
+  `server-commands` in `proxy.toml`.
 
 ### Gameplay
 

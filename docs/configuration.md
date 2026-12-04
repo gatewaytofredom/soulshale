@@ -389,6 +389,12 @@ view-distance = 8
 | `unsent-chunk-check` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Players that try to move into a chunk the server has not sent them yet (still loading or generating) are held where they are (teleported back) until it is there, so a fast flight (elytra, riptide) or a client that stopped waiting for its terrain never falls through the missing ground into the void or ends up inside the terrain once it arrives. Spectators are not held. Off in the `vanilla` and `technical` profiles: Vanilla accepts such moves, and its client glides on through chunks it does not have. Environment: `SOULSHALE_MOVEMENT__UNSENT_CHUNK_CHECK`. |
 | `flying-kick` | security |  | `true` | `true` | `true` | `true` | `true` | `true` | Players floating in the air (or steering a vehicle through it) longer than Vanilla allows are kicked unless `allow-flight` is on. Environment: `SOULSHALE_MOVEMENT__FLYING_KICK`. |
 
+#### `[portals]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `proxy-command` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | A command of the `soulshale-proxy` in front of the server (`world`, `lobby`, `server <name>`; without the slash). Set, a player who goes through a nether portal, End portal or End gateway of this world does not travel: the proxy runs the command for the player as if they had typed it, when its `server-commands` allows it. Players are only sent again after they left the portal, like Vanilla's portal cooldown. Without such a proxy nothing happens. Empty: portals work like in Vanilla. Environment: `SOULSHALE_PORTALS__PROXY_COMMAND`. |
+
 #### `[generation]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

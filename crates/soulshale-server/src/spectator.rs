@@ -84,6 +84,7 @@ fn teleport(entities: &mut Entities, player: EntityId, to: Vec3, y_rot: f32, x_r
         p.connection
             .movement
             .teleport(&mut body, to, y_rot, x_rot, sink.as_ref());
+        p.connection.movement.floating.reset_ticks();
     }
     if let Some(mut e) = entities.store.get_mut(player) {
         e.set_pos(to);

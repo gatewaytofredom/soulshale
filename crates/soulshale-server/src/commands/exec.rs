@@ -360,6 +360,7 @@ pub(crate) fn teleport_local(
         .teleport_relative(&mut body, wire, y, x, relatives, sink.as_ref());
     // `ServerPlayer.teleport` resets the movement checks to the new position.
     player.connection.movement.reset_position(body.pos);
+    player.connection.movement.floating.reset_ticks();
     player.survival.teleported();
     if let Some(mut entity) = entities.store.get_mut(id) {
         entity.set_pos(body.pos);
