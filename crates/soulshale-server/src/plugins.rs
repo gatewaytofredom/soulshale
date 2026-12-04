@@ -55,6 +55,7 @@ mod inventories;
 mod items;
 mod loot;
 mod maps;
+mod mob_props;
 mod network;
 mod npcs;
 mod owners;
@@ -585,7 +586,7 @@ impl GameHooks for WorldHooks {
         player: u128,
         action: u32,
         hand: u32,
-        item: &str,
+        item: &soulshale_game::item::ItemStack,
         block: Option<(BlockPos, u32, BlockState)>,
     ) -> bool {
         self.hooks()
@@ -825,9 +826,15 @@ impl GameHooks for Hooks<'_> {
         player: u128,
         action: u32,
         hand: u32,
-        item: &str,
+        stack: &soulshale_game::item::ItemStack,
         block: Option<(BlockPos, u32, BlockState)>,
     ) -> bool {
+        // Stepping on a block names no item.
+        let item = if action == soulshale_abi::interact::PHYSICAL {
+            ""
+        } else {
+            soulshale_game::item::item_id(stack).name()
+        };
         if self
             .guard
             .is_some_and(|g| g.interact(player, action, hand, item))
@@ -850,6 +857,7 @@ impl GameHooks for Hooks<'_> {
             action,
             hand,
             item,
+            &soulshale_game::hooks::item_snbt(stack),
             target,
         )
     }

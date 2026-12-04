@@ -28,6 +28,9 @@ decl! {
             LIQUID = 256,
             /// Has an item.
             ITEM = 512,
+            /// Since 2.2. Collides in some state (Vanilla's `hasCollision`: a block without
+            /// `noCollision`), read from the states' collision shapes.
+            COLLISION = 1024,
         }
         /// Flags of [`ItemTypeInfo`].
         pub mod item_type_flag: u32 {
