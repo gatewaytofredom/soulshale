@@ -1,6 +1,12 @@
 //! `Wolf`: taming with bones, sitting, collars, wolf armour, anger (`NeutralMob`), begging,
 //! hunting prey, variants by biome and sound variants.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -284,7 +290,6 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
         }
         let anim = s.shake_anim;
         if anim > 0.4 {
-            #[allow(clippy::cast_possible_truncation)]
             let count =
                 (soulshale_base::math::sin(f64::from((anim - 0.4) * std::f64::consts::PI as f32))
                     * 7.0) as i32;
@@ -328,7 +333,6 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
     let before = crate::item::damage(&armor);
     let max = crate::item::max_damage(&armor);
     // `hurtAndBreak(ceil(damage), this, BODY)`: Unbreaking from the level random.
-    #[allow(clippy::cast_possible_truncation)]
     let change = crate::durability::change(&armor, amount.ceil() as i32, false, h.env.random);
     let d = before + change;
     let broke = change != 0 && crate::durability::apply(&mut armor, d);
@@ -336,7 +340,6 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
     // `Crackiness.WOLF_ARMOR`: low under 0.95, medium under 0.69, high under 0.32 of the
     // durability left.
     let crack = |d: i32| {
-        #[allow(clippy::cast_precision_loss)]
         let f = (max - d) as f32 / max.max(1) as f32;
         if f < 0.32 {
             3
@@ -427,7 +430,6 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             consume(ix);
             sound(ix, "minecraft:item.wolf_armor.repair", 1.0, 1.0);
             let mut armor = armor;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
             let unit = (crate::item::max_damage(&armor) as f32 * 0.125) as i32;
             let d = (crate::item::damage(&armor) - unit).max(0);
             crate::item::set_damage(&mut armor, d);

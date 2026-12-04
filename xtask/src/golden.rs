@@ -620,11 +620,9 @@ pub(crate) struct Broken {
     pub(crate) errors: String,
 }
 
-/// Compiles the extractor against the pinned jar (downloaded and unpacked if needed); returns
-/// the class directory, the jar class path and the sources left out. A source that does not
-/// compile (a new version changed the API it uses) is left out with everything that needs it,
-/// so the other goldens can still be recorded.
-pub(crate) fn harness(root: &Path, key: &Key) -> Result<(PathBuf, String, Broken)> {
+/// The pinned server jar, downloaded, verified and unpacked (with its libraries) into
+/// `target/vanilla/<version>/`; returns that directory.
+pub(crate) fn vanilla_work(root: &Path, key: &Key) -> Result<PathBuf> {
     let work = root.join("target/vanilla").join(&key.minecraft);
     let inner = work
         .join("versions")
@@ -650,6 +648,19 @@ pub(crate) fn harness(root: &Path, key: &Key) -> Result<(PathBuf, String, Broken
             .arg("-DbundlerMainClass=net.minecraft.data.Main")
             .args(["-jar", "server.jar", "--help"]))?;
     }
+    Ok(work)
+}
+
+/// Compiles the extractor against the pinned jar (downloaded and unpacked if needed); returns
+/// the class directory, the jar class path and the sources left out. A source that does not
+/// compile (a new version changed the API it uses) is left out with everything that needs it,
+/// so the other goldens can still be recorded.
+pub(crate) fn harness(root: &Path, key: &Key) -> Result<(PathBuf, String, Broken)> {
+    let work = vanilla_work(root, key)?;
+    let inner = work
+        .join("versions")
+        .join(&key.minecraft)
+        .join(format!("server-{}.jar", key.minecraft));
     let mut classpath = vec![inner];
     collect_jars(&work.join("libraries"), &mut classpath)?;
     classpath.sort();

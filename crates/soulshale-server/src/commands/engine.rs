@@ -584,7 +584,7 @@ impl Engine {
     }
 
     /// `return run` and `execute if|unless function`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn custom_modifier(
         &mut self,
         modifier: CommandId,
@@ -886,7 +886,7 @@ impl Engine {
     }
 
     /// `FunctionCommand.queueFunctions`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn queue_functions(
         &mut self,
         found: &[Arc<functions::Function>],

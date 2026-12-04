@@ -236,6 +236,10 @@ impl<'a> WorldGenRegion<'a> {
 
     #[cold]
     #[inline(never)]
+    #[allow(
+        clippy::panic,
+        reason = "Vanilla raises the same error: features stay within the 3x3 chunk area"
+    )]
     fn unavailable(&self, chunk_x: i32, chunk_z: i32) -> ! {
         panic!(
             "requested chunk [{chunk_x}, {chunk_z}] unavailable while generating {:?}",

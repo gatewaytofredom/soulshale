@@ -6,6 +6,12 @@
 //! [`potion_hit`] when a splash or lingering potion lands and [`arrow_hit`] after an arrow hurt
 //! a living entity.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
@@ -169,7 +175,7 @@ fn dims_of(radius: f32) -> Dimensions {
 /// effects (splash) or a cloud (lingering), the splash level events. `potion_box` is the
 /// projectile's box moved to the hit location, `margin` `ProjectileUtil.computeMargin`,
 /// `hit_entity` the entity a lingering potion hit (the cloud starts at its position).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn potion_hit(
     level: &Level,
     ents: &mut Entities,
@@ -219,7 +225,7 @@ pub fn potion_hit(
 
 /// `affectEntitiesAround`: water hurts water sensitive entities and puts out burning ones
 /// within 4 blocks.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn affect_entities_around(
     level: &Level,
     ents: &mut Entities,
@@ -306,7 +312,7 @@ fn affect_entities_around(
 }
 
 /// `ThrownSplashPotion.onHitAsPotion`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn splash(
     level: &Level,
     ents: &mut Entities,
@@ -354,7 +360,6 @@ fn splash(
                     );
                 });
             } else {
-                #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
                 let duration = effect
                     .map_duration(|d| (scale * f64::from(d) * f64::from(scale_all) + 0.5) as i32);
                 let new = EffectInstance::with_flags(

@@ -116,6 +116,13 @@ impl Version {
     pub fn has_code_of_conduct(&self) -> bool {
         self.protocol >= step::V1_21_9
     }
+
+    /// Whether the client has the configuration phase (1.20.2 on). An older client keeps its
+    /// player list, boss bars and titles through a reconfiguration, which the server it moves
+    /// to does not know about.
+    pub fn has_configuration(&self) -> bool {
+        self.protocol >= legacy::V1_20_2
+    }
 }
 
 const fn version(id: &'static str, protocol: i32, names: &'static [&'static str]) -> Version {
@@ -153,7 +160,10 @@ pub(crate) const STEPS: &[&table::Tables] = &[
 // here until the step from the previous version (kept by `version update --final`) is written.
 const _: () = assert!(g::v26_2::NEXT_PROTOCOL == soulshale_protocol::PROTOCOL_VERSION);
 // The steps must chain without gaps.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // Compile time.
+#[allow(
+    clippy::indexing_slicing,
+    reason = "a const check, evaluated at compile time"
+)]
 const _: () = {
     let mut i = 0;
     while i < LEGACY_STEPS.len() {

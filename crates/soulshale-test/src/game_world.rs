@@ -13,6 +13,13 @@
 //! survival random of the server world is the level random here, as in Vanilla (one
 //! `Level.random`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -512,7 +519,6 @@ impl GameWorld {
                 own_mining: soulshale_game::player::play::own_mining(
                     &player.survival.effects.modifiers,
                 ),
-                #[allow(clippy::cast_possible_truncation)]
                 luck: player
                     .survival
                     .effects
@@ -690,7 +696,6 @@ impl GameWorld {
                 _ => [1.0, 0.5, 0.5],
             });
             let at = click.pos;
-            #[allow(clippy::cast_possible_truncation)]
             let location = soulshale_base::Vec3::new(
                 f64::from(at.x) + f64::from(hx as f32),
                 f64::from(at.y) + f64::from(hy as f32),

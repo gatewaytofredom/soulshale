@@ -3,6 +3,13 @@
 //! the egg, the gateways after each kill and the respawn with four crystals
 //! (`DragonRespawnStage`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -119,7 +126,6 @@ pub struct DragonFight {
 /// Vanilla's `Util.shuffle(list, random)`.
 fn shuffle(list: &mut [i32], random: &mut LegacyRandom) {
     for i in (2..=list.len()).rev() {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let swap = random.next_int_bounded(i as i32) as usize;
         list.swap(i - 1, swap);
     }
@@ -143,7 +149,6 @@ pub fn gateway_pos(index: i32) -> BlockPos {
 }
 
 fn uuid_tag(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation)]
     Tag::IntArray(vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,

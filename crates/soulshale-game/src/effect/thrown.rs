@@ -4,6 +4,13 @@
 //! ([`super::cloud::potion_hit`]). Their data lives in the special entity store
 //! ([`crate::mob::boss::special::SpecialData::ThrownPotion`]).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -185,7 +192,6 @@ pub fn is_living(ents: &Entities, id: EntityId) -> bool {
 
 /// `ProjectileUtil.computeMargin`.
 pub fn margin(tick_count: i32) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
     let m = (tick_count - 2) as f32 / 20.0;
     m.clamp(0.0, 0.3)
 }
@@ -278,7 +284,6 @@ pub fn tick(t: &mut SpecialTick<'_, '_>) {
     let new_pos = hit.unwrap_or(to);
     // `updateRotation`.
     let hd = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     {
         rot.x_rot = lerp_rotation(rot.x_rot, crate::mob::atan2_deg(v.y, hd) as f32);
         rot.y_rot = lerp_rotation(rot.y_rot, crate::mob::atan2_deg(v.x, v.z) as f32);
@@ -472,7 +477,6 @@ pub fn entity_data(out: &mut Vec<u8>, p: &ThrownPotion, all: bool) {
 /// The potion's NBT (`Projectile` and `ThrowableItemProjectile` fields).
 pub fn save(p: &ThrownPotion, out: &mut Compound) {
     if let Some(u) = p.owner_uuid {
-        #[allow(clippy::cast_possible_truncation)]
         out.insert(
             "Owner",
             Tag::IntArray(vec![
@@ -494,7 +498,6 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
 /// Reads a thrown potion's NBT; a missing item is the default potion item of `kind`.
 pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
     let owner_uuid = match tag.get("Owner") {
-        #[allow(clippy::cast_sign_loss)]
         Some(Tag::IntArray(a)) if a.len() == 4 => Some(
             a.iter()
                 .fold(0_u128, |acc, &v| (acc << 32) | u128::from(v as u32)),

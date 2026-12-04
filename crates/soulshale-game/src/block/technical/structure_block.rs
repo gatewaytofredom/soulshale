@@ -1,5 +1,11 @@
 //! `StructureBlock`: save, load, corner and data modes over structure templates.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, ChunkPos};
@@ -106,7 +112,6 @@ pub(super) fn string_or<'a>(nbt: &'a Compound, key: &str, default: &'a str) -> &
 }
 
 /// `ValueInput.getIntOr`: any number, narrowed like Java's casts.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 pub(super) fn int_or(nbt: &Compound, key: &str, default: i32) -> i32 {
     match nbt.get(key) {
         Some(Tag::Float(v)) => *v as i32,
@@ -122,7 +127,6 @@ fn long_or(nbt: &Compound, key: &str, default: i64) -> i64 {
 }
 
 /// `ValueInput.getFloatOr`.
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 fn float_or(nbt: &Compound, key: &str, default: f32) -> f32 {
     match nbt.get(key) {
         Some(Tag::Float(v)) => *v,

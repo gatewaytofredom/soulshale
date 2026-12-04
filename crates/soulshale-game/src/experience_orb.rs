@@ -1,6 +1,12 @@
 //! Experience orbs (`ExperienceOrb`): awarding experience as orbs, their movement towards the
 //! nearest player, merging, despawning, pickup and Mending.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::cell::RefCell;
 
 use soulshale_base::math::floor;
@@ -523,7 +529,6 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     // `checkFallDamage`: the fall distance of the move, the landing.
     let mut fall_distance = data.fall_distance;
     if !in_water && movement.y < 0.0 {
-        #[allow(clippy::cast_possible_truncation)]
         let ya = f64::from(movement.y as f32);
         fall_distance -= ya;
     }
@@ -735,7 +740,6 @@ fn burn_effects(
         if removed {
             return false;
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let health = (d.health as f32 - damage) as i32;
         d.health = health;
         removed = health <= 0;

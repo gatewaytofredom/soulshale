@@ -352,12 +352,6 @@ pub fn update_soft_enum(name: &str, values: &[String]) -> Vec<u8> {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
-)]
 mod tests {
     use super::*;
     use soulshale_protocol::commands::{Node, Parser};

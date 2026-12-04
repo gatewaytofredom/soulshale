@@ -9,6 +9,11 @@
 //! connection nobody reads, and a `use_item` action is their `use_item` packet. Everything
 //! between the worlds (portals, ender pearls, `execute in`, `/tp`) is the server's own code.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -482,7 +487,8 @@ impl ServerWorld {
             captures: Vec::new(),
             clients: crate::client_view::ClientViews::with_attributes(spec.client_attributes)
                 .with_combat(spec.client_combat)
-                .with_effects(spec.client_effects),
+                .with_effects(spec.client_effects)
+                .with_waypoints(spec.client_waypoints),
             use_echoes: Vec::new(),
             client_players: Vec::new(),
         };
@@ -1317,7 +1323,6 @@ impl ScenarioWorld for ServerWorld {
                 4 => [0.0, 0.5, 0.5],
                 _ => [1.0, 0.5, 0.5],
             });
-            #[allow(clippy::cast_possible_truncation)]
             ServerboundPlay::UseItemOn(UseItemOn {
                 hand: if click.offhand {
                     Hand::OffHand

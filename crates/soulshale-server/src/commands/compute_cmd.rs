@@ -2,6 +2,12 @@
 //! provider (`context_int_provider`, `context_float_provider`) evaluated in the loot context
 //! of the command (`LootContextSources`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_command::Arg as ErrArg;
 use soulshale_command::Args;
 use soulshale_command::error::CommandError;
@@ -122,7 +128,6 @@ pub(crate) fn run(
             let scale = args.float("scale").copied().unwrap_or(1.0);
             // `Mth.floor(original * scale)`.
             let result = floor(original * scale);
-            #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
             let message = if result as f32 == original {
                 exact(result)
             } else {
@@ -148,10 +153,8 @@ pub(crate) fn run(
 }
 
 /// `Mth.floor(float)`.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn floor(v: f32) -> i32 {
     let i = v as i32;
-    #[allow(clippy::cast_precision_loss)]
     if v < i as f32 { i - 1 } else { i }
 }
 

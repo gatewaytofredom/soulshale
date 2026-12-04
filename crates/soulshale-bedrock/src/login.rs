@@ -529,7 +529,7 @@ pub fn spawn_key_refresh(keys: Arc<TokenKeys>, runtime: &tokio::runtime::Handle)
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod tests {
     use super::*;
 

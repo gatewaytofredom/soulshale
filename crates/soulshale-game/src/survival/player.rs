@@ -1,6 +1,12 @@
 //! The survival state of a player and its logic: `LivingEntity`/`Player`/`ServerPlayer`'s
 //! damage, death, regeneration, air, fire, fall damage, exhaustion and experience.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -27,7 +33,6 @@ use crate::advancements::tracking::reset_fall_distance;
 
 /// `Math.round(damage * 10.0F)` of the damage statistics, for damage above 0 and below
 /// `Float.MAX_VALUE / 10`.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 pub fn damage_stat(damage: f32) -> Option<i32> {
     (damage > 0.0 && damage < 3.402_823_5e37).then(|| (damage * 10.0).round() as i32)
 }
@@ -229,7 +234,6 @@ impl Experience {
     }
 
     /// `giveExperiencePoints` calling `level_up` with the new level of every level gained.
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     pub fn give_points_with(&mut self, points: i32, level_up: &mut dyn FnMut(i32)) {
         self.progress += points as f32 / self.needed_for_next_level() as f32;
         self.total = self.total.saturating_add(points).max(0);
@@ -773,6 +777,7 @@ pub fn with_player<R>(
         .store
         .get_mut(id)
         .map(|mut entity| f(&mut entity, &mut spares.player, env));
+    #[allow(clippy::expect_used, reason = "the lend was put back into `env` above")]
     let lend = env.lend.take().expect("the lend is given back");
     lend.out = None;
     if let Some(slot) = lend.entities.players.get_mut(row) {
@@ -874,7 +879,6 @@ impl Survival {
     }
 
     /// `getMaxHealth`: the base maximum with the effect modifiers (Health Boost).
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     pub fn max_health(&self) -> f32 {
         if self.effects.modifiers.is_empty() {
             return MAX_HEALTH;
@@ -886,7 +890,6 @@ impl Survival {
     }
 
     /// `getMaxAbsorption`.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     pub fn max_absorption(&self) -> f32 {
         self.effects
             .attribute(crate::effect::attribute::Attribute::MAX_ABSORPTION, 0.0) as f32
@@ -1119,7 +1122,6 @@ impl Survival {
     /// `Player.giveExperiencePoints`: the score grows by the points too. Returns the volume of
     /// the level-up sound (`entity.player.levelup`) to play at the player, if one plays: every
     /// fifth level, at most once per 100 ticks.
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     pub fn give_experience_points(&mut self, points: i32) -> Option<f32> {
         self.score = self.score.wrapping_add(points);
         let tick = self.tick_count;
@@ -1156,13 +1158,11 @@ impl Survival {
         if health != r.health {
             r.health = health;
             // `Mth.ceil`: the float's ceiling as an int, saturating like Java's cast.
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             out.push((CriteriaKind::Health, health.ceil() as i32));
         }
         // `getArmorValue`: `Mth.floor` of the armour attribute with the equipment's modifiers.
         let base =
             crate::effect::attribute::Attribute::ARMOR.base_of(soulshale_data::entity::ids::PLAYER);
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let armor = self
             .effects
             .modifiers
@@ -1379,7 +1379,7 @@ pub fn wants_attackers(hooks: &dyn crate::hooks::GameHooks) -> bool {
 /// [`crate::mob::attack::armor_effectiveness`]) and the UUIDs of the causing and direct
 /// entities. The plugins' events see the world of `env`; callers that can
 /// lend more step through [`PlayerHurt`] themselves.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn hurt_with(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
@@ -1810,7 +1810,6 @@ fn hurt_apply(
             }
             if !blocked {
                 // `ServerPlayer.indicateDamage`: the camera tilts away from the source.
-                #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
                 let yaw = (zd.atan2(xd) * 180.0 / f64::from(std::f32::consts::PI)
                     - f64::from(entity.as_ref().rot().y_rot)) as f32;
                 env.out.push(Effect::To {
@@ -1969,7 +1968,6 @@ fn actually_hurt(
             damage: remaining,
             fall_location: fall_location(s),
             // `(float)this.mob.fallDistance`.
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             fall_distance: s.fall_distance as f32,
             names,
         };
@@ -2002,7 +2000,6 @@ pub fn armor_values(player: &PlayerData) -> (f32, f32) {
         crate::item::attribute_modifiers(stack, slot, "minecraft:armor", &mut armor);
         crate::item::attribute_modifiers(stack, slot, "minecraft:armor_toughness", &mut toughness);
     }
-    #[allow(clippy::cast_possible_truncation)]
     (
         crate::item::attribute_value(0.0, &armor, 0.0, 30.0) as f32,
         crate::item::attribute_value(0.0, &toughness, 0.0, 20.0) as f32,
@@ -2022,7 +2019,6 @@ fn hurt_armor(
     if damage <= 0.0 || player.game_mode == GameMode::Creative {
         return;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let amount = (damage / 4.0).max(1.0) as i32;
     for index in slots {
         let Some(stack) = player.inventory.get_mut(index) else {
@@ -3166,7 +3162,6 @@ fn water_splash(entity: &EntityMut<'_>, env: &mut Env<'_>) {
     let e = entity.as_ref();
     let v = e.velocity();
     let point_two = f64::from(0.2f32);
-    #[allow(clippy::cast_possible_truncation)]
     let speed =
         ((v.x * v.x * point_two + v.y * v.y + v.z * v.z * point_two).sqrt() as f32 * 0.2).min(1.0);
     let sound = if speed < 0.25 {
@@ -3701,13 +3696,11 @@ fn jump_from_ground(
         0.0,
         32.0,
     );
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     let boost = player
         .survival
         .effects
         .amplifier(crate::effect::MobEffect::JUMP_BOOST)
         .map_or(0.0, |a| 0.1 * (a as f32 + 1.0));
-    #[allow(clippy::cast_possible_truncation)]
     let power = strength as f32 * block_factor + boost;
     if power <= 1.0e-5 {
         return;
@@ -3768,7 +3761,6 @@ fn movement_emission(
     sounds: bool,
 ) {
     let delta = mv.to - mv.from;
-    #[allow(clippy::cast_possible_truncation)]
     let (moved, horizontal) = (
         (delta.length() * f64::from(0.6_f32)) as f32,
         ((delta.x * delta.x + delta.z * delta.z).sqrt() * f64::from(0.6_f32)) as f32,
@@ -3884,7 +3876,6 @@ fn block_step_sound(
 /// `Entity.waterSwimSound` of a player (`entity.player.swim`).
 fn player_swim_sound(player: &mut PlayerData, env: &mut Env<'_>, id: EntityId, pos: Vec3, v: Vec3) {
     let point_two = f64::from(0.2_f32);
-    #[allow(clippy::cast_possible_truncation)]
     let volume =
         ((v.x * v.x * point_two + v.y * v.y + v.z * v.z * point_two).sqrt() as f32 * 0.35).min(1.0);
     let r = &mut player.survival.random;
@@ -3902,7 +3893,6 @@ fn player_swim_sound(player: &mut PlayerData, env: &mut Env<'_>, id: EntityId, p
 /// `Entity.walkingStepSound` of a player: `Player.playStepSound` (in water the swim sound and
 /// a muffled step; else the block above for carpets and snow, combined with the muffled block
 /// below for `#combination_step_sound_blocks`), then the amethyst chime.
-#[allow(clippy::too_many_arguments)]
 fn player_walking_step_sound(
     player: &mut PlayerData,
     env: &mut Env<'_>,
@@ -3935,7 +3925,6 @@ fn player_walking_step_sound(
     if s.tick_count >= s.last_crystal_tick.saturating_add(20)
         && in_block_tag(on_state, "minecraft:crystal_sound_blocks")
     {
-        #[allow(clippy::cast_possible_truncation)]
         let decay = 0.997_f64.powi(s.tick_count - s.last_crystal_tick) as f32;
         s.crystal_intensity = (s.crystal_intensity * decay + 0.07).min(1.0);
         let pitch = 0.5 + s.crystal_intensity * s.random.next_float() * 1.2;
@@ -3954,9 +3943,7 @@ fn player_walking_step_sound(
 
 /// `Entity.nextStep`: `(int) moveDist + 1`.
 fn next_step(move_dist: f32) -> f32 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-    let next = (move_dist as i32).saturating_add(1) as f32;
-    next
+    (move_dist as i32).saturating_add(1) as f32
 }
 
 /// `onClimbable`: remembers the climbable block the player is in for the fall message.
@@ -4012,7 +3999,6 @@ fn check_fall_damage(
             f64::from(on_pos.y) + 1.0,
             f64::from(on_pos.z) + 0.5,
         );
-        #[allow(clippy::cast_possible_truncation)]
         let count = (50.0 * player.survival.fall_distance).clamp(0.0, 200.0) as i32;
         let mut particle = crate::level::particles::simple("minecraft:block");
         soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
@@ -4201,7 +4187,6 @@ fn cause_fall_damage(
         None => fall_distance,
     };
     if fall_distance >= 2.0 {
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         let cm = (fall_distance * 100.0).round() as i32;
         player.stats.award(custom::FALL_ONE_CM, cm);
     }
@@ -4233,7 +4218,6 @@ fn cause_fall_damage(
         }
         player.survival.impulse_impact = None;
         player.survival.impulse_grace = 0;
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let amount = damage as f32;
         hurt(entity, player, env, DamageSource::of(kind), amount);
     }
@@ -4258,9 +4242,7 @@ fn movement_statistics(
         return;
     }
     // `Math.round((float)Math.sqrt(...) * 100.0F)`.
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let cm = |d: f64| ((d.sqrt() as f32) * 100.0).round() as i32;
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     let cost = |per_meter: f32, cm: i32| per_meter * cm as f32 * 0.01;
     let flags = entity.as_ref().flags();
     let fluids = player.survival.fluids;
@@ -4285,7 +4267,6 @@ fn movement_statistics(
         in_fluid(player, custom::WALK_ON_WATER_ONE_CM, cm(dx * dx + dz * dz));
     } else if climbable {
         if dy > 0.0 {
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let up = (dy * 100.0).round() as i32;
             player.stats.award(custom::CLIMB_ONE_CM, up);
         }
@@ -4842,11 +4823,9 @@ fn tick_head_turn(entity: &EntityMut<'_>, s: &mut Survival) {
     let e = entity.as_ref();
     let d = e.pos() - e.old_pos();
     let yaw = e.rot().y_rot;
-    #[allow(clippy::cast_possible_truncation)]
     let side = (d.x * d.x + d.z * d.z) as f32;
     let mut target = s.y_body_rot;
     if side > 0.002_500_000_2 {
-        #[allow(clippy::cast_possible_truncation)]
         let walk =
             soulshale_base::math::atan2(d.z, d.x) as f32 * (180.0 / std::f32::consts::PI) - 90.0;
         let diff = (soulshale_base::math::wrap_degrees_f(yaw) - walk).abs();

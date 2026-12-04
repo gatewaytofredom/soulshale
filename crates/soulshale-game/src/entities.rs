@@ -211,6 +211,12 @@ pub struct Entities {
     pub boats: Dense<crate::vehicle::BoatData>,
     /// Leash knot kind data.
     pub knots: Dense<KnotData>,
+    /// The mobs given a `waypoint_transmit_range` (base value or modifier) since they were
+    /// added: the locator bar looks at these only and drops those gone or not transmitting.
+    pub waypoint_mobs: soulshale_base::hash::FxHashSet<EntityId>,
+    /// The mobs whose `waypoint_transmit_range` was updated since the last locator bar update
+    /// (`onAttributeUpdated`: `trackWaypoint` remakes their connections).
+    pub waypoint_retrack: soulshale_base::hash::FxHashSet<EntityId>,
     /// Projectile kind data besides arrows (every type of [`crate::mob::missile::MissileKind`]).
     pub missiles: Dense<crate::mob::missile::MissileData>,
     /// Minecart kind data (every type of [`crate::minecart::MinecartKind`]).
@@ -511,8 +517,12 @@ impl Entities {
         } else {
             0
         };
+        let waypoint = crate::effect::living::has_waypoint_range(&data);
         let mobs = &mut self.mobs;
         let id = self.store.spawn(new, |id| mobs.push(id, data));
+        if waypoint {
+            self.waypoint_mobs.insert(id);
+        }
         self.by_network_id.insert(network_id, id);
         for i in 1..=parts {
             self.by_network_id.insert(network_id.wrapping_add(i), id);

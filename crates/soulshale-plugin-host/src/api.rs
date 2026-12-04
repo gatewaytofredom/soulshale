@@ -2791,7 +2791,6 @@ unsafe extern "C" fn entity_remove(
     on_world(raw, world, |w| done(w.remove_entity(entity.to_u128())))
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn entities_near(
     raw: *mut abi::Context,
     world: u32,
@@ -2822,7 +2821,6 @@ unsafe extern "C" fn entities_near(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn entities_in_box(
     raw: *mut abi::Context,
     world: u32,
@@ -3279,7 +3277,6 @@ unsafe extern "C" fn entity_nbt_merge(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn entity_effect_add(
     raw: *mut abi::Context,
     world: u32,

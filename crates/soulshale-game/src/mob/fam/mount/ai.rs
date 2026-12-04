@@ -4,6 +4,12 @@
 //! the breeze's `Shoot`, `LongJump`, `ShootWhenStuck`, `Slide`) and sensor
 //! (`BreezeAttackEntitySensor`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -1156,14 +1162,12 @@ fn charge_tick(t: &mut Tick<'_, '_>, velocity: Vec3, b: &mut Behavior, now: i64)
     }
     let damage = t.mob_ref().attrs.attack_damage;
     let source = crate::mob::combat::entity_source(t.ents, t.env.types.mob_attack, me, me);
-    #[allow(clippy::cast_possible_truncation)]
     if crate::mob::combat::hurt(t.level, t.ents, t.env, t.cx, victim, source, damage as f32) {
         crate::mob::attack::post_attack_effects(t.level, t.ents, t.env, t.cx, victim, &source);
     }
     // `dealKnockBack`: the speed effects change the push.
     let effects = &t.mob_ref().effects;
     let level = |e| effects.amplifier(e).map_or(0, |a| a + 1);
-    #[allow(clippy::cast_precision_loss)]
     let boost = 0.25
         * (level(crate::effect::MobEffect::SPEED) - level(crate::effect::MobEffect::SLOWNESS))
             as f32;
@@ -1172,7 +1176,6 @@ fn charge_tick(t: &mut Tick<'_, '_>, velocity: Vec3, b: &mut Behavior, now: i64)
     } else {
         0.6
     };
-    #[allow(clippy::cast_possible_truncation)]
     let factor = (speed * t.mob_ref().attrs.movement_speed as f32).clamp(0.2, 2.0) + boost;
     let power = f64::from(factor * 2.0);
     let v = t.velocity();
@@ -1195,9 +1198,7 @@ fn look_at_eyes(t: &mut Tick<'_, '_>, at: Vec3) {
     let eye = Vec3::new(p.x, t.eye_y(), p.z);
     let d = at - eye;
     let h = (d.x * d.x + d.z * d.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let x_rot = soulshale_base::math::wrap_degrees_f(-(crate::mob::atan2_deg(d.y, h) as f32));
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot = soulshale_base::math::wrap_degrees_f(crate::mob::atan2_deg(d.z, d.x) as f32 - 90.0);
     let mut e = t.core_mut();
     let mut rot = e.as_ref().rot();
@@ -1234,7 +1235,6 @@ fn breeze_shoot_tick(t: &mut Tick<'_, '_>) {
         tp.y + target_h * if riding { 0.8 } else { 0.3 } - firing,
         tp.z - p.z,
     );
-    #[allow(clippy::cast_precision_loss)]
     let uncertainty = (5 - t.env.difficulty as i32 * 4) as f32;
     let mut own = crate::mob::missile::new_projectile_random();
     let velocity = super::wind::movement_to_shoot(&mut own, dir, 0.7, uncertainty);
@@ -1292,7 +1292,6 @@ fn breeze_slide_start(t: &mut Tick<'_, '_>) {
 fn point_behind(t: &mut Tick<'_, '_>, enemy: EntityId, ep: Vec3) -> Vec3 {
     let head = t.ents.store.get(enemy).map_or(0.0, |e| e.rot().y_head_rot);
     let r = &mut t.mob().random;
-    #[allow(clippy::cast_possible_truncation)]
     let angle = head + 180.0 + r.next_gaussian() as f32 * 90.0 / 2.0;
     let dist = 4.0 + r.next_float() * (8.0 - 4.0);
     let dir = b::direction_from_rotation(0.0, angle) * f64::from(dist);
@@ -1434,7 +1433,6 @@ fn optimal_jump(t: &mut Tick<'_, '_>, target: Vec3) -> Option<Vec3> {
         let j = usize::try_from(r.next_int_bounded(i32::try_from(i).unwrap_or(1))).unwrap_or(0);
         angles.swap(i - 1, j);
     }
-    #[allow(clippy::cast_possible_truncation)]
     let max_velocity = 0.058_333_334_f32 * t.mob_ref().attrs.follow_range as f32;
     let gravity = t.mob_ref().attrs.gravity;
     let mob = t.pos();
@@ -1466,7 +1464,6 @@ pub fn jump_vector_for_angle(
     let plane = Vec3::new(target.x - mob.x, 0.0, target.z - mob.z).normalize() * 0.5;
     let target = target - plane;
     let d = target - mob;
-    #[allow(clippy::cast_precision_loss)]
     let ang = angle as f32 * std::f32::consts::PI / 180.0;
     let xz = d.z.atan2(d.x);
     let r2 = d.x * d.x + d.z * d.z;

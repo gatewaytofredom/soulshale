@@ -1,6 +1,14 @@
 //! What the worlds need at startup: the block facts, each dimension's [`WorldInfo`], the
 //! compute pool as the chunk runtime's executor, and chunk packets for the players.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -590,9 +598,7 @@ impl DebugGenerator {
     /// `DebugLevelSource.GRID_WIDTH` and `GRID_HEIGHT`.
     fn grid() -> (i32, i32) {
         let count = soulshale_data::block::STATE_COUNT;
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let width = (count as f32).sqrt().ceil() as i32;
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         let height = (count as f32 / width as f32).ceil() as i32;
         (width, height)
     }
@@ -721,10 +727,10 @@ impl Executor for ComputeExecutor {
 }
 
 /// Chunk packets for the players' chunk sending, encoded once per chunk and shared by every
-/// player that receives it. Entries are dropped when a chunk's blocks or light change or it
-/// unloads. Once a writer built an entry's compressed frame, the entry keeps only that
-/// ([`SharedPacket::compacted`]): at the next request for it, or at the latest at the next
-/// sweep ([`COMPACT_INTERVAL`]). An entry a further player asks for is compressed again at
+/// player that receives it. Entries are dropped when a chunk's blocks or light change, and at
+/// the next sweep ([`COMPACT_INTERVAL`]) once it unloaded. Once a writer built an entry's
+/// compressed frame, the entry keeps only that ([`SharedPacket::compacted`]): at the next
+/// request for it, or at the latest at the next sweep. An entry a further player asks for is compressed again at
 /// `performance.chunks.packet-recompression` by a background job and replaced by the smaller
 /// copy if the chunk did not change meanwhile ([`ChunkPackets::recompress`]): the writers keep
 /// their fast level, the players that load the chunk later get fewer bytes.
@@ -743,6 +749,9 @@ pub(crate) struct ChunkPackets {
     anti_xray: Option<crate::anti_xray::AntiXray>,
     /// Block changes of the tick, for Anti-Xray.
     changes: Vec<soulshale_base::BlockPos>,
+    /// The [`Chunks::light_stamp`] of cached packets encoded while their chunk had a light
+    /// change not broadcast yet.
+    stamps: RefCell<FxHashMap<ChunkPos, u64>>,
 }
 
 impl ChunkPackets {
@@ -750,6 +759,7 @@ impl ChunkPackets {
     pub(crate) fn release_memory(&mut self) {
         *self.cache.get_mut() = FxHashMap::default();
         *self.reused.get_mut() = FxHashSet::default();
+        *self.stamps.get_mut() = FxHashMap::default();
         self.recompressing = None;
         self.changes.shrink_to_fit();
     }
@@ -855,6 +865,8 @@ impl ChunkPackets {
         for (pos, _) in light {
             cache.remove(pos);
         }
+        // Every stamp belonged to a change taken now: its packet left the cache above.
+        self.stamps.get_mut().clear();
         let blocks = &mut self.changes;
         blocks.clear();
         chunks.take_block_changes(blocks);
@@ -888,10 +900,19 @@ impl ChunkPackets {
         }
         if self.until_compact == 0 {
             self.until_compact = COMPACT_INTERVAL;
-            for packet in cache.values_mut() {
+            // Packets of unloaded chunks go too: after a fast flight thousands of them stayed
+            // until the next cache overflow (#508).
+            cache.retain(|pos, packet| {
+                if !chunks.is_loaded_full(*pos) {
+                    return false;
+                }
                 if let Some(compacted) = packet.compacted() {
                     *packet = Arc::new(compacted);
                 }
+                true
+            });
+            if cache.capacity() > 4 * cache.len().max(256) {
+                cache.shrink_to_fit();
             }
         }
         self.until_compact -= 1;
@@ -912,6 +933,7 @@ impl ChunkPackets {
             chunks,
             block_entities,
             cache: &self.cache,
+            stamps: &self.stamps,
             reused: (self.recompress_level > 0).then_some(&self.reused),
             anti_xray: self.anti_xray.as_ref(),
         }
@@ -935,6 +957,7 @@ pub(crate) struct WorldChunkSource<'a> {
     chunks: &'a Chunks,
     block_entities: &'a soulshale_game::level::BlockEntities,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
+    stamps: &'a RefCell<FxHashMap<ChunkPos, u64>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
     anti_xray: Option<&'a crate::anti_xray::AntiXray>,
@@ -942,10 +965,17 @@ pub(crate) struct WorldChunkSource<'a> {
 
 impl ChunkSource for WorldChunkSource<'_> {
     fn is_ready(&self, pos: ChunkPos) -> bool {
-        self.chunks.is_loaded_full(pos)
+        self.chunks.is_ready_to_send(pos)
+    }
+
+    fn light_stamp(&self, pos: ChunkPos) -> u64 {
+        self.stamps.borrow().get(&pos).copied().unwrap_or(0)
     }
 
     fn chunk_packet(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {
+        if !self.chunks.is_ready_to_send(pos) {
+            return None;
+        }
         if let Some(packet) = self.cache.borrow_mut().get_mut(&pos) {
             if let Some(compacted) = packet.compacted() {
                 *packet = Arc::new(compacted);
@@ -1042,6 +1072,10 @@ impl ChunkSource for WorldChunkSource<'_> {
         );
         let packet = Arc::new(SharedPacket::new(body));
         self.cache.borrow_mut().insert(pos, Arc::clone(&packet));
+        let stamp = self.chunks.light_stamp(pos);
+        if stamp != 0 {
+            self.stamps.borrow_mut().insert(pos, stamp);
+        }
         Some(packet)
     }
 }
@@ -1074,7 +1108,6 @@ fn cloud_height(
         Some(_) => 0,
         None => u32::from(without_data),
     };
-    #[allow(clippy::cast_possible_truncation)]
     let height = height
         .and_then(serde_json::Value::as_f64)
         .map_or(192.33, |h| h as f32);
@@ -1327,7 +1360,6 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::s
         let mut b = BiomeSpawns {
             name: entry.id.as_str().into(),
             tags: biome_tags.get(index).cloned().unwrap_or_default(),
-            #[allow(clippy::cast_possible_truncation)]
             temperature: json
                 .get("temperature")
                 .and_then(serde_json::Value::as_f64)
@@ -1357,7 +1389,6 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::s
         )
         .and_then(serde_json::Value::as_f64)
         {
-            #[allow(clippy::cast_possible_truncation)]
             {
                 b.creature_probability = p as f32;
             }

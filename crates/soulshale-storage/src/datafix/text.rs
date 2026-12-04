@@ -1,6 +1,11 @@
 //! Text components: JSON strings until 1.21.5, NBT since (`UnflattenTextComponentFix`), and the
 //! fixes of their NBT form.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::fmt::Write as _;
 
 use soulshale_nbt::{Compound, Tag};
@@ -147,7 +152,6 @@ fn from_json(value: &serde_json::Value) -> Option<Tag> {
                 }
                 None => {
                     let d = n.as_f64().unwrap_or(0.0);
-                    #[allow(clippy::cast_possible_truncation)]
                     let f = d as f32;
                     if f64::from(f) == d {
                         Tag::Float(f)

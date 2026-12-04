@@ -86,19 +86,42 @@ impl Entry {
         out.push(self.meta.flags);
     }
 
-    fn read(bytes: &[u8]) -> Entry {
-        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
-        let mut offset = [0u8; 8];
-        offset[..6].copy_from_slice(&bytes[..6]);
+    fn read(bytes: &[u8; ENTRY]) -> Entry {
+        let &[
+            o0,
+            o1,
+            o2,
+            o3,
+            o4,
+            o5,
+            l0,
+            l1,
+            l2,
+            l3,
+            r0,
+            r1,
+            r2,
+            r3,
+            d0,
+            d1,
+            d2,
+            d3,
+            c0,
+            c1,
+            c2,
+            c3,
+            status,
+            flags,
+        ] = bytes;
         Entry {
-            offset: u64::from_le_bytes(offset),
-            len: u32_at(6),
+            offset: u64::from_le_bytes([o0, o1, o2, o3, o4, o5, 0, 0]),
+            len: u32::from_le_bytes([l0, l1, l2, l3]),
             meta: RecordMeta {
-                raw_len: u32_at(10),
-                data_version: u32_at(14),
-                checksum: u32_at(18),
-                status: bytes[22],
-                flags: bytes[23],
+                raw_len: u32::from_le_bytes([r0, r1, r2, r3]),
+                data_version: u32::from_le_bytes([d0, d1, d2, d3]),
+                checksum: u32::from_le_bytes([c0, c1, c2, c3]),
+                status,
+                flags,
             },
         }
     }
@@ -115,7 +138,7 @@ fn parse_index(bytes: &[u8]) -> Option<(u64, Vec<Entry>)> {
         .as_chunks::<ENTRY>()
         .0
         .iter()
-        .map(|e| Entry::read(e))
+        .map(Entry::read)
         .collect();
     Some((generation, entries))
 }
@@ -206,7 +229,7 @@ impl VwrFile {
                 region.name
             )));
         }
-        let version = u32::from_le_bytes(head[4..8].try_into().unwrap());
+        let version = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
         if version != FORMAT_VERSION {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
@@ -217,15 +240,18 @@ impl VwrFile {
             let at = index_offset(copy) as usize;
             parse_index(&head[at..at + INDEX_BYTES])
         });
-        let newest = (0..2)
-            .filter_map(|copy| copies[copy].as_ref().map(|(g, _)| (*g, copy)))
-            .max();
-        let Some((generation, active)) = newest else {
-            // Both copies damaged: keep the file untouched for recovery.
-            return Err(invalid(format!("{}: no valid index", region.name)));
-        };
+        // The newest valid copy; on equal generations the second one, like before.
         let [a, b] = copies;
-        region.entries = if active == 0 { a } else { b }.expect("valid copy").1;
+        let (active, (generation, entries)) = match (a, b) {
+            (Some(a), Some(b)) if a.0 > b.0 => (0, a),
+            (_, Some(b)) => (1, b),
+            (Some(a), None) => (0, a),
+            (None, None) => {
+                // Both copies damaged: keep the file untouched for recovery.
+                return Err(invalid(format!("{}: no valid index", region.name)));
+            }
+        };
+        region.entries = entries;
         region.generation = generation;
         region.active = active;
         region.rebuild_free(length)?;

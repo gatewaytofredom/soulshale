@@ -4,12 +4,17 @@
 //! it sticks in plus one, `ints[2]` bit 0 dealt damage, bit 1 returning (no physics), the
 //! bits above the ticks in the ground of `inGroundTime`, `ints[3]` the loyalty level.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::clientbound::SoundSource;
-use soulshale_world::entity::{EntityId, Rotation};
+use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
 
 use crate::item::ItemStack;
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
@@ -95,6 +100,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     let mut velocity = e.velocity();
     let mut rot = e.rot();
     let aabb = e.aabb();
+    let no_gravity = e.flags().contains(EntityFlags::NO_GRAVITY);
     if in_ground_time(&d) > 4 {
         d.ints[2] |= DEALT;
     }
@@ -192,14 +198,12 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     } else {
         set_in_ground_time(&mut d, 0);
         // A returning trident comes back handle first.
-        #[allow(clippy::cast_possible_truncation)]
         let y_rot = if no_physics {
             atan2_deg(-velocity.x, -velocity.z)
         } else {
             atan2_deg(velocity.x, velocity.z)
         } as f32;
         let hd = (velocity.x * velocity.x + velocity.z * velocity.z).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         let x_rot = atan2_deg(velocity.y, hd) as f32;
         rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
         rot.y_rot = lerp_rotation(rot.y_rot, y_rot);
@@ -290,8 +294,9 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         }
         // `applyInertia`: tridents keep their speed in water (0.99) like in the air.
         velocity = velocity * f64::from(0.99_f32);
-        if !no_physics && !d.in_ground {
-            // `applyGravity`: `movement.add(0, -gravity, 0)` (turns -0.0 into 0.0).
+        if !no_physics && !d.in_ground && !no_gravity {
+            // `applyGravity`: `movement.add(0, -gravity, 0)` (turns -0.0 into 0.0); nothing
+            // without gravity (`NoGravity`).
             velocity = velocity + Vec3::new(0.0, -0.05, 0.0);
         }
     }
@@ -512,7 +517,7 @@ pub fn save(d: &MissileData, out: &mut Compound) {
     }
     out.insert("shake", i8::try_from(d.shake).unwrap_or(0));
     out.insert("pickup", i8::try_from(d.pickup).unwrap_or(0));
-    out.insert("damage", 2.0_f64);
+    out.insert("damage", d.base_damage);
     out.insert("crit", false);
     out.insert("PierceLevel", 0_i8);
     out.insert(
@@ -550,6 +555,7 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
     if boolean("DealtDamage") {
         d.ints[2] |= DEALT;
     }
+    d.base_damage = crate::mob::entity_nbt::get_double(tag, "damage").unwrap_or(2.0);
     d.pickup = crate::mob::entity_nbt::get_int(tag, "pickup")
         .map_or(0, |v| u8::try_from(v).unwrap_or(0).min(2));
     if d.item.is_empty()

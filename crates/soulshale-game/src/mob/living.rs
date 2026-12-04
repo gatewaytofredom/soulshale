@@ -2,6 +2,12 @@
 //! `LivingEntity.baseTick`, `Mob.baseTick`, `LivingEntity.aiStep` with `Mob.serverAiStep`,
 //! `travel` and `Entity.move`, then the body rotation.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::floor;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -100,7 +106,6 @@ pub fn tick(t: &mut Tick<'_, '_>) {
     // `refreshDirtyAttributes`: a lowered max health caps the health.
     {
         let m = t.mob();
-        #[allow(clippy::cast_possible_truncation)]
         let max = m.attrs.max_health as f32;
         if m.health > max {
             m.health = max;
@@ -401,7 +406,6 @@ pub fn water_splash_draws(
     modifier: f32,
 ) -> (f32, f32) {
     let point_two = f64::from(0.2_f32);
-    #[allow(clippy::cast_possible_truncation)]
     let volume = ((v.x * v.x * point_two + v.y * v.y + v.z * v.z * point_two).sqrt() as f32
         * modifier)
         .min(1.0);
@@ -634,7 +638,6 @@ pub fn fluid_flow(
             distance = own - height;
         }
         if distance != 0.0 {
-            #[allow(clippy::cast_precision_loss)]
             {
                 fx += f64::from(dx as f32 * distance);
                 fz += f64::from(dz as f32 * distance);
@@ -1037,7 +1040,6 @@ fn jump_from_ground(t: &mut Tick<'_, '_>) {
     } else {
         1.0
     };
-    #[allow(clippy::cast_possible_truncation)]
     let mut power = t.mob_ref().attrs.jump_strength as f32 * multiplier * block_jump_factor(t)
         + t.mob_ref().effects.jump_boost_power();
     if power <= 1.0e-5 {
@@ -1081,7 +1083,6 @@ fn block_speed_factor(t: &Tick<'_, '_>) -> f32 {
     // `getAttributeValue(MOVEMENT_EFFICIENCY)` with the equipment's (and enchantments')
     // modifiers.
     let m = t.mob_ref();
-    #[allow(clippy::cast_possible_truncation)]
     let efficiency = super::equipment::attribute(
         m,
         "minecraft:movement_efficiency",
@@ -1319,7 +1320,6 @@ pub fn gravity(t: &Tick<'_, '_>) -> f64 {
 
 fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
     let below = pos_below_affecting_movement(t);
-    #[allow(clippy::cast_possible_truncation)]
     let friction_modifier = t.mob_ref().attrs.friction_modifier as f32;
     let block_friction = if t.on_ground() {
         modified_friction(
@@ -1390,7 +1390,6 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
     } else {
         y = 0.0;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let drag_modifier = t.mob_ref().attrs.air_drag_modifier as f32;
     let air_drag = modified_friction(0.91, drag_modifier);
     let friction = block_friction * air_drag;
@@ -1430,7 +1429,6 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         let mut speed = 0.02_f32;
         // Depth Strider on the boots (`getAttributeValue(WATER_MOVEMENT_EFFICIENCY)`).
         let m = t.mob_ref();
-        #[allow(clippy::cast_possible_truncation)]
         let mut walker = super::equipment::attribute(
             m,
             "minecraft:water_movement_efficiency",
@@ -1556,7 +1554,6 @@ pub fn move_by_piston(t: &mut Tick<'_, '_>, delta: Vec3) {
 /// The part of `Entity.move` after the mover's own adjustments: collide, move, the collision
 /// flags, fall damage, restitution, step effects and the block speed factor.
 fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
-    #[allow(clippy::cast_possible_truncation)]
     let step = if super::fam::undead::cubes::steps_up(t.mob_ref()) {
         t.mob_ref().attrs.step_height as f32
     } else {
@@ -1695,7 +1692,6 @@ fn restitute_after_collisions(
         }
         let (compensation, drag) = if restitution > 0.0 {
             let portion = movement.y / current.y;
-            #[allow(clippy::cast_possible_truncation)]
             let drag_modifier = t.mob_ref().attrs.air_drag_modifier as f32;
             let air_drag = if omnidirectional_air_mover(t.mob_ref()) {
                 modified_friction(0.91, drag_modifier)
@@ -1804,7 +1800,6 @@ fn movement_emission(
     effect_pos: BlockPos,
     effect_state: BlockState,
 ) {
-    #[allow(clippy::cast_possible_truncation)]
     let (moved, horizontal) = (
         (movement.length() * f64::from(0.6_f32)) as f32,
         ((movement.x * movement.x + movement.z * movement.z).sqrt() * f64::from(0.6_f32)) as f32,
@@ -1862,7 +1857,6 @@ fn movement_emission(
     let m = t.mob();
     if produced || in_water {
         // `nextStep`: the next whole block; turtles, striders and wardens step more often.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let next = match m.kind {
             super::Kind::Turtle => m.move_dist + 0.15,
             super::Kind::Strider => m.move_dist + 0.6,
@@ -1889,7 +1883,6 @@ fn walking_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
     {
         // `playAmethystStepSound`.
         let m = t.mob();
-        #[allow(clippy::cast_possible_truncation)]
         let decay = 0.997_f64.powi(m.tick_count - m.last_crystal_tick) as f32;
         m.crystal_intensity = (m.crystal_intensity * decay + 0.07).min(1.0);
         let pitch = 0.5 + m.crystal_intensity * m.random.next_float() * 1.2;
@@ -2156,7 +2149,6 @@ fn water_swim_sound(t: &mut Tick<'_, '_>) {
     use super::Kind;
     let v = t.velocity();
     let point_two = f64::from(0.2_f32);
-    #[allow(clippy::cast_possible_truncation)]
     let speed =
         ((v.x * v.x * point_two + v.y * v.y + v.z * v.z * point_two).sqrt() as f32 * 0.35).min(1.0);
     let kind = t.mob_ref().kind;
@@ -2216,7 +2208,6 @@ fn check_fall_damage(
     }
     if !t.mob_ref().fluids.in_water() && ya < 0.0 {
         // `fallDistance -= (float) ya`.
-        #[allow(clippy::cast_possible_truncation)]
         let ya = f64::from(ya as f32);
         t.mob().fall_distance -= ya;
     }
@@ -2310,7 +2301,6 @@ fn fall_particles(t: &mut Tick<'_, '_>, distance: f64, on_state: BlockState, on_
         z = f64::from(on_pos.z) + 0.5 + z_diff / max * 0.5;
     }
     let scale = (f64::from(0.2_f32) + f64::from(power) / 15.0).min(2.5);
-    #[allow(clippy::cast_possible_truncation)]
     let count = (150.0 * scale) as i32;
     let mut particle = crate::level::particles::simple("minecraft:block");
     soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
@@ -2348,7 +2338,6 @@ fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bo
         kinds::play_sound(t, sound, 1.0, 1.0);
         play_block_fall_sound(t);
         let source = DamageSource::of(t.env.types.fall);
-        #[allow(clippy::cast_precision_loss)]
         let hurt = hurt_self(t, source, damage as f32);
         if horse && t.exists() {
             propagate_fall(t, distance, multiplier);
@@ -2766,7 +2755,6 @@ fn tick_freezing(t: &mut Tick<'_, '_>) {
         .remove(Attribute::MOVEMENT_SPEED, POWDER_SNOW_SPEED);
     let frozen = t.mob_ref().ticks_frozen;
     if frozen > 0 && !t.level.block(on_pos(t, f64::from(0.2_f32))).is_air() {
-        #[allow(clippy::cast_precision_loss)]
         let percent = frozen.min(TICKS_TO_FREEZE) as f32 / TICKS_TO_FREEZE as f32;
         t.mob().effects.modifiers.set(
             Attribute::MOVEMENT_SPEED,
@@ -3359,7 +3347,6 @@ pub fn max_fall_distance(t: &Tick<'_, '_>) -> i32 {
     if m.kind == super::Kind::Creeper {
         return floor(f64::from(m.health - 1.0 + 3.0));
     }
-    #[allow(clippy::cast_possible_truncation)]
     let mut sacrifice = (m.health - m.max_health() * 0.33) as i32;
     sacrifice -= (3 - t.env.difficulty as i32) * 4;
     if sacrifice < 0 {

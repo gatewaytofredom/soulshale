@@ -138,7 +138,7 @@ pub fn sound_event(name: &str) -> SoundEvent {
 
 /// `Level.playSound(except, x, y, z, sound, source, volume, pitch)`: heard within 16 blocks, or
 /// `16 * volume` for louder sounds.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn play_sound(
     out: &mut Vec<Effect>,
     except: Option<EntityId>,
@@ -164,7 +164,7 @@ pub fn play_sound(
 /// `Level.playSound(except, sourceEntity, sound, source, volume, pitch)`: a sound that follows
 /// the entity on the client (`ClientboundSoundEntityPacket`), heard around the entity's position
 /// like [`play_sound`].
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn play_entity_sound(
     out: &mut Vec<Effect>,
     ents: &crate::entities::Entities,
@@ -195,7 +195,7 @@ pub fn play_entity_sound(
 }
 
 /// [`play_sound`] of a sound event id.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn play_sound_event(
     out: &mut Vec<Effect>,
     except: Option<EntityId>,

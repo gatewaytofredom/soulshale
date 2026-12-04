@@ -614,7 +614,7 @@ impl StrongholdPiece {
 
     /// `generateBox(level, chunkBB, x0, y0, z0, x1, y1, z1, skipAir, random,
     /// SMOOTH_STONE_SELECTOR)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn stone_box(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -645,7 +645,7 @@ impl StrongholdPiece {
     }
 
     /// `generateBox` with one block for edge and fill.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn fill(
         &self,
         level: &mut WorldGenRegion<'_>,

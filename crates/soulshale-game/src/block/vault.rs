@@ -3,6 +3,11 @@
 //! item (trial key, ominous trial key), the players already rewarded and the ejection of the
 //! reward loot.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -295,7 +300,6 @@ impl Vault {
     }
 
     /// `ejectionProgress`.
-    #[allow(clippy::cast_precision_loss)]
     fn ejection_progress(&self) -> f32 {
         if self.total_ejections_needed == 1 {
             return 1.0;

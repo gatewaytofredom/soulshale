@@ -1,6 +1,11 @@
 //! Frogs and tadpoles (`Frog`, `FrogAi`, `ShootTongue`, `Croak`, `TryLaySpawnOnFluidNearLand`,
 //! `TryFindLandNearLiquid`, `FrogAttackablesSensor`, `Tadpole`, `TadpoleAi`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -348,7 +353,6 @@ pub fn can_eat(t: &Tick<'_, '_>, id: EntityId) -> bool {
 
 /// The size of a cube mob (its width / 0.52).
 fn slime_size(m: &MobData) -> i32 {
-    #[allow(clippy::cast_possible_truncation)]
     let size = (f64::from(crate::mob::kinds::mob_dimensions(m).width) / 0.52).round() as i32;
     size.max(1)
 }

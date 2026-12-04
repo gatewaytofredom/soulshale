@@ -191,11 +191,12 @@ impl Items<'_> {
     /// `ByteBufCodecs.holderSet` of items (an `Ingredient`): a tag name or a direct list.
     pub(crate) fn item_set(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
         let n = r.varint()?;
-        let Some(n) = n.checked_sub(1) else {
+        // 0 is a tag name, n + 1 a list of n ids.
+        if n == 0 {
             write_varint(out, 0);
             return io::string(r, out);
-        };
-        let n = usize::try_from(n).map_err(|_| Error::NegativeLength)?;
+        }
+        let n = usize::try_from(n.saturating_sub(1)).map_err(|_| Error::NegativeLength)?;
         if n > MAX_LIST || n > r.remaining() {
             return Err(Error::Invalid("item set"));
         }

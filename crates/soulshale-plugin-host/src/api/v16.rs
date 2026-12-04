@@ -215,7 +215,6 @@ pub(crate) unsafe extern "C" fn entity_attribute_set_base(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) unsafe extern "C" fn entity_attribute_modifier(
     raw: *mut abi::Context,
     world: u32,
@@ -518,7 +517,6 @@ pub(crate) unsafe extern "C" fn explode(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) unsafe extern "C" fn raytrace(
     raw: *mut abi::Context,
     world: u32,

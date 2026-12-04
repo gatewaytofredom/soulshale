@@ -113,6 +113,11 @@ impl SharedTerrain {
     /// # Panics
     /// If the build that worked before fails now (the data pack files changed below the
     /// running server).
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "documented: only a rebuildable generator is released, and it is rebuilt from the data that built it at startup"
+    )]
     pub fn get(&self) -> Arc<TerrainGenerator> {
         let mut current = self
             .0
@@ -422,6 +427,10 @@ fn structure_data(registry: &StructureRegistry, proto: &ProtoChunk) -> Compound 
 /// The biomes of the 3×3 chunks around `target`, which the runtime provides at
 /// [`ChunkStatus::Biomes`] or later.
 fn neighbour_biomes(target: &slots::ProtoChunk, neighbours: &Neighbours<'_>) -> NeighbourBiomes {
+    #[allow(
+        clippy::panic,
+        reason = "the scheduler runs the terrain stage only once the neighbours have biomes"
+    )]
     let chunks = std::array::from_fn(|i| {
         let (dx, dz) = (i as i32 % 3 - 1, i as i32 / 3 - 1);
         let chunk: &Chunk = if (dx, dz) == (0, 0) {
@@ -783,6 +792,10 @@ impl VanillaChunkGenerator {
         let positions: [ChunkPos; 9] = std::array::from_fn(|i| {
             ChunkPos::new(center.x + i as i32 % 3 - 1, center.z + i as i32 / 3 - 1)
         });
+        #[allow(
+            clippy::panic,
+            reason = "the scheduler runs the features stage only once the neighbours are there"
+        )]
         let mut area: [ProtoChunk; 9] =
             std::array::from_fn(|i| {
                 if i == 4 {

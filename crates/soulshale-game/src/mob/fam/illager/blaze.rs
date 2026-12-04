@@ -1,5 +1,10 @@
 //! Blazes: hovering towards their target, volleys of small fireballs.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_world::entity::Rotation;
@@ -52,7 +57,6 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     s.next_height_offset_change_tick -= 1;
     if s.next_height_offset_change_tick <= 0 {
         s.next_height_offset_change_tick = 100;
-        #[allow(clippy::cast_possible_truncation)]
         let offset = t.mob().random.triangle(0.5, 6.891) as f32;
         st_mut(t.mob()).allowed_height_offset = offset;
     }

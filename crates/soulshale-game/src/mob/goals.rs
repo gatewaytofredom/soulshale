@@ -4,6 +4,11 @@
 //! access to the world and writes it back, so goals can hurt other entities without aliasing
 //! the mob's own data.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -2232,7 +2237,6 @@ fn bow_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
 
 /// `BowItem.getPowerForTime`.
 pub fn bow_power(ticks: i32) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
     let mut pow = ticks as f32 / 20.0;
     pow = (pow * pow + pow * 2.0) / 3.0;
     pow.min(1.0)

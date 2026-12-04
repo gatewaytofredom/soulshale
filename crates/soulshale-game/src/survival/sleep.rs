@@ -8,6 +8,12 @@
 //! ([`run_block_uses`]): the block side ([`crate::block::bed`]) queues them because the
 //! player's data is not in the level while its packets are handled.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -39,7 +45,6 @@ pub struct SleepStatus {
 impl SleepStatus {
     /// `sleepersNeeded`: at least one, else the share of the active players.
     pub fn sleepers_needed(&self, percentage: i32) -> i32 {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let needed = (self.active as f32 * percentage as f32 / 100.0).ceil() as i32;
         needed.max(1)
     }
@@ -509,7 +514,6 @@ pub fn stop_sleep_in_bed(
             f64::from(bed_pos.z) + 0.5 - stand.z,
         )
         .normalize();
-        #[allow(clippy::cast_possible_truncation)]
         let yaw = soulshale_base::math::wrap_degrees_f(
             (crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32,
         );

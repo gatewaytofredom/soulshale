@@ -126,7 +126,11 @@ impl Decode for ChunksBiomes {
             if len > MAX_BUFFER {
                 return Err(Error::Invalid("biome buffer"));
             }
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::as_conversions,
+                reason = "the packed long holds two ints: the halves are taken apart"
+            )]
             chunks.push(ChunkBiomeData {
                 x: packed as i32,
                 z: (packed >> 32) as i32,

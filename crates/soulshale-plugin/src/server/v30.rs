@@ -1,6 +1,11 @@
 //! Functions added with ABI 1.30: the item use of living entities (`startUsingItem`,
 //! `stopUsingItem`, `releaseUsingItem`, `completeUsingItem`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_abi::{self as abi, entity_prop};
 
 use super::Ctx;
@@ -31,7 +36,6 @@ impl Ctx<'_> {
     /// ABI 1.30.
     pub fn item_use_remaining(&mut self, world: World, entity: Uuid) -> Result<i32, Error> {
         let ticks = self.entity_prop(world, entity, entity_prop::ITEM_USE_REMAINING)?;
-        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
         Ok(ticks as i32)
     }
 

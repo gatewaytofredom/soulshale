@@ -397,12 +397,12 @@ impl Raid {
     /// `findRandomSpawnPos(level, maxTries)`.
     fn find_random_spawn_pos(&mut self, level: &Level, max_tries: i32) -> Option<BlockPos> {
         let seconds = self.raid_cooldown_ticks / 20;
-        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
         let how_far = 0.22_f32 * seconds as f32 - 0.24;
         let start_angle = self.random.next_float() * std::f32::consts::TAU;
         let far_floor = soulshale_base::math::floor(f64::from(how_far));
         for i in 0..max_tries {
-            #[allow(clippy::cast_precision_loss)]
+            #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
             let angle = start_angle + std::f32::consts::PI * i as f32 / 8.0;
             let cos = soulshale_base::math::cos(f64::from(angle));
             let sin = soulshale_base::math::sin(f64::from(angle));
@@ -595,6 +595,15 @@ impl Default for Raids {
 }
 
 impl Raids {
+    /// `Raids.tick` without raids to tick: only the counter (saved as `tick`) moves, marking
+    /// the data for saving every 200 ticks.
+    pub fn tick_counter(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+        if self.tick % 200 == 0 {
+            self.dirty = true;
+        }
+    }
+
     /// `getNearbyRaid(pos, maxDistSqr)`: the closest active raid.
     pub fn nearby_raid(&self, pos: BlockPos, max_dist_sqr: i32) -> Option<(i32, &Raid)> {
         let mut best: Option<(i32, &Raid)> = None;
@@ -644,7 +653,7 @@ impl Raids {
     /// `Raids.tick` (the level's raids taken out of its entities while they tick).
     pub fn tick(level: &mut Level, cx: &mut RaidTick<'_>) {
         let mut raids = std::mem::take(&mut level.entities.raids);
-        raids.tick += 1;
+        raids.tick = raids.tick.wrapping_add(1);
         let mut i = 0;
         while i < raids.raids.len() {
             if !cx.raids_rule {
@@ -674,7 +683,7 @@ impl Raids {
     /// `pos` starts or grows a raid. `can_start` is `EnvironmentAttributes.CAN_START_RAID`
     /// there. Returns the raid id and whether the omen was absorbed before the first wave
     /// (`RAID_TRIGGER` and `RAID_OMEN` for the player).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn create_or_extend_raid(
         &mut self,
         ents: &Entities,
@@ -699,7 +708,7 @@ impl Raids {
         for r in &posses {
             total = total + Vec3::new(f64::from(r.pos.x), f64::from(r.pos.y), f64::from(r.pos.z));
         }
-        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
         let center = if posses.is_empty() {
             pos
         } else {
@@ -766,7 +775,7 @@ fn int(tag: &Compound, key: &str) -> Option<i32> {
 }
 
 fn uuid_ints(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     Tag::IntArray(vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,
@@ -777,7 +786,7 @@ fn uuid_ints(uuid: u128) -> Tag {
 
 fn uuid_of(tag: &Tag) -> Option<u128> {
     match tag {
-        #[allow(clippy::cast_sign_loss)]
+        #[allow(clippy::cast_sign_loss, reason = "Java's primitive cast")]
         Tag::IntArray(v) if v.len() == 4 => Some(
             (u128::from(v[0] as u32) << 96)
                 | (u128::from(v[1] as u32) << 64)
@@ -909,7 +918,7 @@ impl Raid {
                         self.update_players(level, valid, cx.out);
                     }
                     self.raid_cooldown_ticks -= 1;
-                    #[allow(clippy::cast_precision_loss)]
+                    #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
                     let progress =
                         ((300 - self.raid_cooldown_ticks) as f32 / 300.0).clamp(0.0, 1.0);
                     self.bar.set_progress(progress, cx.out);
@@ -1464,59 +1473,4 @@ pub fn update_omen_views(ents: &mut Entities) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn groups_by_difficulty_and_bonus_wave() {
-        assert_eq!(num_groups(Difficulty::Easy), 3);
-        assert_eq!(num_groups(Difficulty::Hard), 7);
-        let mut r = Raid::new(BlockPos::ZERO, Difficulty::Easy);
-        assert!(r.has_more_waves());
-        r.groups_spawned = 3;
-        assert!(!r.has_more_waves());
-        r.raid_omen_level = 2;
-        assert!(r.has_more_waves());
-        assert!(r.should_spawn_bonus_group());
-        r.groups_spawned = 4;
-        assert!(!r.has_more_waves());
-    }
-
-    #[test]
-    fn raid_omen_absorbs_up_to_five() {
-        let mut r = Raid::new(BlockPos::ZERO, Difficulty::Normal);
-        assert!(!r.absorb_raid_omen(None));
-        assert!(r.absorb_raid_omen(Some(3)));
-        assert_eq!(r.raid_omen_level, 4);
-        r.absorb_raid_omen(Some(3));
-        assert_eq!(r.raid_omen_level, 5);
-        assert!((r.enchant_odds() - 0.75).abs() < 1e-6);
-    }
-
-    #[test]
-    fn saved_data_round_trip() {
-        let mut raids = Raids::default();
-        let mut r = Raid::new(BlockPos::new(1, 64, -3), Difficulty::Hard);
-        r.status = RaidStatus::Victory;
-        r.heroes.push(0x1234_5678_9abc_def0_0fed_cba9_8765_4321);
-        r.total_health = 12.5;
-        raids.raids.push((2, r));
-        raids.next_id = 2;
-        let saved = raids.save();
-        let back = Raids::load(&saved);
-        assert_eq!(back.save(), saved);
-        assert_eq!(back.get(2).map(|r| r.num_groups), Some(7));
-    }
-
-    #[test]
-    fn nearby_raid_needs_active_within_range() {
-        let mut raids = Raids::default();
-        raids
-            .raids
-            .push((2, Raid::new(BlockPos::new(0, 64, 0), Difficulty::Normal)));
-        assert!(raids.raid_at(BlockPos::new(50, 64, 0)).is_some());
-        assert!(raids.raid_at(BlockPos::new(97, 64, 0)).is_none());
-        raids.raids[0].1.active = false;
-        assert!(!raids.is_raided(BlockPos::new(0, 64, 0)));
-    }
-}
+mod tests;

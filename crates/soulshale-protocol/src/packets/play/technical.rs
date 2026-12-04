@@ -449,7 +449,7 @@ pub mod serverbound {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod command_block_tests {
     use super::serverbound::*;
     use crate::codec::{Decode, Encode, Reader};
@@ -478,7 +478,7 @@ mod command_block_tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::indexing_slicing)]
+#[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod structure_tests {
     use super::serverbound::{JigsawGenerate, SetJigsawBlock, SetStructureBlock};
     use crate::codec::{Decode, Encode, Reader};
@@ -624,7 +624,6 @@ pub mod clientbound {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
 mod tests {
     use super::serverbound::*;
     use crate::codec::{Decode, Encode, Reader};

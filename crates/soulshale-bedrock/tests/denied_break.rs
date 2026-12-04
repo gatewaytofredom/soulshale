@@ -7,7 +7,8 @@
     clippy::expect_used,
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
-    clippy::cast_possible_truncation
+    clippy::cast_possible_truncation,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
 )]
 
 use std::time::Duration;

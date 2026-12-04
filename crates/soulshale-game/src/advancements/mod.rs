@@ -374,7 +374,7 @@ impl Advancements {
         set.list.shrink_to_fit();
         set.build_tree();
         set.reposition();
-        log::info!("Loaded {} advancements", set.tree_order.len());
+        log::debug!("Loaded {} advancements", set.tree_order.len());
         set
     }
 
@@ -534,8 +534,7 @@ mod layout {
         }
 
         fn n(&mut self, i: usize) -> &mut Node {
-            // Indices come from `nodes` itself.
-            #[allow(clippy::indexing_slicing)]
+            #[allow(clippy::indexing_slicing, reason = "indices come from `nodes` itself")]
             &mut self.nodes[i]
         }
 
@@ -748,7 +747,11 @@ mod layout {
         }
 
         /// `moveSubtree`.
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::as_conversions,
+            reason = "Java's primitive cast"
+        )]
         fn move_subtree(&mut self, left: usize, right: usize, shift: f32) {
             let subtrees = self
                 .n(right)
@@ -766,7 +769,11 @@ mod layout {
     }
 
     /// `TreeNodePosition.run` for a visible root: (advancement, x, y) of its visible nodes.
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::as_conversions,
+        reason = "Java's primitive cast"
+    )]
     pub(super) fn run(set: &Advancements, root: u32) -> Vec<(u32, f32, f32)> {
         let mut tree = Tree {
             set,
@@ -787,7 +794,6 @@ mod layout {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

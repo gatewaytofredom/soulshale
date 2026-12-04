@@ -2,6 +2,11 @@
 //! at a forced respawn position, or scattered around the world spawn (`PlayerSpawnFinder`), and
 //! where a new world's spawn is (`PlayerSpawnFinder.getSpawnPosInChunk`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -25,7 +30,6 @@ fn look_at_yaw(position: Vec3, block: BlockPos) -> f32 {
         f64::from(block.z) + 0.5 - position.z,
     )
     .normalize();
-    #[allow(clippy::cast_possible_truncation)]
     soulshale_base::math::wrap_degrees_f((crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32)
 }
 
@@ -239,7 +243,6 @@ pub fn find_spawn(
         return fixup_spawn_height(level, suggestion);
     }
     let mut radius = respawn_radius.max(0);
-    #[allow(clippy::cast_possible_truncation)]
     let to_border = soulshale_base::math::floor(
         level
             .border

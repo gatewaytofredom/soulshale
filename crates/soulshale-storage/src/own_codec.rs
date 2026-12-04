@@ -319,7 +319,7 @@ impl OwnCodec {
                 LIGHT_ABSENT => LightNibbles::Absent,
                 LIGHT_UNIFORM => LightNibbles::Uniform(r.u8()? & 15),
                 LIGHT_DATA => {
-                    let data: [u8; NIBBLE_BYTES] = r.take(NIBBLE_BYTES)?.try_into().unwrap();
+                    let data: [u8; NIBBLE_BYTES] = r.array()?;
                     LightNibbles::Data(Arc::new(data))
                 }
                 _ => return Err(invalid(pos, "unknown light layer")),
@@ -572,24 +572,32 @@ impl<'a> Reader<'a> {
         Ok(head)
     }
 
+    fn array<const N: usize>(&mut self) -> io::Result<[u8; N]> {
+        let Some((head, rest)) = self.bytes.split_first_chunk::<N>() else {
+            return Err(invalid(self.pos, "record ends early"));
+        };
+        self.bytes = rest;
+        Ok(*head)
+    }
+
     fn u8(&mut self) -> io::Result<u8> {
         Ok(self.take(1)?[0])
     }
 
     fn u16(&mut self) -> io::Result<u16> {
-        Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+        Ok(u16::from_le_bytes(self.array()?))
     }
 
     fn u32(&mut self) -> io::Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.array()?))
     }
 
     fn i32(&mut self) -> io::Result<i32> {
-        Ok(i32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(i32::from_le_bytes(self.array()?))
     }
 
     fn i64(&mut self) -> io::Result<i64> {
-        Ok(i64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(i64::from_le_bytes(self.array()?))
     }
 
     fn varint(&mut self) -> io::Result<u32> {

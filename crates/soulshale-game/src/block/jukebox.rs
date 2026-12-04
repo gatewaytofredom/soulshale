@@ -3,6 +3,12 @@
 //! jukebox emits `jukebox_play` every second (allays dance) and gives a redstone signal of 15;
 //! comparators read the song's comparator output.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -399,7 +405,6 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
             },
         );
         // `spawnMusicParticles`: a note above the jukebox in one of four colours.
-        #[allow(clippy::cast_precision_loss)]
         let color = level.random().next_int_bounded(4) as f32 / 24.0;
         let at = soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,

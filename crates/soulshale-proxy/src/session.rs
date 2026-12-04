@@ -5,6 +5,7 @@
 //! Only the few packets the proxy acts on are decoded; everything else is passed on as the
 //! frame decoder returned it, through reused buffers.
 
+use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +16,7 @@ use soulshale_protocol::frame::RawFrame;
 use soulshale_protocol::ids;
 use soulshale_protocol::packets::{configuration as cfg, play};
 use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
-use soulshale_protocol::types::{GameProfile, Identifier, RawBytes};
+use soulshale_protocol::types::{GameProfile, Identifier, RawBytes, Uuid};
 use soulshale_protocol::{Packet, State};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -47,11 +48,17 @@ const B_CFG_PACK_PUSH: i32 = ids::configuration::clientbound::RESOURCE_PACK_PUSH
 const B_CFG_PACK_POP: i32 = ids::configuration::clientbound::RESOURCE_PACK_POP;
 const B_PLAY_PACK_PUSH: i32 = ids::play::clientbound::RESOURCE_PACK_PUSH;
 const B_PLAY_PACK_POP: i32 = ids::play::clientbound::RESOURCE_PACK_POP;
+// Looked at for clients before 1.20.2 only.
+const B_PLAY_INFO_UPDATE: i32 = play::clientbound::PlayerInfoUpdate::ID;
+const B_PLAY_INFO_REMOVE: i32 = play::clientbound::PlayerInfoRemove::ID;
+const B_PLAY_BOSS: i32 = play::clientbound::BossEvent::ID;
 
 /// Resource packs of one server the proxy keeps track of.
 const MAX_PACKS: usize = 64;
 /// Bytes of channel registrations kept for later servers.
 const MAX_CHANNELS: usize = 16 * 1024;
+/// Player list entries and boss bars tracked for a client before 1.20.2.
+const MAX_TRACKED: usize = 1 << 16;
 
 /// Where the client is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +120,13 @@ struct Session {
     /// Packs of earlier servers, removed when the new server ends its configuration unless it
     /// pushed them again.
     old_packs: Vec<u128>,
+    /// The client is older than 1.20.2: a switch removes the old server's player list, boss
+    /// bars and titles itself (newer clients reset them when they reconfigure).
+    legacy_reset: bool,
+    /// Player list entries of the current server (only with `legacy_reset`).
+    tab: HashSet<Uuid>,
+    /// Boss bars of the current server (only with `legacy_reset`).
+    bossbars: HashSet<Uuid>,
     /// Copy of an intercepted packet.
     scratch: Vec<u8>,
     /// Last reason a server refused the player or was lost, for the final kick.
@@ -126,7 +140,7 @@ struct Session {
 }
 
 /// Runs the session to its end.
-#[allow(clippy::too_many_arguments)] // The parts of a finished login.
+#[allow(clippy::too_many_arguments, reason = "the parts of a finished login")]
 pub(crate) async fn run(
     shared: Arc<Shared>,
     client_rx: Rx,
@@ -151,9 +165,11 @@ pub(crate) async fn run(
         address,
         secret: config.secret.clone(),
         forwarding: config.forwarding,
+        token: config.bungeeguard_token.clone(),
         compression_level: config.compression_level,
-        // The threshold the client link really uses: virtual connections never compress.
-        link_threshold: config.trusted_link.then(|| {
+        // The threshold the client link really uses: virtual connections never compress. An
+        // older client needs every packet translated, so its frames cannot pass unchanged.
+        link_threshold: (config.trusted_link && client_tx.adapter.is_none()).then(|| {
             client_tx
                 .encoder
                 .threshold()
@@ -162,6 +178,10 @@ pub(crate) async fn run(
         }),
     });
     let now = Instant::now();
+    let legacy_reset = client_tx
+        .adapter
+        .as_ref()
+        .is_some_and(|a| !a.version().has_configuration());
     let mut session = Session {
         shared: Arc::clone(&shared),
         player,
@@ -179,6 +199,9 @@ pub(crate) async fn run(
         channels: Vec::new(),
         packs: Vec::new(),
         old_packs: Vec::new(),
+        legacy_reset,
+        tab: HashSet::new(),
+        bossbars: HashSet::new(),
         scratch: Vec::new(),
         last_error: Component::text("no server is configured"),
         last_client_read: now,
@@ -187,6 +210,9 @@ pub(crate) async fn run(
         orders,
     };
     let end = session.drive().await.err().unwrap_or(End::Closed);
+    if let End::Protocol(e) = &end {
+        log::debug!("{name}: protocol error in {:?}: {e}", session.phase);
+    }
     if let Some(p) = session.pending.take() {
         p.task.abort();
     }
@@ -223,8 +249,9 @@ fn after_id(body: &[u8]) -> &[u8] {
     }
 }
 
-/// Whether the proxy acts on a clientbound packet (all others pass unchanged).
-fn backend_intercepts(config: bool, id: i32) -> bool {
+/// Whether the proxy acts on a clientbound packet (all others pass unchanged); `legacy` for a
+/// client before 1.20.2.
+fn backend_intercepts(config: bool, legacy: bool, id: i32) -> bool {
     if config {
         matches!(
             id,
@@ -239,7 +266,7 @@ fn backend_intercepts(config: bool, id: i32) -> bool {
                 | B_PLAY_PACK_PUSH
                 | B_PLAY_PACK_POP
                 | B_PLAY_PAYLOAD
-        )
+        ) || (legacy && matches!(id, B_PLAY_INFO_UPDATE | B_PLAY_INFO_REMOVE | B_PLAY_BOSS))
     }
 }
 
@@ -468,7 +495,7 @@ impl Session {
                     let Ok(id) = packet_id(body) else {
                         return self.backend_lost("protocol error".into());
                     };
-                    if !backend_intercepts(self.backend_config, id) {
+                    if !backend_intercepts(self.backend_config, self.legacy_reset, id) {
                         self.client_tx.body(body)?;
                         continue;
                     }
@@ -485,7 +512,7 @@ impl Session {
                     let Some(id) = zlib::peek_id(data) else {
                         return self.backend_lost("protocol error".into());
                     };
-                    if !backend_intercepts(self.backend_config, id) {
+                    if !backend_intercepts(self.backend_config, self.legacy_reset, id) {
                         self.client_tx.raw(frame)?;
                         continue;
                     }
@@ -556,6 +583,42 @@ impl Session {
                     }
                     _ => self.client_tx.body(&self.scratch)?,
                 }
+            }
+            (false, B_PLAY_INFO_UPDATE) => {
+                if let Ok(update) = play::clientbound::PlayerInfoUpdate::decode(&mut r)
+                    && update.actions & play::clientbound::info_action::ADD_PLAYER != 0
+                {
+                    for e in update.entries {
+                        if self.tab.len() < MAX_TRACKED {
+                            self.tab.insert(e.id);
+                        }
+                    }
+                }
+                self.client_tx.body(&self.scratch)?;
+            }
+            (false, B_PLAY_INFO_REMOVE) => {
+                if let Ok(remove) = play::clientbound::PlayerInfoRemove::decode(&mut r) {
+                    for id in remove.ids {
+                        self.tab.remove(&id);
+                    }
+                }
+                self.client_tx.body(&self.scratch)?;
+            }
+            (false, B_PLAY_BOSS) => {
+                if let Ok(event) = play::clientbound::BossEvent::decode(&mut r) {
+                    match event.operation {
+                        play::clientbound::BossEventOperation::Add { .. }
+                            if self.bossbars.len() < MAX_TRACKED =>
+                        {
+                            self.bossbars.insert(event.id);
+                        }
+                        play::clientbound::BossEventOperation::Remove => {
+                            self.bossbars.remove(&event.id);
+                        }
+                        _ => {}
+                    }
+                }
+                self.client_tx.body(&self.scratch)?;
             }
             (false, B_PLAY_COMMANDS) => match play::clientbound::Commands::decode(&mut r) {
                 Ok(mut commands) => {
@@ -948,6 +1011,7 @@ impl Session {
                         // nothing of it reaches the client in configuration.
                         self.backend = None;
                         self.shared.set_server(self.player.profile.id, None);
+                        self.reset_legacy_client()?;
                         self.client_tx
                             .send(&play::clientbound::StartConfiguration)?;
                         self.next = Some(backend);
@@ -976,6 +1040,32 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Before a switch, removes what the old server showed a client before 1.20.2: its player
+    /// list entries, boss bars, the list's header and footer, and titles.
+    fn reset_legacy_client(&mut self) -> Result<(), End> {
+        if !self.legacy_reset {
+            return Ok(());
+        }
+        if !self.tab.is_empty() {
+            self.client_tx.send(&play::clientbound::PlayerInfoRemove {
+                ids: self.tab.drain().collect(),
+            })?;
+        }
+        for id in std::mem::take(&mut self.bossbars) {
+            self.client_tx.send(&play::clientbound::BossEvent {
+                id,
+                operation: play::clientbound::BossEventOperation::Remove,
+            })?;
+        }
+        self.client_tx.send(&play::clientbound::TabList {
+            header: Component::text(""),
+            footer: Component::text(""),
+        })?;
+        self.client_tx
+            .send(&play::clientbound::ClearTitles { reset: true })?;
+        Ok(())
     }
 
     /// Makes `backend` the current server while the client is in configuration, replaying
@@ -1027,6 +1117,7 @@ impl Session {
             lost.name,
             why.plain()
         );
+        let kicked = matches!(why, Refusal::Kicked(_));
         let line = self.note_refusal("Disconnected from", &lost.name, why);
         if self.pending.is_some() {
             // A switch is already connecting; it takes the player.
@@ -1045,6 +1136,10 @@ impl Session {
                 }
             }
             Phase::Play => {
+                // A server lost without a kick only falls back if the operator wants that.
+                if !kicked && !self.shared.config().failover_on_unexpected_disconnect {
+                    return Err(self.refused());
+                }
                 if !self.connect_next(Kind::Fallback, Some(&lost.name)) {
                     return Err(self.refused());
                 }

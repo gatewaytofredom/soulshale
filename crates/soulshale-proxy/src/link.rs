@@ -134,7 +134,14 @@ impl Tx {
         match self.adapter.as_mut() {
             None => self.encoder.body(body, &mut self.out),
             Some(adapter) => {
-                if let Some(t) = adapter.translate(body)? {
+                let version = adapter.version().id;
+                let translated = adapter.translate(body).inspect_err(|e| {
+                    log::debug!(
+                        "cannot translate clientbound packet {:?} for {version}: {e}",
+                        Reader::new(body).varint(),
+                    );
+                })?;
+                if let Some(t) = translated {
                     self.encoder.body(t, &mut self.out)?;
                 }
                 while let Some(t) = adapter.pending() {

@@ -4,6 +4,12 @@
 //! Click commands run only on signs with `allow_op_features` (set by the data fixers or data
 //! commands), whose lines are also resolved when the data is loaded into the world.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
 use soulshale_nbt::{Compound, List, Tag};
@@ -244,7 +250,6 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 /// `getYRotationDegrees`.
 fn y_rotation(state: BlockState) -> f32 {
     if let Some(rotation) = state.int("rotation") {
-        #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
         return rotation as f32 * 22.5;
     }
     match state.direction("facing") {
@@ -281,7 +286,6 @@ pub fn facing_front(state: BlockState, pos: BlockPos, player: Vec3) -> bool {
     let dx = player.x - (f64::from(pos.x) + cx);
     let dz = player.z - (f64::from(pos.z) + cz);
     let sign = y_rotation(state);
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let angle = (dz.atan2(dx) * 180.0 / std::f64::consts::PI) as f32 - 90.0;
     // `Mth.degreesDifferenceAbs`.
     let mut diff = (angle - sign) % 360.0;
@@ -647,7 +651,6 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use soulshale_protocol::components::ids;

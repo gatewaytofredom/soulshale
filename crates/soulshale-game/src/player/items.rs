@@ -39,7 +39,11 @@ impl Instrument {
             serde_json::Value::String(s) => s.clone(),
             other => other.get("sound_id")?.as_str()?.to_owned(),
         };
-        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            reason = "Java's primitive cast"
+        )]
         Some(Instrument {
             sound,
             use_duration: json.get("use_duration")?.as_f64()? as f32,
@@ -102,7 +106,11 @@ pub fn instrument(stack: &ItemStack) -> Option<Instrument> {
 
 /// `InstrumentItem.getUseDuration`: `floor(use_duration * 20)`.
 pub fn instrument_use_ticks(stack: &ItemStack) -> i32 {
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+    #[allow(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "Java's primitive cast"
+    )]
     instrument(stack).map_or(0, |i| (i.use_duration * 20.0).floor() as i32)
 }
 
@@ -318,7 +326,7 @@ fn use_knowledge_book(
 
 /// `EmptyMapItem.use`: a new map centred on the player; it replaces the last empty map in the
 /// hand, else goes to the inventory.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn use_empty_map(
     level: &Level,
     ents: &mut Entities,
@@ -366,7 +374,7 @@ fn use_empty_map(
 
 /// `InstrumentItem.use`: the horn sounds for everyone else (the player hears its own), the
 /// item cools down for its use duration.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn use_instrument(
     ents: &mut Entities,
     env: &mut Env<'_>,
@@ -424,7 +432,11 @@ fn use_instrument(
         );
     }
     if instrument.use_duration > 0.0 {
-        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+        #[allow(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            reason = "Java's primitive cast"
+        )]
         let ticks = (instrument.use_duration * 20.0).floor() as i32;
         let sink = std::sync::Arc::clone(&p.connection.sink);
         p.survival.cooldowns.add(stack, ticks, sink.as_ref());

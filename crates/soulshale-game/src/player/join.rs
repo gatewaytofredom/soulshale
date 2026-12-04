@@ -344,7 +344,6 @@ pub fn left_message(display: Component) -> Component {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use soulshale_protocol::packets::play::clientbound::SystemChat;
 

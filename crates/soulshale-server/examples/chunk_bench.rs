@@ -60,7 +60,7 @@ unsafe extern "C" {
 
 /// CPU time of the calling thread in nanoseconds (`CLOCK_THREAD_CPUTIME_ID`), so the numbers
 /// hold on a busy machine.
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "reads the thread's CPU clock through libc")]
 fn thread_cpu_ns() -> u64 {
     let mut ts = Timespec { sec: 0, nsec: 0 };
     // SAFETY: `ts` is a valid, writable timespec; clock 3 is CLOCK_THREAD_CPUTIME_ID on Linux.

@@ -1,6 +1,12 @@
 //! `Panda`: genes (normal, lazy, worried, playful, brown, weak, aggressive), sitting and
 //! eating bamboo, sneezing babies, rolling, lying on the back, breeding near bamboo.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -366,7 +372,6 @@ fn handle_eating(t: &mut Tick<'_, '_>) {
     if counter % 5 == 0 {
         let (v, p) = {
             let r = &mut t.mob().random;
-            #[allow(clippy::cast_precision_loss)]
             let v = 0.5 + 0.5 * r.next_int_bounded(2) as f32;
             (v, (r.next_float() - r.next_float()) * 0.2 + 1.0)
         };

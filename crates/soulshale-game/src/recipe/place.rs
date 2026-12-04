@@ -1,5 +1,12 @@
 //! Recipe book placement (`ServerPlaceRecipe`, `PlaceRecipeHelper`, `StackedContents`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_protocol::components::ids as components;
 
 use super::Ingredient;
@@ -348,19 +355,14 @@ pub struct Grid {
 fn walk(grid: &Grid, recipe: &Placement, mut out: impl FnMut(Option<usize>, usize)) {
     let (gw, gh) = (grid.width, grid.height);
     let (rw, rh) = recipe.shaped.unwrap_or((gw, gh));
-    #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
     let half = |v: usize| v as f32 / 2.0;
-    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
     let floor = |v: f32| v.floor() as i64;
     let mut entries = recipe.slots.iter();
     let mut grid_index = 0usize;
     let mut y = 0usize;
     while y < gh {
-        #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
         let center_y = (rh as f32) < half(gh);
-        #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
         let start_y = floor(half(gh) - rh as f32 / 2.0);
-        #[allow(clippy::as_conversions, clippy::cast_possible_wrap)]
         if center_y && start_y > y as i64 {
             grid_index += gw;
             y += 1;
@@ -369,11 +371,8 @@ fn walk(grid: &Grid, recipe: &Placement, mut out: impl FnMut(Option<usize>, usiz
             if entries.len() == 0 {
                 return;
             }
-            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
             let center_x = (rw as f32) < half(gw);
-            #[allow(clippy::as_conversions, clippy::cast_precision_loss)]
             let start_x = floor(half(gw) - rw as f32 / 2.0);
-            #[allow(clippy::as_conversions, clippy::cast_possible_wrap)]
             let (xi, rwi) = (x as i64, rw as i64);
             let mut total = rwi;
             let mut add = xi < rwi;
@@ -398,7 +397,6 @@ fn walk(grid: &Grid, recipe: &Placement, mut out: impl FnMut(Option<usize>, usiz
 /// `ServerPlaceRecipe.placeRecipe`: whether the client gets a ghost recipe
 /// (`PostPlaceAction.PLACE_GHOST_RECIPE`). `matches_placed` is `recipeMatches` (the grid
 /// already holds this recipe).
-#[allow(clippy::too_many_arguments)]
 pub fn place<S: MenuSlots + ?Sized>(
     s: &mut S,
     grid: &Grid,
@@ -425,7 +423,6 @@ pub fn place<S: MenuSlots + ?Sized>(
     ghost
 }
 
-#[allow(clippy::too_many_arguments)]
 fn place_inner<S: MenuSlots + ?Sized>(
     s: &mut S,
     grid: &Grid,
@@ -467,7 +464,7 @@ fn place_inner<S: MenuSlots + ?Sized>(
     false
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn place_recipe<S: MenuSlots + ?Sized>(
     s: &mut S,
     grid: &Grid,

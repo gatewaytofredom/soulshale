@@ -43,7 +43,7 @@ impl BoundingBox {
     }
 
     /// `orientBox(footX, footY, footZ, offX, offY, offZ, width, height, depth, direction)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn orient_box(
         foot: BlockPos,
         off_x: i32,

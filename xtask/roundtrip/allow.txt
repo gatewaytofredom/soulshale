@@ -1,0 +1,125 @@
+# Known harmless differences of `cargo xtask roundtrip` (#476). One per line:
+#   <pairs> <pattern>
+# <pairs>: a comma list of compared pairs as in summary.md (v0-x1, x1-x1v, ...) or *.
+# <pattern>: a glob (* is any text) over "<kind> <path>" as in the diff-*.txt files, e.g.
+#   only B */entities/r.mca@/Entities[U]/Fire, or "log <level> <message>" for a server log line
+#   (digits shown as #). A comment line above each entry says why it is harmless.
+#
+# Pairs where Soulshale writes a world: v0-x1 v0-x2e n0-n0x p0-p0x s0-s0x v0-xu; pairs where
+# Vanilla, Paper or Spigot read a world Soulshale wrote: x1-x1v x2e-x2v n0-n0v n1e-n1v p0x-p0xp
+# s0x-s0xs. "only *" covers both directions.
+
+# --- Server logs -------------------------------------------------------------------------------
+# The test servers run offline and the test player leaves after a few seconds.
+* log WARN **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+* log WARN The server runs in offline mode: player identities are not verified
+* log WARN Suspicious disconnect: * after joining: closed by the client
+* log WARN handleDisconnection() called twice
+# Paper's built-in data pack and Spigot's bukkit pack only exist on those servers.
+p0-p0x log WARN Missing data pack paper
+s0-s0x log WARN Error reading pack metadata, attempting fallback type: invalid min_format
+s0-s0x log WARN loot tables: ./world/datapacks/bukkit has no data directory
+
+# --- level.dat ---------------------------------------------------------------------------------
+# Soulshale adds its brand and its own section, marks the world as modded (like Paper does) and
+# drops Paper's built-in pack from the enabled list while it does not exist.
+* only * level.dat/Data/ServerBrands[]
+* only * level.dat/Data/soulshale
+* value level.dat/Data/WasModded
+p0-p0x,p0x-p0xp only * level.dat/Data/DataPacks/Enabled[]
+# Paper 26 keeps game rules, weather and clocks per world; Soulshale also writes the shared files
+# Vanilla uses. Its game time and clock ticks count Vanilla's first tick, which runs before the
+# console's freeze; Paper's do not.
+p0-p0x file only B data/minecraft/game_rules.dat
+p0-p0x file only B data/minecraft/weather.dat
+p0-p0x value data/minecraft/world_clocks.dat/data/*/total_ticks
+p0-p0x value level.dat/Data/Time
+
+# --- Entities: format differences Vanilla reads alike (#461) ------------------------------------
+# No Air/Fire/fall_distance on area effect clouds, end crystals, ominous item spawners,
+# fireballs, tridents; Fire:-1 kept on vehicles; LeftOwner:0b; armor stand Pose with all parts;
+# attribute base values written for every instantiated attribute.
+* only * */Entities[U]/Air
+* only * */Entities[U]/Fire
+* value */Entities[U]/Fire
+* only * */Entities[U]/fall_distance
+* only * */Entities[U]/LeftOwner
+* only * */Entities[U]/Pose/*
+* len */attributes
+* only * */attributes[*
+# Paper writes empty Items/Inventory lists and the experience orb Value as an int.
+p0-p0x,p0x-p0xp only * */Entities[U]/Items
+p0-p0x,p0x-p0xp only * */block_entities[P]/Items
+p0-p0x,p0x-p0xp type */Entities[U]/Value
+# Paper and Spigot add their keys again on entities Soulshale saved (it keeps those it read).
+p0x-p0xp,s0x-s0xs only B */Entities[U]/Bukkit.updateLevel
+p0x-p0xp,s0x-s0xs only B */Entities[U]/Spigot.ticksLived
+p0x-p0xp,s0x-s0xs only B */Entities[U]/WorldUUID*
+p0x-p0xp only B */Entities[U]/Paper.Origin*
+p0x-p0xp only B */Entities[U]/Paper.SpawnReason
+# Known open gap (Gameplay, #461): trident damage is saved as 2.0.
+p0-p0x value */Entities[U]/damage
+
+# --- Chunks ------------------------------------------------------------------------------------
+# Light: all-zero sky light arrays where Vanilla writes none, light recomputed on load; Paper's
+# Starlight marks are dropped (Paper rejects stale ones) and its isLightOn differs.
+* only * */region/r.mca@/sections[]/SkyLight
+* only * */region/r.mca@/sections[]/BlockLight
+* value */region/r.mca@/sections[]/SkyLight
+* value */region/r.mca@/sections[]/BlockLight
+* only * */region/r.mca@/sections[]
+p0-p0x,p0x-p0xp only * */region/r.mca@/*starlight.*
+p0-p0x,p0x-p0xp value */region/r.mca@/isLightOn
+p0-p0x only A */region/r.mca@/isLightOn
+# Chunks Soulshale keeps unlit (only loaded as neighbours) it writes like Vanilla without the
+# flag, Paper with isLightOn:0b.
+p0x-p0xp only B */region/r.mca@/isLightOn
+p0-p0x,p0x-p0xp value */region/r.mca@/LastUpdate
+# LastUpdate of the Nether and End chunks: the world's game time at save.
+* value */the_end/region/r.mca@/LastUpdate
+* value */the_nether/region/r.mca@/LastUpdate
+# Chunk tickets of the player's chunk: the joining player stands at a chunk border.
+s0x-s0xs value */chunk_tickets.dat/data/tickets[]/chunk_pos
+
+# --- Worlds Soulshale made (made-anvil, made-own) ----------------------------------------------
+# Vanilla compacts the block and biome palettes Soulshale's generator wrote and runs the
+# post-processing marks of the chunks (shapes of fences, panes, stairs, ...).
+n0-n0v,n1e-n1v,n0-n0x,s0-s0x */region/r.mca@/sections[]/block_states*
+n0-n0v,n1e-n1v */region/r.mca@/sections[]/biomes*
+n0-n0v,n1e-n1v,n0-n0x,s0-s0x * */region/r.mca@/PostProcessing[]*
+n0-n0v,n1e-n1v * */region/r.mca@/block_ticks*
+n0-n0v,n1e-n1v * */region/r.mca@/Heightmaps/*
+# Fields Vanilla adds with their defaults to what Soulshale wrote: boss bar flags, player brain,
+# scoreboard criteria and display names in Vanilla's component form, world borders of the
+# other dimensions, the scheduled events file, POI ticket counts.
+n0-n0v,n1e-n1v * data/minecraft/custom_boss_events.dat/*
+n0-n0v,n1e-n1v * data/minecraft/scoreboard.dat/*
+n0-n0v,n1e-n1v file only B data/minecraft/scheduled_events.dat
+n0-n0v,n1e-n1v file only B */data/minecraft/world_border.dat
+n0-n0v,n1e-n1v * */poi/r.mca@/*
+n0-n0v,n1e-n1v only B players/data/<uuid>.dat/*
+n0-n0v,n1e-n1v len players/data/<uuid>.dat/*
+n0-n0v,n1e-n1v value players/data/<uuid>.dat/*
+n0-n0v,n1e-n1v value */Entities[U]/*
+n0-n0v,n1e-n1v value */Entities[U]/Passengers[U]/*
+n0-n0x value players/data/<uuid>.dat/food*
+
+# --- Ticking for a few seconds (ticking) -------------------------------------------------------
+# Random timing: projectiles at rest, sounds, rotations, players' motion, copper golem statues.
+v0-xu value */Entities[U]/*
+v0-xu only * */Entities[U]/*
+v0-xu * */region/r.mca@/block_entities*
+v0-xu * */region/r.mca@/fluid_ticks*
+v0-xu value players/data/<uuid>.dat/*
+
+# --- Spigot's startup tick ---------------------------------------------------------------------
+# Spigot runs a tick before the freeze: entities move and count down (a lead falls), the jukebox
+# counter and the player's position change.
+s0x-s0xs value */Entities[U]/*
+s0x-s0xs value */region/r.mca@/block_entities[P]/ticks_since_song_started
+s0x-s0xs value players/data/<uuid>.dat/Pos[]
+
+# --- The joining player ------------------------------------------------------------------------
+# Motion and onGround of the player who joins for a few seconds.
+* value players/data/<uuid>.dat/Motion[]
+* value players/data/<uuid>.dat/OnGround

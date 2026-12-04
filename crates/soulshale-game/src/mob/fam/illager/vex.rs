@@ -1,5 +1,10 @@
 //! Vexes: flying through walls, charging their target, a limited life.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -99,7 +104,6 @@ pub fn move_control(t: &mut Tick<'_, '_>) {
         Some(o) => (o.pos.x - p.x, o.pos.z - p.z),
         None => (v.x, v.z),
     };
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot = -(soulshale_base::math::atan2(dx, dz) as f32) * (180.0 / std::f32::consts::PI);
     let mut rot = t.core().rot();
     rot.y_rot = y_rot;
@@ -256,7 +260,6 @@ pub fn save(s: &State, out: &mut Compound) {
         out.insert("life_ticks", life);
     }
     if let Some(u) = s.owner {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         let ints = vec![
             (u >> 96) as i32,
             (u >> 64) as i32,

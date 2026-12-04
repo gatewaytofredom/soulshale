@@ -5,6 +5,11 @@
 //! and Z); every walk visits the blocks at its start, the blocks the leading corner of the box
 //! enters on the way, then the rest of the box at its end. A block acts once per tick.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::floor;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockKind, BlockState};
@@ -523,7 +528,6 @@ fn collisions_along_travel(
         for i in 0..3 {
             // `Mth.clamp(hit, block + 1.0E-5F, block + 1.0 - 1.0E-5F)`: the lower bound is a
             // float sum.
-            #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
             let low = f64::from(block[i] as f32 + 1.0e-5_f32);
             let high = f64::from(block[i]) + 1.0 - DEFLATE;
             let clamped = if hit[i] < low { low } else { hit[i].min(high) };

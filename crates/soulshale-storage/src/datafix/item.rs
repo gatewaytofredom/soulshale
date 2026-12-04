@@ -1,5 +1,11 @@
 //! Item stacks and data components.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, Tag};
 
 use super::tables::{ITEM_TO_BLOCK_ENTITY, ITEM_TO_ENTITY, MODIFIER_IDS};
@@ -526,7 +532,7 @@ fn componentize(c: &mut Compound) {
     ) else {
         return;
     };
-    #[allow(clippy::cast_possible_truncation)] // `Number.intValue`.
+    // `Number.intValue`.
     let count = count as i32;
     c.remove("id");
     c.remove("Count");
@@ -781,7 +787,6 @@ impl Stack {
                     value.insert("type", map_decoration(int_or(decoration.get("type"), 0)));
                     value.insert("x", double_or(decoration.get("x"), 0.0));
                     value.insert("z", double_or(decoration.get("z"), 0.0));
-                    #[allow(clippy::cast_possible_truncation)]
                     value.insert("rotation", double_or(decoration.get("rot"), 0.0) as f32);
                     decorations.insert(id, value);
                 }
@@ -874,7 +879,7 @@ impl Stack {
                     Some(Tag::List(list)) => list.0.into_iter().map(firework_explosion).collect(),
                     _ => Vec::new(),
                 };
-                #[allow(clippy::cast_possible_truncation)] // `(byte)` of an int.
+                // `(byte)` of an int.
                 let flight = int_or(fireworks.remove("Flight").as_ref(), 0) as i8;
                 let mut component = Compound::new();
                 component.insert("explosions", list_of(explosions));
@@ -938,7 +943,6 @@ impl Stack {
                 let patterns = data.remove("patterns");
                 self.set_opt("minecraft:banner_patterns", patterns);
                 if let Some(base) = data.remove("Base").as_ref().and_then(number) {
-                    #[allow(clippy::cast_possible_truncation)]
                     self.set("minecraft:base_color", dye_color(base as i32));
                 }
             }
@@ -967,7 +971,7 @@ impl Stack {
                                 Tag::Compound(item) => item,
                                 _ => Compound::new(),
                             };
-                            #[allow(clippy::cast_possible_truncation)] // `asByte` & 255.
+                            // `asByte` & 255.
                             let slot = i32::from(int_or(item.get("Slot"), 0) as i8 as u8);
                             item.remove("Slot");
                             entry.insert("slot", slot);
@@ -1009,7 +1013,6 @@ impl Stack {
             else {
                 continue;
             };
-            #[allow(clippy::cast_possible_truncation)]
             let level = (level as i32).clamp(0, 255);
             if level > 0 {
                 levels.insert(id, level);
@@ -1049,7 +1052,6 @@ impl Stack {
         let hide_dye = hide & 64 != 0;
         if color.is_some() || hide_dye {
             let mut dyed = Compound::new();
-            #[allow(clippy::cast_possible_truncation)]
             dyed.insert("rgb", color.map_or(10_511_680, |c| c as i32));
             if hide_dye {
                 dyed.insert("show_in_tooltip", false);
@@ -1443,7 +1445,6 @@ fn bucket_variants(c: &mut Compound) {
         "minecraft:axolotl_bucket" => {
             if let Some(variant) = data.get("Variant").and_then(number) {
                 data.remove("Variant");
-                #[allow(clippy::cast_possible_truncation)]
                 let name = match variant as i32 {
                     1 => "wild",
                     2 => "gold",
@@ -1457,7 +1458,6 @@ fn bucket_variants(c: &mut Compound) {
         "minecraft:tropical_fish_bucket" => {
             if let Some(variant) = data.get("BucketVariantTag").and_then(number) {
                 data.remove("BucketVariantTag");
-                #[allow(clippy::cast_possible_truncation)]
                 let packed = variant as i32;
                 let pattern = match packed & 0xffff {
                     1 => "flopper",

@@ -1,5 +1,10 @@
 //! Block entities, spawners and chunks.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, Tag};
 
 use super::item::{self, item_field, items};
@@ -502,7 +507,6 @@ fn remove_defaults(tag: &Tag) -> Tag {
             if int {
                 v.trunc() == default
             } else {
-                #[allow(clippy::cast_possible_truncation)]
                 let f = v as f32;
                 f64::from(f) == default
             }
@@ -545,7 +549,6 @@ pub(super) fn chunk(root: &mut Compound, dimension: &str, cx: Ctx) {
                 {
                     for height in heights {
                         let value = double_or(Some(height), f64::MAX);
-                        #[allow(clippy::cast_possible_truncation)]
                         let value = if value == f64::MAX {
                             f32::MAX
                         } else {
@@ -643,7 +646,7 @@ fn merge_terrain_status(root: &mut Compound) {
         root.remove("blending_data");
         for section in list_mut(root, "sections").into_iter().flatten() {
             if let Tag::Compound(section) = section {
-                #[allow(clippy::cast_possible_truncation)] // `asByte`.
+                // `asByte`.
                 let y = int_or(section.get("Y"), 0) as i8;
                 if !(y >= 0 && only_below_zero) {
                     section.remove("block_states");

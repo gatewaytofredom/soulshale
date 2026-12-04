@@ -3,6 +3,12 @@
 //! effects of enchantments (damage, knockback, post attack effects like Fire Aspect), and the
 //! weapon's durability.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_protocol::SharedPacket;
@@ -211,7 +217,6 @@ pub fn player_data_attribute(
         let attribute = crate::effect::attribute::Attribute(id);
         base = effects.base(attribute).unwrap_or(base);
         for m in effects.of(attribute) {
-            #[allow(clippy::as_conversions)]
             mods.push((m.operation as u8, m.amount));
         }
     }
@@ -221,9 +226,8 @@ pub fn player_data_attribute(
 /// `getCurrentItemAttackStrengthDelay`: ticks until a full-strength attack.
 pub fn attack_strength_delay(ents: &Entities, player: EntityId) -> f32 {
     let speed = player_attribute(ents, player, "minecraft:attack_speed", 4.0, 0.0, 1024.0);
-    #[allow(clippy::cast_possible_truncation)]
-    let delay = (1.0 / speed * 20.0) as f32;
-    delay
+
+    (1.0 / speed * 20.0) as f32
 }
 
 /// `getAttackStrengthScale(a)`.
@@ -231,7 +235,6 @@ pub fn attack_strength_scale(ents: &Entities, player: EntityId, a: f32) -> f32 {
     let Some(p) = ents.player(player) else {
         return 1.0;
     };
-    #[allow(clippy::cast_precision_loss)]
     let ticker = p.survival.attack_ticker as f32;
     ((ticker + a) / attack_strength_delay(ents, player)).clamp(0.0, 1.0)
 }
@@ -536,7 +539,6 @@ pub fn player_attack(
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
 
     let base = player_attribute(ents, attacker, "minecraft:attack_damage", 1.0, 0.0, 2048.0);
-    #[allow(clippy::cast_possible_truncation)]
     let mut base_damage = spin.as_ref().map_or(base as f32, |s| s.0);
     // `ItemStack.getDamageSource`: the stack's `damage_type`, else `getItemDamageSource` (a
     // smash attack is `mace` damage), else `player_attack`.
@@ -802,7 +804,6 @@ fn attack_hit(
     // counts, a sprinting full strength hit is a knockback attack).
     let sweep = full && !crit && !knockback_attack && on_ground && {
         let known = crate::spear::known_movement(ents, attacker);
-        #[allow(clippy::cast_possible_truncation)]
         let speed =
             player_attribute(ents, attacker, "minecraft:movement_speed", 0.1, 0.0, 1024.0) as f32;
         let max = f64::from(speed) * 2.5;
@@ -819,7 +820,6 @@ fn attack_hit(
     }
     // `getKnockback`: the attack knockback attribute through the enchantments, halved.
     let kb_base = player_attribute(ents, attacker, "minecraft:attack_knockback", 0.0, 0.0, 5.0);
-    #[allow(clippy::cast_possible_truncation)]
     let kb = {
         let ecx = damage_context(ents, env.types, tags, target, &source);
         enchants.modify_knockback(weapon, &ecx, env.random, kb_base as f32) / 2.0
@@ -899,7 +899,6 @@ pub(crate) fn damage_stats_and_hearts(
     if let (Some(old), Some(now)) = (old_health, living_health(ents, target)) {
         let damage = old - now;
         if let Some(p) = ents.player_mut(attacker) {
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let v = (damage * 10.0).round() as i32;
             p.stats.award(crate::stats::custom::DAMAGE_DEALT, v);
         }
@@ -907,7 +906,6 @@ pub(crate) fn damage_stats_and_hearts(
             && let Some(e) = ents.store.get(target)
         {
             let (pos, height) = (e.pos(), f64::from(e.dims().height));
-            #[allow(clippy::cast_possible_truncation)]
             let count = (f64::from(damage) * 0.5) as i32;
             cx.send_particles(
                 crate::level::particles::simple("minecraft:damage_indicator"),
@@ -968,11 +966,9 @@ fn mace_bonus(
     let combat = combat_data();
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
     let ecx = damage_context(ents, env.types, tags, target, source);
-    #[allow(clippy::cast_possible_truncation)]
     let per_block = enchants.modify_fall_based_damage(weapon, &ecx, env.random, 0.0) * f as f32;
-    #[allow(clippy::cast_possible_truncation)]
-    let b = bonus as f32 + per_block;
-    b
+
+    bonus as f32 + per_block
 }
 
 /// `MaceItem.canSmashAttack` with a mace: falling more than 1.5 blocks, not gliding.
@@ -1152,7 +1148,7 @@ fn push_entity(ents: &mut Entities, id: EntityId, push: Vec3) {
 
 /// `causeExtraKnockback`: knocks the target back in the attacker's facing and slows the
 /// attacker; a hit player gets its new motion at once.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn extra_knockback(
     ents: &mut Entities,
     env: &mut Env<'_>,
@@ -1212,7 +1208,7 @@ pub(crate) fn extra_knockback(
 }
 
 /// `doSweepAttack`: the living entities around the target take sweeping damage.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn sweep_attack(
     level: &Level,
     ents: &mut Entities,
@@ -1237,7 +1233,6 @@ fn sweep_attack(
         0.0,
         1.0,
     );
-    #[allow(clippy::cast_possible_truncation)]
     let sweep_damage = 1.0 + ratio as f32 * base_damage;
     let Some(area) = ents
         .store
@@ -1310,7 +1305,6 @@ fn sweep_attack(
 /// victim's equipment (Thorns hurts the attacker), then those of the attacker's `weapon`
 /// (Fire Aspect sets the victim on fire, Bane of Arthropods slows arthropods). The victim's
 /// gear counts for players and mobs alike.
-#[allow(clippy::too_many_arguments)]
 pub fn post_attack(
     level: &Level,
     ents: &mut Entities,
@@ -1405,7 +1399,7 @@ pub fn post_attack_effects(
 /// position clamped into the block and the hit block (Channeling on lightning rods). A player
 /// that starts to break a block (`ServerPlayerGameMode.handleBlockBreakAction`) is both the
 /// entity and the owner, with its main hand as the slot and the state it hit.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn hit_block_effects(
     level: &Level,
     ents: &mut Entities,
@@ -1475,7 +1469,7 @@ fn affected_entity(affected: Party, victim: EntityId, source: &DamageSource) -> 
 
 /// `EnchantmentEntityEffect.apply` of a post attack effect on `target`; `item` is the owner
 /// and slot of the enchanted item (`EnchantedItemInUse`).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn run_entity_effect(
     level: &Level,
     ents: &mut Entities,
@@ -1498,7 +1492,7 @@ fn run_entity_effect(
 /// `EnchantmentEntityEffect.apply(level, enchantmentLevel, item, entity, position)`: `owner`
 /// and `slot` are those of the enchanted item (`EnchantedItemInUse`; a projectile's weapon
 /// has no slot).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn run_entity_effect_at(
     level: &Level,
     ents: &mut Entities,
@@ -1514,7 +1508,6 @@ pub(crate) fn run_entity_effect_at(
     match effect {
         EntityEffect::Ignite(seconds) => {
             // `igniteForSeconds`: `Mth.floor(seconds * 20)` ticks.
-            #[allow(clippy::cast_possible_truncation)]
             let ticks = (seconds.calculate(ench_level) * 20.0).floor() as i32;
             ignite(ents, target, ticks);
         }
@@ -1571,7 +1564,6 @@ pub(crate) fn run_entity_effect_at(
             combat::hurt(level, ents, env, cx, target, source, amount);
         }
         EntityEffect::ChangeItemDamage(amount) => {
-            #[allow(clippy::cast_possible_truncation)]
             let amount = amount.calculate(ench_level) as i32;
             if let (Some(owner), Some(slot)) = (owner, slot) {
                 hurt_equipment(ents, env, owner, slot, amount);
@@ -1704,14 +1696,11 @@ fn apply_impulse(
 /// `Quaternionf().rotationY(-yRot°).rotateX(xRot°)` in floats applied to a double vector.
 fn look_transform(x_rot: f32, y_rot: f32, v: [f64; 3]) -> Vec3 {
     // `org.joml.Math.sin` and `cosFromSin` without fast math.
-    #[allow(clippy::cast_possible_truncation)]
     let sin = |a: f32| f64::from(a).sin() as f32;
     let cos_from_sin = |sin: f32, angle: f32| {
-        #[allow(clippy::cast_possible_truncation)]
         let cos = f64::from(1.0 - sin * sin).sqrt() as f32;
         const PI2: f32 = 6.283_185_5;
         let a = angle + 1.570_796_4;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let mut b = a - (a / PI2) as i32 as f32 * PI2;
         if b < 0.0 {
             b += PI2;
@@ -1982,9 +1971,7 @@ pub fn ignite(ents: &mut Entities, id: EntityId, ticks: i32) {
 
 /// `LivingEntity.igniteForTicks`: `ceil(ticks * burning_time)` (Fire Protection shortens it).
 pub fn burning_ticks(ticks: i32, burning_time: f64) -> i32 {
-    #[allow(clippy::cast_possible_truncation)]
-    let scaled = (f64::from(ticks) * burning_time).ceil() as i32;
-    scaled
+    (f64::from(ticks) * burning_time).ceil() as i32
 }
 
 /// `LivingEntity.igniteForTicks` of a mob: scaled by its `burning_time`, then

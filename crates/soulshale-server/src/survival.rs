@@ -1,6 +1,13 @@
 //! Survival in a world: weather and game time, the players' survival tick, their moves, death
 //! and respawn, lightning, and the delivery of what the survival logic sends to other players.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::hash::FxHashMap;
@@ -303,7 +310,6 @@ pub(crate) fn raining_at(
     let Some(heights) = chunk.chunk.heightmaps().get(HeightmapKind::MotionBlocking) else {
         return false;
     };
-    #[allow(clippy::cast_sign_loss, clippy::as_conversions)]
     let top = heights.get((pos.x & 15) as u32, (pos.z & 15) as u32) as i32 + chunk.chunk.min_y();
     if top > pos.y {
         return false;
@@ -330,7 +336,6 @@ fn noise_biome(chunks: &Chunks, qx: i32, qy: i32, qz: i32) -> u16 {
     let count = i32::try_from(sections.len()).unwrap_or(0);
     let qy = qy.clamp(min_quart, min_quart + count * 4 - 1);
     let index = usize::try_from((qy - min_quart) >> 2).unwrap_or(0);
-    #[allow(clippy::cast_sign_loss, clippy::as_conversions)]
     sections.get(index).map_or(0, |s| {
         s.biome((qx & 3) as u32, (qy & 3) as u32, (qz & 3) as u32)
     })
@@ -491,7 +496,7 @@ impl WorldSurvival {
 
     /// The survival `Env` over this world's state; `random` is the level random
     /// ([`soulshale_game::level::Level::lend_random`] while the level is borrowed).
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn env<'a>(
         &'a mut self,
         random: &'a mut LegacyRandom,
@@ -719,6 +724,7 @@ impl WorldSurvival {
                 env.inside_ahead = &ahead;
                 env.lend = Some(&mut lend);
                 // The entities between the steps of a player's tick.
+                #[allow(clippy::expect_used, reason = "`env.lend` is set while players tick")]
                 fn lent<R>(
                     env: &mut Env<'_>,
                     f: impl FnOnce(&mut Entities, &mut Env<'_>) -> R,
@@ -816,7 +822,6 @@ impl WorldSurvival {
 
     /// Kills a player (`/kill`) and delivers the effects at once; `random` is the level
     /// random.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn kill(
         entities: &mut Entities,
         chunks: Option<&Chunks>,
@@ -844,7 +849,7 @@ impl WorldSurvival {
     }
 
     /// Hurts a player (`/damage`, `hurtServer`) and delivers the effects at once.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn hurt(
         entities: &mut Entities,
         chunks: Option<&Chunks>,
@@ -960,7 +965,7 @@ impl WorldSurvival {
     /// Hurts a player with a survival environment outside the tick (commands) and delivers
     /// its effects at once; its game events go to `events` for the caller to post. The
     /// plugins' damage and death events see the world's entities.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn on_player(
         entities: &mut Entities,
         chunks: Option<&Chunks>,
@@ -1426,7 +1431,6 @@ fn near_rows(
     out: &mut Vec<u32>,
 ) {
     out.clear();
-    #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
     let r = (range / 16.0).ceil() as i32 + 1;
     let side = usize::try_from(2 * r + 1).unwrap_or(usize::MAX);
     if receivers <= side.saturating_mul(side) {

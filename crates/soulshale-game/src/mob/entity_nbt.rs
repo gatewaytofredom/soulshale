@@ -4,6 +4,12 @@
 //! Vanilla's `ValueInput` getters and the `Codec` number codecs take every numeric tag type
 //! (`NumericTag`); a floating point value read as an integer is floored.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::Vec3;
 use soulshale_config::GameMode;
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -21,7 +27,6 @@ pub fn number(tag: &Tag) -> Option<f64> {
         Tag::Byte(v) => Some(f64::from(v)),
         Tag::Short(v) => Some(f64::from(v)),
         Tag::Int(v) => Some(f64::from(v)),
-        #[allow(clippy::cast_precision_loss)]
         Tag::Long(v) => Some(v as f64),
         Tag::Float(v) => Some(f64::from(v)),
         Tag::Double(v) => Some(v),
@@ -32,7 +37,6 @@ pub fn number(tag: &Tag) -> Option<f64> {
 /// `NumericTag.longValue()`: floating point values are floored.
 pub fn long_value(tag: &Tag) -> Option<i64> {
     match tag {
-        #[allow(clippy::cast_possible_truncation)]
         Tag::Float(_) | Tag::Double(_) => number(tag).map(|v| v.floor() as i64),
         _ => tag.as_i64(),
     }
@@ -42,9 +46,7 @@ pub fn long_value(tag: &Tag) -> Option<i64> {
 /// low bits.
 pub fn int_value(tag: &Tag) -> Option<i32> {
     match tag {
-        #[allow(clippy::cast_possible_truncation)]
         Tag::Float(_) | Tag::Double(_) => number(tag).map(|v| v.floor() as i32),
-        #[allow(clippy::cast_possible_truncation)]
         _ => tag.as_i64().map(|v| v as i32),
     }
 }
@@ -71,7 +73,6 @@ pub fn get_double(tag: &Compound, key: &str) -> Option<f64> {
 
 /// The finite float under `key`.
 pub fn get_float(tag: &Compound, key: &str) -> Option<f32> {
-    #[allow(clippy::cast_possible_truncation)]
     get_double(tag, key)
         .map(|v| v as f32)
         .filter(|v| v.is_finite())
@@ -83,7 +84,6 @@ pub fn numbers<const N: usize>(tag: Option<&Tag>) -> Option<[f64; N]> {
         Tag::List(List(l)) => l.iter().map(number).collect::<Option<_>>()?,
         Tag::ByteArray(v) => v.iter().map(|&v| f64::from(v)).collect(),
         Tag::IntArray(v) => v.iter().map(|&v| f64::from(v)).collect(),
-        #[allow(clippy::cast_precision_loss)]
         Tag::LongArray(v) => v.iter().map(|&v| v as f64).collect(),
         _ => return None,
     };
@@ -98,7 +98,6 @@ pub fn vec3(tag: Option<&Tag>) -> Option<Vec3> {
 
 /// `Rotation` as yaw and pitch (`Vec2.CODEC`).
 pub fn rotation(tag: Option<&Tag>) -> Option<(f32, f32)> {
-    #[allow(clippy::cast_possible_truncation)]
     numbers::<2>(tag).map(|[y, x]| (y as f32, x as f32))
 }
 
@@ -561,6 +560,17 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
             entities
                 .minecart(id)
                 .map(|m| super::nbt::save_minecart(&e, m))
+        })
+        .or_else(|| {
+            let owner =
+                |o: Option<EntityId>| o.and_then(|o| entities.store.get(o)).map(|o| o.uuid());
+            if super::projectile::is_arrow_kind(e.kind()) {
+                let a = entities.arrow(id)?;
+                Some(super::nbt::save_arrow(&e, a, owner(a.owner)))
+            } else {
+                let d = entities.missile(id)?;
+                Some(super::missile::save(&e, d, owner(d.owner)))
+            }
         });
     if let Some(mut full) = full {
         full.remove("id");

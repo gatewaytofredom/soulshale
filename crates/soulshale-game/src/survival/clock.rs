@@ -1,6 +1,11 @@
 //! World clocks (Vanilla's `ServerClockManager`): the `minecraft:world_clock` registry, their
 //! time markers from the timelines, ticking, commands and the `set_time` packet.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::clientbound::{ClockUpdate, SetTime};
 
@@ -94,7 +99,6 @@ impl Clock {
             let full = self.partial_tick.floor();
             self.partial_tick -= full;
             // `Mth.floor` of a float that is at most a few thousand.
-            #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
             let full = full as i64;
             self.total_ticks = self.total_ticks.saturating_add(full);
         }

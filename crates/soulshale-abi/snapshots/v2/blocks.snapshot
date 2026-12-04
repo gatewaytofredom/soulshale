@@ -1,0 +1,20 @@
+abi 2.0
+const set_mode::UPDATE: u32 = 0
+const set_mode::NO_PHYSICS: u32 = 1
+const block_limits::MAX_BOX_VOLUME: u32 = 16777216
+struct Light size=8 align=4
+  sky: u32 @0
+  block: u32 @4
+struct Blocks size=104 align=8
+  parse_state(plugin:PluginId,text:Str)->BlockState [global] @8
+  state_text(plugin:PluginId,state:BlockState)->Str [global] @16
+  state_type(plugin:PluginId,state:BlockState)->Key [global] @24
+  get(ctx:Ctx,world:WorldHandle,pos:BlockPos)->BlockState [read(world,pos)] @32
+  set(ctx:Ctx,world:WorldHandle,pos:BlockPos,state:BlockState,mode:u32)->Bool [write(world,pos)] @40
+  get_box(ctx:Ctx,world:WorldHandle,area:BlockBox,out:ItemsMut<BlockState>) [read(world)] @48
+  set_box(ctx:Ctx,world:WorldHandle,area:BlockBox,states:Items<BlockState>,mode:u32)->u64 [write(world)] @56
+  entity_nbt(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Str [read(world,pos)] @64
+  merge_entity_nbt(ctx:Ctx,world:WorldHandle,pos:BlockPos,snbt:Str) [write(world,pos)] @72
+  biome(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Key [read(world,pos)] @80
+  set_biome(ctx:Ctx,world:WorldHandle,area:BlockBox,biome:Key) [write(world)] @88
+  light(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Light [read(world,pos)] @96

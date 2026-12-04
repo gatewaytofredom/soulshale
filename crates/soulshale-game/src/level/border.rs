@@ -1,6 +1,11 @@
 //! The world border of one dimension (`WorldBorder`): centre, size with its lerp, damage,
 //! warnings; saved as the dimension's saved data `minecraft:world_border`.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
 
@@ -41,7 +46,6 @@ impl Default for Settings {
 }
 
 /// A numeric tag as a double (`Codec.DOUBLE` reads any number).
-#[allow(clippy::cast_precision_loss, clippy::as_conversions)]
 fn as_f64(tag: &Tag) -> Option<f64> {
     Some(match *tag {
         Tag::Byte(v) => f64::from(v),
@@ -148,7 +152,6 @@ impl Default for WorldBorder {
 
 /// `MovingBorderExtent.calculateSize`.
 fn moving_size(from: f64, to: f64, duration: f64, progress: i64) -> f64 {
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     let t = (duration - progress as f64) / duration;
     if t < 1.0 { from + t * (to - from) } else { to }
 }
@@ -236,7 +239,6 @@ impl WorldBorder {
     pub fn lerp_speed(&self) -> f64 {
         match self.extent {
             Extent::Static(_) => 0.0,
-            #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
             Extent::Moving {
                 from,
                 to,
@@ -412,7 +414,6 @@ impl WorldBorder {
         self.extent = if from == to {
             Extent::Static(to)
         } else {
-            #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
             let lerp_duration = ticks as f64;
             let size = moving_size(from, to, lerp_duration, ticks);
             Extent::Moving {
@@ -492,7 +493,6 @@ impl WorldBorder {
             return None;
         }
         let damage = soulshale_base::math::floor(-distance * self.damage_per_block).max(1);
-        #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
         Some(damage as f32)
     }
 }

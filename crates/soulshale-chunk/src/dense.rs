@@ -81,6 +81,10 @@ impl DensePool {
         };
         for section in (0..count).filter(|&section| !air_only(section)) {
             let mut own = self.array();
+            #[allow(
+                clippy::expect_used,
+                reason = "the pool hands out a fresh, unshared array"
+            )]
             let array = Arc::get_mut(&mut own).expect("fresh array");
             for (column, states) in states.chunks_exact(height).enumerate() {
                 array[column << 4..][..16].copy_from_slice(&states[section << 4..][..16]);
@@ -229,6 +233,10 @@ impl DenseBlocks {
         let slot = &mut self.sections[section];
         if Arc::ptr_eq(slot, &self.air) {
             let mut own = self.pool.array();
+            #[allow(
+                clippy::expect_used,
+                reason = "the pool hands out a fresh, unshared array"
+            )]
             Arc::get_mut(&mut own).expect("fresh array").fill(AIR);
             *slot = own;
         }

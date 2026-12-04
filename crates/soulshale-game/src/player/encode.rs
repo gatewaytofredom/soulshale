@@ -60,7 +60,10 @@ mod data_id {
 }
 
 /// Entity data serializer ids (`EntityDataSerializers` registration order of 26.3).
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "the full serializer table of the protocol; not every id is written yet"
+)]
 pub mod serializer {
     pub const BYTE: i32 = 0;
     pub const INT: i32 = 1;
@@ -118,8 +121,10 @@ fn wire_vec(v: Vec3) -> types::Vec3 {
 
 /// `Pose.id()`.
 pub fn pose_id(pose: Pose) -> i32 {
-    // `Pose` is `repr(u8)` in protocol order.
-    #[allow(clippy::as_conversions)]
+    #[allow(
+        clippy::as_conversions,
+        reason = "`Pose` is `repr(u8)` in protocol order"
+    )]
     let id = pose as u8;
     i32::from(id)
 }
@@ -604,7 +609,10 @@ impl<'a> DataWriter<'a> {
     }
 
     pub fn float(&mut self, id: u8, v: f32, default: f32) {
-        #[allow(clippy::float_cmp)]
+        #[allow(
+            clippy::float_cmp,
+            reason = "an exact default check, like Vanilla's `equals`"
+        )]
         let is_default = v == default;
         self.raw(id, serializer::FLOAT, is_default, |o| {
             o.extend_from_slice(&v.to_be_bytes());
@@ -1097,7 +1105,7 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
 
 #[cfg(test)]
 pub(crate) mod layout_tests {
-    #![allow(clippy::expect_used, clippy::indexing_slicing)]
+    #![allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 
     use std::cell::RefCell;
 

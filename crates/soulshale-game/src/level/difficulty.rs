@@ -1,6 +1,11 @@
 //! Local (regional) difficulty (`DifficultyInstance`, `ServerLevel.getCurrentDifficultyAt`):
 //! the base difficulty scaled by the overworld clock, the chunk's inhabited time and the moon.
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::BlockPos;
 
 use crate::level::Level;
@@ -51,7 +56,6 @@ impl DifficultyInstance {
 }
 
 /// `DifficultyInstance.calculateDifficulty`.
-#[allow(clippy::cast_precision_loss, clippy::as_conversions)]
 fn calculate(
     base: Difficulty,
     total_game_time: i64,

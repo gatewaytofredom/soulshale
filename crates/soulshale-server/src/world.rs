@@ -179,7 +179,7 @@ pub struct ServerWorld {
     kept_tickets: Vec<soulshale_nbt::Tag>,
     /// The portal tickets changed since the last save.
     tickets_dirty: bool,
-    /// [`ServerWorld::release_memory`] ran and no player has been here since.
+    /// The generator is not built: not used yet, or [`ServerWorld::release_memory`] ran.
     memory_released: bool,
     /// Players arriving from other worlds or respawning, waiting for their destination.
     arrivals: Vec<travel::Waiting>,
@@ -266,7 +266,7 @@ impl ServerWorld {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn new(
         id: WorldId,
         dimension: String,
@@ -338,7 +338,7 @@ impl ServerWorld {
             data,
             kept_tickets: Vec::new(),
             tickets_dirty: false,
-            memory_released: false,
+            memory_released: true,
             arrivals: Vec::new(),
             entity_arrivals: Vec::new(),
             gateway_waits: Vec::new(),
@@ -1700,7 +1700,7 @@ impl ServerWorld {
         self.level.entities.store.clear_sync_flags();
     }
 
-    /// Builds the generator [`Self::release_memory`] freed again ahead, off the tick.
+    /// Builds the generator ahead, off the tick, if it is not built (yet or again).
     pub(crate) fn prepare_generator(&mut self) {
         if std::mem::take(&mut self.memory_released) {
             self.level.chunks.prepare_generator();
@@ -1739,7 +1739,7 @@ impl ServerWorld {
     /// One step of `prepareLevels` for the saved tickets: runs the chunk system without a game
     /// tick and returns how many ticketed chunks are not full yet.
     pub(crate) fn prepare_step(&mut self) -> usize {
-        self.level.chunks.tick();
+        self.level.chunks.prepare_tick();
         self.level.chunks.pending_full()
     }
 

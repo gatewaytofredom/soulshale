@@ -3,6 +3,11 @@
 //! (`[extra-worlds]`, plugins), which come and go while the server runs. A world's index here
 //! is its [`WorldId`]; an unloaded extra world keeps its index, and loading it again reuses it.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -364,7 +369,6 @@ fn environment_facts(
     facts.has_fixed_time = field("has_fixed_time")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    #[allow(clippy::cast_possible_truncation)]
     {
         facts.ambient_light = field("ambient_light")
             .and_then(Value::as_f64)

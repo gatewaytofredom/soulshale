@@ -1,6 +1,11 @@
 //! `/data` and `/tag` (Vanilla's `DataCommands` with its `DataAccessor`s, `TagCommand`), and
 //! NBT as chat text (`TextComponentTagVisitor`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_command::error::CommandError;
 use soulshale_command::nbt_path::NbtPath;
 use soulshale_command::{Arg as ErrArg, ArgValue, Args};
@@ -133,7 +138,6 @@ pub(crate) fn merge_compound(target: &mut Compound, other: &Compound) {
 }
 
 /// `Mth.floor` of a double into an int (saturating).
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
 fn floor_int(v: f64) -> i32 {
     v.floor() as i32
 }

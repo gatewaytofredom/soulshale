@@ -113,7 +113,6 @@ pub struct ParameterPoint {
 
 impl ParameterPoint {
     /// `Climate.parameters(temperature, ..., offset)` with point parameters.
-    #[allow(clippy::too_many_arguments)]
     pub fn of_points(
         temperature: f32,
         humidity: f32,

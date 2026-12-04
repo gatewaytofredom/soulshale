@@ -4,6 +4,12 @@
 //! towards villagers that want a golem and occupied POIs), offer flowers and defend the
 //! villagers against players with a bad reputation (`DefendVillageTargetGoal`).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::ids;
@@ -270,11 +276,8 @@ pub(super) fn iron_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     st_mut(t.mob()).attack_animation = 10;
     let id = t.id;
     living::entity_event(t, id, 4);
-    #[allow(clippy::cast_possible_truncation)]
     let attack = t.mob_ref().attrs.attack_damage as f32;
-    #[allow(clippy::cast_possible_truncation)]
     let whole = attack as i32;
-    #[allow(clippy::cast_precision_loss)]
     let damage = if whole > 0 {
         attack / 2.0 + t.mob().random.next_int_bounded(whole) as f32
     } else {
@@ -350,7 +353,7 @@ pub(super) fn iron_interact(ix: &mut Interact<'_, '_>) -> Interaction {
     };
     let before = m.health;
     m.health = (m.health + 25.0).min(m.max_health());
-    #[allow(clippy::float_cmp)]
+    #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
     if m.health == before {
         return Interaction::Pass;
     }

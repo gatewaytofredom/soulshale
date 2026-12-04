@@ -44,7 +44,14 @@ pub fn update(root: &Path, version: Option<&str>, local_jar: Option<&Path>) -> R
         Extractor::Full,
     )?;
     let dir = store_full(root, &x)?;
-    write(&root.join("data/vanilla/version.toml"), &x.info.to_toml())?;
+    let inner_sha256 = sha256_file(&x.inner_jar)?;
+    write(
+        &root.join("data/vanilla/version.toml"),
+        &format!(
+            "{}server_inner_jar_sha256 = \"{inner_sha256}\"\n",
+            x.info.to_toml()
+        ),
+    )?;
     let after = Snapshot::load(&dir);
 
     let report = normalize::change_report(&before, &after);
@@ -134,7 +141,7 @@ pub fn codegen(root: &Path, check: bool) -> Result<()> {
     Ok(())
 }
 
-fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     for entry in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
         let path = entry
@@ -150,4 +157,17 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The SHA-256 of `path` in lower-case hex.
+fn sha256_file(path: &Path) -> Result<String> {
+    use sha2::Digest as _;
+    use std::fmt::Write as _;
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(sha2::Sha256::digest(&bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        }))
 }

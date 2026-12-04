@@ -5,8 +5,8 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AntiXrayMode, ColdChunks, DisabledOr, GeneratorEngine, PluginRuntime, RedstoneImplementation,
-    StorageLayout, VanillaOr, WorldFormat,
+    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, PluginRuntime,
+    RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
 
@@ -67,10 +67,10 @@ rules! {
             /// the tables of the world generators, structure templates and caches (the first
             /// time 2 seconds after the start if nobody joined). What a join needs (the
             /// advancements, the spawn world's generator) is built again in the background
-            /// right after the start's release and when a client pings the server list; the
-            /// rest when a player logs in (new chunks then start a moment later, chunks from
-            /// disk do not wait). In-game behaviour does not change; disabled keeps everything
-            /// in memory.
+            /// right after the start's release and when a client pings the server list (then
+            /// kept for 5 minutes after the last ping); the rest when a player logs in (new
+            /// chunks then start a moment later, chunks from disk do not wait). In-game
+            /// behaviour does not change; disabled keeps everything in memory.
             release_when_empty: DisabledOr<u32> = "release-when-empty", Setting,
                 range = [1, 86_400], vanilla = DisabledOr::Value(60);
         }
@@ -325,6 +325,20 @@ rules! {
             /// it off.
             replay_library: String = "replay-library", Setting, restart = true,
                 vanilla = String::new();
+        }
+        /// Outgoing packets. The compression threshold stays `network-compression-threshold` in
+        /// `server.properties`.
+        network: NetworkRules = "network" {
+            /// zlib level of compressed packets: 1 (fastest) to 9 (smallest) as in zlib, 10 to
+            /// 12 smaller still but many times slower (a chunk packet takes about 15 times as
+            /// long at 10 as at 4). "auto": level 4; while a player's connection is slower than
+            /// what is sent (a slow upload), its chunk packets get the smallest of the levels 6,
+            /// 9 and 10 that still compresses at least four times as fast as the connection
+            /// carries the data, measured per connection: 4 to 10 % fewer bytes, and the CPU
+            /// never holds the connection up. With a single network thread always level 4. A
+            /// chunk packet compressed at a slower level is kept and serves every player.
+            compression_level: AutoOr<u8> = "compression-level", Performance, range = [1, 12],
+                restart = true, vanilla = AutoOr::Auto;
         }
         /// Player info forwarding from a proxy in front of the server (Velocity "modern"
         /// forwarding, also used by `soulshale-proxy`).

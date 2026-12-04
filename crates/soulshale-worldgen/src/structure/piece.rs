@@ -325,7 +325,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `generateAirBox(level, chunkBB, x0, y0, z0, x1, y1, z1)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn generate_air_box(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -347,7 +347,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `generateBox(level, chunkBB, x0, y0, z0, x1, y1, z1, edgeBlock, fillBlock, skipAir)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn generate_box(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -402,7 +402,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `generateBox(level, chunkBB, x0, y0, z0, x1, y1, z1, skipAir, random, selector)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn generate_box_with(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -458,7 +458,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
 
     /// `generateMaybeBox(level, chunkBB, random, probability, x0, y0, z0, x1, y1, z1,
     /// edgeBlock, fillBlock, skipAir, hasToBeInside)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn generate_maybe_box(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -494,7 +494,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `maybeGenerateBlock(level, chunkBB, random, probability, x, y, z, blockState)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn maybe_generate_block(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -512,7 +512,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `generateUpperHalfSphere(level, chunkBB, x0, y0, z0, x1, y1, z1, fillBlock, skipAir)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn generate_upper_half_sphere(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -560,7 +560,6 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `fillColumnDown(level, blockState, x, startY, z, chunkBB)`: no mirror or rotation.
-    #[allow(clippy::too_many_arguments)]
     fn fill_column_down(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -581,7 +580,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `createChest(level, chunkBB, random, x, y, z, lootTable)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn create_chest(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -597,7 +596,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `createDispenser(level, chunkBB, random, x, y, z, facing, lootTable)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn create_dispenser(
         &self,
         level: &mut WorldGenRegion<'_>,

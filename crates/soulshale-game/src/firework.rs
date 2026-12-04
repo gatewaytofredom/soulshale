@@ -8,6 +8,12 @@
 //! the entity it is attached to plus one, `ints[2]` 1 when shot at an angle, `ints[3]` 1 after
 //! a horizontal collision; `target` the attached entity.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, Direction, Vec3};
 use soulshale_config::GameMode;
@@ -69,7 +75,6 @@ fn new_rocket(stack: &ItemStack) -> (MissileData, Vec3) {
 }
 
 /// Spawns a rocket (`Projectile.spawnProjectile`).
-#[allow(clippy::too_many_arguments)]
 pub fn spawn_rocket(
     ents: &mut Entities,
     network_ids: &NetworkIds,
@@ -95,7 +100,6 @@ pub fn spawn_rocket(
         d.ints[SHOT_AT_ANGLE] = 1;
         velocity = v;
         let h = (v.x * v.x + v.z * v.z).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         {
             rot.y_rot = crate::mob::atan2_deg(v.x, v.z) as f32;
             rot.x_rot = crate::mob::atan2_deg(v.y, h) as f32;
@@ -107,7 +111,7 @@ pub fn spawn_rocket(
 /// A crossbow's rocket (`CrossbowItem.createProjectile`, `shootProjectile`): the rocket is made
 /// first (its random draws the start motion and lifetime), then `shoot` draws the spread from
 /// it and sets the motion.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn crossbow_rocket(
     ents: &mut Entities,
     network_ids: &NetworkIds,
@@ -392,7 +396,6 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     }
     // `updateRotation`.
     let h = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let new_rot = Rotation {
         y_rot: crate::mob::projectile::lerp_rotation(
             rot.y_rot,
@@ -528,7 +531,6 @@ fn deal_explosion_damage(t: &mut MissileTick<'_, '_>, d: &MissileData) {
     if stars == 0 {
         return;
     }
-    #[allow(clippy::cast_precision_loss)]
     let damage = 5.0 + stars as f32 * 2.0;
     let attached = d.target.filter(|_| d.ints[ATTACHED] != 0);
     if let Some(a) = attached {
@@ -561,7 +563,6 @@ fn deal_explosion_damage(t: &mut MissileTick<'_, '_>, d: &MissileData) {
         if !sees {
             continue;
         }
-        #[allow(clippy::cast_possible_truncation)]
         let amount = damage * ((5.0 - pos.distance_to_sqr(tp).sqrt()) / 5.0).sqrt() as f32;
         let source = fireworks_source(t, d.owner);
         crate::mob::combat::hurt(t.level, t.ents, t.env, t.cx, target, source, amount);

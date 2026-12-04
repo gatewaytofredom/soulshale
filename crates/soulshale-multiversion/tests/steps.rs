@@ -7,8 +7,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::as_conversions
+    clippy::as_conversions,
+    reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
 )]
 
 use serde_json::Value;
@@ -1021,5 +1021,45 @@ fn container_and_book_items_down_every_step() {
             Some(slot(false, written(false))),
             "written book for {dir}"
         );
+    }
+}
+
+/// `recipe_book_add` with tag ingredients (a holder set of length 0 and a tag name), as Paper
+/// sends for the crafting table: translates for every version (#472).
+#[test]
+fn recipe_book_add_with_tags_every_version() {
+    let new = json("data/vanilla/registries.json");
+    let table = Ids::find(&new["minecraft:item"]["entries"], "crafting_table");
+    let new_packets = json("data/vanilla/packets.json");
+    let id = Ids::find(&new_packets["play"]["clientbound"], "recipe_book_add");
+    let tag = |out: &mut Vec<u8>| {
+        out.push(0);
+        write_str(out, "minecraft:planks");
+    };
+    // One shaped 2x2 entry: four tag slots, the result stack, the station, no group, category
+    // 3, four tag requirements; highlight flag, replace.
+    let mut f = vec![1];
+    f.extend(varint(339));
+    f.extend([1, 2, 2, 4]);
+    for _ in 0..4 {
+        f.push(6);
+        tag(&mut f);
+    }
+    f.push(5);
+    f.extend(varint(table));
+    f.extend([1, 0, 0, 4]);
+    f.extend(varint(table));
+    f.extend([0, 3, 1, 4]);
+    for _ in 0..4 {
+        tag(&mut f);
+    }
+    f.extend([2, 1]);
+    for v in soulshale_multiversion::SUPPORTED {
+        let (_, mut c) = Accepted::all()
+            .adapter(v.protocol, State::Play)
+            .unwrap()
+            .split();
+        let out = c.translate(&body(id, &f));
+        assert!(out.is_ok(), "recipe_book_add for {}: {out:?}", v.id);
     }
 }

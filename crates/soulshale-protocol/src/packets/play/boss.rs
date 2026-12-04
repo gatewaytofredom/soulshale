@@ -97,7 +97,7 @@ const OVERLAYS: [BossBarOverlay; 5] = [
     BossBarOverlay::Notched20,
 ];
 
-#[allow(clippy::as_conversions)]
+#[allow(clippy::as_conversions, reason = "a fieldless enum's discriminant")]
 fn write_style(out: &mut Vec<u8>, color: BossBarColor, overlay: BossBarOverlay) {
     write_varint(out, color as i32);
     write_varint(out, overlay as i32);

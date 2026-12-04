@@ -2,6 +2,11 @@
 //! (`EnvironmentAttributes.EYEBLOSSOM_OPEN`); a switching blossom makes the same blossoms
 //! around it follow after a delay that grows with their distance.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -82,7 +87,6 @@ fn switch(level: &mut Level, state: BlockState, pos: BlockPos, long: bool) {
         });
     for nearby in neighbours {
         let distance = pos.dist_sqr(nearby).sqrt();
-        #[allow(clippy::cast_possible_truncation)]
         let delay = level
             .random()
             .next_int_between_inclusive((distance * 5.0) as i32, (distance * 10.0) as i32);
@@ -115,7 +119,6 @@ fn spawn_transform_particle(level: &mut Level, pos: BlockPos, open: bool) {
         start.z + vz * lifetime,
     );
     let color = if open { 16_545_810 } else { 6_250_335 };
-    #[allow(clippy::cast_possible_truncation)]
     let duration = (20.0 * lifetime) as i32;
     let particle = crate::level::particles::trail(target, color, duration);
     level.send_particles(particle, start, 1, Vec3::ZERO, 0.0);

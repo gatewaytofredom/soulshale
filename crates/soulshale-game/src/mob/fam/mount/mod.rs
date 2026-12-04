@@ -90,7 +90,7 @@ fn encode_ageable(w: &mut DataWriter<'_>, m: &MobData) {
 
 /// UUID as the int array of entity NBT.
 fn uuid_ints(uuid: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let v = vec![
         (uuid >> 96) as i32,
         (uuid >> 64) as i32,

@@ -2,6 +2,12 @@
 //! projectiles without gravity or drag that burst into a knockback-only explosion where they
 //! hit (radius 1.2 with 1.22 times the knockback for players' charges, 3 for breezes').
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -39,9 +45,7 @@ pub fn movement_to_shoot(
 /// The rotation of a projectile flying along `v` (`Projectile.shoot`'s `setYRot`/`setXRot`).
 pub fn rotation_of(v: Vec3) -> Rotation {
     let h = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot = crate::mob::atan2_deg(v.x, v.z) as f32;
-    #[allow(clippy::cast_possible_truncation)]
     let x_rot = crate::mob::atan2_deg(v.y, h) as f32;
     Rotation {
         y_rot,
@@ -231,7 +235,6 @@ fn hit_entity(
         .missile(t.id)
         .map_or((0, true), |d| (d.life, d.left_owner));
     // `computeMargin`: grows from 0 to 0.3 over the first ticks.
-    #[allow(clippy::cast_precision_loss)]
     let margin = ((life - 2) as f32 / 20.0).clamp(0.0, 0.3);
     let swept = Aabb::new(
         from.x.min(to.x),

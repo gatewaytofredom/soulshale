@@ -1016,7 +1016,7 @@ impl NoiseBasedAquifer {
     }
 
     /// `calculatePressure(…)`: how strongly a barrier separates two aquifer cells at the block.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn calculate_pressure(
         &self,
         program: &Program,
@@ -1062,8 +1062,10 @@ impl NoiseBasedAquifer {
                 center_point / 10.0
             }
         };
-        // Java's `!(gradient < -2.0) && !(gradient > 2.0)`, which lets NaN through.
-        #[allow(clippy::neg_cmp_op_on_partial_ord)]
+        #[allow(
+            clippy::neg_cmp_op_on_partial_ord,
+            reason = "Java's `!(gradient < -2.0) && !(gradient > 2.0)`, which lets NaN through"
+        )]
         let in_band = !(gradient < -2.0) && !(gradient > 2.0);
         let noise_value = if in_band {
             if barrier_noise.is_nan() {
@@ -1176,7 +1178,7 @@ impl NoiseBasedAquifer {
     }
 
     /// `computeSurfaceLevel(…)`: the fluid level of a cell from the floodedness noise.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn compute_surface_level(
         &self,
         program: &Program,
@@ -1257,7 +1259,7 @@ impl NoiseBasedAquifer {
 
     /// `computeFluidType(…)`: lava instead of water in deep cells where the lava noise is
     /// strong.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn compute_fluid_type(
         &self,
         program: &Program,

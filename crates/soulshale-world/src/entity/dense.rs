@@ -45,6 +45,10 @@ impl<T> Dense<T> {
 
     /// Appends a row for `id` and returns its index.
     pub fn push(&mut self, id: EntityId, value: T) -> u32 {
+        #[allow(
+            clippy::expect_used,
+            reason = "u32 rows: four billion live entries exceed any memory first"
+        )]
         let row = u32::try_from(self.values.len()).expect("kind store full");
         self.ids.push(id);
         self.values.push(value);

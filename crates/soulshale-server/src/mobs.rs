@@ -1,6 +1,12 @@
 //! Mobs in a world: the entity tick of mobs, arrows and experience orbs in Vanilla's tick
 //! order, the attacks of players, natural spawning and the animals of new chunks.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::sync::Arc;
 
 use soulshale_base::random::LegacyRandom;
@@ -49,57 +55,8 @@ impl BlockAccess for NoBlocks {
     }
 }
 
-/// The dragon fight's saved data: the last state the fight wrote, taken by the next save.
-#[derive(Debug, Default)]
-struct FightData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for FightData {
-    fn id(&self) -> &str {
-        DragonFight::ID
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
-
-/// The raids' saved data (`minecraft:raids`): the last state the raids wrote, taken by the
-/// next save.
-#[derive(Debug, Default)]
-struct RaidsData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for RaidsData {
-    fn id(&self) -> &str {
-        "minecraft:raids"
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
-
-/// The wandering trader spawner's saved data: the last state it wrote, taken by the next save.
-#[derive(Debug, Default)]
-struct TraderSavedData(std::sync::Mutex<Option<soulshale_nbt::Compound>>);
-
-impl soulshale_storage::saved_data::SavedData for TraderSavedData {
-    fn id(&self) -> &str {
-        "minecraft:wandering_trader"
-    }
-
-    fn save(&self) -> Option<soulshale_nbt::Compound> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-    }
-}
+mod saved;
+use saved::{FightData, RaidsData, TraderSavedData};
 
 /// The mob state of one world.
 #[derive(Debug)]
@@ -240,28 +197,34 @@ impl WorldMobs {
     ) {
         level.flush_poi_changes();
         if level.entities.raids.raids.is_empty() && !level.entities.raids.dirty {
-            return;
+            // `Raids.tick` without raids: only its counter moves.
+            level.entities.raids.tick_counter();
+        } else {
+            let state = &global.level;
+            let rules = state.rules().clone();
+            let env = environment(global, dimension, survival, self.seed, level);
+            let mut cx = soulshale_game::raid::RaidTick {
+                difficulty: state.difficulty(),
+                raids_rule: rules.bool(Rule::RAIDS),
+                table: self.table.as_deref(),
+                env,
+                out: &mut survival.effects,
+            };
+            soulshale_game::raid::Raids::tick(level, &mut cx);
+            survival.deliver(level, global);
         }
-        let state = &global.level;
-        let rules = state.rules().clone();
-        let env = environment(global, dimension, survival, self.seed, level);
-        let mut cx = soulshale_game::raid::RaidTick {
-            difficulty: state.difficulty(),
-            raids_rule: rules.bool(Rule::RAIDS),
-            table: self.table.as_deref(),
-            env,
-            out: &mut survival.effects,
-        };
-        soulshale_game::raid::Raids::tick(level, &mut cx);
-        survival.deliver(level, global);
-        if let Some(data) = &self.raids_data
-            && std::mem::take(&mut level.entities.raids.dirty)
-        {
-            *data
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                Some(level.entities.raids.save());
+        if let Some(data) = &self.raids_data {
+            data.1.store(
+                level.entities.raids.tick,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            if std::mem::take(&mut level.entities.raids.dirty) {
+                *data
+                    .0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(level.entities.raids.save());
+            }
         }
     }
 
@@ -669,7 +632,7 @@ impl WorldMobs {
     }
 
     /// `tickCustomSpawners`: phantoms, patrols, cats and zombie sieges.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn custom_spawners(
         &mut self,
         level: &mut Level,
@@ -1929,7 +1892,6 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
 /// (`handleAttack`, `handleInteract`, `handleUseItem`, ...), as [`WorldMobs::player_actions`]
 /// runs it. The scenario harness drives its packet-level players through it too. The
 /// `projectile_spawned` effects of the arrows it shot follow.
-#[allow(clippy::too_many_arguments)]
 pub fn player_entity_action(
     level: &Level,
     ents: &mut Entities,
@@ -1943,7 +1905,6 @@ pub fn player_entity_action(
     soulshale_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
 }
 
-#[allow(clippy::too_many_arguments)]
 fn entity_action(
     level: &Level,
     ents: &mut Entities,
@@ -2201,7 +2162,7 @@ pub fn player_vehicle_input(
 /// walk's loop.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn stop_riding_in_walk(
     level: &mut Level,
     survival: &mut WorldSurvival,
@@ -2318,10 +2279,7 @@ fn attack_target(
     let range = soulshale_game::spear::attack_range(
         main_hand,
         // `AttackRange.defaultFor`: the entity interaction range.
-        #[allow(clippy::cast_possible_truncation)]
-        {
-            entity_range(ents, player) as f32
-        },
+        entity_range(ents, player) as f32,
     );
     let creative = p.game_mode == GameMode::Creative;
     let (min, max) = if creative {
@@ -2351,7 +2309,6 @@ fn attack_target(
     }
     // `cannotAttackWithItem(mainHand, 5)`.
     let required = soulshale_game::spear::minimum_attack_charge(main_hand);
-    #[allow(clippy::cast_precision_loss)]
     let optimistic = (p.survival.attack_ticker as f32 + 5.0)
         / soulshale_game::mob::attack::attack_strength_delay(ents, player);
     if required > 0.0 && optimistic < required {

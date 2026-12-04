@@ -1,6 +1,12 @@
 //! `worldborder` (`WorldBorderCommand`) on the border of the world the command runs on; every
 //! change goes to that world's players like `PlayerList.addWorldborderListener`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
 use soulshale_game::commands::WorldBorderOp;
@@ -63,7 +69,6 @@ pub(super) fn java_fixed(v: f64, digits: usize) -> String {
 
 /// `formatTicksToSeconds`.
 fn seconds(ticks: i64) -> String {
-    #[allow(clippy::cast_precision_loss, clippy::as_conversions)]
     java_fixed(ticks as f64 / 20.0, 2)
 }
 
@@ -72,7 +77,6 @@ fn error(key: &'static str) -> CommandError {
 }
 
 /// Java's `(int)` of a double: saturating, NaN is 0.
-#[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
 fn int(v: f64) -> i32 {
     v as i32
 }
@@ -100,7 +104,6 @@ fn set_size(
         return Err(error("commands.worldborder.set.failed.small"));
     }
     if distance > MAX_SIZE {
-        #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
         return Err(CommandError::new(
             "commands.worldborder.set.failed.big",
             vec![ErrArg::Float(MAX_SIZE as f32)],
@@ -168,7 +171,6 @@ pub(super) fn run(
             let c = args.coordinates("pos").ok_or_else(|| missing("pos"))?;
             let pos = super::exec::resolve_position(source, c);
             // `Vec2Argument.getVec2`: floats.
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let (x, z) = (pos.x as f32, pos.z as f32);
             let (x, z) = (f64::from(x), f64::from(z));
             let border = &mut env.level.border;

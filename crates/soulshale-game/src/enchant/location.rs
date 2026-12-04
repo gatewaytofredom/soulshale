@@ -5,6 +5,11 @@
 //! and the attribute modifiers of the active `attribute` effects (Frost Walker's
 //! `replace_disk`, Soul Speed's speed, particles, sound and durability).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -375,7 +380,6 @@ fn run_player_effect(
     let id = l.entity.as_ref().id();
     match effect {
         EntityEffect::Ignite(seconds) => {
-            #[allow(clippy::cast_possible_truncation)]
             let ticks = (seconds.calculate(level) * 20.0).floor() as i32;
             let burning = crate::mob::attack::player_data_attribute(
                 l.player,
@@ -410,7 +414,6 @@ fn run_player_effect(
             };
             let between =
                 |r: &mut LegacyRandom, min: f32, max: f32| r.next_float() * (max - min) + min;
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let ticks = (between(
                 r,
                 min_duration.calculate(level),
@@ -418,7 +421,6 @@ fn run_player_effect(
             ) * 20.0
                 + 0.5)
                 .floor() as i32;
-            #[allow(clippy::cast_possible_truncation, clippy::as_conversions)]
             let amp = ((between(
                 r,
                 min_amplifier.calculate(level),
@@ -455,7 +457,6 @@ fn run_player_effect(
             crate::survival::player::hurt(l.entity, l.player, l.env, source, amount);
         }
         EntityEffect::ChangeItemDamage(amount) => {
-            #[allow(clippy::cast_possible_truncation)]
             let amount = amount.calculate(level) as i32;
             for _ in 0..amount.max(0) {
                 crate::elytra::hurt_slot(l.entity, l.player, l.env, slot);

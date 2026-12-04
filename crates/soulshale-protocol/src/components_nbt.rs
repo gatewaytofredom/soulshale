@@ -923,7 +923,10 @@ fn int(tag: &Tag) -> Result<i32> {
 
 /// `ExtraCodecs.RGB_COLOR_CODEC`: an int, or `[r, g, b]` channels from 0 to 1 made an opaque
 /// colour (`ARGB.colorFromFloat(1, r, g, b)`).
-#[allow(clippy::as_conversions)]
+#[allow(
+    clippy::as_conversions,
+    reason = "Java's `ARGB.colorFromFloat`: float to int like Java's cast"
+)]
 fn rgb(tag: &Tag) -> Result<i32> {
     if let Ok(v) = int(tag) {
         return Ok(v);
@@ -947,7 +950,7 @@ fn long(tag: &Tag) -> Result<i64> {
 }
 
 /// A numeric tag as a double (`Number.doubleValue()`).
-#[allow(clippy::as_conversions)]
+#[allow(clippy::as_conversions, reason = "Java's `Number.doubleValue()`")]
 fn double(tag: &Tag) -> Result<f64> {
     // Widening integers to f64 is exact up to 2^53 and rounds like Java's conversion beyond.
     match *tag {
@@ -962,7 +965,7 @@ fn double(tag: &Tag) -> Result<f64> {
 }
 
 /// A numeric tag as a float (`Number.floatValue()`).
-#[allow(clippy::as_conversions)]
+#[allow(clippy::as_conversions, reason = "Java's `Number.floatValue()`")]
 fn float(tag: &Tag) -> Result<f32> {
     match *tag {
         Tag::Float(v) => Ok(v),

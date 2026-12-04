@@ -1,0 +1,250 @@
+//! `soulshale.network`: packets (listeners, sending, feeding), plugin channels and
+//! transactions (pings that tell when a client has handled the packets before them).
+
+use super::prelude::*;
+
+decl! {
+    types {
+        /// A packet listener; the event is valid for the call.
+        pub type PacketFn =
+            unsafe extern "C" fn(user: *mut c_void, ctx: Ctx, event: *mut PacketEvent) -> Status;
+        /// Replaces a packet's body (copied by the host before it returns);
+        /// [`status::INVALID_ARGUMENT`] for an empty or oversized body.
+        pub type PacketSetFn = unsafe extern "C" fn(state: *mut c_void, body: Bytes) -> Status;
+        /// Puts a packet body before or after the packet a listener sees ([`packet_place`]).
+        pub type PacketInsertFn =
+            unsafe extern "C" fn(state: *mut c_void, place: u32, body: Bytes) -> Status;
+        /// Puts a transaction before or after the packet a listener sees ([`packet_place`]) and
+        /// writes its id.
+        pub type PacketTransactionFn =
+            unsafe extern "C" fn(state: *mut c_void, place: u32, id: *mut i32) -> Status;
+        /// A transaction handler: a client answered a transaction of the plugin.
+        pub type TransactionFn = unsafe extern "C" fn(
+            user: *mut c_void,
+            ctx: Ctx,
+            event: *const TransactionEvent,
+        ) -> Status;
+    }
+    consts {
+        /// Protocol states of packets.
+        pub mod packet_state: u32 {
+            /// The first packet of a connection.
+            HANDSHAKE = 0,
+            /// The server list ping.
+            STATUS = 1,
+            /// Login, up to the client's acknowledgement.
+            LOGIN = 2,
+            /// Configuration (registries, resource packs).
+            CONFIGURATION = 3,
+            /// In a world.
+            PLAY = 4,
+        }
+        /// Packet directions.
+        pub mod packet_direction: u32 {
+            /// From the server to a client.
+            CLIENTBOUND = 0,
+            /// From a client to the server.
+            SERVERBOUND = 1,
+        }
+        /// Special packet ids.
+        pub mod packet_id: i32 {
+            /// [`PacketSpec::id`]: every packet of the state and direction.
+            ANY = -1,
+        }
+        /// Flags of a packet listener ([`PacketSpec::flags`]).
+        pub mod packet_listen: u32 {
+            /// Clientbound only: the listener does not depend on the receiver. The host calls it
+            /// once per encoded packet where the packet is encoded once for many receivers (then
+            /// without a player, [`packet_event::BROADCAST`]); its decision holds for all of
+            /// them. Broadcast listeners run before the listeners per receiver.
+            BROADCAST = 1,
+            /// The listener is skipped while the packet is cancelled.
+            IGNORE_CANCELLED = 2,
+            /// For a `serialized` plugin: the listener runs without the plugin's lock, on the
+            /// network threads, at the same time as the plugin's other calls. The packets of one
+            /// connection and direction still come one at a time and in order. The listener and
+            /// what it touches must be thread-safe. No effect for a `concurrent` plugin.
+            CONCURRENT = 4,
+        }
+        /// Flags of a packet event ([`PacketEvent::flags`]).
+        pub mod packet_event: u32 {
+            /// The packet is encoded once for many receivers and this call decides for all of
+            /// them: [`PacketEvent::player`] is nil and [`PacketEvent::connection`] 0.
+            BROADCAST = 1,
+            /// An earlier listener replaced the body.
+            REPLACED = 2,
+        }
+        /// Flags of `send` and `receive`.
+        pub mod packet_send: u32 {
+            /// The packet passes no packet listener.
+            SKIP_LISTENERS = 1,
+        }
+        /// Where [`PacketOut::insert`] and [`PacketOut::transaction`] put a packet.
+        pub mod packet_place: u32 {
+            /// Right before the packet the listener sees.
+            BEFORE = 0,
+            /// Right after it.
+            AFTER = 1,
+        }
+        /// Transaction ids.
+        pub mod transaction_id: i32 {
+            /// The host's transactions use ids from here up (a `ping` packet's id); plugins that
+            /// send their own `ping` packets keep below it.
+            FIRST = 0x4000_0000,
+        }
+        /// Limits of the network interface.
+        pub mod network_limits: u32 {
+            /// The longest packet body in bytes (Vanilla's limit of an uncompressed packet).
+            MAX_BODY = 1 << 23,
+            /// The longest plugin message in bytes (Vanilla's limit of client payloads).
+            MAX_PLUGIN_MESSAGE = 32767,
+            /// The most channels a plugin registers.
+            MAX_CHANNELS = 128,
+            /// Transactions that may wait for their answer at once, over all players; older
+            /// ones are forgotten (never answered) to make room.
+            MAX_PENDING_TRANSACTIONS = 65536,
+        }
+    }
+    structs {
+        /// A packet listener for `subscribe`.
+        pub struct PacketSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// One of [`packet_direction`].
+            pub direction: u32,
+            /// One of [`packet_state`].
+            pub state: u32,
+            /// The packet id in that state and direction (`packet_id` resolves a name), or
+            /// [`packet_id::ANY`].
+            pub id: i32,
+            /// One of [`priority`], or any value between.
+            pub priority: i32,
+            /// [`packet_listen`] bits.
+            pub flags: u32,
+            /// The listener. It runs where packets are written and read: on network threads, for
+            /// many connections at once, with a context that owns no world. The packets of one
+            /// connection arrive in order.
+            pub run: PacketFn,
+            /// Frees `user` once the listener is removed and no call is running.
+            pub drop: Option<DropFn>,
+            /// Passed to `run` and `drop`.
+            pub user: *mut c_void,
+        }
+        /// Where a packet listener writes a replacement body or extra packets.
+        pub struct PacketOut {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Passed to the functions.
+            pub state: *mut c_void,
+            /// Replaces the body (`id` + fields; the id may differ); the last call wins.
+            pub set: PacketSetFn,
+            /// Sends another play packet body right before or after this packet, to this
+            /// connection only and past the packet listeners; in call order, also when the
+            /// packet is cancelled. Only in the receiver stage of a clientbound play packet:
+            /// [`status::WRONG_PHASE`] in a broadcast or serverbound call.
+            pub insert: PacketInsertFn,
+            /// Puts a transaction right before or after this packet and writes its id. The same
+            /// rules as `insert`; [`status::WRONG_PHASE`] without a transaction handler.
+            pub transaction: PacketTransactionFn,
+        }
+        /// What a packet listener sees.
+        pub struct PacketEvent {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// One of [`packet_direction`].
+            pub direction: u32,
+            /// One of [`packet_state`].
+            pub state: u32,
+            /// The packet id the body starts with.
+            pub id: i32,
+            /// Non-zero when cancelled: a clientbound packet is not sent, a serverbound one not
+            /// handled. Listeners may set or clear it.
+            pub cancelled: Bool,
+            /// [`packet_event`] bits.
+            pub flags: u32,
+            /// The protocol version the body is encoded for (the server's own; clients of other
+            /// versions are translated behind the listeners).
+            pub protocol: i32,
+            /// The connection, a number unique in this server run (0 in a broadcast call).
+            pub connection: u64,
+            /// The player the packet goes to or comes from; nil before its login finished and in
+            /// a broadcast call.
+            pub player: Uuid,
+            /// The packet body: the id as a `VarInt`, then the fields.
+            pub body: Bytes,
+            /// Replaces the body. Monitors must not use it.
+            pub out: *const PacketOut,
+            /// The connection's remote address; empty in a broadcast call.
+            pub address: Str,
+        }
+        /// A transaction handler for `subscribe_transactions`.
+        pub struct TransactionSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The handler. It runs on the network thread that reads the answer, before the
+            /// client's packets after it are handled, with a context that owns no world.
+            pub run: TransactionFn,
+            /// Frees `user` once the handler is removed and no call is running.
+            pub drop: Option<DropFn>,
+            /// Passed to `run` and `drop`.
+            pub user: *mut c_void,
+        }
+        /// A client answered a transaction.
+        pub struct TransactionEvent {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The transaction's id.
+            pub id: i32,
+            /// The connection, as [`PacketEvent::connection`].
+            pub connection: u64,
+            /// The player.
+            pub player: Uuid,
+            /// Nanoseconds from when the server wrote the transaction to the connection until
+            /// the answer arrived.
+            pub round_trip: u64,
+        }
+    }
+}
+
+interface! {
+    /// Packets, plugin channels and transactions.
+    pub interface Network = "soulshale.network" (2, 0), export soulshale_network {
+        /// Adds a packet listener; writes its handle. At any time and from any thread. Packet
+        /// types without a listener cost the server nothing.
+        fn subscribe(plugin: PluginId, spec: In<PacketSpec>) -> u64 [host];
+        /// Removes a packet listener by its handle; calls that are running finish first.
+        fn unsubscribe(plugin: PluginId, listener: u64) [host];
+        /// The id of a packet by its name in a state ([`packet_state`]) and direction
+        /// ([`packet_direction`]), e.g. `set_entity_data`. Ids change between Minecraft
+        /// versions, names rarely.
+        fn packet_id(plugin: PluginId, state: u32, direction: u32, name: Str) -> i32 [host];
+        /// The name of a packet by its id.
+        fn packet_name(plugin: PluginId, state: u32, direction: u32, id: i32) -> Str [host];
+        /// The protocol version packet bodies are encoded for.
+        fn protocol_version(plugin: PluginId) -> i32 [host];
+        /// Sends a play packet body (`id` + fields, the server's protocol version) to a player,
+        /// in order with the server's packets from this thread; flags from [`packet_send`].
+        fn send(plugin: PluginId, player: Uuid, body: Bytes, flags: u32) [global];
+        /// Feeds a serverbound play packet body into a player's connection as if the client
+        /// sent it: it passes the packet listeners (unless [`packet_send::SKIP_LISTENERS`]),
+        /// the validating decoder and the player's rate limits. [`status::INVALID_ARGUMENT`]
+        /// for a body that does not decode, [`status::LIMIT`] while too many fed packets wait.
+        fn receive(plugin: PluginId, player: Uuid, body: Bytes, flags: u32) [global];
+        /// Registers a channel the plugin receives plugin messages on, e.g. `myplugin:sync`
+        /// (at most [`network_limits::MAX_CHANNELS`]).
+        fn register_channel(plugin: PluginId, channel: Str) [host];
+        /// Sends a plugin message (custom payload) to a player (at most 1 MiB).
+        fn send_plugin_message(plugin: PluginId, player: Uuid, channel: Str, data: Bytes) [global];
+        /// Adds a transaction handler; writes its handle. A transaction is a `ping` with an id
+        /// from [`transaction_id::FIRST`] up; its answer reaches the handlers of the plugin that
+        /// sent it, never the packet listeners or the server.
+        fn subscribe_transactions(plugin: PluginId, spec: In<TransactionSpec>) -> u64 [host];
+        /// Removes a transaction handler by its handle; calls that are running finish first.
+        fn unsubscribe_transactions(plugin: PluginId, handler: u64) [host];
+        /// Sends a transaction to a player, in order with the packets sent from this thread, and
+        /// writes its id. [`status::WRONG_PHASE`] without a transaction handler.
+        fn send_transaction(plugin: PluginId, player: Uuid) -> i32 [host];
+    }
+}
+
+unit!(Network);

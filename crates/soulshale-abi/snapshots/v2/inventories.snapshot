@@ -1,0 +1,17 @@
+abi 2.0
+struct SlotItem size=16 align=8
+  slot: u32 @0
+  stack: ItemStack @8
+struct MenuSpec size=64 align=8
+  size: u32 @0
+  menu_type: Str @8
+  title: Text @24
+  items: Items<SlotItem> @48
+struct Inventories size=64 align=8
+  slot(ctx:Ctx,holder:Uuid,slot:Str)->ItemStack [read(holder)] @8
+  set_slot(ctx:Ctx,holder:Uuid,slot:Str,stack:ItemStack) [write(holder)] @16
+  give(ctx:Ctx,player:Uuid,stack:ItemStack) [write(player)] @24
+  open_menu(ctx:Ctx,player:Uuid,spec:In<MenuSpec>)->u32 [write(player)] @32
+  menu_slot(ctx:Ctx,player:Uuid,slot:u32)->ItemStack [read(player)] @40
+  set_menu_slot(ctx:Ctx,player:Uuid,slot:u32,stack:ItemStack) [write(player)] @48
+  close_menu(ctx:Ctx,player:Uuid) [write(player)] @56

@@ -5,6 +5,12 @@
 //! What a behaviour keeps between ticks that is not `Copy` (retry caches, the farmland list,
 //! the shown trades) lives in the villager state ([`super::villager::Villager`]).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, SectionPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -1418,7 +1424,6 @@ fn pick_farmland(t: &mut Tick<'_, '_>) -> Option<BlockPos> {
     if n == 0 {
         return None;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     let i = t.env.random.next_int_bounded(n as i32);
     vs(t.mob_ref())
         .farmland
@@ -2427,7 +2432,6 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> boo
             if list.is_empty() {
                 return false;
             }
-            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
             let i = t.env.random.next_int_bounded(list.len() as i32);
             let target = &list[usize::try_from(i).unwrap_or(0)];
             if !same_dimension(t, target) || !closer_to_center(stay.pos, t.pos(), 6.0) {

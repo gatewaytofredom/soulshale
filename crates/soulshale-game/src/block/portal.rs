@@ -2,6 +2,14 @@
 //! portal frame filled with eyes of ender (`EnderEyeItem.useOn`) and the End gateway's block
 //! entity (`TheEndGatewayBlockEntity`). Travelling through portals is [`crate::portal`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::ProtoChunk;
@@ -582,7 +590,6 @@ pub fn portal_frame_at(level: &Level, c: BlockPos) -> bool {
         for (row, line) in layer.iter().enumerate() {
             for (col, ch) in line.bytes().enumerate() {
                 if ch == b'#' {
-                    #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
                     let p = c.offset(col as i32 - 3, dy, row as i32 - 3);
                     if !bedrock(p) {
                         return false;
@@ -713,7 +720,6 @@ fn exit_direction(entry: BlockPos) -> (f64, f64) {
 }
 
 /// `getChunk(level, pos)`'s chunk position.
-#[allow(clippy::cast_possible_truncation)]
 fn chunk_at(x: f64, z: f64) -> ChunkPos {
     ChunkPos::new((x / 16.0).floor() as i32, (z / 16.0).floor() as i32)
 }
@@ -762,7 +768,6 @@ fn find_valid_spawn_in_chunk(level: &Level, chunk: &ProtoChunk) -> Option<BlockP
     let (min_x, min_z) = (chunk.pos.x * 16, chunk.pos.z * 16);
     // `getHighestSectionPosition() + 16 - 1`.
     let top = match highest_filled_section(chunk) {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
         Some(index) => (chunk.chunk.min_section() + index as i32) * 16,
         None => chunk.chunk.min_y(),
     } + 15;
@@ -791,7 +796,6 @@ fn find_valid_spawn_in_chunk(level: &Level, chunk: &ProtoChunk) -> Option<BlockP
 }
 
 /// `EndIslandFeature.place` on the live world: a cone of end stone hanging below `origin`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 fn place_end_island(level: &mut Level, origin: BlockPos, random: &mut LegacyRandom) {
     let end_stone = ids::END_STONE.default_state();
     let mut size = random.next_int_bounded(3) as f32 + 4.0;

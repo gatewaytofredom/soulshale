@@ -2,6 +2,12 @@
 //! piglins, and giants. The classic zombie shares the finalization, the attributes, the
 //! reinforcements and the drowning conversion from here.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::item::ids as items;
@@ -150,7 +156,6 @@ pub fn death_sound(m: &MobData) -> &'static str {
 pub fn experience_reward(m: &mut MobData) -> i32 {
     let mut xp = 5;
     if m.baby && is_zombie(m.kind) {
-        #[allow(clippy::cast_possible_truncation)]
         {
             xp = (f64::from(xp) * 2.5) as i32;
         }
@@ -1032,7 +1037,6 @@ fn conversion_progress(t: &mut Tick<'_, '_>) -> i32 {
     let mut amount = 1;
     if t.mob().random.next_float() < 0.01 {
         let p = t.pos();
-        #[allow(clippy::cast_possible_truncation)]
         let (x, y, z) = (p.x as i32, p.y as i32, p.z as i32);
         let mut count = 0;
         'out: for xx in x - 4..x + 4 {
@@ -1234,13 +1238,11 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
         let (xd, mut yd, zd) = (ctl.wanted.x - p.x, ctl.wanted.y - p.y, ctl.wanted.z - p.z);
         let dd = (xd * xd + yd * yd + zd * zd).sqrt();
         yd /= dd;
-        #[allow(clippy::cast_possible_truncation)]
         let y_rot_d = crate::mob::atan2_deg(zd, xd) as f32 - 90.0;
         let mut rot = t.core().rot();
         rot.y_rot = nav::rotlerp(rot.y_rot, y_rot_d, 90.0);
         t.core_mut().set_rot(rot);
         t.mob().y_body_rot = rot.y_rot;
-        #[allow(clippy::cast_possible_truncation)]
         let target_speed = (ctl.speed_modifier * t.mob_ref().attrs.movement_speed) as f32;
         let speed = t.mob_ref().speed + 0.125 * (target_speed - t.mob_ref().speed);
         let m = t.mob();
@@ -1304,7 +1306,6 @@ pub fn drowned_throw_trident(t: &mut Tick<'_, '_>, target: EntityId, _power: f32
     let yd = target_y - start.y;
     let zd = o.pos.z - p.z;
     let dist = (xd * xd + zd * zd).sqrt();
-    #[allow(clippy::cast_precision_loss)]
     let uncertainty = (14 - t.env.difficulty as i32 * 4) as f32;
     super::trident::throw(
         t,
@@ -1449,11 +1450,9 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
         .is_empty();
     // `Zombie.doHurtTarget`: a burning zombie with an empty hand sets its target on fire.
     if empty && t.mob_ref().is_on_fire() && t.mob().random.next_float() < diff * 0.3 {
-        #[allow(clippy::cast_possible_truncation)]
         crate::mob::attack::ignite(t.ents, target, 2 * diff as i32 * 20);
     }
     if kind == Kind::Husk && empty {
-        #[allow(clippy::cast_possible_truncation)]
         let ticks = 140 * diff as i32;
         let me = t.id;
         super::add_effect(
@@ -1513,6 +1512,10 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         soulshale_base::math::floor(pos.z),
     );
     for _ in 0..50 {
+        #[allow(
+            clippy::expect_used,
+            reason = "the target was checked to be a mob above"
+        )]
         let r = &mut h.ents.mob_mut(h.target).expect("checked above").random;
         let mut off = || {
             let d = r.next_int_between_inclusive(7, 40);
@@ -1904,7 +1907,6 @@ pub fn load_attributes(m: &mut MobData, tag: &Compound) {
 }
 
 fn uuid_ints(u: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     let v = vec![
         (u >> 96) as i32,
         (u >> 64) as i32,

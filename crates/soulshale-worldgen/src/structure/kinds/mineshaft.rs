@@ -715,7 +715,6 @@ impl MineshaftPiece {
 
     /// `setPlanksBlock(level, chunkBB, planksBlock, x, y, z)`: planks under the floor where
     /// the ground is not sturdy.
-    #[allow(clippy::too_many_arguments)]
     fn set_planks_block(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -1105,7 +1104,7 @@ impl MineshaftPiece {
     }
 
     /// `placeSupport(level, chunkBB, x0, y0, z, y1, x1, random)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn place_support(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -1157,7 +1156,7 @@ impl MineshaftPiece {
     }
 
     /// `maybePlaceCobWeb(level, chunkBB, random, probability, x, y, z)`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn maybe_place_cobweb(
         &self,
         level: &mut WorldGenRegion<'_>,

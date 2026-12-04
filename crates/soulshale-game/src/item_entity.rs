@@ -1,6 +1,11 @@
 //! Item entities (`ItemEntity`): movement with block collisions, merging, despawning and
 //! pickup.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::floor;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -255,7 +260,6 @@ fn hurt(data: &mut ItemData, types: &DamageTypes, kind: DamageKind, damage: f32,
     if burn.invulnerable || burn.destroyed || !item::can_be_hurt_by(&data.stack, types, kind) {
         return;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let health = (f32::from(data.health) - damage) as i16;
     data.health = health;
     burn.hurts = burn.hurts.saturating_add(1);

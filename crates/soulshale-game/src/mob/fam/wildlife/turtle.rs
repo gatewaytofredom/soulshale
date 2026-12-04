@@ -1,6 +1,11 @@
 //! Turtles (`Turtle`): they travel the seas, return to their home beach to lay eggs after
 //! breeding and drop a scute when a baby grows up.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::Rotation;
@@ -158,12 +163,10 @@ pub(super) fn move_control(t: &mut Tick<'_, '_>) {
         return;
     }
     yd /= dd;
-    #[allow(clippy::cast_possible_truncation)]
     let y_rot_d = crate::mob::atan2_deg(zd, xd) as f32 - 90.0;
     let rot = t.core().rot();
     let y = rotlerp(rot.y_rot, y_rot_d, 90.0);
     t.core_mut().set_rot(Rotation { y_rot: y, ..rot });
-    #[allow(clippy::cast_possible_truncation)]
     let target = (ctl.speed_modifier * t.mob_ref().attrs.movement_speed) as f32;
     let m = t.mob();
     m.y_body_rot = y;

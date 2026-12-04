@@ -157,6 +157,10 @@ impl State {
 }
 
 /// The dragon state of the ticking mob.
+#[allow(
+    clippy::expect_used,
+    reason = "an ender dragon always has dragon state"
+)]
 pub(crate) fn st<'a>(t: &'a mut Tick<'_, '_>) -> &'a mut State {
     t.mob()
         .boss
@@ -164,6 +168,10 @@ pub(crate) fn st<'a>(t: &'a mut Tick<'_, '_>) -> &'a mut State {
         .expect("an ender dragon has dragon state")
 }
 
+#[allow(
+    clippy::expect_used,
+    reason = "an ender dragon always has dragon state"
+)]
 pub(crate) fn st_ref<'a>(t: &'a Tick<'_, '_>) -> &'a State {
     t.mob_ref()
         .boss
@@ -197,7 +205,11 @@ pub fn height(level: &Level, kind: HeightmapKind, x: i32, z: i32) -> i32 {
     let Some(map) = c.chunk.heightmaps().get(kind) else {
         return level.min_y();
     };
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_wrap)]
+    #[allow(
+        clippy::cast_sign_loss,
+        clippy::cast_possible_wrap,
+        reason = "Java's primitive cast"
+    )]
     let h = map.get((x & 15) as u32, (z & 15) as u32) as i32 + c.chunk.min_y();
     h
 }
@@ -309,9 +321,9 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     check_crystals(t);
     let v = t.velocity();
     let horizontal = (v.x * v.x + v.z * v.z).sqrt();
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     let mut flap_speed = 0.2 / (horizontal as f32 * 10.0 + 1.0);
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     {
         flap_speed *= 2.0_f64.powf(v.y) as f32;
     }
@@ -370,10 +382,10 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             f64::from(-cos_deg(y_rot(t))),
         )
         .normalize();
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let dot = ((dir.dot(aim) as f32 + 0.5) / 1.5).max(0.0);
         if xdd.abs() > 1.0e-5 || zdd.abs() > 1.0e-5 {
-            #[allow(clippy::cast_possible_truncation)]
+            #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
             let atan = soulshale_base::math::atan2(xdd, zdd) as f32;
             let y_rot_d = soulshale_base::math::wrap_degrees_f(
                 180.0 - atan * (180.0 / std::f32::consts::PI) - y_rot(t),
@@ -387,7 +399,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             let yr = y_rot(t) + a * 0.1;
             set_y_rot(t, yr);
         }
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let span = (2.0 / (dist_to_target + 1.0)) as f32;
         move_relative(
             t,
@@ -416,7 +428,7 @@ fn move_parts(t: &mut Tick<'_, '_>) {
     let pos = t.pos();
     let (tilt, rot1) = {
         let s = st_ref(t);
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let tilt = (s.history.get(5).0 - s.history.get(10).0) as f32
             * 10.0
             * (std::f32::consts::PI / 180.0);
@@ -472,13 +484,13 @@ fn move_parts(t: &mut Tick<'_, '_>) {
     let p1 = st_ref(t).history.get(5);
     for i in 0..3 {
         let p0 = st_ref(t).history.get(12 + i * 2);
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let wrapped = soulshale_base::math::wrap_degrees(f64::from(p0.1 - p1.1)) as f32;
         let rot =
             y_rot(t) * (std::f32::consts::PI / 180.0) + wrapped * (std::f32::consts::PI / 180.0);
         let ss = soulshale_base::math::sin(f64::from(rot));
         let cc = soulshale_base::math::cos(f64::from(rot));
-        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::cast_precision_loss, reason = "Java's primitive cast")]
         let dd = (i + 1) as f32 * 2.0;
         set(
             t,
@@ -506,7 +518,7 @@ fn head_y_offset(t: &Tick<'_, '_>) -> f32 {
     if s.phase.is_sitting() {
         -1.0
     } else {
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
         let d = (s.history.get(5).0 - s.history.get(0).0) as f32;
         d
     }
@@ -738,7 +750,7 @@ pub fn tick_death(t: &mut Tick<'_, '_>) -> bool {
         500
     };
     let drops = t.env.rules.bool(Rule::MOB_DROPS);
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     if death_time > 150 && death_time % 5 == 0 && drops {
         let pos = t.pos();
         let amount = (xp as f32 * 0.08).floor() as i32;
@@ -758,7 +770,7 @@ pub fn tick_death(t: &mut Tick<'_, '_>) -> bool {
     if death_time >= 200 {
         if drops {
             let pos = t.pos();
-            #[allow(clippy::cast_possible_truncation)]
+            #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
             let amount = (xp as f32 * 0.2).floor() as i32;
             combat::award_experience(t.env, pos, amount);
         }
@@ -871,11 +883,11 @@ pub fn part_damage(part: usize, damage: f32) -> f32 {
 pub fn death_xp(first_kill: bool, death_time: i32) -> i32 {
     let xp: f32 = if first_kill { 12_000.0 } else { 500.0 };
     let mut out = 0;
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     if death_time > 150 && death_time % 5 == 0 {
         out += (xp * 0.08).floor() as i32;
     }
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
     if death_time >= 200 {
         out += (xp * 0.2).floor() as i32;
     }

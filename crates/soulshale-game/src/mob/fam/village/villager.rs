@@ -1,6 +1,11 @@
 //! Villagers (`Villager`): professions and levels, gossip and reputation, food and
 //! breeding, sleeping, golem summoning and the brain set up of [`super::ai`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -979,7 +984,6 @@ pub fn stop_sleeping(t: &mut Tick<'_, '_>) {
                 f64::from(bed.z) + 0.5 - stand.z,
             )
             .normalize();
-            #[allow(clippy::cast_possible_truncation)]
             let yaw = soulshale_base::math::wrap_degrees_f(
                 (crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32,
             );
@@ -1443,7 +1447,6 @@ impl FamilyHooks for Hooks {
                 .with("level", v.level),
         );
         out.insert("VillagerDataFinalized", v.data_finalized);
-        #[allow(clippy::cast_possible_truncation)]
         out.insert("FoodLevel", Tag::Byte(v.food_level as i8));
         out.insert("Gossips", v.gossips.save());
         let merchant = &state(m).merchant;
@@ -1640,7 +1643,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
 
 /// The villager after a cure (`ZombieVillager.finishConversion`'s set up of the villager):
 /// data, gossip, offers, experience, nausea.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn cured(
     m: &mut MobData,
     villager_type: u16,
@@ -1664,7 +1667,6 @@ pub fn cured(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod villager_food_tests {
     use super::*;
 

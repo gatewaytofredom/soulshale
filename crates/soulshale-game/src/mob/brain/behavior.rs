@@ -3,6 +3,11 @@
 //! gates (`GateBehavior`, `RunOne`, `TriggerGate`) and the shared Vanilla behaviours. Family
 //! behaviours plug in as [`Behavior::Fam`].
 
+#![allow(
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -983,7 +988,6 @@ fn shuffle(t: &mut Tick<'_, '_>, node: u16) {
     };
     for c in &mut n.children {
         let r = random.next_float();
-        #[allow(clippy::cast_precision_loss)]
         let w = c.weight as f32;
         c.rand_weight = -f64::from(r).powf(f64::from(1.0 / w));
     }
@@ -2712,10 +2716,6 @@ fn swimmable_pos(t: &mut Tick<'_, '_>, h: i32, v: i32) -> Option<Vec3> {
 pub fn same_variant(a: &Behavior, b: &Behavior) -> bool {
     std::mem::discriminant(a) == std::mem::discriminant(b)
 }
-
-/// Unused-binding guard for readers of [`Brain`].
-#[allow(dead_code)]
-fn _brain(_: &Brain) {}
 
 #[cfg(test)]
 mod tests {

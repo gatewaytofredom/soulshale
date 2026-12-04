@@ -1,6 +1,12 @@
 //! The cube mobs (`AbstractCubeMob`): slimes, magma cubes and sulfur cubes. They hop in a
 //! direction (`CubeMobMoveControl`), hurt what they touch, and split when they die.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -275,7 +281,6 @@ pub fn set_size(m: &mut MobData, size: i32, update_health: bool) {
     } else {
         f64::from(size * size)
     };
-    #[allow(clippy::cast_precision_loss)]
     {
         m.attrs.movement_speed = f64::from(0.2_f32 + 0.1_f32 * size as f32);
     }
@@ -298,9 +303,7 @@ pub fn set_size(m: &mut MobData, size: i32, update_health: bool) {
 
 /// `getSoundVolume`: 0.4 per size.
 pub fn sound_volume(m: &MobData) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
-    let v = 0.4 * size(m) as f32;
-    v
+    0.4 * size(m) as f32
 }
 
 // --- Properties -------------------------------------------------------------------------
@@ -370,7 +373,6 @@ pub fn experience_reward(m: &mut MobData) -> i32 {
 /// `getDefaultDimensions`: the type's size times the cube size (babies at half).
 pub fn dimensions(m: &MobData) -> Option<Dimensions> {
     let d = Dimensions::of(m.kind.type_id());
-    #[allow(clippy::cast_precision_loss)]
     let scale = size(m) as f32 * if m.baby { 0.5 } else { 1.0 };
     Some(Dimensions {
         width: d.width * scale,
@@ -690,7 +692,6 @@ fn deal_damage(t: &mut Tick<'_, '_>, target: EntityId) {
     {
         return;
     }
-    #[allow(clippy::cast_possible_truncation)]
     let mut damage = t.mob_ref().attrs.attack_damage as f32;
     if t.mob_ref().kind == Kind::MagmaCube {
         damage += 2.0;
@@ -735,9 +736,7 @@ fn split(t: &mut Tick<'_, '_>) {
     let pos = t.pos();
     let parent = t.core().uuid();
     for i in 0..count {
-        #[allow(clippy::cast_precision_loss)]
         let xd = ((i % 2) as f32 - 0.5) * offset;
-        #[allow(clippy::cast_precision_loss)]
         let zd = ((i / 2) as f32 - 0.5) * offset;
         let seed = crate::mob::new_entity_seed();
         let old = t.mob_ref();
@@ -814,7 +813,6 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
         return true;
     }
     t.mob().move_ctl.operation = Operation::Wait;
-    #[allow(clippy::cast_possible_truncation)]
     let speed = (ctl.speed_modifier * t.mob_ref().attrs.movement_speed) as f32;
     if !t.on_ground() {
         set_speed(t.mob(), speed);
@@ -860,7 +858,6 @@ pub fn jump_in_liquid(t: &mut Tick<'_, '_>) -> bool {
     if t.mob_ref().kind != Kind::MagmaCube || !t.mob_ref().fluids.in_lava() {
         return false;
     }
-    #[allow(clippy::cast_precision_loss)]
     let y = 0.22_f32 + size(t.mob_ref()) as f32 * 0.05;
     let v = t.velocity();
     t.set_velocity(Vec3::new(v.x, f64::from(y), v.z));
@@ -1338,7 +1335,6 @@ pub fn buoyancy(t: &mut Tick<'_, '_>) {
     if m.kind != Kind::SulfurCube || !has_body_item(m) || !cs(m).is_some_and(|c| c.traits.floats) {
         return;
     }
-    #[allow(clippy::cast_precision_loss)]
     let vibe = 0.2_f32 * soulshale_base::math::sin(f64::from(m.tick_count as f32 * 0.4));
     let height = if m.fluids.in_water() {
         m.fluids.water_height
@@ -1603,7 +1599,7 @@ fn rotate((x, y): (f32, f32), angle: f64) -> (f32, f32) {
 
 /// `SulfurCube.knockback` of a cube holding a block, hit by `cause`: the archetype's power,
 /// turned by where the hit lands. `false` when the default knockback applies.
-#[allow(clippy::too_many_arguments, clippy::cast_possible_truncation)]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn knockback(
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
@@ -1779,7 +1775,6 @@ fn player_push(
     let c = cs_mut(m);
     let sound = push.length_sqr() > f64::from(threshold * threshold) && c.push_sound_cooldown <= 0;
     if sound {
-        #[allow(clippy::cast_possible_truncation)]
         {
             c.push_sound_cooldown = (cooldown * 20.0) as i32;
         }
@@ -2046,7 +2041,6 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             if *next <= 0 {
                 let r = &mut t.mob().random;
                 *next = goals::reduced(40 + r.next_int_bounded(60));
-                #[allow(clippy::cast_precision_loss)]
                 {
                     *chosen = r.next_int_bounded(360) as f32;
                 }

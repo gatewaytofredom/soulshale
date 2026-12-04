@@ -202,7 +202,7 @@ impl FeatureType for IcebergFeature {
 
 impl IcebergFeature {
     /// `generateIcebergBlock`; `offset` is `[xo, yOff, zo]`.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn generate_block<R: RandomSource>(
         &self,
         level: &mut WorldGenRegion<'_>,
@@ -335,7 +335,7 @@ fn generate_cut_out<R: RandomSource>(
 }
 
 /// `carve`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn carve(
     level: &mut WorldGenRegion<'_>,
     radius: i32,

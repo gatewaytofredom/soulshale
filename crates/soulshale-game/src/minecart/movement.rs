@@ -3,6 +3,12 @@
 //! the `minecart_improvements` experiment is here too; its own movement is in
 //! [`super::improved`].
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids as block_ids};
@@ -115,10 +121,18 @@ impl Cart<'_, '_> {
         }
     }
 
+    #[allow(
+        clippy::expect_used,
+        reason = "the cart is checked to exist before its tick"
+    )]
     pub(super) fn data(&self) -> &MinecartData {
         self.ents.minecart(self.id).expect("ticked minecart")
     }
 
+    #[allow(
+        clippy::expect_used,
+        reason = "the cart is checked to exist before its tick"
+    )]
     pub(super) fn data_mut(&mut self) -> &mut MinecartData {
         self.ents.minecart_mut(self.id).expect("ticked minecart")
     }
@@ -190,7 +204,6 @@ pub(super) fn tick(
     let flipped = c.data().flipped;
     let mut y_rot = c.ents.store.get(id).map_or(0.0, |e| e.rot().y_rot);
     if x_diff * x_diff + z_diff * z_diff > 0.001 {
-        #[allow(clippy::cast_possible_truncation)]
         let r = (atan2(z_diff, x_diff) * 180.0 / std::f64::consts::PI) as f32;
         y_rot = r;
         if flipped {
@@ -224,7 +237,10 @@ fn current_block_pos_or_rail_below(level: &Level, pos: Vec3) -> BlockPos {
 }
 
 /// `OldMinecartBehavior.moveAlongTrack`.
-#[allow(clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "ports Vanilla's `moveAlongTrack` in one piece for parity review"
+)]
 fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
     c.data_mut().fall_distance = 0.0;
     let start = c.pos();
@@ -438,7 +454,6 @@ pub(super) fn move_intent(ents: &Entities, rider: EntityId) -> Vec3 {
     } else {
         relative
     };
-    #[allow(clippy::cast_possible_truncation)]
     let a = e.rot().y_rot * (std::f64::consts::PI / 180.0) as f32;
     let (s, co) = (f64::from(sin(f64::from(a))), f64::from(cos(f64::from(a))));
     Vec3::new(
@@ -510,7 +525,6 @@ pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
             let mut keep = 0.98_f32;
             if m.loot_table.is_none() {
                 let emptiness = 15 - super::container_signal(m);
-                #[allow(clippy::cast_precision_loss)]
                 let e = emptiness as f32;
                 keep += e * 0.001;
             }
@@ -767,7 +781,6 @@ pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: Option<&mut Vec
     // `checkFallDamage`.
     let m = c.data_mut();
     if !m.in_water && movement.y < 0.0 {
-        #[allow(clippy::cast_possible_truncation)]
         let ya = movement.y as f32;
         m.fall_distance -= f64::from(ya);
     }
@@ -1128,7 +1141,6 @@ pub fn push_by(ents: &mut Entities, cart: EntityId, other: EntityId) {
         Vec3::new(bp.x - ap.x, 0.0, bp.z - ap.z)
     }
     .normalize();
-    #[allow(clippy::cast_possible_truncation)]
     let a = y_rot * (std::f64::consts::PI / 180.0) as f32;
     let facing = Vec3::new(
         f64::from(cos(f64::from(a))),

@@ -792,6 +792,10 @@ impl TerrainGenerator {
     /// Runs `stage` on every chunk of `batch` that needs no neighbours. Panics for the stages
     /// that need neighbours (use [`Self::generate_structure_references`],
     /// [`Self::generate_terrain`] and [`Self::generate_features`]).
+    #[allow(
+        clippy::panic,
+        reason = "documented misuse: the stages with neighbours have functions of their own"
+    )]
     pub fn generate(&self, stage: Stage, batch: &mut [ProtoChunk]) {
         match stage {
             Stage::StructureStarts => self.generate_structure_starts(batch),
@@ -1394,7 +1398,7 @@ impl TerrainGenerator {
     /// `doFill`: the final density over the chunk volume, turned into blocks by the aquifer.
     /// `bounds` is the context the density bounds are computed in; `density` and `states` are
     /// reused buffers.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "hot path: plain inputs")]
     fn fill_from_noise(
         &self,
         chunk: &mut ProtoChunk,
