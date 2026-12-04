@@ -128,6 +128,7 @@ typedef struct SsBlockChange SsBlockChange;
 typedef struct SsSignSpec SsSignSpec;
 typedef struct SsEquipmentItem SsEquipmentItem;
 typedef struct SsResourcePackSpec SsResourcePackSpec;
+typedef struct SsPlayTimes SsPlayTimes;
 typedef struct SsTeamInfo SsTeamInfo;
 typedef struct SsObjectiveInfo SsObjectiveInfo;
 typedef struct SsScoreInfo SsScoreInfo;
@@ -3692,6 +3693,40 @@ struct SsResourcePackSpec {
 };
 
 /**
+ * Since 2.5. When a player played (`play_times`), in milliseconds since the Unix
+ * epoch, 0 for unknown; kept in its saved data as Bukkit servers keep them.
+ */
+struct SsPlayTimes {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Non-zero when the server had saved data of the player before its current (for an
+     * offline player: last) join (`hasPlayedBefore`).
+     */
+    SsBool played_before;
+    /**
+     * Its first join; for a new player its current join.
+     */
+    int64_t first_played;
+    /**
+     * The last save of its data before its current join (for an offline player: the
+     * last one).
+     */
+    int64_t last_played;
+    /**
+     * Its current (for an offline player: last) join.
+     */
+    int64_t last_login;
+    /**
+     * The last time it was online: now for an online player, when it left for an
+     * offline one.
+     */
+    int64_t last_seen;
+};
+
+/**
  * A team of the main scoreboard (`team`): its options as `/team modify` takes them.
  */
 struct SsTeamInfo {
@@ -5935,7 +5970,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 4
+#define SS_PLAYERS_MINOR 5
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -6125,6 +6160,12 @@ struct SsPlayers {
      * `send_block_changes` and `send_sign`) and the edit comes only to packet listeners.
      */
     SsStatus (*open_sign)(SsContext *ctx, SsUuid player, SsBlockPos pos, SsBool front);
+    /**
+     * Since 2.5. When a player played, online or offline (from its saved data, read on
+     * the calling thread); `status::NOT_FOUND` for an offline player without saved data
+     * (one that never played).
+     */
+    SsStatus (*play_times)(SsPluginId plugin, SsUuid player, SsPlayTimes *out);
 };
 
 /**
@@ -6752,7 +6793,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 2
+#define SS_BLOCKS_MINOR 3
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -6839,21 +6880,27 @@ struct SsBlocks {
      */
     SsStatus (*tick_block)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t kind);
     /**
-     * Since 2.2. Whether a face of a state gives a support (`isFaceSturdy` on an empty
+     * Since 2.2. Whether `state` could stay at `pos` (`BlockState.canSurvive`: its
+     * support), as Bukkit's `Block.canPlace` asks; nothing changes.
+     */
+    SsStatus (*can_survive)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBlockState state, SsBool *out);
+    /**
+     * Since 2.2. Rings the bell at `pos` (`BellBlock.attemptToRing`): `entity` rings it
+     * (nil: none), `face` from `face` is the side it is hit on (any other value: the
+     * bell's facing). Writes whether it rang; a block that is no bell does not.
+     */
+    SsStatus (*ring_bell)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsUuid entity, uint32_t face, SsBool *out);
+    /**
+     * Since 2.3. Whether a face of a state gives a support (`isFaceSturdy` on an empty
      * level; `face` from `face`, `support` from `support_type`).
      */
     SsStatus (*face_sturdy)(SsPluginId plugin, SsBlockState state, uint32_t face, uint32_t support, SsBool *out);
     /**
-     * Since 2.2. The collision boxes of a state at `pos` without an entity
+     * Since 2.3. The collision boxes of a state at `pos` without an entity
      * (`getCollisionShape`), relative to the block's corner: the random offset of bamboo
      * and pointed dripstone at `pos` included.
      */
     SsStatus (*state_shape)(SsPluginId plugin, SsBlockState state, SsBlockPos pos, const SsListSink_Aabb *out);
-    /**
-     * Since 2.2. Whether a state could stay at `pos` with the blocks around it now
-     * (`canSurvive`).
-     */
-    SsStatus (*can_survive)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBlockState state, SsBool *out);
 };
 
 /**
@@ -8458,7 +8505,7 @@ struct SsMaps {
 #define SS_TICK_KIND_FLUID 2u
 
 /**
- * Which support of a face `face_sturdy` checks (`SupportType`). Since 2.2.
+ * Which support of a face `face_sturdy` checks (`SupportType`). Since 2.3.
  */
 #define SS_SUPPORT_TYPE_FULL 0u
 #define SS_SUPPORT_TYPE_CENTER 1u

@@ -178,19 +178,6 @@ fn biome(w: &impl ReadWorld, pos: BlockPos) -> Result<Key> {
     keys::intern(&biomes_light::biome(w, [pos.x, pos.y, pos.z])?)
 }
 
-/// `state.canSurvive(level, pos)` with the blocks around `pos` now.
-fn can_survive(w: &impl ReadWorld, pos: BlockPos, state: BlockState) -> Result<bool> {
-    let (state, at) = (
-        self::state(state)?,
-        soulshale_base::BlockPos::new(pos.x, pos.y, pos.z),
-    );
-    let level = w.level()?;
-    if !level.is_loaded(at) {
-        return Err(not_loaded());
-    }
-    Ok(level.can_survive(state, at))
-}
-
 fn light(w: &impl ReadWorld, pos: BlockPos) -> Result<Light> {
     let (sky, block) = biomes_light::light(w, [pos.x, pos.y, pos.z])?;
     Ok(Light { sky, block })
@@ -285,6 +272,16 @@ fn signal(w: &impl ReadWorld, pos: BlockPos, face: u32, kind: u32) -> Result<u32
         _ => return Err(Error::invalid("unknown signal kind")),
     };
     Ok(u32::try_from(power.clamp(0, 15)).unwrap_or(0))
+}
+
+fn can_survive(w: &impl ReadWorld, pos: BlockPos, state: BlockState) -> Result<bool> {
+    let state = self::state(state)?;
+    let level = w.level()?;
+    let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+    if level.loaded_block(at).is_none() {
+        return Err(not_loaded());
+    }
+    Ok(level.can_survive(state, at))
 }
 
 macro_rules! blocks_read {
@@ -463,6 +460,27 @@ impl BlocksWrite for PluginWorld<'_> {
             return Err(not_loaded());
         }
         Ok(soulshale_game::block::bonemeal::apply(level, at, face))
+    }
+
+    fn ring_bell(
+        &mut self,
+        _world: WorldHandle,
+        pos: BlockPos,
+        entity: Uuid,
+        face: u32,
+    ) -> Result<bool> {
+        let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
+        let entity = breaker(self, entity)?;
+        let direction = usize::try_from(face)
+            .ok()
+            .and_then(|i| Direction::ALL.get(i).copied());
+        let level = self.0.level_mut();
+        if !level.is_loaded(at) {
+            return Err(not_loaded());
+        }
+        Ok(soulshale_game::block::bell::attempt_to_ring(
+            level, entity, at, direction,
+        ))
     }
 
     fn tick_block(&mut self, _world: WorldHandle, pos: BlockPos, kind: u32) -> Result<()> {
