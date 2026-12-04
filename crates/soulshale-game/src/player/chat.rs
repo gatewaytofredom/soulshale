@@ -75,6 +75,10 @@ impl ServicesKeys {
 
 /// Chat settings of the server.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent configuration switches, each copied from its own rule"
+)]
 pub struct ChatSettings {
     /// `enforce-secure-profile` in online mode with Mojang's keys available
     /// (`DedicatedServer.enforceSecureProfile`).
