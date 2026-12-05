@@ -1,6 +1,6 @@
 //! `cargo xtask bench`: the benchmark suite. Every scenario runs against Soulshale and the
-//! reference servers (Paper, Vanilla, `DivineMC`, Pumpkin; Velocity for the proxy) on the
-//! benchmark server soulshale-bench (#186; `SOULSHALE_BENCH_HOST` overrides it) with
+//! reference servers (Paper, Vanilla, Pumpkin; Velocity for the proxy) on the benchmark server
+//! soulshale-bench (#186; `SOULSHALE_BENCH_HOST` overrides it) with
 //! the same settings (`soulshale-bench props`: seed, normal world, peaceful, view and
 //! simulation distance 10, offline mode) and a fresh world per scenario. The load bots
 //! (`tools/loadbot`) run on the benchmark server too, as in `cargo xtask loadtest`.
@@ -265,7 +265,7 @@ const SCENARIOS: &[Scenario] = &[
         title: "World save",
         what: "20 bots fly at boat speed (72.7 blocks/s) through new terrain for 60 s, then \
                `save-all flush` until the server reports that everything is on disk.",
-        servers: &["soulshale", "paper", "vanilla", "divinemc"],
+        servers: &["soulshale", "paper", "vanilla"],
         headline: ("save-all flush", "s", Better::Lower),
         kind: Kind::Save,
     },
@@ -279,7 +279,7 @@ const SCENARIOS: &[Scenario] = &[
                (radius 800, square) in the running server, with as many chunk worker threads \
                as CPUs (`chunk-system.worker-threads`). Pumpkin has no pre-generation \
                command (its chunk generation under load: Flying players).",
-        servers: &["soulshale", "paper", "divinemc", "pumpkin"],
+        servers: &["soulshale", "paper", "pumpkin"],
         headline: ("chunks generated per second", "chunks/s", Better::Higher),
         kind: Kind::Pregen,
     },
@@ -681,7 +681,7 @@ fn save(ctx: &mut Ctx, server: &str, target: Target) -> Result<Value> {
     session.close();
     let flown = flown?;
     let regex = match target {
-        Target::Paper | Target::Vanilla | Target::DivineMc => "-",
+        Target::Paper | Target::Vanilla => "-",
         // Soulshale logs the translation key of console messages.
         _ => "Saved the game|commands.save.success",
     };
@@ -754,23 +754,22 @@ fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {
                 "load_chunks_per_s": round(median(phase("load", "full_per_s"))),
             }))
         }
-        Target::Paper | Target::DivineMc => {
-            let server = target.name();
+        Target::Paper => {
             let mut rates = Vec::new();
             let mut cpu = Vec::new();
             let mut last_error = None;
             let mut threads = String::new();
             for _ in 0..REPS {
                 let profile = ctx.profile.clone();
-                reset(ctx, server, &profile)?;
+                reset(ctx, "paper", &profile)?;
                 // As many chunk workers as the profile has CPUs, like Soulshale's 4 threads
                 // (Paper's default is 1 worker on 4 CPUs).
                 threads = ctx.limits["cpus"].as_u64().unwrap_or(4).to_string();
-                bench_cmd(&ctx.host, &["chunky", "on", &threads, server])?;
+                bench_cmd(&ctx.host, &["chunky", "on", &threads])?;
                 let run = (|| -> Result<(f64, f64)> {
-                    let started = bench_json(&ctx.host, &["start", server])?;
+                    let started = bench_json(&ctx.host, &["start", "paper"])?;
                     if let Some(v) = started["version"].as_str() {
-                        ctx.versions.insert(server.into(), v.to_owned());
+                        ctx.versions.insert("paper".into(), v.to_owned());
                     }
                     let r = commands(
                         &ctx.host,
@@ -784,21 +783,21 @@ fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {
                     if r["failed"].as_u64() != Some(0) {
                         return Err(format!("chunky: {}", r["errors"]));
                     }
-                    let cpu0 = bench_json(&ctx.host, &["cpu", server])?["cpu_s"]
+                    let cpu0 = bench_json(&ctx.host, &["cpu", "paper"])?["cpu_s"]
                         .as_f64()
                         .unwrap_or(0.0);
                     let t = bench_json(
                         &ctx.host,
-                        &["timed", server, "1800", "Task finished", "chunky", "start"],
+                        &["timed", "paper", "1800", "Task finished", "chunky", "start"],
                     )?;
-                    let cpu1 = bench_json(&ctx.host, &["cpu", server])?["cpu_s"]
+                    let cpu1 = bench_json(&ctx.host, &["cpu", "paper"])?["cpu_s"]
                         .as_f64()
                         .unwrap_or(0.0);
                     let seconds = t["seconds"].as_f64().ok_or("no time")?;
                     Ok((chunks / seconds, (cpu1 - cpu0) * 1000.0 / chunks))
                 })();
-                let _ = bench_cmd(&ctx.host, &["stop", server]);
-                bench_cmd(&ctx.host, &["chunky", "off", server])?;
+                let _ = bench_cmd(&ctx.host, &["stop", "paper"]);
+                bench_cmd(&ctx.host, &["chunky", "off"])?;
                 match run {
                     Ok((rate, ms)) => {
                         rates.push(rate);
@@ -912,7 +911,6 @@ fn environment(ctx: &Ctx) -> Value {
             "soulshale": format!("Soulshale dev {}, release-fast build, rule profile vanilla (paper and performance profiles as extra rows)", ctx.versions.get("soulshale").map_or("", String::as_str)),
             "paper": format!("{} build 262, default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G", ctx.versions.get("paper").map_or("Paper 26.3", String::as_str)),
             "vanilla": "Mojang's server.jar 26.3, Java 25, -Xms1G -Xmx6G",
-            "divinemc": divinemc_version(ctx.root, ctx.versions.get("divinemc").map(String::as_str)),
             "pumpkin": pumpkin_version(ctx.root),
             "velocity": "Velocity 4.3.1 build 45, Java 25, -Xms512M -Xmx2G, modern forwarding",
             "soulshale-proxy": "soulshale-proxy from the same commit, modern forwarding",
@@ -922,37 +920,18 @@ fn environment(ctx: &Ctx) -> Value {
     })
 }
 
-/// A variable of the provisioning script (`NAME=value` at the start of a line), `?` if missing.
-fn provision_var(root: &Path, name: &str) -> String {
-    let script =
-        std::fs::read_to_string(root.join("scripts/testserver/provision.sh")).unwrap_or_default();
-    script
-        .lines()
-        .find_map(|l| l.strip_prefix(name)?.strip_prefix('='))
-        .map_or("?", |v| v.trim_matches('"'))
-        .to_owned()
-}
-
-/// The `DivineMC` build the benchmark server runs (`DIVINEMC_VERSION` and `DIVINEMC_BUILD` of the
-/// provisioning script) and which of its optional optimisations are on by default.
-fn divinemc_version(root: &Path, reported: Option<&str>) -> String {
-    format!(
-        "{} build {}, default configuration (DivineMC's defaults: async pathfinding, parallel \
-         entity tracker and virtual threads on; parallel world ticking, regionized chunk \
-         ticking, async mob spawning, DAB and the Linear region format off), Java 25, \
-         -Xms1G -Xmx6G",
-        reported.unwrap_or(&format!(
-            "DivineMC {}",
-            provision_var(root, "DIVINEMC_VERSION")
-        )),
-        provision_var(root, "DIVINEMC_BUILD"),
-    )
-}
-
 /// The Pumpkin release the benchmark server runs (`PUMPKIN_TAG` and `PUMPKIN_COMMIT` of the
 /// provisioning script) and why its numbers are not like-for-like.
 fn pumpkin_version(root: &Path) -> String {
-    let var = |name: &str| provision_var(root, name);
+    let script =
+        std::fs::read_to_string(root.join("scripts/testserver/provision.sh")).unwrap_or_default();
+    let var = |name: &str| {
+        script
+            .lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix('='))
+            .map_or("?", |v| v.trim_matches('"'))
+            .to_owned()
+    };
     format!(
         "Pumpkin {} release binary (commit {}), defaults; not like-for-like: its world \
          generation, mob AI and game mechanics are not Vanilla's, and commands it lacks are n/a",

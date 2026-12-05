@@ -58,7 +58,6 @@ pub(crate) enum Target {
     Soulshale,
     Paper,
     Vanilla,
-    DivineMc,
     Pumpkin,
     /// Proxies in front of `soulshale@30901`.
     Velocity,
@@ -72,7 +71,6 @@ impl Target {
             Self::Soulshale => "soulshale",
             Self::Paper => "paper",
             Self::Vanilla => "vanilla",
-            Self::DivineMc => "divinemc",
             Self::Pumpkin => "pumpkin",
             Self::Velocity => "velocity",
             Self::SoulshaleProxy => "soulshale-proxy",
@@ -462,8 +460,8 @@ pub(crate) enum Sample {
     Stats(f64, [u64; 7]),
     /// A tick in nanoseconds (Soulshale).
     Tick(f64, u64),
-    /// `/tick query` P50, P95, P99 and mean in milliseconds (Paper, Vanilla, `DivineMC` and
-    /// Pumpkin, 100-tick windows).
+    /// `/tick query` P50, P95, P99 and mean in milliseconds (Paper, Vanilla and Pumpkin,
+    /// 100-tick windows).
     Query(f64, [f64; 4]),
 }
 
@@ -976,7 +974,7 @@ fn aggregate(
                 "max": round(ticks.last().copied()),
             })
         }
-        Target::Paper | Target::Vanilla | Target::DivineMc | Target::Pumpkin => {
+        Target::Paper | Target::Vanilla | Target::Pumpkin => {
             let windows: Vec<[f64; 4]> = d
                 .server
                 .iter()
