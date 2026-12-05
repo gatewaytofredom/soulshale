@@ -27,13 +27,19 @@ impl Heartbeat {
     }
 
     /// Starts a unit of work.
+    /// Starts a unit of work. On the working thread: a watchdog kill blames the plugins this
+    /// thread is in.
     pub fn enter(&self, clock: &Clock) {
-        self.busy_since.store(clock.now(), Ordering::Relaxed);
+        if self.busy_since.swap(clock.now(), Ordering::Relaxed) == 0 {
+            soulshale_plugin_host::crash::tick_enter();
+        }
     }
 
-    /// Ends the unit of work.
+    /// Ends the unit of work, on the thread that started it.
     pub fn leave(&self) {
-        self.busy_since.store(0, Ordering::Relaxed);
+        if self.busy_since.swap(0, Ordering::Relaxed) != 0 {
+            soulshale_plugin_host::crash::tick_leave();
+        }
     }
 }
 
@@ -168,7 +174,7 @@ fn check(state: &WatchState, clock: &Clock, hard_limit: Option<u64>, last_warnin
         let plugins = soulshale_plugin_host::crash::record_crash();
         if !plugins.is_empty() {
             log::error!(
-                "The hang is attributed to plugin(s) {}; if they crash the server again \
+                "The hang is attributed to plugin(s) {} on the ticking thread(s); if they crash the server again \
                  right after the next start, the start after that goes without them once",
                 plugins.join(", ")
             );

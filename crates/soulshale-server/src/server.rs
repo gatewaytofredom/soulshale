@@ -1359,24 +1359,11 @@ impl Server {
                     self.save_everything(true, false, None);
                 }
                 // The console stays responsive while paused, like Vanilla.
-                self.global_pre_phase();
-                self.joins_this_tick = 0;
-                self.accept_joins();
-                if self.global.diagnostics.profiler.is_active() {
-                    // A profile ends while paused too; the paused ticks run no world.
-                    let spent = Duration::from_nanos(clock.now().saturating_sub(started));
-                    self.profile_tick(crate::profiler::ServerLaps {
-                        before: spent,
-                        worlds: Duration::ZERO,
-                        after: Duration::ZERO,
-                        total: spent,
-                    });
-                }
-                self.heartbeat.leave();
-                self.budget.leave_tick(clock.now().saturating_sub(started));
-                self.watch.progress.store(clock.now(), Ordering::Relaxed);
-                return;
+                return self.held_tick(started, true);
             }
+        }
+        if self.plugin_reload.is_some() {
+            return self.held_tick(started, false);
         }
 
         self.tick_count += 1;
@@ -1384,6 +1371,9 @@ impl Server {
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
         self.global_pre_phase();
+        if self.plugin_reload.is_some() {
+            return self.leave_held_tick(started);
+        }
         self.tick_replay();
         self.tick_clocks();
         // Joins left over from the last tick's limit (others are taken between ticks, see

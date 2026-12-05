@@ -2594,7 +2594,7 @@
     },
     {
       "name": "Plugins: Pins",
-      "description": "Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. A plugin whose library has another hash is refused. Empty: the profile's value (paper profile: ). soulshale.toml: plugins.pins.",
+      "description": "Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin package loads. Set: only listed plugins load, each only with its pinned hash (also at a development reload); others are refused and named in the log. Empty: the profile's value (paper profile: ). soulshale.toml: plugins.pins.",
       "env_variable": "SOULSHALE_PLUGINS__PINS",
       "default_value": "",
       "user_viewable": true,
