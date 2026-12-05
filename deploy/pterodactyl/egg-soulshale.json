@@ -1983,6 +1983,16 @@
       "field_type": "text"
     },
     {
+      "name": "Security: Reasonable Player Names",
+      "description": "Java player names at login may only use letters, digits, `_` and `.` (Paper); others are refused (`multiplayer.disconnect.invalid_player_data`). Vanilla accepts every printable ASCII character, which in offline mode or behind unsigned forwarding lets names look like selectors. default: the profile's value (paper profile: true). soulshale.toml: security.reasonable-player-names.",
+      "env_variable": "SOULSHALE_SECURITY__REASONABLE_PLAYER_NAMES",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Admin: RCON Bind",
       "description": "Address RCON listens on. Vanilla listens on `server-ip` (all interfaces when empty); Soulshale listens on the loopback interface unless this is changed. Empty = `server-ip` like Vanilla. Empty: the profile's value (paper profile: 127.0.0.1). soulshale.toml: admin.rcon-bind.",
       "env_variable": "SOULSHALE_ADMIN__RCON_BIND",
@@ -2170,6 +2180,16 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Commands: Max Data Bytes",
+      "description": "Bytes the target of `data modify` (an entity, a block or a command storage) may hold after a change that adds large values; a change beyond it is refused, so copying data into itself cannot double it again and again. 0 = no limit (Vanilla). Range: 0 to 1073741824. Empty: the profile's value (paper profile: 8388608). soulshale.toml: commands.max-data-bytes.",
+      "env_variable": "SOULSHALE_COMMANDS__MAX_DATA_BYTES",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,1073741824",
       "field_type": "text"
     },
     {

@@ -890,7 +890,13 @@ impl Conn {
             other => return Err(unexpected_login(&other, "expected login hello")),
         };
         // Cheap checks before any RSA or network work (SEC-18).
-        if !is_valid_player_name(&hello.name) {
+        let reasonable = |n: &str| {
+            n.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+        };
+        if !is_valid_player_name(&hello.name)
+            || (self.shared.config.reasonable_player_names && !reasonable(&hello.name))
+        {
             return Err(kick(Component::translatable(
                 "multiplayer.disconnect.invalid_player_data",
                 vec![],

@@ -722,7 +722,10 @@ pub(crate) fn run_player_command(
     };
     let decision = global.plugins.player_command(uuid, &name, command);
     if decision.cancelled {
-        return None;
+        // A cancelled command still counts towards the spam limit.
+        return entities
+            .player_mut(id)
+            .and_then(|player| command_spam(player, global, uuid));
     }
     let replaced = decision.text.map(|t| match t {
         soulshale_plugin_host::NewText::Plain(s) | soulshale_plugin_host::NewText::Json(s) => s,
@@ -734,7 +737,7 @@ pub(crate) fn run_player_command(
         _ => (parse, signed_arguments),
     };
     let command = replaced.as_deref().unwrap_or(command);
-    log::info!("{name} issued server command: /{command}");
+    log::info!("{name} issued server command: /{}", logged_command(command));
     let mut env = Env {
         level,
         global,
@@ -753,6 +756,20 @@ pub(crate) fn run_player_command(
         Err(e) => command_failed(&source, global, &e, command, || unknown),
     }
     command_spam(env.level.entities.player_mut(id)?, global, uuid)
+}
+
+/// Characters of a command line the log shows.
+const LOGGED_COMMAND_CHARS: usize = 1024;
+
+/// A command line as the log shows it: long ones cut, with how much is left out.
+fn logged_command(command: &str) -> std::borrow::Cow<'_, str> {
+    match command.char_indices().nth(LOGGED_COMMAND_CHARS) {
+        None => std::borrow::Cow::Borrowed(command),
+        Some((cut, _)) => {
+            let rest = command[cut..].chars().count();
+            std::borrow::Cow::Owned(format!("{}... ({rest} more characters)", &command[..cut]))
+        }
+    }
 }
 
 /// `detectCommandRateSpam`: the kick reason once a player who is no operator sent commands
@@ -895,6 +912,49 @@ pub(crate) fn run_quiet_command(
 ) {
     let pos = global.systems.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
+}
+
+/// A recorded command of a replayed player: run as its bot, at the game master level (never
+/// above, whatever the recording says), on the replay world alone and without feedback.
+pub(crate) fn run_replay_command(world: &mut ServerWorld, global: &Global, bot: u128, line: &str) {
+    let command = line.trim().trim_start_matches('/');
+    let Some(arc) = global.arc() else {
+        return;
+    };
+    let id = world.id();
+    let entities = &world.level().entities;
+    let Some(entity) = entities.player_by_uuid(bot) else {
+        return;
+    };
+    let (Some(e), Some(target)) = (
+        entities.store.get(entity),
+        select::local(entities, id, entity),
+    ) else {
+        return;
+    };
+    let source = CommandSource::new(
+        arc,
+        SourceKind::Server,
+        soulshale_game::commands::level::GAMEMASTERS,
+        id,
+        e.pos(),
+        (e.rot().y_rot, e.rot().x_rot),
+        Some(target.source_entity(global)),
+    );
+    let Ok(parsed) = global.commands().parse_command(command, &source) else {
+        return;
+    };
+    let mut env = Env {
+        level: world.level_mut(),
+        global,
+        world: id,
+        others: Vec::new(),
+    };
+    let line = engine::Line {
+        parsed: Arc::new(parsed),
+        signed: None,
+    };
+    run_line(&mut env, line, source);
 }
 
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the `others`

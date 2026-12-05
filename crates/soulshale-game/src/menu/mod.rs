@@ -173,6 +173,9 @@ pub trait MenuSlots {
     fn set_item(&mut self, slot: usize, stack: ItemStack);
     /// `Slot.setChanged`.
     fn set_changed(&mut self, _slot: usize) {}
+    /// `slotsChanged(player.getInventory())`, what a bundle calls after it changed a stack in
+    /// place: crafting grids recompute their result, other menus their own reactions.
+    fn inventory_slots_changed(&mut self) {}
     /// What a slot does in `setByPlayer(stack, previous)` before it sets the stack
     /// (`ArmorSlot`: the owner's `onEquipItem`).
     fn before_set_by_player(&mut self, _slot: usize, _stack: &ItemStack, _previous: &ItemStack) {}
@@ -880,6 +883,7 @@ fn bundle_override<S: MenuSlots + ?Sized>(
             let keep = contents.store(&mut carried);
             s.inventory().bundle_selection = keep;
             s.state().carried = carried;
+            s.inventory_slots_changed();
             return true;
         }
     }
@@ -921,6 +925,7 @@ fn bundle_override<S: MenuSlots + ?Sized>(
         *slot = bundle_stack;
     }
     s.state().carried = carried;
+    s.inventory_slots_changed();
     true
 }
 

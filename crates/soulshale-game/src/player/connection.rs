@@ -755,10 +755,26 @@ impl Connection {
                     };
                     let name = crate::item::item_id(stack).name();
                     let entity_item = crate::player::item_use::uses_entities_on_block(stack);
+                    let at = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+                    let placed = at.relative(crate::player::play::direction_wrapped(p.face));
+                    // Lecterns that held a book before the use: their book is not one the use
+                    // put there, so it is not resolved for this player.
+                    let mut had_book = |pos: BlockPos| {
+                        play.level.level_mut().is_some_and(|level| {
+                            matches!(level.block_entity(pos),
+                                Some(crate::level::BlockEntity::Lectern(l)) if !l.book.is_empty())
+                        })
+                    };
+                    let before = match name {
+                        "minecraft:written_book" | "minecraft:lectern" => {
+                            [had_book(at), had_book(placed)]
+                        }
+                        _ => [false; 2],
+                    };
                     self.play.use_item_on(play, &p, self.sink.as_ref());
                     // `LecternBlockEntity.setBook` resolves a written book for the player.
-                    let at = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
                     if name == "minecraft:written_book"
+                        && !before[0]
                         && let Some(level) = play.level.level_mut()
                         && let Some(crate::level::BlockEntity::Lectern(l)) = level.block_entity(at)
                         && crate::book::needs_resolving(&l.book)
@@ -768,10 +784,10 @@ impl Connection {
                     if name == "minecraft:lectern"
                         && let Some(level) = play.level.level_mut()
                     {
-                        let placed = at.relative(crate::player::play::direction_wrapped(p.face));
-                        for pos in [at, placed] {
-                            if let Some(crate::level::BlockEntity::Lectern(l)) =
-                                level.block_entity(pos)
+                        for (pos, had) in [(at, before[0]), (placed, before[1])] {
+                            if !had
+                                && let Some(crate::level::BlockEntity::Lectern(l)) =
+                                    level.block_entity(pos)
                                 && crate::book::needs_resolving(&l.book)
                             {
                                 self.chat

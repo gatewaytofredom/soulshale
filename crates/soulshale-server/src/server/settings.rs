@@ -48,6 +48,7 @@ pub(super) fn chat_settings(
         count_refused_commands: config.server.commands.count_refused_commands,
         book_resolution_for_everyone: config.server.commands.book_resolution_for_everyone,
         joined_parse_error: config.server.commands.joined_parse_error,
+        max_data_bytes: usize::try_from(config.server.commands.max_data_bytes).unwrap_or(0),
     }
 }
 

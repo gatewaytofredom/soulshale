@@ -107,9 +107,8 @@ fn chat(
             return None;
         }
     };
-    if !deliver(global, &name, uuid, message) {
-        return None;
-    }
+    // A message a plugin cancelled still counts towards the spam limit.
+    deliver(global, &name, uuid, message);
     let spam = &mut player.connection.chat.chat_spam;
     spam.increment();
     (!spam.is_under_threshold() && global.access.op_level(uuid).is_none())

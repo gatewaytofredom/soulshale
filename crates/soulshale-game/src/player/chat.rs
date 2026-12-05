@@ -98,6 +98,8 @@ pub struct ChatSettings {
     pub book_resolution_for_everyone: bool,
     /// `commands.joined-parse-error`.
     pub joined_parse_error: bool,
+    /// `commands.max-data-bytes` (0 = no limit).
+    pub max_data_bytes: usize,
 }
 
 impl Default for ChatSettings {
@@ -111,6 +113,7 @@ impl Default for ChatSettings {
             count_refused_commands: false,
             book_resolution_for_everyone: true,
             joined_parse_error: false,
+            max_data_bytes: 0,
         }
     }
 }

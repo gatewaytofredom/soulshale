@@ -155,6 +155,9 @@ pub type TickerFn = fn(&mut Level, BlockPos, BlockState);
 #[derive(Debug)]
 struct Entry {
     entity: BlockEntity,
+    /// Which block entity instance this is: kept while the entry is replaced in place, new
+    /// when one is added where there was none (what Vanilla compares by object identity).
+    id: u32,
     /// The ticker slot of this block entity, if it ticks.
     ticker: Option<u32>,
     /// What the block entity keeps without using it; boxed, so a block entity without any costs
@@ -214,6 +217,8 @@ pub struct BlockEntities {
     /// `pendingBlockEntityTickers`.
     pending: Vec<(BlockPos, u32)>,
     next_ticker: u32,
+    /// The next [`Entry::id`].
+    next_id: u32,
     /// Game event listeners, of block entities and (later) entities.
     pub(super) listeners: GameEventListeners,
     /// The number of loaded End gateways: entities look for gateways around them only while
@@ -237,6 +242,13 @@ impl BlockEntities {
     #[inline]
     pub fn get(&self, pos: BlockPos) -> Option<&BlockEntity> {
         self.entry(pos).map(|e| &e.entity)
+    }
+
+    /// The identity of the block entity at `pos` (`getBlockEntity(pos) == this`): stays the
+    /// same while that block entity lives, changes when another one takes its place.
+    #[inline]
+    pub fn identity(&self, pos: BlockPos) -> Option<u32> {
+        self.entry(pos).map(|e| e.id)
     }
 
     /// The block entity at `pos`, mutably.
@@ -288,6 +300,12 @@ impl BlockEntities {
         self.touched.insert(chunk);
         let entries = self.chunks.entry(chunk).or_default();
         let old_ticker = entries.get(&pos).and_then(|e| e.ticker);
+        let id = if let Some(old) = entries.get(&pos) {
+            old.id
+        } else {
+            self.next_id = self.next_id.wrapping_add(1);
+            self.next_id
+        };
         let ticker = match (ticks, old_ticker) {
             (true, Some(id)) => Some(id),
             (true, None) => {
@@ -305,6 +323,7 @@ impl BlockEntities {
             pos,
             Entry {
                 entity,
+                id,
                 ticker,
                 kept: None,
             },
@@ -696,6 +715,12 @@ impl Level {
     #[inline]
     pub fn block_entity(&self, pos: BlockPos) -> Option<&BlockEntity> {
         self.block_entities.get(pos)
+    }
+
+    /// The identity of the block entity at `pos` ([`BlockEntities::identity`]).
+    #[inline]
+    pub fn block_entity_identity(&self, pos: BlockPos) -> Option<u32> {
+        self.block_entities.identity(pos)
     }
 
     /// `getBlockEntity(pos)`, mutably.
