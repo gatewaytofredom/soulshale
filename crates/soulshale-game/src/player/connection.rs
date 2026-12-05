@@ -927,6 +927,13 @@ impl Connection {
                 }
             }
             ServerboundPlay::EditBook(p) => {
+                if play
+                    .level
+                    .level()
+                    .is_some_and(|l| !l.settings.writing.book_fits(&p.pages))
+                {
+                    return Err(Kick(Box::new(Component::text("Book too large!"))));
+                }
                 // `handleEditBook`: a hotbar slot or the off hand.
                 let slot = usize::try_from(p.slot)
                     .ok()

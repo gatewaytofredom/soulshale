@@ -110,6 +110,10 @@ pub struct NetConfig {
     /// Default 4096 (about a minute of a playing client's packets, so server lag spikes never
     /// kick).
     pub max_inbound_packets: usize,
+    /// Leave out a packet too large to send instead of closing the connection (a menu's
+    /// content goes slot by slot). Chat packets are always left out, like in Vanilla. Default
+    /// false (Vanilla).
+    pub degrade_oversized_packets: bool,
     /// Joined connections waiting for the server (SEC-18). Default 256.
     pub max_pending_joins: usize,
     /// Rate limit per bucket, indexed by [`Bucket::index`] (SEC-16).
@@ -186,6 +190,7 @@ impl Default for NetConfig {
             auth_timeout: Duration::from_secs(10),
             max_outbound_bytes: 8 << 20,
             max_inbound_packets: 4096,
+            degrade_oversized_packets: false,
             max_pending_joins: 256,
             rate_limits: RateLimit::buckets(500.0, 7.0),
             brand: "soulshale".into(),

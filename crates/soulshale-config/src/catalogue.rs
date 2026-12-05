@@ -277,6 +277,13 @@ rules! {
             /// memory.
             write_timeout: u32 = "write-timeout", Security, range = [5, 3600], restart = true,
                 vanilla = 30;
+            /// A packet too large to send to a client (an inventory, a chunk or an equipment
+            /// update with oversized items another player made) is left out, the client stays
+            /// connected; an inventory is then sent slot by slot (see also
+            /// `performance.chunks.trim-block-entities`). `false` closes the client's
+            /// connection like Vanilla. Chat packets are always left out, like in Vanilla.
+            degrade_oversized_packets: bool = "degrade-oversized-packets", Security,
+                restart = true, vanilla = false, paper = true, spigot = true;
         }
         /// Remote administration: RCON (`enable-rcon`, `rcon.port`, `rcon.password`) and Query
         /// (`enable-query`, `query.port`) of `server.properties`, with the limits of SEC-24.
@@ -605,6 +612,22 @@ rules! {
             invulnerable_end_crystals: bool = "invulnerable-end-crystals", Exploit,
                 vanilla = true, paper = false;
         }
+        /// Limits of what players write into books and signs, so that items stay small enough
+        /// to be sent to other players. 0 keeps Vanilla's limits (100 pages of 1024
+        /// characters, 384 characters per sign line).
+        writing: WritingRules = "writing" {
+            /// Most bytes (UTF-8) of one page a player saves in a writable book; a longer page
+            /// refuses the whole edit.
+            book_page_max_bytes: u32 = "book-page-max-bytes", Security,
+                range = [0, 1_048_576], vanilla = 0, paper = 2560, spigot = 2560;
+            /// Most bytes (UTF-8) of all pages of a book a player saves or signs; more refuses
+            /// the edit.
+            book_max_bytes: u32 = "book-max-bytes", Security, range = [0, 16_777_216],
+                vanilla = 0, paper = 102_400, spigot = 102_400;
+            /// Most characters of one sign line a player writes; longer lines are cut.
+            sign_line_max_length: u32 = "sign-line-max-length", Security, range = [0, 384],
+                vanilla = 0, paper = 80, spigot = 80;
+        }
         /// View and simulation distance of this world.
         distances: DistanceRules = "performance.distances" {
             /// View distance in chunks; "vanilla" uses `view-distance` of server.properties.
@@ -772,6 +795,12 @@ rules! {
             /// each chunk once it ticks.
             fast_view_fill: bool = "fast-view-fill", Performance, vanilla = false,
                 paper = true, spigot = true, performance = true;
+            /// A chunk whose block entities hold more than 1 MiB of data (signs, shelves or
+            /// pots with oversized items) goes out without the largest of it, so that the
+            /// chunk packet stays small enough to send. `false` sends it whole like Vanilla,
+            /// whose clients cannot read a packet that large and disconnect.
+            trim_block_entities: bool = "trim-block-entities", Security, vanilla = false,
+                paper = true, spigot = true;
             /// Chunks per tick a player gets at least while chunks are ready for it, whatever its
             /// client asks for. The Vanilla client counts the time its chunks spend on the
             /// network as its own work, so behind a slow link it asks for only about a seventh

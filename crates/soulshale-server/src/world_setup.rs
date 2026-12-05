@@ -761,6 +761,8 @@ pub(crate) struct ChunkPackets {
     stamps: RefCell<FxHashMap<ChunkPos, u64>>,
     /// `performance.chunks.fast-view-fill`: chunks go out once full, not once they tick.
     when_full: bool,
+    /// `performance.chunks.trim-block-entities`.
+    trim_block_entities: bool,
 }
 
 impl ChunkPackets {
@@ -776,6 +778,7 @@ impl ChunkPackets {
     /// Applies `performance.chunks.packet-recompression` and `fast-view-fill`.
     pub(crate) fn set_rules(&mut self, rules: &soulshale_config::ChunkRules) {
         self.when_full = rules.fast_view_fill;
+        self.trim_block_entities = rules.trim_block_entities;
         let level = rules.packet_recompression;
         self.recompress_level = level;
         if level == 0 {
@@ -946,6 +949,7 @@ impl ChunkPackets {
             cache: &self.cache,
             stamps: &self.stamps,
             when_full: self.when_full,
+            trim_block_entities: self.trim_block_entities,
             reused: (self.recompress_level > 0).then_some(&self.reused),
             anti_xray: self.anti_xray.as_ref(),
         }
@@ -972,6 +976,8 @@ pub(crate) struct WorldChunkSource<'a> {
     stamps: &'a RefCell<FxHashMap<ChunkPos, u64>>,
     /// [`ChunkPackets::when_full`].
     when_full: bool,
+    /// [`ChunkPackets::trim_block_entities`].
+    trim_block_entities: bool,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
     anti_xray: Option<&'a crate::anti_xray::AntiXray>,
@@ -1066,6 +1072,9 @@ impl ChunkSource for WorldChunkSource<'_> {
                     _ => true,
                 }
             });
+        }
+        if self.trim_block_entities {
+            crate::oversized_chunks::trim_block_entities(&mut tags, pos);
         }
         let block_entities: Vec<BlockEntityWire<'_>> = tags
             .iter()
@@ -1241,6 +1250,13 @@ pub fn apply_simulation_rules(
         soulshale_config::VanillaOr::Vanilla => vanilla_max_chained,
     };
     settings.exploits = exploit_settings(rules);
+    let writing = &rules.writing;
+    let size = |v: u32| usize::try_from(v).unwrap_or(usize::MAX);
+    settings.writing = soulshale_game::level::WritingSettings {
+        book_page_max_bytes: size(writing.book_page_max_bytes),
+        book_max_bytes: size(writing.book_max_bytes),
+        sign_line_max_length: size(writing.sign_line_max_length),
+    };
     settings.hopper_transfer_cooldown = i32::from(rules.hoppers.transfer_cooldown);
     settings.hopper_check_cooldown = i32::from(rules.hoppers.check_cooldown);
     settings.xp_merge_radius = rules.items.xp_merge_radius;
