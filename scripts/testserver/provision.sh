@@ -593,7 +593,9 @@ if [ -n "${SOULSHALE_DEPLOY_MOTD:-}" ]; then
 fi
 # The Minecraft EULA is accepted for this test server.
 echo "eula=true" > "$dir/eula.txt"
-for f in whitelist.json ops.json; do
+# The public server (30100) keeps its own operator list (only its admins).
+ops_files="whitelist.json ops.json"; [ "$port" = 30100 ] && ops_files=whitelist.json
+for f in $ops_files; do
     if [ -f "/opt/paper/$f" ]; then
         cp "/opt/paper/$f" "$dir/$f"
     fi
