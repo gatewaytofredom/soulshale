@@ -75,6 +75,11 @@ pub(crate) fn plan_in(
     let level_dir = dir.join(level_name);
     let wanted = configured(config);
     let error = |e: std::io::Error| StartError::Io(format!("world \"{level_name}\": {e}"));
+    for folder in std::iter::once(&level_dir)
+        .chain(dimension_dirs.iter().filter(|d| !d.starts_with(&level_dir)))
+    {
+        soulshale_storage::files::refuse_links(folder).map_err(error)?;
+    }
     let backup = convert_settings(config, dir, 1).backup;
     if let format::Interrupted::Pending(to) =
         format::finish_interrupted(dir, &level_dir, dimension_dirs, backup.as_deref())

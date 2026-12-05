@@ -299,6 +299,10 @@ impl WorldGen {
             .and_then(soulshale_nbt::Tag::as_compound)
         {
             for (key, stem) in dimensions.iter() {
+                if !soulshale_storage::valid_dimension_key(key) {
+                    log::error!("Skipping the dimension {key:?} of the world: not a valid key");
+                    continue;
+                }
                 stems.push(Stem::from_json(key, &nbt_to_json(stem)));
             }
         }
@@ -692,6 +696,8 @@ pub(crate) fn world_info(
     let height = int("height")
         .and_then(|v| u32::try_from(v).ok())
         .unwrap_or(256);
+    crate::dimensions::check_bounds(min_y, height)
+        .map_err(|e| StartError::Io(format!("{dimension}: dimension type {kind}: {e}")))?;
     let has_sky_light = json
         .get("has_skylight")
         .and_then(serde_json::Value::as_bool)

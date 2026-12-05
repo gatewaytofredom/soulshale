@@ -102,7 +102,7 @@ impl Level {
             return;
         }
         let Ok(Some(Tag::Compound(mut tags))) =
-            soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::file())
+            soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::record(bytes.len()))
         else {
             return;
         };
@@ -149,7 +149,7 @@ impl Level {
         for data in stored {
             let mut input = &data[..];
             let Ok(Some(Tag::Compound(nbt))) =
-                soulshale_nbt::read::read_network(&mut input, &mut Budget::file())
+                soulshale_nbt::read::read_network(&mut input, &mut Budget::record(data.len()))
             else {
                 continue;
             };
@@ -756,7 +756,10 @@ impl Level {
             return;
         };
         let stored = c.poi.as_deref().and_then(|bytes| {
-            match soulshale_nbt::read::read_network(&mut &bytes[..], &mut Budget::file()) {
+            match soulshale_nbt::read::read_network(
+                &mut &bytes[..],
+                &mut Budget::record(bytes.len()),
+            ) {
                 Ok(Some(Tag::Compound(root))) => Some(root),
                 _ => {
                     log::warn!("Unreadable POI of chunk {}, {}", chunk.x, chunk.z);

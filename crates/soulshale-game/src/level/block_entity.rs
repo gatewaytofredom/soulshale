@@ -883,7 +883,7 @@ impl Level {
             .filter(|d| d.kind == Some(kind))
             .and_then(|d| {
                 let mut input = &d.nbt[..];
-                let mut budget = soulshale_nbt::Budget::file();
+                let mut budget = soulshale_nbt::Budget::record(input.len());
                 match soulshale_nbt::read::read_network(&mut input, &mut budget) {
                     Ok(Some(Tag::Compound(c))) => Some(c),
                     _ => None,
@@ -984,7 +984,7 @@ impl Level {
                 continue;
             }
             let mut input = &data.nbt[..];
-            let mut budget = soulshale_nbt::Budget::file();
+            let mut budget = soulshale_nbt::Budget::record(input.len());
             let Ok(Some(Tag::Compound(nbt))) =
                 soulshale_nbt::read::read_network(&mut input, &mut budget)
             else {

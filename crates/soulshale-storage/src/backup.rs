@@ -1,12 +1,12 @@
 //! Backups: zip archives of a world's folders, made while the server runs.
 //!
 //! The server saves first, then a background thread copies the files. Small files are written
-//! atomically (temp file and rename) and copied whole; region files are copied while no chunk
-//! is written into them ([`gate`](crate::region::gate)), so every chunk in the archive is
-//! complete. Ticks never wait for a backup.
+//! atomically (temp file and rename) and streamed into the archive; region files are copied
+//! aside while no chunk is written into them ([`gate`](crate::region::gate)), so every chunk in
+//! the archive is complete. Ticks never wait for a backup.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -106,22 +106,46 @@ fn add_file<W: Write + io::Seek>(
     name: &str,
     settings: &BackupSettings,
 ) -> io::Result<()> {
-    // Region files change in place: copy them while no chunk is written.
-    let data = {
-        let _gate =
-            (name.ends_with(".mca") || name.ends_with(".vwr")).then(|| crate::region::gate(name));
-        match File::open(path) {
-            Ok(mut file) => {
-                let mut data =
-                    Vec::with_capacity(usize::try_from(file.metadata()?.len()).unwrap_or_default());
-                file.read_to_end(&mut data)?;
-                data
-            }
-            // Renamed or removed since the folder was listed.
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(e),
+    // Region files change in place: they are copied aside on disk while no chunk is written
+    // into them and archived from the copy, so the gate is held only for the copy and no file
+    // is read into memory as a whole.
+    let region = name.ends_with(".mca") || name.ends_with(".vwr");
+    let copy = region.then(|| {
+        settings
+            .directory
+            .join(format!("{name}.{}.copy.tmp", std::process::id()))
+    });
+    let copied = match &copy {
+        Some(copy) => {
+            let _gate = crate::region::gate(name);
+            fs::copy(path, copy).map(drop)
         }
+        None => Ok(()),
     };
+    let result = match copied {
+        Ok(()) => File::open(copy.as_deref().unwrap_or(path))
+            .and_then(|file| archive(zip, file, path, inner, settings)),
+        Err(e) => Err(e),
+    };
+    if let Some(copy) = &copy {
+        let _ = fs::remove_file(copy);
+    }
+    match result {
+        // Renamed or removed since the folder was listed.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+/// Streams `file` (the content of `path`) into the archive as `inner`.
+fn archive<W: Write + io::Seek>(
+    zip: &mut ZipWriter<W>,
+    mut file: File,
+    path: &Path,
+    inner: &str,
+    settings: &BackupSettings,
+) -> io::Result<()> {
+    let len = file.metadata()?.len();
     let modified = fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
@@ -140,9 +164,9 @@ fn add_file<W: Write + io::Seek>(
             (settings.compression_level > 0).then(|| i64::from(settings.compression_level)),
         )
         .last_modified_time(time)
-        .large_file(data.len() >= 0xFFFF_FFFF);
+        .large_file(len >= 0xFFFF_FFFF);
     zip.start_file(inner, options).map_err(io::Error::other)?;
-    zip.write_all(&data)
+    io::copy(&mut file, zip).map(drop)
 }
 
 /// Deletes the oldest archives `<name>-*.zip` in `dir` so that `keep` remain (0: none).
@@ -200,6 +224,7 @@ fn utc(secs: u64) -> (i64, u8, u8, u8, u8, u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
 
     #[test]
     fn utc_dates() {

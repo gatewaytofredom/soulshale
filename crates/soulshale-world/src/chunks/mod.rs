@@ -550,6 +550,8 @@ enum Done {
         round: bool,
         chunks: Vec<Snapshot>,
         errors: Vec<(ChunkPos, io::Error)>,
+        /// The streams of each chunk that could not be encoded.
+        failed: Vec<Snapshot>,
     },
 }
 
@@ -737,6 +739,8 @@ pub struct Chunks {
     encode_jobs: usize,
     /// Heap bytes of the unloaded chunks in `encoding` (their only copy).
     unloaded_encoding_bytes: usize,
+    /// Unloaded chunks whose records could not be encoded: saved again with the next round.
+    unsaved_unloaded: Vec<Snapshot>,
     /// Encode jobs of the save round whose records are not submitted yet.
     round_jobs: usize,
     /// Chunks changed since they were last captured, in change order.
@@ -926,6 +930,7 @@ impl Chunks {
             next_token: 0,
             loads: FxHashMap::default(),
             encoding: FxHashMap::default(),
+            unsaved_unloaded: Vec::new(),
             submit_order: Arc::default(),
             encode_jobs: 0,
             unloaded_encoding_bytes: 0,
@@ -2001,20 +2006,28 @@ impl Chunks {
                     priority,
                     Box::new(move || {
                         let chunk = load_result(chunk).and_then(|record| {
-                            record
-                                .map(|(meta, bytes)| codec.decode(pos, &meta, &bytes).map(Box::new))
-                                .transpose()
+                            guard::decode(pos, || {
+                                record
+                                    .map(|(meta, bytes)| {
+                                        codec.decode(pos, &meta, &bytes).map(Box::new)
+                                    })
+                                    .transpose()
+                            })
                         });
                         let entities = load_result(entities).and_then(|record| {
-                            record
-                                .map(|(meta, bytes)| codec.decode_entities(pos, &meta, &bytes))
-                                .transpose()
+                            guard::decode(pos, || {
+                                record
+                                    .map(|(meta, bytes)| codec.decode_entities(pos, &meta, &bytes))
+                                    .transpose()
+                            })
                         });
                         let poi = load_result(poi).and_then(|record| {
-                            Ok(record
-                                .map(|(meta, bytes)| codec.decode_poi(pos, &meta, &bytes))
-                                .transpose()?
-                                .flatten())
+                            guard::decode(pos, || {
+                                Ok(record
+                                    .map(|(meta, bytes)| codec.decode_poi(pos, &meta, &bytes))
+                                    .transpose()?
+                                    .flatten())
+                            })
                         });
                         tx.send(Done::Loaded(pos, chunk, (entities, poi)));
                     }),
@@ -2221,13 +2234,14 @@ impl Chunks {
                 round,
                 chunks,
                 errors,
+                failed,
             } => {
                 self.encode_jobs -= 1;
                 self.round_jobs -= usize::from(round);
                 self.uncommitted = true;
                 for (pos, e) in errors {
                     log::error!(
-                        "Couldn't save chunk {}, {} in {}: {e}",
+                        "Couldn't save chunk {}, {} in {}, it is kept in memory and saved again later: {e}",
                         pos.x,
                         pos.z,
                         self.info.dimension
@@ -2248,6 +2262,7 @@ impl Chunks {
                     }
                     self.dead.chunk(chunk);
                 }
+                self.keep_failed(failed);
             }
             Done::Packed { chunk, packing } => self.apply_packed(chunk, packing),
         }
@@ -3323,6 +3338,14 @@ impl Chunks {
         let round = self.round.get_or_insert_with(SaveRound::default);
         round.pending.extend(self.changed.drain(..));
         round.waiters.extend(then);
+        // A chunk loaded again took the kept snapshot and is saved from its holder.
+        let mut retry = std::mem::take(&mut self.unsaved_unloaded);
+        retry.retain(|s| {
+            self.holders
+                .get(&s.chunk.pos)
+                .is_none_or(|h| matches!(h.chunk, Slot::Empty))
+        });
+        self.save_chunks(&retry, false);
     }
 
     /// Whether a save round is running.
