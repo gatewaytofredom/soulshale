@@ -23,7 +23,7 @@
   <a href="https://discord.soulshale.org">Discord</a>
 </p>
 
-> **Beta.** Soulshale `0.1.0-beta.12` is a beta. Back up your worlds and report problems in the
+> **Beta.** Soulshale `0.1.0-beta.13` is a beta. Back up your worlds and report problems in the
 > [issues](https://github.com/hthoene/soulshale/issues) or on [Discord](https://discord.soulshale.org).
 
 ## Try it
@@ -64,7 +64,7 @@ All numbers, charts and how they were measured:
 
 [![Soulshale on a Raspberry Pi Zero 2 W](https://img.youtube.com/vi/9KON9IM9CcQ/maxresdefault.jpg)](https://youtu.be/9KON9IM9CcQ)
 
-A test with Soulshale `0.1.0-beta.12` on a Raspberry Pi Zero 2 W (four 1 GHz cores, 512 MB RAM),
+A test with Soulshale `0.1.0-beta.13` on a Raspberry Pi Zero 2 W (four 1 GHz cores, 512 MB RAM),
 Raspberry Pi OS Lite 64-bit, a SanDisk Ultra microSD card and the built-in WiFi. Friends joined
 from outside over the internet.
 
