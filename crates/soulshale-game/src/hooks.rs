@@ -144,6 +144,9 @@ pub struct HookWorld<'a> {
     pub level: Option<&'a Level>,
     /// The entities, when they are not (only) in `level`.
     pub entities: Option<&'a Entities>,
+    /// The acting player (UUID) and its inventory, which is out of the level while its own
+    /// packets are handled: plugins read its slots from here.
+    pub player: Option<(u128, &'a crate::inventory::PlayerInventory)>,
 }
 
 impl<'a> HookWorld<'a> {
@@ -151,6 +154,7 @@ impl<'a> HookWorld<'a> {
     pub const NONE: HookWorld<'static> = HookWorld {
         level: None,
         entities: None,
+        player: None,
     };
 
     /// A whole level.
@@ -158,6 +162,7 @@ impl<'a> HookWorld<'a> {
         HookWorld {
             level: Some(level),
             entities: Some(&level.entities),
+            player: None,
         }
     }
 
@@ -166,6 +171,7 @@ impl<'a> HookWorld<'a> {
         HookWorld {
             level: Some(level),
             entities: Some(entities),
+            player: None,
         }
     }
 
@@ -174,8 +180,47 @@ impl<'a> HookWorld<'a> {
         HookWorld {
             level: None,
             entities: Some(entities),
+            player: None,
         }
     }
+}
+
+impl<'a> HookWorld<'a> {
+    /// With the acting player's inventory readable.
+    #[must_use]
+    pub fn with_player(
+        mut self,
+        uuid: u128,
+        inventory: &'a crate::inventory::PlayerInventory,
+    ) -> Self {
+        self.player = Some((uuid, inventory));
+        self
+    }
+}
+
+/// How a player places a block ([`GameHooks::block_place`]).
+#[derive(Clone, Copy, Debug)]
+pub struct BlockPlaced<'a> {
+    /// The block it is placed against.
+    pub against: BlockPos,
+    /// The hand (0 main, 1 off).
+    pub hand: u32,
+    /// The item placed, before it is used up.
+    pub item: &'a crate::item::ItemStack,
+}
+
+/// The acting player's inventory and open menu, lent to the plugins of its own click
+/// ([`GameHooks::event_lent`]): their reads see the live stacks and their writes change them
+/// at once, before the click goes on (as on Paper).
+pub trait LentMenu {
+    /// The player's inventory.
+    fn inventory(&self) -> &crate::inventory::PlayerInventory;
+    /// The player's inventory, to change.
+    fn inventory_mut(&mut self) -> &mut crate::inventory::PlayerInventory;
+    /// The slots of the open menu (the inventory menu when no container is open).
+    fn slots(&self) -> &dyn crate::menu::MenuSlots;
+    /// The slots of the open menu, to change.
+    fn slots_mut(&mut self) -> &mut dyn crate::menu::MenuSlots;
 }
 
 impl std::fmt::Debug for HookWorld<'_> {
@@ -183,6 +228,7 @@ impl std::fmt::Debug for HookWorld<'_> {
         f.debug_struct("HookWorld")
             .field("level", &self.level.is_some())
             .field("entities", &self.entities.is_some())
+            .field("player", &self.player.map(|(uuid, _)| uuid))
             .finish()
     }
 }
@@ -417,6 +463,25 @@ pub trait GameHooks: Sync {
     /// Fires an event of the kinds since ABI 1.6; the handlers' changes are written back.
     fn event(&self, _world: HookWorld<'_>, _event: &mut Event) {}
 
+    /// [`Self::event`] of the player `player`'s own click: its inventory and open menu are
+    /// lent to the handlers ([`LentMenu`]).
+    fn event_lent(
+        &self,
+        world: HookWorld<'_>,
+        event: &mut Event,
+        _player: u128,
+        _lent: &mut dyn LentMenu,
+    ) {
+        self.event(world, event);
+    }
+
+    /// How many changes plugins deferred on this thread so far (writes they could not make
+    /// inside an event): a player's packet after which it changed ends the player's packets
+    /// of the tick, so the next one sees the change.
+    fn deferred_writes(&self) -> u64 {
+        0
+    }
+
     /// Fires `event` when a plugin listens to its kind: whether it goes on (not cancelled).
     fn cancellable(&self, world: HookWorld<'_>, mut event: Event) -> bool {
         if !self.wants(event.kind) {
@@ -454,13 +519,14 @@ pub trait GameHooks: Sync {
         true
     }
 
-    /// A player is about to place `state` at `pos`. `false` cancels it.
+    /// A player is about to place `state` at `pos` as `placed` says. `false` cancels it.
     fn block_place(
         &self,
         _world: HookWorld<'_>,
         _player: u128,
         _pos: BlockPos,
         _state: BlockState,
+        _placed: &BlockPlaced<'_>,
     ) -> bool {
         true
     }

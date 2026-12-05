@@ -633,6 +633,7 @@ fn egg_throw_event(
     let world = crate::hooks::HookWorld {
         level: Some(t.level),
         entities: Some(&*t.ents),
+        player: None,
     };
     let Some(e) = crate::player::player_event(&*hooks, world, kind, player, |e| {
         e.other = egg;

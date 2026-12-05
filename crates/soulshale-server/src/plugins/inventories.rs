@@ -19,7 +19,10 @@ use soulshale_world::entity::EntityId;
 
 use super::items::Stacks;
 use super::{LevelView, PluginWorld, ReadWorld, menu_extras};
-use crate::commands::items::{self, EntitySlot};
+use crate::commands::items;
+use crate::commands::items::EntitySlot;
+use soulshale_game::hooks::LentMenu;
+use soulshale_game::inventory::PlayerInventory;
 
 /// The longest menu title in bytes.
 const MAX_TITLE: usize = 32 * 1024;
@@ -511,16 +514,44 @@ impl InventoriesGlobal for super::Services {
     }
 }
 
+/// The slot of a player's inventory named as `/item` names it.
+fn lent_slot(inventory: &PlayerInventory, name: &str) -> Result<EntitySlot> {
+    match soulshale_command::slot_range(name).as_deref() {
+        Some(&[index]) => items::player_slot(inventory, index)
+            .ok_or_else(|| Error::invalid(format!("the player has no slot {name}"))),
+        _ => Err(Error::invalid(format!("{name} is no single slot"))),
+    }
+}
+
+/// A slot index of a lent menu, checked.
+fn lent_menu_slot(lent: &dyn LentMenu, slot: u32) -> Result<usize> {
+    usize::try_from(slot)
+        .ok()
+        .filter(|&s| s < lent.slots().slot_count())
+        .ok_or_else(|| Error::invalid("the open menu has no such slot"))
+}
+
 impl InventoriesRead for LevelView<'_> {
     fn slot(&self, holder: Uuid, slot: &str) -> Result<Handle> {
+        if let Some(inventory) = self.player_inventory(holder.to_u128()) {
+            let slot = lent_slot(inventory, slot)?;
+            return self.stacks.insert(items::player_slot_get(inventory, slot));
+        }
         slot_handle(self.stacks, self, holder, slot)
     }
 
     fn menu_slot(&self, player: Uuid, slot: u32) -> Result<Handle> {
+        if let Some(lent) = self.lent_ref(player.to_u128()) {
+            let slot = lent_menu_slot(lent, slot)?;
+            return self.stacks.insert(lent.slots().item(slot).clone());
+        }
         menu_handle(self.stacks, self, player, slot)
     }
 
     fn menu_cursor(&self, player: Uuid) -> Result<Handle> {
+        if let Some(lent) = self.lent_ref(player.to_u128()) {
+            return self.stacks.insert(lent.slots().state_ref().carried.clone());
+        }
         cursor_handle(self.stacks, self, player)
     }
 
@@ -549,4 +580,41 @@ impl InventoriesRead for LevelView<'_> {
     }
 }
 
-impl InventoriesWrite for LevelView<'_> {}
+/// Writes of plugins during an event: only the slots, cursor and open menu of the player whose
+/// own click it is ([`LevelView::with_lent`]), at once; everything else is `WRONG_OWNER`.
+impl InventoriesWrite for LevelView<'_> {
+    fn set_slot(&mut self, holder: Uuid, slot: &str, stack: Handle) -> Result<()> {
+        let stack = self.stacks.get(stack)?;
+        let lent = self
+            .lent_menu(holder.to_u128())
+            .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
+        let inventory = lent.inventory_mut();
+        let slot = lent_slot(inventory, slot)?;
+        if items::player_slot_set(inventory, slot, stack) {
+            Ok(())
+        } else {
+            Err(Error::invalid("the slot does not take the stack"))
+        }
+    }
+
+    fn set_menu_slot(&mut self, player: Uuid, slot: u32, stack: Handle) -> Result<()> {
+        let stack = self.stacks.get(stack)?;
+        let lent = self
+            .lent_menu(player.to_u128())
+            .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
+        let slot = lent_menu_slot(lent, slot)?;
+        let slots = lent.slots_mut();
+        slots.set_item(slot, stack);
+        slots.set_changed(slot);
+        Ok(())
+    }
+
+    fn set_menu_cursor(&mut self, player: Uuid, stack: Handle) -> Result<()> {
+        let stack = self.stacks.get(stack)?;
+        let lent = self
+            .lent_menu(player.to_u128())
+            .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
+        lent.slots_mut().state().carried = stack;
+        Ok(())
+    }
+}

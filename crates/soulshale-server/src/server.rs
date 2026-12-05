@@ -907,6 +907,7 @@ impl ServerBuilder {
             plugin_reload: None,
             dupe_waiting: Vec::new(),
             joins_this_tick: 0,
+            pre_logins: None,
             layout,
             player_store,
             factory,
@@ -1082,6 +1083,8 @@ pub struct Server {
     /// Joins taken into the game since the tick started (`security.max-joins-per-tick`
     /// counts the tick and the time after it).
     joins_this_tick: u32,
+    /// The login threads of the plugins' pre-login event, once one listens.
+    pre_logins: Option<pre_login::PreLogins>,
     layout: WorldLayout,
     /// Player data files, written in the background.
     player_store: PlayerDataStore,
@@ -1439,15 +1442,7 @@ impl Server {
             self.last_join_hint = Some(self.tick_count);
             self.warm_up();
         }
-        while let Some(check) = self.net.as_ref().and_then(NetState::next_login) {
-            if std::mem::take(&mut self.generators_released) {
-                // Built while the client configures, before its first chunks need them.
-                for id in self.loaded_worlds() {
-                    self.run_in_world(id, Box::new(ServerWorld::prepare_generator));
-                }
-            }
-            self.verify_login(check);
-        }
+        self.take_logins();
         for (joined, since) in std::mem::take(&mut self.dupe_waiting) {
             self.accept_waiting(joined, since);
         }
@@ -1531,33 +1526,6 @@ impl Server {
         arrival.advancements = json(JsonFile::Advancements);
         crate::plugins::spawn_location(&self.global, &mut arrival);
         self.place_new_player(arrival, ip);
-    }
-
-    /// `ServerLoginPacketListenerImpl.verifyLoginAndFinishConnectionSetup`: refuses the login
-    /// (a login disconnect) or lets it finish; `PLAYER_LOGIN` plugins may change the result.
-    fn verify_login(&mut self, check: soulshale_net::LoginCheck) {
-        crate::systems::GameSystems::prefetch_advancements(&self.global, &self.compute);
-        let uuid = check.profile.id.0;
-        let connection = check.connection.clone();
-        let ip = check.address.ip().to_string();
-        let (reason, refusal) = self.can_player_login(uuid, &ip, check.memory);
-        let decided = if self
-            .global
-            .plugins
-            .wants(soulshale_abi::event::PLAYER_LOGIN)
-        {
-            let name = check.profile.name.clone();
-            crate::plugins::login(&self.global, uuid, &name, &ip, reason, refusal.clone())
-        } else {
-            refusal.clone()
-        };
-        match decided {
-            Some(reason) => check.refuse(reason),
-            None => {
-                check.admit(refusal.is_some());
-                self.prepare_spawn(uuid, connection);
-            }
-        }
     }
 
     /// `PrepareSpawnTask.start`: the chunks around where an admitted player will appear start
@@ -2999,6 +2967,8 @@ use startup::{open_tick_log, prepare_levels};
 
 #[path = "server/plugin_reload.rs"]
 mod plugin_reload;
+#[path = "server/pre_login.rs"]
+mod pre_login;
 #[path = "server/replay.rs"]
 mod replay;
 

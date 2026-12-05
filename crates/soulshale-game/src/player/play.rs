@@ -408,6 +408,14 @@ pub struct PlayContext<'a> {
 }
 
 impl PlayContext<'_> {
+    /// What plugins may read during the hooks of this player's action: the level and the
+    /// player's own inventory (out of the level while its packets are handled).
+    pub fn hook_world(&self) -> crate::hooks::HookWorld<'_> {
+        self.level
+            .hook_world()
+            .with_player(self.actor.uuid, self.inventory)
+    }
+
     /// `ServerPlayer.awardStat`.
     pub fn award_stat(&mut self, stat: Stat, count: i32) {
         if let Some(stats) = self.stats.as_deref_mut() {

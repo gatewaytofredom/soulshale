@@ -1115,6 +1115,47 @@ fn only_the_editor_writes_signs_and_wax_locks_them() {
     assert_eq!(text(&level), "ab");
 }
 
+// --- Plugin click events ---------------------------------------------------------------------
+
+/// A plugin that puts a diamond into the clicked slot (Bukkit's `setCurrentItem`) without
+/// cancelling the click.
+struct SetCurrentItem;
+
+impl crate::hooks::GameHooks for SetCurrentItem {
+    fn wants(&self, kind: u32) -> bool {
+        kind == soulshale_abi::event::INVENTORY_CLICK
+    }
+
+    fn event_lent(
+        &self,
+        _: crate::hooks::HookWorld<'_>,
+        event: &mut crate::hooks::Event,
+        _: u128,
+        lent: &mut dyn crate::hooks::LentMenu,
+    ) {
+        let slot = usize::try_from(event.value).unwrap_or(0);
+        lent.slots_mut().set_item(slot, stack("diamond", 1));
+    }
+}
+
+/// The handler's write is made before the click goes on, as on Paper: the click picks up the
+/// diamond and the stone that was there is gone (no dupe of the old stack onto the cursor).
+#[test]
+fn click_handler_writes_before_the_click() {
+    install_data();
+    let mut inv = PlayerInventory::default();
+    let mut drops = Vec::new();
+    // Menu slot 36 is the first hotbar slot.
+    inv.set(0, stack("stone", 5));
+    assert!(inv.click_events(&SetCurrentItem, 1, 36, 0, ContainerInput::Pickup));
+    inv.click(36, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    assert_eq!(
+        (inv.menu.carried.item, inv.menu.carried.count),
+        (item("diamond"), 1)
+    );
+    assert!(inv.get(0).is_empty());
+}
+
 /// A client that counts the packets it gets.
 #[derive(Default)]
 struct CountSink(std::sync::atomic::AtomicUsize);

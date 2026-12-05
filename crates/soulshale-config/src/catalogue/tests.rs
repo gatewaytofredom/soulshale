@@ -1,5 +1,3 @@
-//! Tests of the rule catalogue.
-
 use super::*;
 use crate::{Profile, RuleSet};
 

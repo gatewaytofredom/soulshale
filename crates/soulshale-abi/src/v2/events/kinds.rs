@@ -146,6 +146,12 @@ decl! {
             /// Since 2.3. A player or the console ran a command the server does not know
             /// ([`UnknownCommandEvent`](crate::v2::events::UnknownCommandEvent)).
             UNKNOWN_COMMAND = 0x133,
+            /// Since 2.10. A player who authenticated is about to log in, before the server's
+            /// own checks (Bukkit's `AsyncPlayerPreLoginEvent`;
+            /// [`LoginEvent`](crate::v2::events::LoginEvent), `reason` `ALLOWED`). Runs on a login
+            /// thread, not on an owner: handlers may wait (a database, a lookup) and touch no
+            /// world. Cancellable: the player is refused with `message_out`, for good.
+            PLAYER_PRE_LOGIN = 0x134,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::v2::events::EntityDamageEvent)); cancellable.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::v2::events::EntityDeathEvent)).
@@ -613,6 +619,11 @@ decl! {
             /// nested. It gets its own context; the outer call's context is refused until the
             /// handler returns. Without it such a call is dropped.
             NESTED = 2,
+            /// Since 2.10. For a `serialized` plugin: the handler of an event that runs on no
+            /// owner ([`event::PLAYER_PRE_LOGIN`]) runs without the plugin's lock, at the same
+            /// time as its other calls; it and what it touches must be thread-safe. No effect
+            /// on other kinds.
+            CONCURRENT = 4,
         }
     }
     structs {

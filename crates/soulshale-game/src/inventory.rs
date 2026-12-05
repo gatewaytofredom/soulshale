@@ -513,9 +513,8 @@ impl PlayerInventory {
                 || menu::craft_item_event(
                     hooks,
                     info,
-                    &self.craft_result,
-                    &self.menu.carried,
-                    (&self.craft, 2, 2),
+                    self,
+                    |inv| (&inv.craft_result, &inv.menu.carried, (&inv.craft[..], 2, 2)),
                     slot,
                     button,
                     input,
@@ -705,6 +704,24 @@ pub(crate) fn take_ingredient<S: MenuSlots + ?Sized>(
             stack: replacement,
             thrown: false,
         });
+    }
+}
+
+impl crate::hooks::LentMenu for PlayerInventory {
+    fn inventory(&self) -> &PlayerInventory {
+        self
+    }
+
+    fn inventory_mut(&mut self) -> &mut PlayerInventory {
+        self
+    }
+
+    fn slots(&self) -> &dyn MenuSlots {
+        self
+    }
+
+    fn slots_mut(&mut self) -> &mut dyn MenuSlots {
+        self
     }
 }
 

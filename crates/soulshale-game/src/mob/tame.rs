@@ -893,7 +893,8 @@ pub fn bind_player_mobs(
     let knots = ents.knots.len();
     let knot = knot_at(ents, network_ids, pos, uuid);
     if ents.knots.len() > knots
-        && !ents.spawned(level, knot, soulshale_abi::spawn_reason::DEFAULT, 0)
+        && (!crate::gameplay_actions::knot_placed(ents, knot, player, pos)
+            || !ents.spawned(level, knot, soulshale_abi::spawn_reason::DEFAULT, 0))
     {
         return false;
     }

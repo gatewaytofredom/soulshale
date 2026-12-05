@@ -62,7 +62,7 @@ impl Connection {
                 if !spectator
                     && !super::super::player_event(
                         play.hooks,
-                        play.level.hook_world(),
+                        play.hook_world(),
                         soulshale_abi::event::PLAYER_SWAP_HANDS,
                         play.actor.uuid,
                         |e| {

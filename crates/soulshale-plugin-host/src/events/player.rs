@@ -11,6 +11,31 @@ use crate::PluginHost;
 use crate::v2::events::convert::Conv;
 
 impl PluginHost {
+    /// A player who authenticated is about to log in, before the server's checks
+    /// (`PLAYER_PRE_LOGIN`, Bukkit's `AsyncPlayerPreLoginEvent`). Runs on the calling login
+    /// thread; handlers may block. `None` when no plugin listens.
+    pub fn player_pre_login(
+        &self,
+        player: u128,
+        name: &str,
+        address: &str,
+    ) -> Option<LoginOutcome> {
+        let mut event = crate::GameEvent {
+            kind: abi::host_slot::PLAYER_PRE_LOGIN,
+            player,
+            key: name,
+            text: address,
+            ..crate::GameEvent::default()
+        };
+        if !self.game_event(None, &mut event) {
+            return None;
+        }
+        Some(LoginOutcome {
+            refused: event.cancelled,
+            message: event.text_out,
+        })
+    }
+
     /// A player logs in after the server's checks: `reason` is one of
     /// [`abi::login_reason`], `message` the refusal as JSON (empty when allowed). Runs on the
     /// global owner. `None` when no plugin listens.
