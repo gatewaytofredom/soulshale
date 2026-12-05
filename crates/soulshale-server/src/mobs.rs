@@ -1634,7 +1634,6 @@ fn activation_settings(rules: &WorldRules) -> ActivationSettings {
 /// The mob caps and despawn distance of `performance.spawning`.
 fn spawn_limits(rules: &WorldRules) -> SpawnLimits {
     let s = &rules.spawning;
-    let vanilla = SpawnLimits::default();
     let caps = [
         s.monster_cap,
         s.creature_cap,
@@ -1645,8 +1644,9 @@ fn spawn_limits(rules: &WorldRules) -> SpawnLimits {
         s.water_ambient_cap,
     ];
     SpawnLimits {
-        caps: std::array::from_fn(|i| caps[i].map_or(vanilla.caps[i], i32::from)),
+        caps: std::array::from_fn(|i| caps[i].map_or(SpawnLimits::default().caps[i], i32::from)),
         despawn_distance: s.hard_despawn_range.map(i32::from),
+        skip_out_of_reach: s.skip_out_of_reach,
     }
 }
 

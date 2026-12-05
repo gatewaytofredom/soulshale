@@ -1623,6 +1623,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Spawning › Skip Out Of Reach",
+      "description": "Skips the natural spawn attempts of a chunk when no player is within the despawn distance of any position they can reach (players flying high above the terrain): nearly all such attempts fail, but they cost a lot with many spread-out players. Deviation: the skipped attempts draw no random numbers, so a seeded world spawns other mobs than Vanilla; animals and ocelots, which Vanilla rarely places that far from players, do not spawn there. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.spawning.skip-out-of-reach.",
+      "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__SKIP_OUT_OF_REACH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Spawning › Hard Despawn Range",
       "description": "Blocks from the nearest player beyond which a mob that may despawn is removed at once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to tick. Deviation: mobs disappear closer to players. Applies to every world. Range: 8 to 512. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). soulshale.toml: performance.spawning.hard-despawn-range.",
       "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__HARD_DESPAWN_RANGE",
