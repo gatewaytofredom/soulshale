@@ -2262,9 +2262,7 @@ impl Server {
                     .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
             });
         if taken {
-            return Err(StartError::Io(format!(
-                "{name} is a folder of the default world"
-            )));
+            return Err(StartError::Io(format!("{name} is a default world folder")));
         }
         let place = crate::worlds::world_folder(&self.dir, level_name, name, &key);
         let folder = place.path.clone();
@@ -2278,8 +2276,7 @@ impl Server {
             }
             None => {
                 let used = fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some());
-                // A dimension folder of the default world has no level.dat (a plugin may have
-                // put its own data there first).
+                // A default-world dimension folder has no level.dat (a plugin may have put data).
                 if used && !place.in_default && !folder.join("level.dat").exists() {
                     return Err(StartError::Io(format!("{name}/ exists and holds no world")));
                 }
@@ -2298,9 +2295,7 @@ impl Server {
                 )?;
                 log::info!(
                     "New world {name}: {}, generator {}, seed {seed}",
-                    spec.dimension_type
-                        .as_deref()
-                        .unwrap_or(spec.environment.name()),
+                    spec.type_name(),
                     spec.generator
                 );
                 (kind.to_owned(), world_gen, key.clone())
