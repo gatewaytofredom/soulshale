@@ -538,13 +538,16 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
     let mut results = Map::new();
     for scenario in &scenarios {
         let mut per_server = Map::new();
-        for &server in scenario.servers {
-            if only_servers
-                .as_ref()
-                .is_some_and(|o| !o.iter().any(|s| s == server))
-            {
-                continue;
-            }
+        let (run, skipped) = servers::select(
+            scenario.name,
+            scenario.servers,
+            !matches!(scenario.kind, Kind::Pregen),
+            only_servers.as_deref(),
+        );
+        for line in skipped {
+            println!("{line}");
+        }
+        for server in run {
             println!("== {} on {}", scenario.name, server);
             let result = measure(&mut ctx, scenario, server, repeat);
             if !dirty {
