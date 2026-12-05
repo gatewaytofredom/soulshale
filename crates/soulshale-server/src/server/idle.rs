@@ -247,3 +247,7 @@ impl Server {
 #[cfg(test)]
 #[path = "pause_tests.rs"]
 mod pause_tests;
+
+#[cfg(test)]
+#[path = "pregen_tests.rs"]
+mod pregen_tests;

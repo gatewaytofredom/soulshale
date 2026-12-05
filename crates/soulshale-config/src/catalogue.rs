@@ -10,6 +10,10 @@ use crate::rule::{
 };
 use crate::rules;
 
+mod defaults;
+
+use defaults::{anti_xray_hidden_blocks, anti_xray_replacement_blocks};
+
 rules! {
     /// Rules and settings of server scope.
     pub struct ServerRules {
@@ -266,9 +270,16 @@ rules! {
         pregen: PregenRules = "pregen" {
             /// Chunks one world generates at once for a pregeneration. More finish sooner but
             /// hold more memory; new chunks wait while a tick takes more than 80 % of its time,
-            /// so players never lag for it.
-            max_chunks_in_flight: u32 = "max-chunks-in-flight", Performance,
-                range = [1, 1024], vanilla = 64;
+            /// so players never lag for it. `auto`: 16 per CPU core, at least 64.
+            max_chunks_in_flight: AutoOr<u32> = "max-chunks-in-flight", Performance,
+                range = [1, 1024], vanilla = AutoOr::Auto;
+            /// Pregenerates the overworld around its spawn while no player is online, up to
+            /// `idle-radius`; it pauses as soon as someone joins. Off by default: every
+            /// generated chunk takes disk space.
+            idle: bool = "idle", Setting, vanilla = false;
+            /// Radius in blocks of the circle around the overworld spawn that `idle`
+            /// pregenerates.
+            idle_radius: u32 = "idle-radius", Setting, range = [16, 30_000_000], vanilla = 3000;
         }
         /// The block log (`/soulshale inspect`, `/soulshale blocklog lookup`, `/soulshale
         /// rollback` and `restore`): who changed which block when, so that griefing can be
@@ -1446,54 +1457,6 @@ rules! {
             hide_item_meta: bool = "hide-item-meta", Limit, vanilla = false;
         }
     }
-}
-
-/// Default of `anticheat.anti-xray.hidden-blocks`: ores, raw ore blocks and blocks that mark
-/// dungeons, mineshafts and strongholds, in all three dimensions.
-fn anti_xray_hidden_blocks() -> Vec<String> {
-    [
-        "coal_ore",
-        "deepslate_coal_ore",
-        "copper_ore",
-        "deepslate_copper_ore",
-        "raw_copper_block",
-        "iron_ore",
-        "deepslate_iron_ore",
-        "raw_iron_block",
-        "gold_ore",
-        "deepslate_gold_ore",
-        "redstone_ore",
-        "deepslate_redstone_ore",
-        "lapis_ore",
-        "deepslate_lapis_ore",
-        "diamond_ore",
-        "deepslate_diamond_ore",
-        "emerald_ore",
-        "deepslate_emerald_ore",
-        "nether_gold_ore",
-        "nether_quartz_ore",
-        "ancient_debris",
-        "mossy_cobblestone",
-        "obsidian",
-        "clay",
-        "chest",
-        "ender_chest",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
-}
-
-/// Default of `anticheat.anti-xray.replacement-blocks`: the common blocks around hidden ones.
-fn anti_xray_replacement_blocks() -> Vec<String> {
-    [
-        "stone",
-        "deepslate",
-        "oak_planks",
-        "netherrack",
-        "end_stone",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
 }
 
 #[cfg(test)]

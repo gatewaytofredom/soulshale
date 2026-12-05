@@ -212,7 +212,9 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `max-chunks-in-flight` | performance |  | `64` | `64` | `64` | `64` | `64` | `64` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Integer from 1 to 1024. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
+| `max-chunks-in-flight` | performance |  | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. `auto`: 16 per CPU core, at least 64. Integer from 1 to 1024. Also accepts `"auto"`. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
+| `idle` | setting |  | `false` | `false` | `false` | `false` | `false` | `false` | Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. Environment: `SOULSHALE_PREGEN__IDLE`. |
+| `idle-radius` | setting |  | `3000` | `3000` | `3000` | `3000` | `3000` | `3000` | Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Integer from 16 to 30000000. Environment: `SOULSHALE_PREGEN__IDLE_RADIUS`. |
 
 #### `[blocklog]`
 

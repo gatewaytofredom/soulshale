@@ -2924,12 +2924,32 @@
     },
     {
       "name": "Pregen: Max Chunks In Flight",
-      "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Range: 1 to 1024. Empty: the profile's value (paper profile: 64). soulshale.toml: pregen.max-chunks-in-flight.",
+      "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. `auto`: 16 per CPU core, at least 64. Range: 1 to 1024. Also accepts auto. Empty: the profile's value (paper profile: auto). soulshale.toml: pregen.max-chunks-in-flight.",
       "env_variable": "SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
-      "rules": "nullable|integer|between:1,1024",
+      "rules": "nullable|string|regex:/^(?!auto[0-9])(auto)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Pregen: Idle",
+      "description": "Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. default: the profile's value (paper profile: false). soulshale.toml: pregen.idle.",
+      "env_variable": "SOULSHALE_PREGEN__IDLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Pregen: Idle Radius",
+      "description": "Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Range: 16 to 30000000. Empty: the profile's value (paper profile: 3000). soulshale.toml: pregen.idle-radius.",
+      "env_variable": "SOULSHALE_PREGEN__IDLE_RADIUS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:16,30000000",
       "field_type": "text"
     },
     {

@@ -13,11 +13,11 @@ use soulshale_protocol::text::style;
 use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 
 use super::Env;
-use super::soulshale_cmd::{arg, count, err, name, not_running, plain, short, t, value, world_arg};
+use super::soulshale_cmd::{arg, count, err, name, not_running, plain, short, t, value};
 use super::soulshale_debug::{client_short, client_text, ping_value};
 use super::source::CommandSource;
 use crate::global::Global;
-use crate::operator::{maintenance, pregen, restart, vanish};
+use crate::operator::{maintenance, restart, vanish};
 use crate::player_list::Uuid;
 use crate::server::Server;
 use crate::world::WorldId;
@@ -51,10 +51,11 @@ pub(crate) fn run(
         | SoulshaleOp::BackupRestoreCancel
         | SoulshaleOp::BackupExport => super::backup_cmd::run(op, parsed, source, global),
         SoulshaleOp::PregenStart
+        | SoulshaleOp::PregenConfirm
         | SoulshaleOp::PregenStatus
         | SoulshaleOp::PregenPause
         | SoulshaleOp::PregenResume
-        | SoulshaleOp::PregenCancel => pregen_cmd(op, parsed, source, global),
+        | SoulshaleOp::PregenCancel => super::pregen_cmd::run(op, parsed, source, global),
         SoulshaleOp::Dump => dump(source, global),
         _ => Err(err("unknown", "Unknown subcommand")),
     }
@@ -553,183 +554,6 @@ pub(super) fn age_text(at: SystemTime) -> String {
         .duration_since(at)
         .map_or(0, |d| d.as_secs());
     format!("{} ago", restart::duration_text(secs))
-}
-
-/// `soulshale pregen ...`.
-fn pregen_cmd(
-    op: SoulshaleOp,
-    parsed: &Parsed<CommandId>,
-    source: &CommandSource,
-    global: &Global,
-) -> Result<i32, CommandError> {
-    let world = world_arg(parsed, global)?;
-    let jobs = &global.operator.pregen;
-    let none = || style::text(t("pregen.none", "No pregeneration is running", vec![]));
-    match op {
-        SoulshaleOp::PregenStart => pregen_start(parsed, source, global, world),
-        SoulshaleOp::PregenPause | SoulshaleOp::PregenResume => {
-            let pause = op == SoulshaleOp::PregenPause;
-            let n = jobs.set_paused(world, pause);
-            jobs.save(global.operator.dir());
-            let line = if n == 0 {
-                none()
-            } else if pause {
-                style::success(t(
-                    "pregen.paused",
-                    "Paused %s pregenerations",
-                    vec![value(n.to_string())],
-                ))
-            } else {
-                style::success(t(
-                    "pregen.resumed",
-                    "Resumed %s pregenerations",
-                    vec![value(n.to_string())],
-                ))
-            };
-            reply(source, line);
-            Ok(i32::try_from(n).unwrap_or(i32::MAX))
-        }
-        SoulshaleOp::PregenCancel => {
-            let n = jobs.cancel(world);
-            let line = if n == 0 {
-                none()
-            } else {
-                style::success(t(
-                    "pregen.cancelling",
-                    "Cancelling %s pregenerations",
-                    vec![value(n.to_string())],
-                ))
-            };
-            reply(source, line);
-            Ok(i32::try_from(n).unwrap_or(i32::MAX))
-        }
-        _ => {
-            let list = jobs.list();
-            reply(source, style::header(t("pregen", "Pregeneration", vec![])));
-            if list.is_empty() {
-                reply(source, none());
-            }
-            for job in &list {
-                reply(source, pregen_line(job));
-            }
-            Ok(i32::try_from(list.len()).unwrap_or(i32::MAX))
-        }
-    }
-}
-
-/// A running pregeneration: world, percent and chunks; rate and time left on hover.
-fn pregen_line(job: &pregen::Job) -> Component {
-    use std::sync::atomic::Ordering;
-    let done = job.done.load(Ordering::Relaxed).min(job.total);
-    let permille = done.saturating_mul(1000) / job.total.max(1);
-    let mut line = style::item(
-        style::name(short(&job.dimension))
-            .append(style::colored(": ", style::TEXT))
-            .append(style::value(format!(
-                "{}.{}%",
-                permille / 10,
-                permille % 10
-            )))
-            .append(style::colored(
-                format!(
-                    " ({}/{} chunks)",
-                    style::number(done),
-                    style::number(job.total)
-                ),
-                style::TEXT,
-            )),
-    );
-    if job.paused.load(Ordering::Relaxed) {
-        line = line.append(style::colored(" paused", style::WARNING));
-    }
-    style::hover(line, Component::text(pregen::progress_text(job)))
-}
-
-/// `soulshale pregen <world> (<radius> | border) [<center>]`: radius in blocks around the
-/// center (the source's position, or the given column); `border` covers the world border.
-fn pregen_start(
-    parsed: &Parsed<CommandId>,
-    source: &CommandSource,
-    global: &Global,
-    world: Option<WorldId>,
-) -> Result<i32, CommandError> {
-    let world = world.ok_or_else(|| err("pregen.world", "Name a world"))?;
-    let center = match parsed.args.coordinates("center") {
-        Some(c) => {
-            let pos = super::exec::resolve_position(source, c);
-            Some((
-                soulshale_base::math::floor(pos.x),
-                soulshale_base::math::floor(pos.z),
-            ))
-        }
-        None if parsed.args.int("radius").is_some() => Some((
-            soulshale_base::math::floor(source.pos.x),
-            soulshale_base::math::floor(source.pos.z),
-        )),
-        None => None,
-    };
-    let radius = parsed.args.int("radius").copied();
-    let source = source.clone();
-    global.run_in_world(world, move |w| {
-        // The border's square, or the radius in blocks; both to whole chunks.
-        let border = &w.level().border;
-        let (center, blocks) = match radius {
-            Some(r) => (center.unwrap_or((0, 0)), f64::from(r)),
-            None => (
-                center.unwrap_or((
-                    soulshale_base::math::floor(border.center_x()),
-                    soulshale_base::math::floor(border.center_z()),
-                )),
-                border.size() / 2.0,
-            ),
-        };
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "clamped to the largest radius first"
-        )]
-        let radius = (blocks / 16.0)
-            .ceil()
-            .clamp(1.0, f64::from(pregen::MAX_RADIUS)) as i32;
-        let spec = pregen::Spec {
-            world,
-            center: (center.0 >> 4, center.1 >> 4),
-            radius,
-            resume: (0, 0),
-            paused: false,
-        };
-        let global = Arc::clone(&source.global);
-        let Some(handle) = global.handle.get() else {
-            return;
-        };
-        handle.run_global(move |server| {
-            let line = match pregen::start(server, spec, Some(source.clone())) {
-                Ok(job) => style::hover(
-                    style::success(t(
-                        "pregen.started",
-                        "Pregenerating %s chunks of %s",
-                        vec![count(job.total), name(short(&job.dimension))],
-                    )),
-                    Component::text(format!(
-                        "Radius {} chunks around chunk {} {}\n/soulshale pregen status shows \
-                         the progress",
-                        job.radius, job.center.0, job.center.1
-                    )),
-                ),
-                Err(pregen::StartError::Running) => style::error(t(
-                    "pregen.running",
-                    "This world is being pregenerated already",
-                    vec![],
-                )),
-                Err(pregen::StartError::Cancelled) => style::error(t(
-                    "pregen.prevented",
-                    "A plugin prevented the pregeneration",
-                    vec![],
-                )),
-            };
-            reply(&source, line);
-        });
-    });
-    Ok(1)
 }
 
 /// `soulshale dump`: a zip for bug reports in `dumps/`.

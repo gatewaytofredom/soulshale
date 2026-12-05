@@ -1340,6 +1340,7 @@ impl Server {
         self.watch.progress.store(started, Ordering::Relaxed);
 
         self.count_empty_tick();
+        crate::operator::pregen::idle(self);
         self.release_memory_when_empty();
         if !self.warmed_up && self.tick_count + 1 >= START_RELEASE_TICKS {
             // After the start's release: what the first joins need comes back at once.
