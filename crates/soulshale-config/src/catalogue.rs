@@ -323,6 +323,9 @@ rules! {
             /// no limit). Keeps the UDP listener from being used for reflection.
             query_max_packets_per_second: u32 = "query-max-packets-per-second", Security,
                 range = [1, 10_000], restart = true, vanilla = 20;
+            /// Query's full stat lists the server's plugins with their versions (Bukkit's
+            /// `query-plugins`). Off: only the server's name and version.
+            query_plugins: bool = "query-plugins", Security, vanilla = false, paper = true;
         }
         /// Limits of command parsing and tab completion (SEC-04, SEC-11).
         commands: CommandRules = "commands" {
@@ -485,6 +488,11 @@ rules! {
             /// backend plugin, which is not needed on Soulshale.
             bungeeguard_tokens: Vec<String> = "bungeeguard-tokens", Setting, restart = true,
                 secret = true, vanilla = Vec::new();
+            /// Addresses or networks (`"10.0.0.0/8"`) of proxies and NAT gateways: exempt from
+            /// the per-address connection limits. With `bungeecord`, forwarded data is then
+            /// only taken from them (with `velocity-secret` also set: from them or with a token).
+            trusted_proxies: Vec<String> = "trusted-proxies", Setting, restart = true,
+                vanilla = Vec::new();
             /// With forwarding on, also accept players who connect directly instead of through
             /// the proxy. They are authenticated with the session server only in `online-mode`;
             /// with `online-mode=false` a direct player can join under any name (a warning is
@@ -804,6 +812,10 @@ rules! {
             /// generated before (steps, cut caves). Off keeps what the world was created with
             /// and logs the difference.
             switch: bool = "switch", Setting, restart = true, vanilla = false;
+            /// A secret seed for the features (ores, trees, lakes, ...) instead of the world
+            /// seed, so their places cannot be computed from it (like Paper's `feature-seeds`).
+            /// 0 uses the world seed like Vanilla.
+            feature_seed: i64 = "feature-seed", Setting, restart = true, vanilla = 0;
         }
         /// Chunk loading, generation and unloading.
         chunks: ChunkRules = "performance.chunks" {
@@ -1326,6 +1338,17 @@ rules! {
             /// Distance in blocks around a changed block (mined, exploded, moved) within which
             /// hidden blocks are sent with their real state.
             update_radius: u8 = "update-radius", Limit, range = [1, 4], vanilla = 2;
+        }
+        /// What other players' clients learn about the items a player wears and holds and
+        /// about dropped items (like Paper's `anticheat.obfuscation.items`). A player's own
+        /// inventory and what it picks up are unchanged. Off sends everything like Vanilla.
+        item_obfuscation: ItemObfuscationRules = "anticheat.obfuscation.items" {
+            /// Equipment and dropped items show full durability.
+            hide_durability: bool = "hide-durability", Limit, vanilla = false;
+            /// Equipment and dropped items keep only what changes their look (dyes, armour
+            /// trims, banner patterns, heads, models, an enchantment glint); names, lore,
+            /// enchantments, contents and other data are left out.
+            hide_item_meta: bool = "hide-item-meta", Limit, vanilla = false;
         }
     }
 }

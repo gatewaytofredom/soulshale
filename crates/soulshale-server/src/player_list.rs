@@ -452,6 +452,15 @@ impl PlayerList {
         }
     }
 
+    /// New client options of a player: its skin parts in the tab list and whether it may be
+    /// shown in the server list sample ("Allow server listings").
+    pub fn set_client_options(&self, uuid: Uuid, model_customisation: u8, allows_listing: bool) {
+        if let Some(player) = self.lock().iter_mut().find(|p| p.uuid == uuid) {
+            player.info.model_customisation = model_customisation;
+            player.allows_listing = allows_listing;
+        }
+    }
+
     /// A copy of the list.
     pub fn snapshot(&self) -> Vec<PlayerEntry> {
         self.lock().clone()

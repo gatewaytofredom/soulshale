@@ -411,6 +411,7 @@ impl NetState {
                     .iter()
                     .map(String::as_str),
             ),
+            trusted_proxies: trusted_proxies(&config.server.proxy.trusted_proxies),
             allow_direct_connections: config.server.proxy.allow_direct_connections,
             reasonable_player_names: security.reasonable_player_names,
             multiversion: soulshale_multiversion::Accepted::parse(
@@ -442,6 +443,7 @@ impl NetState {
             on_idle,
             ..NetConfig::default()
         };
+        warn_unprotected_bungee(&net);
         if net.forwarding_secret.is_some() && net.allow_direct_connections && !net.online_mode {
             log::warn!(
                 "proxy.allow-direct-connections is on while online-mode=false: players who \
@@ -568,6 +570,7 @@ fn start_bedrock(
         chunk_cache_sections: usize::try_from(b.chunk_cache_sections).unwrap_or(0),
         identity_file: Some("bedrock-identity.key".into()),
         language,
+        log_ips: p.log_ips,
         ..soulshale_bedrock::BedrockConfig::default()
     };
     let frontend = soulshale_bedrock::Frontend::start(
@@ -580,13 +583,52 @@ fn start_bedrock(
     Ok((frontend, status))
 }
 
+/// `proxy.trusted-proxies`: the valid entries; a warning for each invalid one.
+fn trusted_proxies(list: &[String]) -> Vec<soulshale_net::IpNet> {
+    list.iter()
+        .filter_map(|entry| {
+            let net = soulshale_net::IpNet::parse(entry);
+            if net.is_none() {
+                log::warn!(
+                    "soulshale.toml proxy.trusted-proxies: {entry:?} is not an address or \
+                     network; ignored"
+                );
+            }
+            net
+        })
+        .collect()
+}
+
+/// `BungeeCord` forwarding without a token or a trusted-proxy list takes any player's identity
+/// from whoever reaches the port: say so at every start, like Spigot and Paper.
+fn warn_unprotected_bungee(net: &NetConfig) {
+    if !net.bungee_forwarding || net.bungeeguard_tokens.is_some() || !net.trusted_proxies.is_empty()
+    {
+        return;
+    }
+    if net.forwarding_secret.is_some() {
+        log::warn!(
+            "proxy.bungeecord and proxy.velocity-secret are both on: BungeeCord forwarding data is \
+             refused unless it carries a proxy.bungeeguard-tokens token or comes from \
+             proxy.trusted-proxies"
+        );
+        return;
+    }
+    log::warn!(
+        "proxy.bungeecord is on without proxy.bungeeguard-tokens or proxy.trusted-proxies: \
+         anyone who reaches this server's port directly can join as any player, operators \
+         included. Let only the proxy reach the port (firewall), or set one of them."
+    );
+}
+
 /// Turns a joined connection into an arrival for a world.
 pub(crate) fn arrival(
     joined: Joined,
     saved: Option<soulshale_storage::player_data::PlayerData>,
     default_mode: soulshale_config::GameMode,
-    force_game_mode: bool,
+    properties: &soulshale_config::ServerProperties,
 ) -> (Arrival, Arc<dyn PacketSink>) {
+    let force_game_mode = properties.force_gamemode;
     let sink: Arc<dyn PacketSink> = Arc::new(NetSink::new(
         joined.outbound,
         joined.latency,
@@ -633,7 +675,7 @@ pub(crate) fn arrival(
         saved,
         stats: None,
         advancements: None,
-        address: joined.address.to_string(),
+        address: soulshale_net::logged_addr(joined.address, properties.log_ips).to_string(),
         inbox,
         transferred: joined.transferred,
         details: Some(joined.details),

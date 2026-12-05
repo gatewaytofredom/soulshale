@@ -40,8 +40,12 @@ impl Session {
             // connection (which a proxy can make for it).
             self.udp_peer = true;
             if from != self.peer {
-                log::debug!("Bedrock NetherNet peer {} plays from {from}", self.peer);
+                let before = self.shown();
                 self.peer = from;
+                log::debug!(
+                    "Bedrock NetherNet peer {before} plays from {}",
+                    self.shown()
+                );
             }
         }
         for game in received.game {
@@ -139,7 +143,7 @@ impl Session {
                 let Some(version) = Version::of(protocol).filter(|_| accepted) else {
                     log::info!(
                         "Bedrock client {} speaks unsupported protocol {protocol}",
-                        self.peer
+                        self.shown()
                     );
                     let (oldest, latest) = self.shared.config.accepted_range();
                     let s = if protocol < oldest.protocol {
@@ -156,7 +160,7 @@ impl Session {
                     return Ok(());
                 };
                 self.version = version;
-                log::debug!("Bedrock client {} speaks protocol {protocol}", self.peer);
+                log::debug!("Bedrock client {} speaks protocol {protocol}", self.shown());
                 let threshold = self.shared.config.compression_threshold;
                 self.send(id::NETWORK_SETTINGS, &bp::network_settings(threshold));
                 self.flush_batch();
@@ -307,7 +311,7 @@ impl Session {
         }
         self.warnings_logged = self.warnings_logged.saturating_add(1);
         let who = if self.name.is_empty() {
-            self.peer.to_string()
+            self.shown().to_string()
         } else {
             self.name.clone()
         };

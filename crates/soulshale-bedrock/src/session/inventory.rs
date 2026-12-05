@@ -843,7 +843,7 @@ impl Session {
             if r.is_err() {
                 log::debug!(
                     "Bedrock {}: item stack request {} refused at {a:?}",
-                    self.peer,
+                    self.shown(),
                     req.id
                 );
                 ok = false;

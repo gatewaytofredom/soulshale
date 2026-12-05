@@ -572,6 +572,7 @@ impl ServerBuilder {
             let created = Arc::clone(&terrains);
             let extra = Arc::clone(&extra_gens);
             let templates = Arc::clone(&templates);
+            let config = Arc::new(config.clone());
             move || -> Box<dyn ChunkGeneratorProvider> {
                 Box::new(crate::world_setup::BuiltInGenerators {
                     packs,
@@ -579,6 +580,7 @@ impl ServerBuilder {
                     created,
                     extra: Arc::clone(&extra),
                     templates: Arc::clone(&templates),
+                    config: Arc::clone(&config),
                 })
             }
         };
@@ -1472,8 +1474,7 @@ impl Server {
             self.accept(joined);
         } else if self.tick_count.saturating_sub(since) >= 600 {
             let properties = &self.config.properties;
-            let (_, sink) =
-                crate::net::arrival(joined, None, properties.gamemode, properties.force_gamemode);
+            let (_, sink) = crate::net::arrival(joined, None, properties.gamemode, properties);
             sink.kick(soulshale_protocol::text::Component::translatable(
                 "multiplayer.disconnect.slow_login",
                 vec![],
@@ -1503,8 +1504,7 @@ impl Server {
         let default_mode = crate::players::game_mode_by_id(self.global.level.default_game_type())
             .unwrap_or(properties.gamemode);
         let overridden = joined.login_overridden;
-        let (mut arrival, sink) =
-            crate::net::arrival(joined, saved, default_mode, properties.force_gamemode);
+        let (mut arrival, sink) = crate::net::arrival(joined, saved, default_mode, properties);
         // `handleConfigurationFinished` checks `canPlayerLogin` again (a ban or a full server
         // since the login); a plugin's earlier override stands.
         if !overridden
@@ -1721,10 +1721,12 @@ impl Server {
                 }
                 if properties.enable_query {
                     net.query.set(players.into_iter().map(|p| p.name).collect());
+                    let mut plugins = self.global.plugins.list();
+                    plugins.retain(|_| self.config.server.admin.query_plugins);
                     net.query
                         .set_plugins(crate::commands::plugins_cmd::query_plugins(
                             &self.global.version,
-                            &self.global.plugins.list(),
+                            &plugins,
                         ));
                 }
             }
@@ -2627,21 +2629,6 @@ pub(crate) struct ReloadReport {
     pub(crate) restart: Vec<String>,
 }
 
-/// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
-fn open_tick_log() -> Option<io::BufWriter<File>> {
-    let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
-    match File::create(&path) {
-        Ok(file) => Some(io::BufWriter::new(file)),
-        Err(e) => {
-            log::warn!(
-                "Cannot create the tick log {}: {e}",
-                Path::new(&path).display()
-            );
-            None
-        }
-    }
-}
-
 /// What a built extra world still does before it ticks: a new world searches its spawn
 /// (`MinecraftServer.setInitialSpawn`) and writes it to `level.dat`, then the chunks of the
 /// saved tickets load (`prepareLevels`).
@@ -2976,7 +2963,7 @@ use settings::{changed_rules, chat_settings, command_limits};
 
 #[path = "server/startup.rs"]
 mod startup;
-use startup::prepare_levels;
+use startup::{open_tick_log, prepare_levels};
 
 #[path = "server/plugin_reload.rs"]
 mod plugin_reload;

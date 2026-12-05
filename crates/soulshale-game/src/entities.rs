@@ -148,6 +148,8 @@ pub struct Entities {
     /// Whether the world has the `minecart_improvements` experiment
     /// (`AbstractMinecart.useExperimentalMovement`): minecarts move with `NewMinecartBehavior`.
     pub minecart_improvements: bool,
+    /// What the world hides of the items other players see (`anticheat.obfuscation.items`).
+    pub item_obfuscation: crate::item_obfuscation::ItemObfuscation,
     /// The level's game time now, for what a mob reads of its level when it is created
     /// (`Villager.registerBrainGoals`); the level keeps it current.
     pub game_time: i64,

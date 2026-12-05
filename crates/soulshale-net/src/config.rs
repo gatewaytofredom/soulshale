@@ -129,6 +129,10 @@ pub struct NetConfig {
     /// With legacy forwarding, the `BungeeGuard` tokens one of which the proxy must present.
     /// Default none (unchecked).
     pub bungeeguard_tokens: Option<crate::bungee::Tokens>,
+    /// Addresses or networks of the proxies (and NAT gateways) in front of the server: exempt
+    /// from the per-address limits, and with legacy forwarding the only sources whose
+    /// forwarded data is accepted. Default none.
+    pub trusted_proxies: Vec<crate::limits::IpNet>,
     /// With forwarding on, also accept clients that connect directly (they log in normally).
     /// Default false: direct connections are refused (SEC-14).
     pub allow_direct_connections: bool,
@@ -200,6 +204,7 @@ impl Default for NetConfig {
             forwarding_secret: None,
             bungee_forwarding: false,
             bungeeguard_tokens: None,
+            trusted_proxies: Vec::new(),
             allow_direct_connections: false,
             reasonable_player_names: false,
             multiversion: soulshale_multiversion::Accepted::default(),
