@@ -19,7 +19,7 @@ In game (operator, level 4) or in the console:
 ```
 
 After a moment `/soulshale tunnel` shows the address, for example
-`k3vq7zx2ma.tunnel.soulshale.org`. Click it to copy it, and give it to your friends: they add
+`brave-otter-2741.tunnel.soulshale.org`. Click it to copy it, and give it to your friends: they add
 it as a server address in Minecraft, like any other server. The address stays the same across
 restarts.
 
@@ -28,7 +28,7 @@ restarts.
 | `/soulshale tunnel` (`status`) | Whether the tunnel is on, the address (a click copies it), the relay, and why it waits or was refused. |
 | `/soulshale tunnel on` | Connects to the relay; also after every restart until it is turned off. |
 | `/soulshale tunnel off` | Disconnects. Players who joined through the tunnel are disconnected. |
-| `/soulshale tunnel name <name>` | An own name: friends join `<name>.tunnel.soulshale.org`. 3 to 32 characters, `a-z`, `0-9` and `-`. The name belongs to your server as long as it comes online now and then; if another server has it, the status says so. `/soulshale tunnel name` alone goes back to the name the relay gave. |
+| `/soulshale tunnel name <name>` | An own name: friends join `<name>.tunnel.soulshale.org`. 3 to 32 characters, `a-z`, `0-9` and `-`. The name belongs to your server as long as it comes online now and then; if another server has it, or the relay does not allow it (offensive or impersonating names, or a relay that gives generated names only), the status says so. `/soulshale tunnel name` alone goes back to the name the relay generated. |
 
 The commands change `tunnel.enabled` and `tunnel.name` in `soulshale.toml`; `/soulshale config`
 shows them as well.
@@ -47,6 +47,23 @@ shows them as well.
   folder): with the key, the address stays; a new key gets a new address. Do not share it.
 - The relay limits players, bandwidth and new connections per server, so that it stays fair for
   everybody. When the relay is full, the server tries again by itself.
+
+The relay gives every server a readable generated name (`brave-otter-2741`); a relay may also
+turn own names off, then `/soulshale tunnel` says so and offers to go back to the generated name.
+
+## Several relays
+
+The relay address may stand for several relays, for example one in Europe and one in America.
+The server then asks each of them how long the way is and how busy it is, connects to the best
+one with room, and moves to the next one by itself when its relay is down or full. The address
+your friends use stays the same on every relay. `/soulshale tunnel` shows which relay the server
+uses and how many milliseconds away it is. To keep the server on one relay, put its id into
+`soulshale.toml`:
+
+```toml
+[tunnel]
+relay-pin = "eu1"
+```
 
 The default relay is the default public relay of the Soulshale project. Players on a server
 that is also reachable directly (port forwarding, a hosting provider) do not need the tunnel.

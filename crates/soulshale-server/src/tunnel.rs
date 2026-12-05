@@ -1,5 +1,5 @@
 //! Keeps the tunnel (#673) in line with `tunnel.*`: started when it is turned on, restarted
-//! when the relay, the name or the fingerprint change, stopped when it is turned off. Off,
+//! when the relay, the name, the fingerprint or the pinned relay change, stopped when it is turned off. Off,
 //! nothing runs.
 
 use std::path::Path;
@@ -22,6 +22,7 @@ pub(crate) fn apply(net: &mut NetState, config: &Config, dir: &Path) {
         relay: rules.relay.trim().to_owned(),
         name: rules.name.trim().to_ascii_lowercase(),
         fingerprint: rules.relay_fingerprint.trim().to_owned(),
+        pin: rules.relay_pin.trim().to_ascii_lowercase(),
         dir: dir.to_owned(),
         software: format!("Soulshale {}", env!("CARGO_PKG_VERSION")),
     };

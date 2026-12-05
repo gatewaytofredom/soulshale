@@ -7,6 +7,11 @@
 //! the network like an accepted one. The header is trusted because the server opened the
 //! connection itself to the configured relay. The protocol is described in the relay's
 //! `PROTOCOL.md`.
+//!
+//! The relay host may stand for several relays (#679): the server probes them, connects to the
+//! best one with room and fails over to the next (see `select`).
+
+mod select;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -53,6 +58,8 @@ pub struct TunnelSettings {
     pub name: String,
     /// SHA-256 fingerprint of a self-signed relay certificate (hex; empty = web PKI).
     pub fingerprint: String,
+    /// Id of the one relay to use when the relay host stands for several (empty = the best).
+    pub pin: String,
     /// The server folder (`tunnel.key`).
     pub dir: PathBuf,
     /// Server software and version, told to the relay.
@@ -77,6 +84,8 @@ pub enum TunnelState {
         max_players: u32,
         /// Since when.
         since: Instant,
+        /// The relay it is connected to (id or address, and the time to it).
+        relay: String,
     },
     /// Waiting before the next attempt.
     Retrying {
@@ -88,6 +97,8 @@ pub enum TunnelState {
     /// Stopped: the relay refused in a way only the operator can change (name taken or not
     /// allowed, banned, another protocol version, the same key elsewhere).
     Refused {
+        /// The relay's refusal code.
+        code: u8,
         /// The relay's message.
         message: String,
     },
@@ -115,6 +126,7 @@ impl Tunnel {
             key,
             state: Arc::clone(&state),
             joins: Arc::clone(&joins),
+            previous: Mutex::new(String::new()),
         };
         acceptor.runtime().spawn(task.run(stopped));
         Ok(Self {
@@ -179,21 +191,28 @@ fn load_or_create_key(dir: &Path) -> Result<Ed25519KeyPair, String> {
 enum End {
     /// Worth another attempt after at least this long.
     Retry(String, Duration),
-    /// Only the operator can change it.
-    Stop(String),
+    /// This relay cannot take the tunnel now: try the next one at once, and when none can, wait
+    /// at least this long.
+    Next(String, Duration),
+    /// Only the operator can change it (with the relay's code).
+    Stop(u8, String),
 }
 
-/// What a refusal code means: retry after how long, or stop.
+/// What a refusal code means: another relay, retry after how long, or stop.
 fn refusal(code: u8, message: String) -> End {
     let minute = Duration::from_secs(60);
     match code {
-        // Full, closed by the relay's operator.
-        6 | 8 => End::Retry(message, minute),
+        // Full.
+        6 => End::Next(message, minute),
         // Too many new keys or tunnels from this address.
-        7 => End::Retry(message, Duration::from_secs(MAX_BACKOFF_SECS)),
+        7 => End::Next(message, Duration::from_secs(MAX_BACKOFF_SECS)),
+        // Closed by the relay's operator (also when the name changed).
+        8 => End::Retry(message, minute),
         // The relay shuts down.
-        9 => End::Retry(message, Duration::ZERO),
-        _ => End::Stop(message),
+        9 => End::Next(message, Duration::ZERO),
+        // The name registry or the name check cannot be reached.
+        12 => End::Next(message, Duration::from_secs(30)),
+        _ => End::Stop(code, message),
     }
 }
 
@@ -203,6 +222,8 @@ struct Task {
     key: Arc<Ed25519KeyPair>,
     state: Arc<Mutex<TunnelState>>,
     joins: Arc<AtomicU64>,
+    /// Id of the relay used last.
+    previous: Mutex<String>,
 }
 
 impl Task {
@@ -220,10 +241,10 @@ impl Task {
                 _ = stop.changed() => return,
             };
             let (error, min_wait) = match end {
-                End::Retry(error, min_wait) => (error, min_wait),
-                End::Stop(message) => {
+                End::Retry(error, min_wait) | End::Next(error, min_wait) => (error, min_wait),
+                End::Stop(code, message) => {
                     log::warn!("Tunnel stopped: {message}");
-                    self.set(TunnelState::Refused { message });
+                    self.set(TunnelState::Refused { code, message });
                     return;
                 }
             };
@@ -250,33 +271,57 @@ impl Task {
         }
     }
 
-    /// One connection to the relay, from connecting to its end.
+    /// One connection to the best relay that takes it, from connecting to its end.
     async fn session(&self) -> End {
-        let retry = |e: String| End::Retry(e, Duration::ZERO);
-        let addr = match resolve(&self.settings.relay).await {
-            Ok(a) => a,
-            Err(e) => return retry(e),
-        };
+        let previous = self
+            .previous
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let list =
+            match select::candidates(&self.settings.relay, &self.settings.pin, &previous).await {
+                Ok(list) => list,
+                Err(e) => return End::Retry(e, Duration::ZERO),
+            };
         let config = match client_config(&self.settings.fingerprint) {
-            Ok(c) => c,
-            Err(e) => return End::Stop(e),
+            Ok(c) => Arc::new(c),
+            Err(e) => return End::Stop(0, e),
         };
-        let host = host_of(&self.settings.relay);
-        let Ok(server_name) = ServerName::try_from(host.to_owned()) else {
-            return End::Stop(format!("{host} is not a host name"));
+        let mut failure = End::Retry(
+            format!("{} has no relay", self.settings.relay),
+            Duration::ZERO,
+        );
+        for candidate in list {
+            match self.attempt(&candidate, &config).await {
+                End::Next(error, wait) => {
+                    log::info!("Tunnel: relay {}: {error}", candidate.label());
+                    failure = End::Retry(error, wait);
+                }
+                end => return end,
+            }
+        }
+        failure
+    }
+
+    /// One relay: connect, authenticate, then serve until the connection ends.
+    async fn attempt(&self, relay: &select::Candidate, config: &Arc<rustls::ClientConfig>) -> End {
+        let next = |e: String| End::Next(e, Duration::ZERO);
+        let addr = relay.addr;
+        let Ok(server_name) = ServerName::try_from(relay.tls_name.clone()) else {
+            return End::Stop(0, format!("{} is not a host name", relay.tls_name));
         };
         let connected = tokio::time::timeout(STEP_TIMEOUT, async {
             let socket = TcpStream::connect(addr).await?;
             let _ = socket.set_nodelay(true);
-            tokio_rustls::TlsConnector::from(Arc::new(config))
+            tokio_rustls::TlsConnector::from(Arc::clone(config))
                 .connect(server_name, socket)
                 .await
         })
         .await;
         let mut tls = match connected {
             Ok(Ok(tls)) => tls,
-            Ok(Err(e)) => return retry(format!("cannot connect to {addr}: {e}")),
-            Err(_) => return retry(format!("cannot connect to {addr}: timed out")),
+            Ok(Err(e)) => return next(format!("cannot connect to {addr}: {e}")),
+            Err(_) => return next(format!("cannot connect to {addr}: timed out")),
         };
         let mut exporter = [0u8; 32];
         if tls
@@ -285,21 +330,28 @@ impl Task {
             .export_keying_material(&mut exporter, EXPORTER_LABEL, None)
             .is_err()
         {
-            return retry("TLS keying material unavailable".into());
+            return next("TLS keying material unavailable".into());
         }
         let ready = tokio::time::timeout(STEP_TIMEOUT, self.handshake(&mut tls, &exporter)).await;
         let (name, address, max_players) = match ready {
             Ok(Ok(Ok(ready))) => ready,
             Ok(Ok(Err(end))) => return end,
-            Ok(Err(e)) => return retry(format!("connection to the relay lost: {e}")),
-            Err(_) => return retry("the relay did not answer".into()),
+            Ok(Err(e)) => return next(format!("connection to the relay lost: {e}")),
+            Err(_) => return next("the relay did not answer".into()),
         };
-        log::info!("Tunnel online: players join {address} (up to {max_players} at once)");
+        log::info!(
+            "Tunnel online via {}: players join {address} (up to {max_players} at once)",
+            relay.label()
+        );
+        relay
+            .id
+            .clone_into(&mut self.previous.lock().unwrap_or_else(PoisonError::into_inner));
         self.set(TunnelState::Online {
             name,
             address,
             max_players,
             since: Instant::now(),
+            relay: relay.label(),
         });
         self.online(tls, addr).await
     }
@@ -456,23 +508,6 @@ fn refused(r: &mut Reader<'_>) -> End {
     let code = r.u8().unwrap_or(0);
     let message = r.str().unwrap_or_default();
     refusal(code, message)
-}
-
-/// The host part of `host:port` (brackets of an IPv6 address removed).
-fn host_of(relay: &str) -> &str {
-    let host = relay.rsplit_once(':').map_or(relay, |(h, _)| h);
-    host.trim_start_matches('[').trim_end_matches(']')
-}
-
-async fn resolve(relay: &str) -> Result<SocketAddr, String> {
-    let found = tokio::time::timeout(STEP_TIMEOUT, tokio::net::lookup_host(relay)).await;
-    match found {
-        Ok(Ok(mut addrs)) => addrs
-            .next()
-            .ok_or_else(|| format!("{relay} has no address")),
-        Ok(Err(e)) => Err(format!("cannot resolve {relay}: {e}")),
-        Err(_) => Err(format!("cannot resolve {relay}: timed out")),
-    }
 }
 
 /// Opens the stream of `token` and hands it to the network with the player's address.
@@ -728,15 +763,19 @@ mod tests {
     #[test]
     fn frames_and_names() {
         assert_eq!(frame(3, &[1, 2]).unwrap(), [0, 3, 3, 1, 2]);
-        assert_eq!(host_of("tunnel.example.org:25580"), "tunnel.example.org");
-        assert_eq!(host_of("[2001:db8::1]:25580"), "2001:db8::1");
+        assert_eq!(
+            select::host_of("tunnel.example.org:25580"),
+            "tunnel.example.org"
+        );
         let mut out = Vec::new();
         put_str(&mut out, &"ä".repeat(200));
         let (len, text) = out.split_first().unwrap();
         assert_eq!(usize::from(*len), text.len());
         assert!(std::str::from_utf8(text).is_ok());
-        assert!(matches!(refusal(4, "taken".into()), End::Stop(_)));
-        assert!(matches!(refusal(6, "full".into()), End::Retry(..)));
+        assert!(matches!(refusal(4, "taken".into()), End::Stop(4, _)));
+        assert!(matches!(refusal(11, "names off".into()), End::Stop(11, _)));
+        assert!(matches!(refusal(6, "full".into()), End::Next(..)));
+        assert!(matches!(refusal(12, "registry".into()), End::Next(..)));
         assert!(backoff(0) < Duration::from_secs(5));
         assert!(backoff(30) <= Duration::from_secs(MAX_BACKOFF_SECS + 3));
         assert!(client_config("zz").is_err());

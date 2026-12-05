@@ -18,6 +18,8 @@ use crate::global::Global;
 use crate::server::Server;
 
 const COMMAND: &str = "/soulshale tunnel";
+/// The relay's refusal code for "own names are off".
+const NAMES_OFF: u8 = 11;
 
 /// Runs a `soulshale tunnel` subcommand.
 pub(super) fn run(
@@ -145,6 +147,7 @@ fn status(server: &Server) -> Vec<Component> {
             address,
             max_players,
             since,
+            relay: via,
             ..
         } => {
             lines.push(field(
@@ -163,7 +166,11 @@ fn status(server: &Server) -> Vec<Component> {
                     )))
                     .click(ClickEvent::CopyToClipboard(address)),
             ));
-            lines.push(field("tunnel.relay", "Relay", relay));
+            lines.push(field(
+                "tunnel.relay",
+                "Relay",
+                relay.append(style::value(format!(" ({via})"))),
+            ));
             lines.push(field(
                 "tunnel.details",
                 "Details",
@@ -200,7 +207,7 @@ fn status(server: &Server) -> Vec<Component> {
             lines.push(field("tunnel.relay", "Relay", relay));
             lines.push(style::item(style::value(error)));
         }
-        TunnelState::Refused { message } => {
+        TunnelState::Refused { code, message } => {
             lines.push(field(
                 "tunnel.state",
                 "State",
@@ -210,14 +217,30 @@ fn status(server: &Server) -> Vec<Component> {
             ));
             lines.push(field("tunnel.relay", "Relay", relay));
             lines.push(style::item(style::error(Component::text(message))));
-            lines.push(style::text(t(
-                "tunnel.rename",
-                "Choose another name with %s",
-                vec![super::soulshale_cmd::arg(style::usage(
-                    &format!("{COMMAND} name"),
-                    "<name>",
-                ))],
-            )));
+            if code == NAMES_OFF {
+                lines.push(style::text(
+                    t(
+                        "tunnel.names_off",
+                        "This relay gives every server a generated name.",
+                        vec![],
+                    )
+                    .append(Component::text(" "))
+                    .append(button(
+                        "Use the generated name",
+                        "name",
+                        "Clear tunnel.name",
+                    )),
+                ));
+            } else {
+                lines.push(style::text(t(
+                    "tunnel.rename",
+                    "Choose another name with %s",
+                    vec![super::soulshale_cmd::arg(style::usage(
+                        &format!("{COMMAND} name"),
+                        "<name>",
+                    ))],
+                )));
+            }
         }
     }
     lines
