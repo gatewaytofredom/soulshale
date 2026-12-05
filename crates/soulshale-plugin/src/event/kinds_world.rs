@@ -602,7 +602,9 @@ impl EventKind for InventoryDrag {
     type Event<'a> = DragEvent<'a>;
 }
 
-///  A player's menu closed (`MenuEvent`).
+///  A player's menu closed (`MenuEvent`). Since 2.11
+///  also when the player closes its own inventory (container 0,
+///  `minecraft:inventory`, flag `CLIENT`).
 #[derive(Debug)]
 pub enum InventoryClose {}
 

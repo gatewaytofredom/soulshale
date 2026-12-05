@@ -1001,6 +1001,23 @@ impl Connection {
                         crate::menu::container::close(play.inventory, level, who, play.drops, None);
                     }
                 } else {
+                    // Bukkit's `InventoryCloseEvent` of the player's own inventory.
+                    if let Some(level) = play.level.level_mut()
+                        && let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_CLOSE)
+                    {
+                        let uuid = play.actor.uuid;
+                        let mut ev = crate::hooks::Event {
+                            entity: uuid,
+                            key: "minecraft:inventory".to_owned(),
+                            flags: soulshale_abi::v2::events::menu_flag::CLIENT,
+                            ..crate::hooks::Event::new(soulshale_abi::event::INVENTORY_CLOSE)
+                        };
+                        let world = crate::hooks::HookWorld {
+                            player: Some((uuid, &*play.inventory)),
+                            ..crate::hooks::HookWorld::of(level)
+                        };
+                        hooks.event(world, &mut ev);
+                    }
                     play.inventory.close(infinite, play.drops);
                 }
             }

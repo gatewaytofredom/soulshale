@@ -1,4 +1,4 @@
-abi 2.10
+abi 2.11
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -398,6 +398,9 @@ const gameplay_action::ARMOR_STAND_MANIPULATE: u32 = 32
 const gameplay_action::BUCKET_ENTITY: u32 = 33
 const gameplay_action::OPEN_SIGN: u32 = 34
 const gameplay_action::LINGERING_SPLASH: u32 = 35
+const gameplay_action::ATTACK_COOLDOWN_RESET: u32 = 36
+const gameplay_action::ENTITY_LAND: u32 = 37
+const gameplay_action::POSE_CHANGE: u32 = 38
 const hanging_cause::DEFAULT: u32 = 0
 const hanging_cause::ENTITY: u32 = 1
 const hanging_cause::EXPLOSION: u32 = 2
@@ -474,6 +477,7 @@ const drag_type::SPLIT: u32 = 0
 const drag_type::ONE_EACH: u32 = 1
 const drag_type::CLONE: u32 = 2
 const menu_flag::PLUGIN: u32 = 1
+const menu_flag::CLIENT: u32 = 2
 const recipe_book::CRAFTING: u32 = 0
 const recipe_book::FURNACE: u32 = 1
 const recipe_book::BLAST_FURNACE: u32 = 2
@@ -560,7 +564,7 @@ struct PlayerTeleportEvent size=120 align=8
   cause: u32 @32
   from: Location @40
   to: Location @80
-struct InteractEvent size=80 align=8
+struct InteractEvent size=112 align=8
   header: EventHeader @0
   world: WorldHandle @12
   player: Uuid @24
@@ -570,6 +574,8 @@ struct InteractEvent size=80 align=8
   pos: BlockPos @56
   face: u32 @68
   state: BlockState @72
+  cursor: Vec3 @80
+  has_cursor: Bool @104
 struct InteractEntityEvent size=88 align=8
   header: EventHeader @0
   player: Uuid @16

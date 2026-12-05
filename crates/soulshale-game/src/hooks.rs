@@ -704,7 +704,7 @@ pub trait GameHooks: Sync {
     }
 
     /// A player uses `item` in `hand` (0 main, 1 off) on a block (position, clicked face as
-    /// `Direction` index, state) or in the air; `action` is one of `soulshale_abi::interact`
+    /// `Direction` index, state, where the cursor is on it for a use) or in the air; `action` is one of `soulshale_abi::interact`
     /// (left clicks on blocks and in the air, steps on pressure plates, tripwire and farmland
     /// too). `false` cancels it.
     fn player_interact(
@@ -714,11 +714,15 @@ pub trait GameHooks: Sync {
         _action: u32,
         _hand: u32,
         _item: &crate::item::ItemStack,
-        _block: Option<(BlockPos, u32, BlockState)>,
+        _block: Option<InteractBlock>,
     ) -> bool {
         true
     }
 }
+
+/// The block of [`GameHooks::player_interact`]: its position, the clicked face as `Direction`
+/// index, its state and, for a use on it, where the cursor is on it (relative to its corner).
+pub type InteractBlock = (BlockPos, u32, BlockState, Option<soulshale_base::Vec3>);
 
 /// No hooks (tests, worlds without plugins).
 #[derive(Debug, Default, Clone, Copy)]

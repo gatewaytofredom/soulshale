@@ -408,6 +408,17 @@ impl<'a> InteractEvent<'a> {
     pub fn state(&self) -> abi::BlockState {
         self.raw.state
     }
+
+    ///  Since 2.11. `USE_ON_BLOCK`: where on the block the cursor is, relative to its
+    ///  corner (Bukkit's `getClickedPosition`).
+    pub fn cursor(&self) -> abi::Vec3 {
+        self.raw.cursor
+    }
+
+    ///  Since 2.11. Whether `cursor` is set (only `USE_ON_BLOCK`).
+    pub fn has_cursor(&self) -> bool {
+        self.raw.has_cursor != 0
+    }
 }
 
 ///  `PLAYER_INTERACT_ENTITY` and `PLAYER_ATTACK_ENTITY`.

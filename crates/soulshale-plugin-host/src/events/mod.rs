@@ -678,7 +678,7 @@ pub struct PlayerDeath {
 }
 
 /// The block of an interaction on a block.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InteractTarget<'a> {
     /// The block.
     pub pos: [i32; 3],
@@ -686,6 +686,8 @@ pub struct InteractTarget<'a> {
     pub face: u32,
     /// Its state, e.g. `minecraft:oak_door[...]`.
     pub state: &'a str,
+    /// Where the cursor is on it for a use, relative to its corner.
+    pub cursor: Option<[f64; 3]>,
 }
 
 mod player;

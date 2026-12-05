@@ -670,7 +670,7 @@ impl GameHooks for WorldHooks {
         action: u32,
         hand: u32,
         item: &soulshale_game::item::ItemStack,
-        block: Option<(BlockPos, u32, BlockState)>,
+        block: Option<soulshale_game::hooks::InteractBlock>,
     ) -> bool {
         self.hooks()
             .player_interact(world, player, action, hand, item, block)
@@ -956,7 +956,7 @@ impl GameHooks for Hooks<'_> {
         action: u32,
         hand: u32,
         stack: &soulshale_game::item::ItemStack,
-        block: Option<(BlockPos, u32, BlockState)>,
+        block: Option<soulshale_game::hooks::InteractBlock>,
     ) -> bool {
         // Stepping on a block names no item.
         let item = if action == soulshale_abi::interact::PHYSICAL {
@@ -973,11 +973,12 @@ impl GameHooks for Hooks<'_> {
         if !self.host.wants(soulshale_abi::event::PLAYER_INTERACT) {
             return true;
         }
-        let state = block.map(|(_, _, state)| state_text(state));
-        let target = block.map(|(pos, face, _)| InteractTarget {
+        let state = block.map(|(_, _, state, _)| state_text(state));
+        let target = block.map(|(pos, face, _, cursor)| InteractTarget {
             pos: [pos.x, pos.y, pos.z],
             face,
             state: state.as_deref().unwrap_or(""),
+            cursor: cursor.map(|c| [c.x, c.y, c.z]),
         });
         self.host.player_interact(
             Some(&mut self.view(world)),

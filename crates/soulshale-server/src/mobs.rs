@@ -1058,7 +1058,7 @@ impl WorldMobs {
                 portal::enter_portals(level, &mut ents, id, &mut self.cx.gateways);
             }
             if ents.mob(id).is_some_and(|m| m.removed) {
-                ents.despawn(id);
+                ents.despawn_removed_mob(id);
             }
             for d in std::mem::take(&mut self.cx.discarded) {
                 ents.despawn(d);

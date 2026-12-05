@@ -795,7 +795,7 @@ impl WorldSurvival {
                             });
                             let Some(result) =
                                 player::with_player(&mut env, id, |entity, data, env| {
-                                    player::do_tick_end(entity, data, env, result)
+                                    tick_end(entity, data, env, result)
                                 })
                             else {
                                 continue;
@@ -1079,6 +1079,28 @@ pub(crate) type PendingGameEvent = (
 );
 
 /// The [`Effect::GameEvent`]s of `effects`, for the world to post.
+/// `player::do_tick_end` with Bukkit's `EntityPoseChangeEvent` when the player's pose changed.
+fn tick_end(
+    entity: &mut soulshale_world::entity::EntityMut<'_>,
+    data: &mut soulshale_game::player::PlayerData,
+    env: &mut Env<'_>,
+    result: TickResult,
+) -> TickResult {
+    let before = entity.as_ref().pose();
+    let result = player::do_tick_end(entity, data, env, result);
+    let pose = entity.as_ref().pose();
+    if pose != before {
+        let uuid = entity.as_ref().uuid();
+        soulshale_game::gameplay_actions::player_pose_changed(
+            env.hooks,
+            env.hook_world,
+            uuid,
+            pose,
+        );
+    }
+    result
+}
+
 fn collect_game_events(effects: &[Effect], out: &mut Vec<PendingGameEvent>) {
     for effect in effects {
         if let Effect::GameEvent {

@@ -1057,17 +1057,30 @@ impl Entities {
     /// Removes an entity of any kind together with its kind data: it is destroyed (killed or
     /// discarded, [`Entities::take_destroyed`]).
     pub fn despawn(&mut self, id: EntityId) -> Option<Removed> {
+        self.despawn_for(id, crate::gameplay_actions::remove_cause::DISCARD)
+    }
+
+    /// [`Entities::despawn`] for `cause` (`remove_cause`: picked up, died), as plugins see it.
+    pub fn despawn_for(&mut self, id: EntityId, cause: u32) -> Option<Removed> {
         if let Some(e) = self.store.get(id)
             && e.kind() != ids::PLAYER
         {
             self.destroyed.push(e.uuid());
         }
-        crate::gameplay_actions::removed_from_world(
-            self,
-            id,
-            crate::gameplay_actions::remove_cause::DISCARD,
-        );
+        crate::gameplay_actions::removed_from_world(self, id, cause);
         self.take_out(id)
+    }
+
+    /// [`Entities::despawn`] of a mob marked removed after its tick: killed (after the death
+    /// animation) at no health, else discarded.
+    pub fn despawn_removed_mob(&mut self, id: EntityId) -> Option<Removed> {
+        let dead = self.mob(id).is_some_and(|m| m.health <= 0.0);
+        let cause = if dead {
+            crate::gameplay_actions::remove_cause::DEATH
+        } else {
+            crate::gameplay_actions::remove_cause::DISCARD
+        };
+        self.despawn_for(id, cause)
     }
 
     /// A mob's `invulnerableDuration`: Vanilla's 20 unless a plugin changed it.

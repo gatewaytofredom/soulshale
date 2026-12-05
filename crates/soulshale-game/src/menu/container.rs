@@ -926,6 +926,9 @@ pub fn close(
     if let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_CLOSE) {
         let mut ev = menu_event(&menu, soulshale_abi::event::INVENTORY_CLOSE);
         ev.pos = menu.pos;
+        if sink.is_none() && !who.disconnected {
+            ev.flags |= soulshale_abi::v2::events::menu_flag::CLIENT;
+        }
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     }
     if let Some(sink) = sink {
