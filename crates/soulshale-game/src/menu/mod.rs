@@ -543,7 +543,7 @@ pub struct MenuEventInfo<'a> {
 /// slots, `INVENTORY_CLICK` for other clicks (drag steps fire none). `false` when a plugin
 /// cancelled it: the caller then skips the click and corrects the client ([`send_all`],
 /// Vanilla's `sendAllDataToRemote`); a cancelled drag is forgotten.
-pub fn click_event<S: MenuSlots + ?Sized>(
+pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
     s: &mut S,
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
@@ -590,7 +590,9 @@ pub fn click_event<S: MenuSlots + ?Sized>(
             ..crate::hooks::Event::new(INVENTORY_CLICK)
         }
     };
-    hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
+    // The handlers' changes to the player's slots, cursor and menu are made at once: the
+    // click goes on with them (Bukkit's `setCurrentItem`, `setCursor`).
+    hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, info.player, s);
     if ev.cancelled && input == ContainerInput::QuickCraft {
         s.state().reset_quickcraft();
     }
@@ -611,15 +613,23 @@ fn crafting_recipe_id(grid: &[ItemStack], width: usize, height: usize) -> String
         .unwrap_or_default()
 }
 
+/// What a crafting click's `CRAFT_ITEM` names of the menu: its result, the cursor and the
+/// crafting grid (`width` × `height`).
+pub type CraftParts<'a> = (
+    &'a ItemStack,
+    &'a ItemStack,
+    (&'a [ItemStack], usize, usize),
+);
+
 /// `CRAFT_ITEM` (Bukkit's `CraftItemEvent`) before a click on the crafting `result` slot that
-/// takes it; `grid` is the crafting grid (`width` × `height`). `false` when cancelled.
+/// takes it; `parts` reads the result, cursor and grid of `lent`, which the handlers get lent
+/// ([`crate::hooks::LentMenu`]). `false` when cancelled.
 #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
-pub fn craft_item_event(
+pub fn craft_item_event<L: crate::hooks::LentMenu>(
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
-    result: &ItemStack,
-    carried: &ItemStack,
-    grid: (&[ItemStack], usize, usize),
+    lent: &mut L,
+    parts: impl for<'a> FnOnce(&'a L) -> CraftParts<'a>,
     slot: i16,
     button: i8,
     input: ContainerInput,
@@ -631,7 +641,11 @@ pub fn craft_item_event(
             | ContainerInput::Swap
             | ContainerInput::Throw
     );
-    if !takes || result.is_empty() || !hooks.wants(soulshale_abi::event::CRAFT_ITEM) {
+    if !takes || !hooks.wants(soulshale_abi::event::CRAFT_ITEM) {
+        return true;
+    }
+    let (result, carried, grid) = parts(lent);
+    if result.is_empty() {
         return true;
     }
     let mut ev = crate::hooks::Event {
@@ -645,7 +659,7 @@ pub fn craft_item_event(
         flags: info.flags,
         ..crate::hooks::Event::new(soulshale_abi::event::CRAFT_ITEM)
     };
-    hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
+    hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, info.player, lent);
     !ev.cancelled
 }
 

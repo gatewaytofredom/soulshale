@@ -167,7 +167,10 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             f64::from(front.z) + 0.5,
         );
         match ContainerRef::at_point(level, centre) {
-            // `DropperBlock.dispenseFrom`: one item into the container in front.
+            Some(into) if !super::hopper::move_allowed(level, container, into, &stack, None) => {
+                stack
+            }
+            // `DropperBlock.dispenseFrom`: one item into the container in front (if not cancelled).
             Some(into) => {
                 let rest = super::hopper::add_item(
                     level,

@@ -239,6 +239,9 @@ decl! {
             pub item: ItemStack,
             /// One of [`hand`] (consuming).
             pub hand: u32,
+            /// Since 2.10. `PLAYER_DROP_ITEM`: the item entity, made but not yet in the world
+            /// (Bukkit's `getItemDrop`); cancelled, it goes again.
+            pub entity: Uuid,
         }
         /// `PLAYER_TOGGLE_SNEAK`, `PLAYER_TOGGLE_SPRINT` and `PLAYER_TOGGLE_FLIGHT`.
         pub struct PlayerToggleEvent {
@@ -359,6 +362,12 @@ decl! {
             pub pos: BlockPos,
             /// The state broken, the one to be placed, the bed's.
             pub state: BlockState,
+            /// Since 2.10. `BLOCK_PLACE`: the block it is placed against.
+            pub against: BlockPos,
+            /// Since 2.10. `BLOCK_PLACE`: the hand, one of [`hand`].
+            pub hand: u32,
+            /// Since 2.10. `BLOCK_PLACE`: the item placed (before it is used up).
+            pub item: ItemStack,
         }
         /// `PLAYER_DEATH`.
         pub struct PlayerDeathEvent {

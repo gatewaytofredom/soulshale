@@ -204,7 +204,22 @@ pub fn potion_hit(
             let at = hit_entity
                 .and_then(|e| ents.store.get(e).map(|e| e.pos()))
                 .unwrap_or(center);
-            spawn_lingering(ents, Some(level), level.network_ids(), at, owner, stack);
+            let cloud = spawn_lingering(ents, Some(level), level.network_ids(), at, owner, stack);
+            // Bukkit's `LingeringPotionSplashEvent`: cancelled, the cloud goes again.
+            if let Some(potion) = projectile {
+                let hit = hit_entity
+                    .and_then(|e| ents.store.get(e))
+                    .map_or(0, |e| e.uuid());
+                let splash = crate::gameplay_actions::allowed(
+                    ents,
+                    crate::gameplay_actions::action::LINGERING_SPLASH,
+                    potion,
+                    |a| a.other_of(ents, Some(cloud)).holder(hit),
+                );
+                if !splash {
+                    ents.despawn(cloud);
+                }
+            }
         } else {
             splash(
                 level, ents, env, cx, projectile, owner, stack, &contents, potion_box, margin,

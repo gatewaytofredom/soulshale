@@ -71,6 +71,7 @@ pub fn with_mob_env<R>(
             hook_world: crate::hooks::HookWorld {
                 level: Some(level_ref),
                 entities: None,
+                player: None,
             },
             display_name: &names,
             entity_team: &|_| None,

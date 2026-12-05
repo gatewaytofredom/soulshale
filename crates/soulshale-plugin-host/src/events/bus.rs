@@ -398,7 +398,11 @@ impl Table {
 }
 
 fn valid_flags(flags: u32) -> bool {
-    flags & !(abi::subscribe_flag::IGNORE_CANCELLED | abi::subscribe_flag::NESTED) == 0
+    flags
+        & !(abi::subscribe_flag::IGNORE_CANCELLED
+            | abi::subscribe_flag::NESTED
+            | soulshale_abi::v2::events::subscribe_flag::CONCURRENT)
+        == 0
 }
 
 /// The handlers of one run: called with the run's record.
@@ -511,7 +515,10 @@ impl Inner {
         }
         let mut ctx = CallCtx::new(crate::context::reborrow(world), &plugin);
         let nested = subscriber.flags & abi::subscribe_flag::NESTED != 0;
-        plugin.call_event(kind, nested, || {
+        // Events on no owner may run without a serialized plugin's lock when it asks for it.
+        let locked = kind != soulshale_abi::host_slot::PLAYER_PRE_LOGIN
+            || subscriber.flags & soulshale_abi::v2::events::subscribe_flag::CONCURRENT == 0;
+        plugin.call_event(kind, nested, locked, || {
             // SAFETY: the plugin's handler and user data live as long as its library (the data
             // as long as this snapshot); the record and context are valid for the call.
             unsafe { (subscriber.callback)(subscriber.user.ptr.0, ctx.as_raw(), header) }

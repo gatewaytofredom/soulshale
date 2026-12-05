@@ -389,6 +389,7 @@ impl Entities {
         let world = crate::hooks::HookWorld {
             level,
             entities: Some(self),
+            player: None,
         };
         if self.spawn_event(world, id, reason, parent) {
             self.record_spawn(id, reason);
@@ -468,6 +469,7 @@ impl Entities {
         let world = crate::hooks::HookWorld {
             level,
             entities: Some(self),
+            player: None,
         };
         hooks.event(world, &mut ev);
         if ev.cancelled {

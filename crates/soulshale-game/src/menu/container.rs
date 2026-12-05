@@ -270,15 +270,18 @@ impl ContainerView<'_> {
         if self.menu.kind != MenuKind::Crafting || slot != 0 || self.menu.plugin {
             return true;
         }
-        let menu = &*self.menu;
-        let result = menu.local.first().unwrap_or(&ItemStack::EMPTY);
-        let grid = menu.local.get(1..10).unwrap_or_default();
         super::craft_item_event(
             hooks,
             info,
-            result,
-            &menu.state.carried,
-            (grid, 3, 3),
+            self,
+            |view| {
+                let menu = &*view.menu;
+                (
+                    menu.local.first().unwrap_or(&ItemStack::EMPTY),
+                    &menu.state.carried,
+                    (menu.local.get(1..10).unwrap_or_default(), 3, 3),
+                )
+            },
             slot,
             button,
             input,

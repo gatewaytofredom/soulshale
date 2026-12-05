@@ -413,11 +413,32 @@ fn use_without_item(
         .iter()
         .all(|m| matches!(m.content, soulshale_protocol::text::Content::Text(_)));
     if !other_editing(sign, uuid) && context.may_build && editable {
-        sign.editor = uuid;
-        level.request_sign_editor(context.player, pos, front);
+        if open_allowed(level, context.player, pos, front, false)
+            && let Some(BlockEntity::Sign(sign)) = level.block_entity_mut(pos)
+        {
+            sign.editor = uuid;
+            level.request_sign_editor(context.player, pos, front);
+        }
         return Interaction::SuccessServer;
     }
     Interaction::Pass
+}
+
+/// Paper's `PlayerOpenSignEvent` (`OPEN_SIGN`) before the editor of the sign at `pos` opens for
+/// `player` (`placed`: the sign was just placed): whether it may.
+pub(crate) fn open_allowed(
+    level: &Level,
+    player: EntityId,
+    pos: BlockPos,
+    front: bool,
+    placed: bool,
+) -> bool {
+    crate::gameplay_actions::allowed(
+        &level.entities,
+        crate::gameplay_actions::action::OPEN_SIGN,
+        player,
+        |a| a.pos(pos).value(i64::from(front)).cause(u32::from(placed)),
+    )
 }
 
 /// The dye colour of a stack's `dye` component (patched or the item's default).
