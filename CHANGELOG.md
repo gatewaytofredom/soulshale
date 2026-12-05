@@ -3,6 +3,15 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Server and plugins
+
+- Built-in lag finder: `/soulshale lag` (also `/soul lag`) measures for a few seconds which
+  chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
+  time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
+  there, every ranking has pages, and nothing is measured while it is not running.
+
 ## 0.1.0-beta.11
 
 ### Server and plugins

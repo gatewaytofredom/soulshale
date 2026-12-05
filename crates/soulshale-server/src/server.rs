@@ -2032,16 +2032,24 @@ impl Server {
     /// A server tick of a running profile ended: its laps go to the profile; a finished
     /// profile collects the worlds' parts and reports.
     fn profile_tick(&mut self, laps: crate::profiler::ServerLaps) {
-        let Some(finished) = self.global.diagnostics.profiler.server_tick(laps) else {
+        let Some(mut finished) = self.global.diagnostics.profiler.server_tick(laps) else {
             return;
         };
+        finished.plugins = self.global.plugins.stop_timings();
         let global = Arc::clone(&self.global);
         let dir = self.dir.join("profiles");
         self.gather_worlds(
             |w| w.take_profile(),
             move |worlds| {
                 let worlds: Vec<_> = worlds.into_iter().flatten().collect();
-                crate::commands::profile_finished(&global, &dir, &finished, &worlds);
+                match finished.kind {
+                    crate::profiler::Kind::Profile => {
+                        crate::commands::profile_finished(&global, &dir, &finished, &worlds);
+                    }
+                    crate::profiler::Kind::Lag => {
+                        crate::commands::lag_finished(&global, &finished, &worlds);
+                    }
+                }
                 global.diagnostics.profiler.collected();
             },
         );
