@@ -244,11 +244,47 @@ fn a_spigot_folder_keeps_its_layout_and_worlds() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Soulshale's own folder with the `bukkit.yml` the Bukkit layer writes is no Spigot folder: a
+/// deleted `soulshale.toml` comes back as the default one and the Nether stays put (#712).
+/// A real `CraftBukkit` folder whose Nether is in Vanilla's layout keeps it there too.
+#[test]
+fn the_layers_bukkit_yml_is_no_spigot_folder_and_dimensions_stay() {
+    let dir = folder("own");
+    write(
+        &dir,
+        BUKKIT_YML,
+        "# Bukkit's settings file, for plugins that read it. Soulshale's own settings are in\n\
+         # server.properties and soulshale.toml.\nsettings:\n  allow-end: true\n",
+    );
+    write(&dir, "commands.yml", "aliases: {}\n");
+    write(
+        &dir,
+        "world/dimensions/minecraft/the_nether/region/r.0.0.mca",
+        "",
+    );
+    assert!(!is_bukkit_folder(&dir));
+    let config = Config::load(&dir).unwrap();
+    assert_eq!(config.profile, Profile::default());
+    assert_eq!(config.server.storage.layout, crate::StorageLayout::Vanilla);
+    assert!(!dir.join(BACKUP_DIR).exists());
+    let written = fs::read_to_string(dir.join(crate::SOULSHALE_FILE)).unwrap();
+    assert_eq!(written, crate::default_soulshale_toml());
+
+    write(&dir, BUKKIT_YML, "settings:\n  allow-end: true\n");
+    let properties = ServerProperties::from_map(&Default::default());
+    let migration = migrate(&dir, &properties).unwrap();
+    let table: toml::Table = migration.toml.parse().unwrap();
+    let config = Config::from_parts(properties, table, &EnvOverrides::default()).unwrap();
+    assert_eq!(config.profile, Profile::Spigot);
+    assert_eq!(config.server.storage.layout, crate::StorageLayout::Vanilla);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_vanilla_folder_is_not_migrated() {
     let dir = folder("vanilla");
     write(&dir, "server.properties", "");
-    let properties = ServerProperties::from_map(&Default::default());
+    let properties = ServerProperties::from_map(&std::collections::BTreeMap::default());
     assert!(migrate(&dir, &properties).is_none());
     let _ = fs::remove_dir_all(&dir);
 }
