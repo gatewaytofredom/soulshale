@@ -65,7 +65,10 @@ fn soulshale_commands_answer() {
     );
 
     let version = run(&mut server, "soul version", "Apache");
-    assert!(version.contains("Thanks to everyone in the community"), "{version}");
+    assert!(
+        version.contains("Thanks to everyone in the community"),
+        "{version}"
+    );
     assert!(version.contains("License: Apache-2.0"), "{version}");
 
     let tps = run(&mut server, "soulshale:tps", "TPS");

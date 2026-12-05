@@ -171,7 +171,7 @@ the last five. On the test server itself: `soulshale-incidents list|show <id>`, 
 ## Benchmarks
 
 `cargo xtask bench all|<scenario>...` runs the benchmark suite on the test server against
-Soulshale (soulshale@30901), Paper, Vanilla, DivineMC and Pumpkin (`cargo xtask bench list` shows the
+Soulshale (soulshale@30901), Paper, Vanilla and Pumpkin (`cargo xtask bench list` shows the
 scenarios; the test server is locked with `soulshale-bench lock` while it runs, about 3.5 h for
 `all`). Raw results stay on the test server under `/opt/soulshale/bench/suite/<time>/`
 (`<scenario>-<server>.json` plus `run.json`, the whole run).

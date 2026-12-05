@@ -24,6 +24,10 @@ pub(super) const PLAYER_SERVERS: &[&str] = &[
     "pumpkin",
 ];
 
+/// Servers that are measured but never published (internal comparisons only): `bench publish`
+/// and `bench all --publish` drop their results before writing `benchmarks/`.
+pub(super) const INTERNAL_SERVERS: &[&str] = &["divinemc"];
+
 /// Column order and display names of the servers.
 pub(super) const SERVERS: &[(&str, &str)] = &[
     ("soulshale", "Soulshale"),

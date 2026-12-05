@@ -277,8 +277,8 @@ const SCENARIOS: &[Scenario] = &[
                Soulshale: the chunk pipeline benchmark (`chunk_bench`: generation, light, \
                storage, then loading the same chunks from disk). Paper: the Chunky plugin \
                (radius 800, square) in the running server, with as many chunk worker threads \
-               as CPUs (`chunk-system.worker-threads`); DivineMC likewise. Pumpkin has no \
-               pre-generation command (its chunk generation under load: Flying players).",
+               as CPUs (`chunk-system.worker-threads`). Pumpkin has no pre-generation \
+               command (its chunk generation under load: Flying players).",
         servers: &["soulshale", "paper", "divinemc", "pumpkin"],
         headline: ("chunks generated per second", "chunks/s", Better::Higher),
         kind: Kind::Pregen,
@@ -917,7 +917,7 @@ fn environment(ctx: &Ctx) -> Value {
             "velocity": "Velocity 4.3.1 build 45, Java 25, -Xms512M -Xmx2G, modern forwarding",
             "soulshale-proxy": "soulshale-proxy from the same commit, modern forwarding",
         },
-        "mspt": "Soulshale: every tick (tick log). Paper, Vanilla, DivineMC and Pumpkin: `/tick query` every 5 s (P50/P95/P99/mean of the last 100 ticks), averaged over the window; max is the highest P99 window.",
+        "mspt": "Soulshale: every tick (tick log). Paper, Vanilla and Pumpkin: `/tick query` every 5 s (P50/P95/P99/mean of the last 100 ticks), averaged over the window; max is the highest P99 window.",
         "noise": NOISE,
     })
 }

@@ -7,7 +7,7 @@ use super::{
 use crate::Result;
 use crate::loadtest;
 use serde_json::{Map, Value, json};
-use servers::{SERVERS, display};
+use servers::{INTERNAL_SERVERS, SERVERS, display};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
@@ -238,7 +238,22 @@ fn metrics_of(name: &str) -> Vec<Metric> {
     }
 }
 
+/// The run without the results of the internal servers (`INTERNAL_SERVERS`).
+fn public_run(run: &Value) -> Value {
+    let mut run = run.clone();
+    for (_, scenario) in run["scenarios"].as_object_mut().into_iter().flatten() {
+        if let Some(results) = scenario["results"].as_object_mut() {
+            results.retain(|server, _| !INTERNAL_SERVERS.contains(&server.as_str()));
+        }
+    }
+    if let Some(servers) = run["environment"]["servers"].as_object_mut() {
+        servers.retain(|server, _| !INTERNAL_SERVERS.contains(&server.as_str()));
+    }
+    run
+}
+
 pub(super) fn publish_results(root: &Path, run: &Value) -> Result<()> {
+    let run = &public_run(run);
     let dir = root.join(RESULTS);
     let stamp = run["date"].as_str().ok_or("the run has no date")?;
     let latest_path = dir.join("latest.json");
@@ -509,4 +524,22 @@ pub(super) fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal_servers_are_never_published() {
+        let run = json!({
+            "environment": { "servers": { "paper": "p", "divinemc": "d" } },
+            "scenarios": { "mobs": { "results": { "paper": {}, "divinemc": {} } } },
+        });
+        let text = public_run(&run).to_string();
+        assert!(text.contains("paper"));
+        for server in INTERNAL_SERVERS {
+            assert!(!text.contains(server), "{server} published: {text}");
+        }
+    }
 }
