@@ -91,13 +91,16 @@ pub fn read(path: &Path) -> Result<Jar, String> {
         let Ok(entry) = zip.by_index(i) else {
             continue;
         };
-        let Ok(name) = entry.name().map(|n| n.into_owned()) else {
+        let Ok(name) = entry.name().map(std::borrow::Cow::into_owned) else {
             continue;
         };
         if !entry.is_file() || entry.size() > MAX_ENTRY {
             continue;
         }
-        let class = name.ends_with(".class") && !name.ends_with("module-info.class");
+        let class = Path::new(&name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("class"))
+            && !name.ends_with("module-info.class");
         let wanted = class || name == "plugin.yml" || name == "paper-plugin.yml";
         // A multi-release jar's classes for newer Java versions are only loaded on those.
         if !wanted || name.starts_with("META-INF/") {

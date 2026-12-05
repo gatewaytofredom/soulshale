@@ -89,10 +89,8 @@ fn listing(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-#[test]
-fn checks_sample_plugins() {
-    let dir = std::env::temp_dir().join(format!("soulshale-check-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+/// Writes the sample server folder; returns the expected gap of `Gap.jar` (`Type.method`).
+fn sample_folder(dir: &Path) -> String {
     std::fs::create_dir_all(dir.join("plugins")).unwrap();
     std::fs::write(dir.join("bukkit.yml"), "spawn-limits:\n  monsters: 20\n").unwrap();
     std::fs::write(dir.join("server.properties"), "level-name=world\n").unwrap();
@@ -105,7 +103,7 @@ fn checks_sample_plugins() {
     let (name, descriptor) = method.split_at(method.find('(').unwrap());
     let api = class(65, &["org/bukkit/plugin/java/JavaPlugin"], &[get_name], &[]);
     jar(
-        &dir,
+        dir,
         "Clean.jar",
         &[
             (
@@ -130,7 +128,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "Gap.jar",
         &[
             ("plugin.yml", yml("name: Gap\nversion: 2\nmain: a.Gap\n")),
@@ -141,7 +139,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "Nms.jar",
         &[
             ("plugin.yml", yml("name: Nms\nversion: 3\nmain: a.Nms\n")),
@@ -152,7 +150,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "Reflect.jar",
         &[
             ("plugin.yml", yml("name: Reflect\nversion: 3\nmain: a.R\n")),
@@ -163,7 +161,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "NeedsVault.jar",
         &[
             (
@@ -174,7 +172,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "PaperDep.jar",
         &[
             (
@@ -187,7 +185,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "Java26.jar",
         &[
             ("plugin.yml", yml("name: Java26\nversion: 1\nmain: a.J\n")),
@@ -196,7 +194,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "fvd.jar",
         &[
             (
@@ -207,7 +205,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "NeedsFvd.jar",
         &[
             (
@@ -218,7 +216,7 @@ fn checks_sample_plugins() {
         ],
     );
     jar(
-        &dir,
+        dir,
         "we.jar",
         &[
             (
@@ -231,16 +229,24 @@ fn checks_sample_plugins() {
             ),
         ],
     );
-    jar(&dir, "library.jar", &[("a/Lib.class", api.clone())]);
+    jar(dir, "library.jar", &[("a/Lib.class", api.clone())]);
     std::fs::write(dir.join("plugins/broken.jar"), b"not a zip").unwrap();
+    let simple = declaring.rsplit('/').next().unwrap().replace('$', ".");
+    format!("{simple}.{name}")
+}
+
+#[test]
+fn checks_sample_plugins() {
+    let dir = std::env::temp_dir().join(format!("soulshale-check-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let gap = sample_folder(&dir);
     let before = listing(&dir);
 
     let report = check(&dir);
     let row = |name: &str| report.plugins.iter().find(|r| r.name == name).unwrap();
     assert_eq!(row("Clean").verdict, Verdict::Works, "{:?}", row("Clean"));
     assert_eq!(row("Gap").verdict, Verdict::Limits, "{:?}", row("Gap"));
-    let simple = declaring.rsplit('/').next().unwrap().replace('$', ".");
-    assert_eq!(row("Gap").gaps, vec![format!("{simple}.{name}")]);
+    assert_eq!(row("Gap").gaps, vec![gap]);
     assert_eq!(row("Nms").verdict, Verdict::Unknown);
     assert!(
         row("Nms").reason.contains("net.minecraft"),

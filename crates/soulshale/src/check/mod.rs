@@ -8,6 +8,7 @@ mod jar;
 mod output;
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -258,14 +259,14 @@ fn verdict(
     if let Some(k) = known.get(&d.name) {
         let mut reason = k.reason.to_owned();
         if !k.version.is_empty() && k.version != d.version {
-            reason.push_str(&format!(" (version {} tested)", k.version));
+            let _ = write!(reason, " (version {} tested)", k.version);
         }
         return (k.verdict, reason);
     }
     let named = || {
         let mut text = gaps[..gaps.len().min(NAMED_GAPS)].join(", ");
         if gaps.len() > NAMED_GAPS {
-            text.push_str(&format!(" and {} more", gaps.len() - NAMED_GAPS));
+            let _ = write!(text, " and {} more", gaps.len() - NAMED_GAPS);
         }
         text
     };
@@ -276,10 +277,7 @@ fn verdict(
             list.join(", ")
         );
         if !gaps.is_empty() {
-            reason.push_str(&format!(
-                "; calls API it does not implement yet: {}",
-                named()
-            ));
+            let _ = write!(reason, "; calls API it does not implement yet: {}", named());
         }
         return (Verdict::Unknown, reason);
     }
@@ -295,10 +293,11 @@ fn verdict(
     let mut reason = "not tested; uses only API the Bukkit layer implements".to_owned();
     if !jar.reflection.is_empty() {
         let list: Vec<&str> = jar.reflection.iter().copied().collect();
-        reason.push_str(&format!(
+        let _ = write!(
+            reason,
             "; may look up server internals by name ({})",
             list.join(", ")
-        ));
+        );
     }
     (Verdict::Works, reason)
 }
