@@ -595,6 +595,8 @@ mod tests {
                     eye: Vec3::new(100.0, 70.0, 100.0),
                     alive: true,
                     spectator: false,
+                    world: 1,
+                    vanish: crate::player::chunks::Vanish::default(),
                 })
             }
         }
