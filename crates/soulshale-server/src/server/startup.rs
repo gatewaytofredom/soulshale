@@ -60,3 +60,38 @@ pub(super) fn open_tick_log() -> Option<std::io::BufWriter<std::fs::File>> {
         }
     }
 }
+
+/// `MinecraftServer.setInitialSpawn` of a new world: the generator's origin chunk (the noise
+/// spawn search), then the first chunk with a respawn column in a spiral of 11 × 11 chunks
+/// around it. `flat_height` is the flat generator's layer height (`getSpawnHeight`).
+pub(super) fn initial_spawn(
+    worlds: &mut [ServerWorld],
+    global: &crate::global::Global,
+    flat_height: Option<i32>,
+) {
+    let Some(world) = worlds.first_mut() else {
+        return;
+    };
+    let spawn = world.search_initial_spawn(flat_height);
+    log::info!(
+        "Spawn of the new world: {}, {}, {}",
+        spawn.x,
+        spawn.y,
+        spawn.z
+    );
+    global.level.set_spawn(soulshale_storage::level_dat::Spawn {
+        dimension: "minecraft:overworld".to_owned(),
+        pos: [spawn.x, spawn.y, spawn.z],
+        yaw: 0.0,
+        pitch: 0.0,
+    });
+    let at = soulshale_base::Vec3::new(
+        f64::from(spawn.x) + 0.5,
+        f64::from(spawn.y),
+        f64::from(spawn.z) + 0.5,
+    );
+    global.systems.set_spawn(at);
+    for world in worlds.iter_mut() {
+        world.players.level.spawn = (at, 0.0);
+    }
+}

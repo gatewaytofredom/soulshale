@@ -187,9 +187,14 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     if in_lava {
         t.mob().fall_distance *= 0.5;
     }
-    if t.pos().y < f64::from(t.level.min_y() - 64) {
+    if let Some(amount) = t
+        .level
+        .settings
+        .void_damage
+        .damage_at(t.pos().y, t.level.min_y())
+    {
         let source = DamageSource::of(t.env.types.out_of_world);
-        hurt_self(t, source, 4.0);
+        hurt_self(t, source, amount);
     }
     let on_fire = t.mob_ref().fire_ticks > 0;
     t.core_mut().set_flags(EntityFlags::ON_FIRE, on_fire);
@@ -1174,6 +1179,6 @@ mod moving;
 mod pushable;
 pub use hooked::{heal, heal_entity, heal_for, ignite_by, ignite_self, regain};
 pub use moving::{move_by_piston, move_self};
-mod sun_burn;
+pub mod sun_burn;
 #[cfg(test)]
 mod tests;

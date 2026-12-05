@@ -186,6 +186,11 @@ impl Status {
         self.online.store(n, Ordering::Relaxed);
     }
 
+    /// Sets the maximum player count.
+    pub fn set_max(&self, n: u32) {
+        self.max.store(n, Ordering::Relaxed);
+    }
+
     /// Sets the message of the day (first line).
     pub fn set_motd(&self, motd: &str) {
         if let Ok(mut g) = self.motd.write() {

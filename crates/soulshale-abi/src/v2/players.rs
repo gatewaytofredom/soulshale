@@ -223,6 +223,10 @@ decl! {
             /// Its address (`ip:port`, an IPv6 address in brackets; behind a forwarding proxy
             /// the forwarded one).
             pub address: Str,
+            /// Since 2.8. The host and port the client connected to as its handshake named
+            /// them (`host:port`, Paper's `getVirtualHost`), empty when unknown; present when
+            /// `size` covers it.
+            pub virtual_host: Str,
         }
         /// A player's movement state as the server holds it (`state`). Fields marked
         /// "detailed" are only filled with [`player_flag::DETAILED`].
@@ -319,7 +323,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 7), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 8), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -450,6 +454,9 @@ interface! {
         /// player or entity, [`status::INVALID_ARGUMENT`] for an entity that is no villager or
         /// wandering trader, [`status::DENIED`] when it trades already and `force` is not set.
         fn open_merchant(ctx: Ctx, player: Uuid, merchant: Uuid, force: Bool) [write(player)];
+        /// Since 2.8. The chunks the player's client has now (sent and not forgotten since),
+        /// each as `x & 0xffffffff | z << 32` (Paper's `getSentChunkKeys`).
+        fn sent_chunks(ctx: Ctx, player: Uuid) -> Each<i64> [read(player)];
     }
 }
 

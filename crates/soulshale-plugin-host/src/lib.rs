@@ -90,6 +90,8 @@ pub struct WorldCreator<'a> {
     pub seed: Option<i64>,
     /// Whether structures are generated.
     pub structures: bool,
+    /// The dimension type key of a new world (a data pack's); empty for the environment's.
+    pub dimension_type: &'a str,
 }
 
 /// Where an entity is.

@@ -132,6 +132,8 @@ pub(crate) struct WorldSurvival {
     /// The world's biomes for `isRainingAt`, shared with the level.
     climate: Option<Arc<Climate>>,
     pub(crate) min_y: i32,
+    /// Paper's void damage of the world (a copy of the level's, set with it).
+    pub(crate) void_damage: soulshale_game::level::VoidDamage,
     /// `logicalHeight` of the dimension type.
     logical_height: i32,
     /// Tracking range of players in blocks.
@@ -426,6 +428,7 @@ impl WorldSurvival {
             weather_out: Vec::new(),
             climate: climate.map(Arc::new),
             min_y,
+            void_damage: soulshale_game::level::VoidDamage::default(),
             logical_height,
             player_range: player_range.max(0),
             grid: FxHashMap::default(),
@@ -536,6 +539,7 @@ impl WorldSurvival {
             dimension,
             raining_at,
             border: None,
+            void_damage: self.void_damage,
             enter_gateway,
             random,
             out: &mut self.effects,
@@ -935,6 +939,7 @@ impl WorldSurvival {
                 dimension,
                 raining_at: &raining,
                 border: None,
+                void_damage: level.settings.void_damage,
                 enter_gateway: &mut no_gateway,
                 random: &mut random,
                 out: &mut out,
@@ -1031,6 +1036,7 @@ impl WorldSurvival {
             dimension,
             raining_at: &raining,
             border: None,
+            void_damage: soulshale_game::level::VoidDamage::default(),
             enter_gateway: &mut no_gateway,
             random,
             out: &mut out,

@@ -883,7 +883,7 @@ impl ServerBuilder {
             global.level.save_level_dat();
         }
         if !spawn_known {
-            initial_spawn(&mut worlds, &global, world_gen.flat_spawn_height());
+            startup::initial_spawn(&mut worlds, &global, world_gen.flat_spawn_height());
         }
         phases.lap("initial spawn");
         prepare_levels(&mut worlds);
@@ -1751,6 +1751,7 @@ impl Server {
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);
+            net.set_max_players(self.global.players.max_players());
             let motd = self
                 .global
                 .motd
@@ -2261,9 +2262,7 @@ impl Server {
                     .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
             });
         if taken {
-            return Err(StartError::Io(format!(
-                "{name} is a folder of the default world"
-            )));
+            return Err(StartError::Io(format!("{name} is a default world folder")));
         }
         let place = crate::worlds::world_folder(&self.dir, level_name, name, &key);
         let folder = place.path.clone();
@@ -2277,7 +2276,8 @@ impl Server {
             }
             None => {
                 let used = fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some());
-                if used && !folder.join("level.dat").exists() {
+                // A default-world dimension folder has no level.dat (a plugin may have put data).
+                if used && !place.in_default && !folder.join("level.dat").exists() {
                     return Err(StartError::Io(format!("{name}/ exists and holds no world")));
                 }
                 fs::create_dir_all(&folder).map_err(|e| StartError::io(&folder, e))?;
@@ -2285,7 +2285,7 @@ impl Server {
                     .generator_json(packs.as_deref(), &self.world_gen)
                     .map_err(StartError::Io)?;
                 let seed = spec.seed.unwrap_or_else(crate::world_setup::random_seed);
-                let kind = spec.environment.kind();
+                let kind = spec.kind(packs.as_deref()).map_err(StartError::Io)?;
                 let world_gen = crate::world_setup::WorldGen::create_single(
                     &folder,
                     (&key, kind),
@@ -2295,7 +2295,7 @@ impl Server {
                 )?;
                 log::info!(
                     "New world {name}: {}, generator {}, seed {seed}",
-                    spec.environment.name(),
+                    spec.type_name(),
                     spec.generator
                 );
                 (kind.to_owned(), world_gen, key.clone())
@@ -2312,7 +2312,8 @@ impl Server {
             .insert(key.clone(), world_gen.clone());
         if place.in_default {
             log::info!(
-                "World {name} is a world Paper created: opened in place, in {}",
+                "World {name} is a dimension of the default world: {} in place, in {}",
+                if new_world { "created" } else { "opened" },
                 place.relative(&self.dir)
             );
         }
@@ -2670,37 +2671,6 @@ impl WorldPrep {
         }
         prepare_levels(std::slice::from_mut(world));
         Ok(())
-    }
-}
-
-/// `MinecraftServer.setInitialSpawn` of a new world: the generator's origin chunk (the noise
-/// spawn search), then the first chunk with a respawn column in a spiral of 11 × 11 chunks
-/// around it. `flat_height` is the flat generator's layer height (`getSpawnHeight`).
-fn initial_spawn(worlds: &mut [ServerWorld], global: &Global, flat_height: Option<i32>) {
-    let Some(world) = worlds.first_mut() else {
-        return;
-    };
-    let spawn = world.search_initial_spawn(flat_height);
-    log::info!(
-        "Spawn of the new world: {}, {}, {}",
-        spawn.x,
-        spawn.y,
-        spawn.z
-    );
-    global.level.set_spawn(soulshale_storage::level_dat::Spawn {
-        dimension: "minecraft:overworld".to_owned(),
-        pos: [spawn.x, spawn.y, spawn.z],
-        yaw: 0.0,
-        pitch: 0.0,
-    });
-    let at = soulshale_base::Vec3::new(
-        f64::from(spawn.x) + 0.5,
-        f64::from(spawn.y),
-        f64::from(spawn.z) + 0.5,
-    );
-    global.systems.set_spawn(at);
-    for world in worlds.iter_mut() {
-        world.players.level.spawn = (at, 0.0);
     }
 }
 

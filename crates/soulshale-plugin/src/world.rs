@@ -65,6 +65,7 @@ impl World {
             } else {
                 0
             },
+            dimension_type: abi::Str::new(""),
         };
         raw::worlds::create(&spec).map(World)
     }

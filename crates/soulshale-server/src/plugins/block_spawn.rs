@@ -83,6 +83,15 @@ fn store_own_spawn(data: &SavedDataStore, spawn: &Spawn) {
 /// The world's spawn block (Bukkit's `getSpawnLocation`): an extra world's own, the own spawn
 /// a plugin set for the Nether or End, else the server's.
 pub(crate) fn spawn(w: &PluginWorld<'_>) -> Location {
+    spawn_of(w.0, w.1)
+}
+
+/// [`spawn`] of a world on its own thread.
+pub(crate) fn spawn_of(
+    world_ref: &crate::world::ServerWorld,
+    global: &crate::global::Global,
+) -> Location {
+    let w = (world_ref, global);
     let world = u32::from(w.0.id().0);
     if let Some(own) = &w.0.players.own_spawn
         && w.1.dimensions.folder(w.0.id()).is_none()

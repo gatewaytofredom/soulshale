@@ -196,6 +196,9 @@ pub struct Entities {
     /// `DATA_ARROW_COUNT_ID` and `removeArrowTime` of the mobs with arrows stuck in them
     /// (players keep theirs in their survival state).
     pub stuck_arrows: FxHashMap<EntityId, crate::mob::projectile::StuckArrows>,
+    /// The combat trackers of the mobs that took damage (players keep theirs in their
+    /// survival state; `recheckStatus` runs when one is recorded to or read).
+    pub combat: FxHashMap<EntityId, crate::survival::combat::CombatTracker>,
     /// Rare `Entity` and `Mob` NBT state of the entities that have any.
     extras: std::collections::HashMap<EntityId, EntityExtra>,
     /// Area effect cloud kind data.
@@ -1135,6 +1138,9 @@ impl Entities {
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);
+        }
+        if !self.combat.is_empty() {
+            self.combat.remove(&id);
         }
         if !self.plugin_goals.is_empty() {
             // Dropping them frees the plugins' data.

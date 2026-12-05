@@ -272,6 +272,18 @@ impl PlayerChunks {
         })
     }
 
+    /// The chunks the client has (Paper's `Player.getSentChunks`): those in view that went out
+    /// at least once.
+    pub fn for_each_sent(&self, mut f: impl FnMut(ChunkPos)) {
+        if let Some(view) = self.view {
+            view.for_each(|pos| {
+                if !self.pending.contains(&pos) || self.refreshing.contains(&pos) {
+                    f(pos);
+                }
+            });
+        }
+    }
+
     /// A plugin's `World.refreshChunk`: a chunk in view goes out again with a later batch.
     /// Whether it is in view.
     pub fn resend(&mut self, pos: ChunkPos) -> bool {

@@ -6477,6 +6477,12 @@ struct SsClientInfo {
      * the forwarded one).
      */
     SsStr address;
+    /**
+     * Since 2.8. The host and port the client connected to as its handshake named
+     * them (`host:port`, Paper's `getVirtualHost`), empty when unknown; present when
+     * `size` covers it.
+     */
+    SsStr virtual_host;
 };
 
 /**
@@ -7111,6 +7117,11 @@ struct SsActionSpec {
      * The block the action is aimed at.
      */
     SsBlockPos pos;
+    /**
+     * Since 2.11. Text the action takes (SNBT), empty otherwise; read only when
+     * `size` covers it.
+     */
+    SsStr data;
 };
 
 /**
@@ -7416,7 +7427,10 @@ struct SsWorldCreate {
     uint32_t size;
     /**
      * Its name and folder (letters, digits, `_`, `-`, `.`); the dimension key is
-     * `minecraft:<name in lower case>`.
+     * `minecraft:<name in lower case>`. Since 2.7 also a namespaced key of another
+     * namespace (`iris:name`, a Bukkit `WorldCreator` key): the dimension key itself, a
+     * dimension of the default world (`<level>/dimensions/<namespace>/<path>/`), as
+     * Paper keeps such worlds.
      */
     SsStr name;
     /**
@@ -7437,6 +7451,12 @@ struct SsWorldCreate {
      * Flags from `world_create_flag`.
      */
     uint32_t flags;
+    /**
+     * Since 2.7. The dimension type of a new world, a data pack's key (e.g. one of a
+     * world generator plugin, which needs its own heights); empty for the type of
+     * `environment`. A world created before keeps its type.
+     */
+    SsStr dimension_type;
 };
 
 /**
@@ -7479,6 +7499,10 @@ struct SsWorldInfo {
      * Height in blocks.
      */
     uint32_t height;
+    /**
+     * Since 2.7. Its dimension type key, e.g. `minecraft:overworld`.
+     */
+    SsStr dimension_type;
 };
 
 /**
@@ -9148,7 +9172,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 7
+#define SS_PLAYERS_MINOR 8
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -9363,6 +9387,11 @@ struct SsPlayers {
      * wandering trader, `status::DENIED` when it trades already and `force` is not set.
      */
     SsStatus (*open_merchant)(SsContext *ctx, SsUuid player, SsUuid merchant, SsBool force);
+    /**
+     * Since 2.8. The chunks the player's client has now (sent and not forgotten since),
+     * each as `x & 0xffffffff | z << 32` (Paper's `getSentChunkKeys`).
+     */
+    SsStatus (*sent_chunks)(SsContext *ctx, SsUuid player, const SsListSink_i64 *out);
 };
 
 /**
@@ -9539,7 +9568,7 @@ struct SsBossBars {
  */
 #define SS_SERVER_NAME "soulshale.server"
 #define SS_SERVER_MAJOR 2
-#define SS_SERVER_MINOR 3
+#define SS_SERVER_MINOR 4
 struct SsServer {
     uint32_t size;
     uint16_t major;
@@ -9662,6 +9691,27 @@ struct SsServer {
      * that tick's, 0 for a tick that has not run yet.
      */
     SsStatus (*tick_times)(SsPluginId plugin, const SsListSink_i64 *out);
+    /**
+     * Since 2.4. Sets how many players may be online (`max-players`, Bukkit's
+     * `setMaxPlayers`) until the server stops; the server list shows it.
+     * `status::INVALID_ARGUMENT` when negative.
+     */
+    SsStatus (*set_max_players)(SsPluginId plugin, int32_t max);
+    /**
+     * Since 2.4. Sets the seconds without players after which the server pauses
+     * (`pause-when-empty-seconds`) until it stops; 0 or less never pauses.
+     */
+    SsStatus (*set_pause_when_empty)(SsPluginId plugin, int32_t seconds);
+    /**
+     * Since 2.4. Makes `world` the world players respawn in without a bed or anchor
+     * (`Server::respawn_world`): the dimension of the respawn data, saved with it.
+     */
+    SsStatus (*set_respawn_world)(SsPluginId plugin, SsWorldHandle world);
+    /**
+     * Since 2.4. Sends every player the recipes, tags and advancements anew
+     * (Bukkit's `updateResources`).
+     */
+    SsStatus (*update_resources)(SsPluginId plugin);
 };
 
 /**
@@ -9669,7 +9719,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 10
+#define SS_ENTITIES_MINOR 11
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -9819,6 +9869,11 @@ struct SsEntities {
      * was hurt. The causing and direct entities must be in the same world.
      */
     SsStatus (*damage)(SsContext *ctx, SsUuid entity, float amount, const SsDamageSpec *source, SsBool *out);
+    /**
+     * Since 2.11. An action that writes a text (the `entity_action`s marked "for
+     * `act_text`"); `status::INVALID_ARGUMENT` for an entity the action is not for.
+     */
+    SsStatus (*act_text)(SsContext *ctx, SsUuid entity, const SsActionSpec *spec, SsStrBuf *out);
 };
 
 /**
@@ -9932,7 +9987,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 6
+#define SS_WORLDS_MINOR 8
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -10153,6 +10208,32 @@ struct SsWorlds {
      * `status::INVALID_ARGUMENT` for a start beyond the world's 30 million blocks.
      */
     SsStatus (*locate_biome)(SsContext *ctx, SsWorldHandle world, const SsBiomeSearch *search, SsBiomeHit *out);
+    /**
+     * Since 2.8. A property of the world (`world_prop`).
+     */
+    SsStatus (*prop)(SsContext *ctx, SsWorldHandle world, uint32_t prop, SsValue *out);
+    /**
+     * Since 2.8. Sets a property of the world (`world_prop`).
+     */
+    SsStatus (*set_prop)(SsContext *ctx, SsWorldHandle world, uint32_t prop, const SsValue *value);
+    /**
+     * Since 2.8. Where lightning near `pos` strikes (`findLightningTargetAround`: a
+     * lightning rod in reach, else a living entity under the open sky in reach, else the
+     * top of the column), a `value_tag::VEC3` block position; with `rod_only` only a
+     * rod, none without one. Uses the world's random.
+     */
+    SsStatus (*lightning_target)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBool rod_only, SsValue *out);
+    /**
+     * Since 2.8. The plugin data of the world or of the loaded chunk `x`, `z`
+     * (`data_scope`): uncompressed NBT with a named root compound, empty without any.
+     * `status::NOT_FOUND` for a chunk that is not loaded.
+     */
+    SsStatus (*plugin_data)(SsContext *ctx, SsWorldHandle world, uint32_t scope, int32_t x, int32_t z, const SsByteSink *out);
+    /**
+     * Since 2.8. Replaces that plugin data (an empty compound removes it); saved with the
+     * world or the chunk.
+     */
+    SsStatus (*set_plugin_data)(SsContext *ctx, SsWorldHandle world, uint32_t scope, int32_t x, int32_t z, SsBytes nbt);
 };
 
 /**
@@ -10162,7 +10243,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 5
+#define SS_BLOCKS_MINOR 6
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -10313,6 +10394,15 @@ struct SsBlocks {
      * (`BlockState.isSuffocating`).
      */
     SsStatus (*is_suffocating)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBool *out);
+    /**
+     * Since 2.6. A property of the block position (`block_prop`);
+     * `status::INVALID_ARGUMENT` where the block has none.
+     */
+    SsStatus (*prop)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t prop, SsValue *out);
+    /**
+     * Since 2.6. Sets a property of the block position (`block_prop`).
+     */
+    SsStatus (*set_prop)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, uint32_t prop, const SsValue *value);
 };
 
 /**
@@ -10675,7 +10765,7 @@ struct SsInventories {
  */
 #define SS_RECIPES_NAME "soulshale.recipes"
 #define SS_RECIPES_MAJOR 2
-#define SS_RECIPES_MINOR 1
+#define SS_RECIPES_MINOR 2
 struct SsRecipes {
     uint32_t size;
     uint16_t major;
@@ -10715,6 +10805,20 @@ struct SsRecipes {
      * `clearRecipes`), until the server stops; recipes added after it stay.
      */
     SsStatus (*clear)(SsPluginId plugin);
+    /**
+     * Since 2.2. Crafts the items of a crafting grid (3 by 3 for 9 items, 2 by 2 for 4, row
+     * by row; empty slots as `item_stack::EMPTY`) as a crafting table would in the world
+     * (Bukkit's `craftItemResult`): nothing when no recipe matches, else first the result
+     * (`assemble`), then for each slot of the grid what stays there after the craft
+     * (`getRemainingItems`, e.g. empty buckets). `status::INVALID_ARGUMENT` for a grid of
+     * another size. The grid's stacks stay the caller's.
+     */
+    SsStatus (*craft)(SsContext *ctx, SsWorldHandle world, SsItems_ItemStack grid, const SsListSink_ItemStack *out);
+    /**
+     * Since 2.2. The id of the recipe `Recipes::craft` would use for the grid;
+     * `status::NOT_FOUND` when none matches.
+     */
+    SsStatus (*craft_recipe)(SsContext *ctx, SsWorldHandle world, SsItems_ItemStack grid, SsStrBuf *out);
 };
 
 /**
@@ -12318,6 +12422,16 @@ struct SsMaps {
 #define SS_PROP_MOVE_UPWARDS 206u
 #define SS_PROP_MOVE_FORWARDS 207u
 #define SS_PROP_PLAYER_AFFECTS_SPAWNING 208u
+#define SS_PROP_FRICTION_STATE 209u
+#define SS_PROP_PLAYER_ENCHANTMENT_SEED 210u
+#define SS_PROP_PLAYER_SEEN_CREDITS 211u
+#define SS_PROP_PLAYER_WARDEN_LEVEL 212u
+#define SS_PROP_PLAYER_WARDEN_COOLDOWN 213u
+#define SS_PROP_PLAYER_WARDEN_SINCE_WARNING 214u
+#define SS_PROP_COMBAT_IN 215u
+#define SS_PROP_COMBAT_TAKING_DAMAGE 216u
+#define SS_PROP_COMBAT_DURATION 217u
+#define SS_PROP_COMBAT_LAST_DAMAGE_TIME 218u
 
 /**
  * How `prop::ITEM_USE_END` ends an item use.
@@ -12361,6 +12475,21 @@ struct SsMaps {
 #define SS_ENTITY_ACTION_ALLAY_DUPLICATE 51u
 #define SS_ENTITY_ACTION_HANGING_REFRESH 52u
 #define SS_ENTITY_ACTION_CAN_USE_SLOT 53u
+#define SS_ENTITY_ACTION_PLAYER_ATTACK 54u
+#define SS_ENTITY_ACTION_RESET_ATTACK_STRENGTH 55u
+#define SS_ENTITY_ACTION_RESET_FLYING_TICKS 56u
+#define SS_ENTITY_ACTION_WARDEN_WARN 57u
+#define SS_ENTITY_ACTION_RIPTIDE 58u
+#define SS_ENTITY_ACTION_XP_REWARD 59u
+#define SS_ENTITY_ACTION_IN_DAYLIGHT 60u
+#define SS_ENTITY_ACTION_COMBAT_RESET 61u
+#define SS_ENTITY_ACTION_COMBAT_SET_ENTRIES 62u
+#define SS_ENTITY_ACTION_COMBAT_SIGNIFICANT_FALL 63u
+#define SS_ENTITY_ACTION_SET_POST_EFFECTS 64u
+#define SS_ENTITY_ACTION_COMBAT_ENTRIES 80u
+#define SS_ENTITY_ACTION_COMBAT_DEATH_MESSAGE 81u
+#define SS_ENTITY_ACTION_COMBAT_FALL_LOCATION 82u
+#define SS_ENTITY_ACTION_POST_EFFECTS 83u
 
 /**
  * Flags of `EffectSpec::flags`.
@@ -12423,6 +12552,21 @@ struct SsMaps {
  */
 #define SS_NPC_FLAG_LISTED 1u
 #define SS_NPC_FLAG_AI 2u
+
+/**
+ * Since 2.8. Properties of a world for `prop` and `set_prop`.
+ */
+#define SS_WORLD_PROP_VOID_DAMAGE 1u
+#define SS_WORLD_PROP_VOID_DAMAGE_AMOUNT 2u
+#define SS_WORLD_PROP_VOID_DAMAGE_OFFSET 3u
+#define SS_WORLD_PROP_BLOCK_ENTITIES 4u
+#define SS_WORLD_PROP_TICKING_BLOCK_ENTITIES 5u
+
+/**
+ * Since 2.8. Whose plugin data `plugin_data` and `set_plugin_data` mean.
+ */
+#define SS_DATA_SCOPE_WORLD 0u
+#define SS_DATA_SCOPE_CHUNK 1u
 
 /**
  * Weather.
@@ -12555,6 +12699,14 @@ struct SsMaps {
  * Limits of block boxes.
  */
 #define SS_BLOCK_LIMITS_MAX_BOX_VOLUME 16777216u
+
+/**
+ * Since 2.6. Properties of a block position for `prop` and `set_prop`.
+ */
+#define SS_BLOCK_PROP_TEMPERATURE 1u
+#define SS_BLOCK_PROP_SIGN_EDITOR 2u
+#define SS_BLOCK_PROP_LID_OPEN 3u
+#define SS_BLOCK_PROP_CHEST_BLOCKED 4u
 
 /**
  * What `destroy` does besides removing the block. Since 2.1.

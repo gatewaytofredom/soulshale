@@ -31,6 +31,7 @@ mod ai;
 mod bedrock;
 mod bedrock_forms;
 mod biomes_light;
+mod block_props;
 pub(crate) mod block_spawn;
 mod blocks;
 mod body_props;
@@ -41,6 +42,7 @@ mod chunk_requests;
 mod chunk_state;
 mod chunks;
 mod client_events;
+mod combat_props;
 mod commands;
 mod data;
 mod dialogs;
@@ -79,6 +81,7 @@ mod scoreboard;
 mod server;
 mod world_effects;
 mod world_extras;
+mod world_props;
 mod worlds;
 
 pub(crate) use bedrock_forms::BedrockForms;
@@ -267,12 +270,21 @@ impl Services {
             return Ok(u32::from(world.0));
         }
         let folder = crate::worlds::world_folder(&self.dir, &self.level_name, &spec.name, &key);
-        let saved = crate::worlds::saved_world(&folder.path, &key, spec.environment)
-            .map_err(|_| status::INVALID_ARGUMENT)?;
+        let saved =
+            crate::worlds::saved_world(&folder.path, &key, spec.environment).map_err(|e| {
+                log::warn!("Cannot load the world {}: {e}", spec.name);
+                status::INVALID_ARGUMENT
+            })?;
         let kind = match &saved {
             Some(saved) => saved.kind.clone(),
             None if !create => return Err(status::NOT_FOUND),
-            None => spec.environment.kind().to_owned(),
+            None => spec
+                .kind(global.packs.loaded().map(|p| &**p))
+                .map_err(|e| {
+                    log::warn!("Cannot create world {}: {e}", spec.name);
+                    status::INVALID_ARGUMENT
+                })?
+                .to_owned(),
         };
         let seed = saved.as_ref().map_or(0, |s| s.world_gen.seed);
         let world = global

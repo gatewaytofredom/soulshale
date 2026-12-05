@@ -264,6 +264,18 @@ impl LevelState {
         lock(&self.level_data).other.get(key).cloned()
     }
 
+    /// Replaces (or with `None` removes) a field of `level.dat` the server does not model
+    /// (plugin data); written with the next save of `level.dat`.
+    pub(crate) fn set_other(&self, key: &str, tag: Option<Tag>) {
+        let mut data = lock(&self.level_data);
+        match tag {
+            Some(tag) => data.other.insert(key, tag),
+            None => {
+                data.other.remove(key);
+            }
+        }
+    }
+
     /// `WorldData.isDifficultyLocked`.
     pub(crate) fn difficulty_locked(&self) -> bool {
         lock(&self.level_data).difficulty_locked

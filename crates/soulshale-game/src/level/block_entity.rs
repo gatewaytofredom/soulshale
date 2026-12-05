@@ -55,6 +55,8 @@ pub enum BlockEntity {
     EnderChest {
         /// Players that have it open.
         openers: i32,
+        /// A plugin keeps the lid open (Paper's `openersCounter.opened`; not saved).
+        plugin_open: bool,
     },
     /// Furnaces, blast furnaces and smokers.
     Furnace(Box<crate::block::furnace::Furnace>),

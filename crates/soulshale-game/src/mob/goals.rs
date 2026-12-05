@@ -1048,7 +1048,7 @@ pub(crate) fn set_target_why(t: &mut Tick<'_, '_>, target: Option<EntityId>, rea
 }
 
 /// `EnderMan.setTarget`: a target makes it creepy and faster (+0.15) and remembers the time;
-/// none takes both back.
+/// none takes both back and clears `DATA_STARED_AT`.
 pub(crate) fn enderman_set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>) {
     let tick = t.mob_ref().tick_count;
     let m = t.mob();
@@ -1062,6 +1062,9 @@ pub(crate) fn enderman_set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>
         _ => {}
     }
     kinds::set_creepy(t, target.is_some());
+    if target.is_none() {
+        kinds::set_stared_at(t, false);
+    }
 }
 
 /// The plugins' target event (`soulshale_abi::event::ENTITY_TARGET`) of the mob `id` about

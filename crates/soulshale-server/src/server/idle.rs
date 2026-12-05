@@ -19,6 +19,11 @@ pub(super) const START_RELEASE_TICKS: u64 = 40;
 const HINT_HOLD_TICKS: u64 = 5 * 60 * 20;
 
 impl Server {
+    /// A plugin's `Server.setPauseWhenEmptyTime`: `pause-when-empty-seconds` until restart.
+    pub(crate) fn set_pause_when_empty(&mut self, seconds: i32) {
+        self.config.properties.pause_when_empty_seconds = seconds;
+    }
+
     /// A tick without worlds: while the server is paused (`joins`: players may still join) and
     /// while `soulshale plugins reload` runs, where worlds and joins wait until the hosted
     /// plugins are enabled again, so no player acts while their protection is off (like

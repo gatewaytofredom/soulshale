@@ -863,6 +863,7 @@ mod tests {
                 dimension: "minecraft:overworld",
                 raining_at: &raining,
                 border: None,
+                void_damage: crate::level::VoidDamage::default(),
                 display_name: &names,
                 entity_team: &|_| None,
                 enter_gateway: &mut |_| false,
