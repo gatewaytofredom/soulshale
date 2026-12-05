@@ -5,6 +5,19 @@ use std::thread::JoinHandle;
 
 use soulshale_config::{Config, RuleSet};
 
+/// The switches of `performance.structure-searches` of a world.
+pub(crate) fn structure_searches(
+    rules: &soulshale_config::WorldRules,
+) -> soulshale_game::level::StructureSearchSettings {
+    let s = &rules.structure_searches;
+    soulshale_game::level::StructureSearchSettings {
+        treasure_maps: s.treasure_maps,
+        trade_maps_find_discovered: s.trade_maps_find_discovered,
+        loot_maps_find_discovered: s.loot_maps_find_discovered.map(|find| find),
+        dolphin_treasure: s.dolphin_treasure,
+    }
+}
+
 /// The command parser limits from `soulshale.toml` (`commands.*`).
 pub(super) fn command_limits(config: &Config) -> soulshale_command::limits::Limits {
     let c = &config.server.commands;

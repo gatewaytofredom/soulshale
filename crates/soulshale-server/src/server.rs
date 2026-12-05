@@ -190,11 +190,6 @@ fn put<T>(slots: &mut Vec<Option<T>>, id: WorldId, value: T) {
     slots[id.index()] = Some(value);
 }
 
-struct WorldThread {
-    sender: Sender<WorldMsg>,
-    handle: JoinHandle<()>,
-}
-
 /// Configures and starts a server. Slots are filled here before startup; whatever is not
 /// filled gets the built-in implementation.
 #[derive(Debug)]
@@ -330,6 +325,7 @@ impl ServerBuilder {
 
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
+        crash::install_hook();
         let started = Instant::now();
         let mut phases = crate::startup::StartupPhases::new();
         log::info!("Starting {}", self.version);
@@ -866,8 +862,14 @@ impl ServerBuilder {
         }));
         phases.lap("network");
 
-        let watchdog = Watchdog::start(Arc::clone(&watch), clock, config.properties.max_tick_time)
-            .map_err(|e| StartError::io(&dir, e))?;
+        let watchdog = Watchdog::start(
+            Arc::clone(&watch),
+            clock,
+            config.properties.max_tick_time,
+            crash::emergency_save(Arc::clone(&routes), Arc::clone(&global)),
+            crash::EMERGENCY_SAVE_TIME,
+        )
+        .map_err(|e| StartError::io(&dir, e))?;
 
         let mut server = Server {
             dir,
@@ -893,6 +895,7 @@ impl ServerBuilder {
             last_tick_nanos: 0,
             tick_log: open_tick_log(),
             running: true,
+            crashed: None,
             heartbeat,
             watch,
             watchdog: Some(watchdog),
@@ -971,96 +974,6 @@ pub(crate) fn lock_world(level_dir: &Path) -> Result<File, StartError> {
         .and_then(|()| file.write_all("\u{2603}".as_bytes()))
         .map_err(|e| StartError::io(&path, e))?;
     Ok(file)
-}
-
-fn spawn_world_thread(
-    mut world: ServerWorld,
-    compute: &Compute,
-    budget: &Arc<Budget>,
-    global: &Arc<Global>,
-    server: Sender<ServerMsg>,
-    heartbeat: Arc<Heartbeat>,
-) -> Result<WorldThread, StartError> {
-    let (sender, receiver) = mpsc::channel::<WorldMsg>();
-    let wake = sender.clone();
-    world.set_chunk_waker(Arc::new(move || {
-        let _ = wake.send(WorldMsg::Task(Box::new(ServerWorld::pump_chunks)));
-    }));
-    // A paused world gets no ticks: a no-op task lets its thread hand back memory.
-    let idle = sender.clone();
-    budget.add_idle_waker(Box::new(move || {
-        let _ = idle.send(WorldMsg::Task(Box::new(|_| {})));
-    }));
-    let name = format!("World {}", world.dimension());
-    let id = world.id();
-    let thread_compute = compute.clone();
-    let global = Arc::clone(global);
-    let budget = Arc::clone(budget);
-    let body = move || {
-        let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            world_loop(
-                &mut world,
-                &receiver,
-                &server,
-                &thread_compute,
-                &budget,
-                &global,
-                &heartbeat,
-            );
-        }));
-        if result.is_err() {
-            let _ = server.send(ServerMsg::WorldCrashed(id));
-        }
-    };
-    let handle = compute
-        .scheduler()
-        .spawn_thread(name, Box::new(body))
-        .map_err(|e| StartError::Io(format!("cannot start a world thread: {e}")))?;
-    Ok(WorldThread { sender, handle })
-}
-
-/// The loop of a world thread: ticks on command and runs the world's tasks in between.
-fn world_loop(
-    world: &mut ServerWorld,
-    receiver: &Receiver<WorldMsg>,
-    server: &Sender<ServerMsg>,
-    compute: &Compute,
-    budget: &Budget,
-    global: &Global,
-    heartbeat: &Heartbeat,
-) {
-    for msg in receiver {
-        heartbeat.enter(&global.clock);
-        match msg {
-            WorldMsg::Tick {
-                tick,
-                runs_normally,
-                deadline,
-            } => {
-                let mut outbox = Vec::new();
-                let mut ctx = TickContext::new(
-                    world.id(),
-                    tick,
-                    runs_normally,
-                    deadline,
-                    compute,
-                    global,
-                    &mut outbox,
-                );
-                world.tick(&mut ctx);
-                let _ = server.send(ServerMsg::WorldTicked(world.id(), outbox));
-            }
-            WorldMsg::Task(task) => task(world),
-            WorldMsg::Lend(reply) => lent::lend(world, reply, || heartbeat.leave()),
-            WorldMsg::Stop { save } => {
-                world.stop(global, save);
-                heartbeat.leave();
-                return;
-            }
-        }
-        heartbeat.leave();
-        budget.release_thread_memory();
-    }
 }
 
 /// A handle to a running server, usable from any thread (console, network, signals).
@@ -1149,6 +1062,8 @@ pub struct Server {
     /// tick. A stand-in for the metrics endpoint of architecture 3.8.
     tick_log: Option<io::BufWriter<File>>,
     running: bool,
+    /// The world whose thread crashed: the process ends with code 1.
+    crashed: Option<WorldId>,
     heartbeat: Arc<Heartbeat>,
     watch: Arc<WatchState>,
     watchdog: Option<Watchdog>,
@@ -1271,14 +1186,42 @@ impl Server {
     }
 
     /// Runs the tick loop until the server is stopped, then shuts down. Returns the process's
-    /// exit code: 0, or `restart.exit-code` after `/soulshale restart`.
+    /// exit code: 0, or `restart.exit-code` after `/soulshale restart`, 1 after a crash.
     pub fn run(mut self) -> u8 {
         let clock = self.global.clock;
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
-        let mut last_overload_warning = self.next_tick;
         self.take_startup_messages();
         crate::operator::pregen::resume(&mut self);
+        // A panic of the server thread (sequential worlds included) ends the ticks; the stop
+        // still saves every world, like Vanilla's `runServer` after a crashed tick.
+        let ticked = panic::catch_unwind(AssertUnwindSafe(|| self.tick_loop()));
+        let crashed = match ticked {
+            Ok(()) => self.crashed.is_some(),
+            Err(payload) => {
+                let description = "Exception in server tick loop";
+                crash::report(
+                    &self.dir,
+                    &self.global.version,
+                    description,
+                    payload.as_ref(),
+                );
+                true
+            }
+        };
+        let code = if crashed {
+            1
+        } else {
+            self.global.operator.restart.exit_code()
+        };
+        self.shutdown();
+        code
+    }
+
+    /// The ticks of [`Server::run`] until the server stops.
+    fn tick_loop(&mut self) {
+        let clock = self.global.clock;
+        let mut last_overload_warning = self.next_tick;
         while self.running {
             let now = clock.now();
             let (sprint_tick, finished, nanos_per_tick) = {
@@ -1326,9 +1269,6 @@ impl Server {
                 idle,
             ]);
         }
-        let code = self.global.operator.restart.exit_code();
-        self.shutdown();
-        code
     }
 
     /// Vanilla's `tickServer`: pause check, global pre-phase, world phase, global post-phase.
@@ -1941,6 +1881,7 @@ impl Server {
             self.global.dimensions.name(id).unwrap_or("?")
         );
         self.running = false;
+        self.crashed = Some(id);
     }
 
     /// Runs a task on a world: directly in sequential mode, between its ticks on its thread in
@@ -2659,11 +2600,15 @@ impl Server {
         log::info!("Saving players");
         log::info!("Saving worlds");
         let level = &self.config.properties.level_name;
+        let mut unsaved = Vec::new();
         match self.worlds {
             Worlds::Sequential(mut worlds) => {
                 for world in worlds.iter_mut().flatten() {
                     log::info!("Saving chunks for level '{level}'/{}", world.dimension());
-                    world.stop(&self.global, true);
+                    let global = &self.global;
+                    if panic::catch_unwind(AssertUnwindSafe(|| world.stop(global, true))).is_err() {
+                        unsaved.push(world.dimension().to_owned());
+                    }
                 }
             }
             Worlds::Parallel(threads) => {
@@ -2678,8 +2623,15 @@ impl Server {
                     log::info!("Saving chunks for level '{level}'/{dimension}");
                     let _ = thread.sender.send(WorldMsg::Stop { save: true });
                 }
-                for thread in threads.into_iter().flatten() {
-                    let _ = thread.handle.join();
+                for (index, thread) in threads.into_iter().enumerate() {
+                    if let Some(thread) = thread
+                        && thread.handle.join().is_err()
+                    {
+                        let name = u16::try_from(index)
+                            .ok()
+                            .and_then(|i| self.global.dimensions.name(WorldId(i)));
+                        unsaved.push(name.unwrap_or("?").to_owned());
+                    }
                 }
             }
         }
@@ -2687,7 +2639,11 @@ impl Server {
         self.global.level.save();
         self.global.level.writer().flush();
         self.io.shutdown();
-        log::info!("All dimensions are saved");
+        if unsaved.is_empty() {
+            log::info!("All dimensions are saved");
+        } else {
+            log::error!("Not saved after a crash: {}", unsaved.join(", "));
+        }
         if let Some(backup) = self.backup.take()
             && !backup.is_finished()
         {
@@ -3057,6 +3013,7 @@ mod lent;
 
 #[path = "server/settings.rs"]
 mod settings;
+pub(crate) use settings::structure_searches;
 use settings::{changed_rules, chat_settings, command_limits};
 
 #[path = "server/startup.rs"]
@@ -3068,10 +3025,15 @@ mod plugin_reload;
 #[path = "server/replay.rs"]
 mod replay;
 
+#[path = "server/crash.rs"]
+mod crash;
 #[path = "server/start_error.rs"]
 mod start_error;
+#[path = "server/world_thread.rs"]
+mod world_thread;
 pub(crate) use replay::is_control_item;
 pub use start_error::StartError;
+use world_thread::{WorldThread, spawn_world_thread};
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]
