@@ -271,8 +271,8 @@ const LAVA_STABLE_TOP: f64 = 0.5;
 const BOX_READ_INLINE: usize = 512;
 /// The most block states [`block_boxes_each`] reads at once: larger boxes are read in slabs.
 const BOX_READ_SLAB: usize = 1 << 16;
-/// The most sections [`block_boxes_each`] asks whether only inner cells need reading.
-const PLAIN_CHECK_SECTIONS: i64 = 4096;
+/// The most sections per axis [`block_boxes_each`] asks whether only inner cells need reading.
+const PLAIN_CHECK_SECTIONS: i32 = 16;
 
 pub fn block_boxes_for(
     blocks: &dyn Blocks,
@@ -348,12 +348,12 @@ fn block_boxes_each(
     let max_z = floor(area.max_z + EPSILON) + 1;
     // Ring and edge cells only count with a large collision shape or a moving piston: without
     // such blocks in the sections around, only the inner cells are read (same boxes, same
-    // order). Boxes over many sections read the ring as well instead of asking every section.
-    let sections = [(min_x, max_x), (min_y, max_y), (min_z, max_z)]
-        .iter()
-        .map(|&(lo, hi)| i64::from(hi >> 4) - i64::from(lo >> 4) + 1)
-        .try_fold(1_i64, i64::checked_mul);
-    let inner = sections.is_some_and(|n| n <= PLAIN_CHECK_SECTIONS)
+    // order).
+    // Boxes over many sections read the ring as well instead of asking every section.
+    let few_sections = (max_x >> 4) - (min_x >> 4) < PLAIN_CHECK_SECTIONS
+        && (max_y >> 4) - (min_y >> 4) < PLAIN_CHECK_SECTIONS
+        && (max_z >> 4) - (min_z >> 4) < PLAIN_CHECK_SECTIONS;
+    let inner = few_sections
         && (min_x >> 4..=max_x >> 4).all(|sx| {
             (min_z >> 4..=max_z >> 4)
                 .all(|sz| (min_y >> 4..=max_y >> 4).all(|sy| blocks.plain_collision(sx, sy, sz)))
@@ -363,133 +363,58 @@ fn block_boxes_each(
         BlockPos::new(min_x + shrink, min_y + shrink, min_z + shrink),
         BlockPos::new(max_x - shrink, max_y - shrink, max_z - shrink),
     );
-    each_state(blocks, read_min, read_max, |x, y, z, state| {
-        let edges = i32::from(x == min_x || x == max_x)
-            + i32::from(y == min_y || y == max_y)
-            + i32::from(z == min_z || z == max_z);
-        if edges == 3 {
-            return;
-        }
-        let pos = BlockPos::new(x, y, z);
-        if state.is_air() {
-            return;
-        }
-        if edges == 1 && !state.has(flags::LARGE_COLLISION_SHAPE) {
-            return;
-        }
-        if edges == 2 && state.block() != ids::MOVING_PISTON {
-            return;
-        }
-        let (ox, oy, oz) = (f64::from(x), f64::from(y), f64::from(z));
-        if let Some(bottom) = lava_bottom
-            && state.block() == ids::LAVA
-            && state.int("level") == Some(0)
-            && bottom > oy + LAVA_STABLE_TOP - f64::from(1.0e-5_f32)
-            && blocks.state(BlockPos::new(x, y + 1, z)).block() != ids::LAVA
-        {
-            let shape = Aabb {
-                min_x: ox,
-                min_y: oy,
-                min_z: oz,
-                max_x: ox + 1.0,
-                max_y: oy + LAVA_STABLE_TOP,
-                max_z: oz + 1.0,
-            };
-            if shape.intersects(area) {
-                each(pos, shape, None);
-            }
-            return;
-        }
-        if snow != SnowCollision::None && state.block() == ids::POWDER_SNOW {
-            let top = match snow {
-                SnowCollision::Falling => Some(SNOW_FALLING_TOP),
-                SnowCollision::Solid => Some(1.0),
-                // `isAbove(Shapes.block(), pos, false)`.
-                SnowCollision::Walker(bottom) if bottom > oy + 1.0 - f64::from(1.0e-5_f32) => {
-                    Some(1.0)
-                }
-                _ => None,
-            };
-            if let Some(top) = top {
-                let shape = Aabb {
-                    min_x: ox,
-                    min_y: oy,
-                    min_z: oz,
-                    max_x: ox + 1.0,
-                    max_y: oy + top,
-                    max_z: oz + 1.0,
-                };
-                if shape.intersects(area) {
-                    each(pos, shape, None);
-                }
-            }
-            return;
-        }
-        if has_dynamic_boxes(state) {
-            let mut moving = Vec::new();
-            let grid = dynamic_boxes(blocks, state, pos, &mut moving).map(|grid| GridAt {
-                grid,
-                offset: [0.0; 3],
-                pos: [ox, oy, oz],
-            });
-            for b in moving {
-                let shape = Aabb {
-                    min_x: ox + b[0],
-                    min_y: oy + b[1],
-                    min_z: oz + b[2],
-                    max_x: ox + b[3],
-                    max_y: oy + b[4],
-                    max_z: oz + b[5],
-                };
-                if shape.intersects(area) {
-                    each(pos, shape, grid);
-                }
-            }
-            return;
-        }
-        let (dx, dz) = collision_offset(state, x, z);
-        let shape = context_shape(state, oy, entity_bottom);
-        let grid = if std::ptr::eq(shape, state.collision_shape()) {
-            state.collision_grid().map(|grid| GridAt {
-                grid,
-                offset: [dx, 0.0, dz],
-                pos: [ox, oy, oz],
-            })
-        } else {
-            None
-        };
-        for b in shape {
-            let shape = Aabb {
-                min_x: ox + (b[0] + dx),
-                min_y: oy + b[1],
-                min_z: oz + (b[2] + dz),
-                max_x: ox + (b[3] + dx),
-                max_y: oy + b[4],
-                max_z: oz + (b[5] + dz),
-            };
-            if shape.intersects(area) {
-                each(pos, shape, grid);
-            }
-        }
+    let scan = Scan {
+        area,
+        lava_bottom,
+        snow,
+        entity_bottom,
+        min: [min_x, min_y, min_z],
+        max: [max_x, max_y, max_z],
+    };
+    // With few sections the volume is small enough for plain arithmetic.
+    let volume = few_sections.then(|| {
+        [
+            read_max.x - read_min.x,
+            read_max.y - read_min.y,
+            read_max.z - read_min.z,
+        ]
+        .iter()
+        .map(|&d| usize::try_from(d + 1).unwrap_or(0))
+        .product::<usize>()
     });
+    match volume {
+        Some(volume) if volume <= BOX_READ_SLAB => {
+            scan_box(blocks, &scan, read_min, read_max, volume, &mut each);
+        }
+        _ => scan_slabs(blocks, &scan, read_min, read_max, &mut each),
+    }
 }
 
-/// Every block state of the box from `min` to `max` (inclusive) with its position, in X,
-/// then Z, then Y order: read in one go for all but huge boxes, whose slabs keep the buffer
-/// bounded.
-fn each_state(
+/// What [`block_boxes_each`] looks for: the area, the entity's collision context and the
+/// bounds of the cells around the area (ring and edge cells count only for some blocks).
+struct Scan<'a> {
+    area: &'a Aabb,
+    lava_bottom: Option<f64>,
+    snow: SnowCollision,
+    entity_bottom: Option<f64>,
+    min: [i32; 3],
+    max: [i32; 3],
+}
+
+/// [`block_boxes_each`] of a huge box: the cells from `read_min` to `read_max` in slabs of at
+/// most [`BOX_READ_SLAB`] blocks, in the same order.
+#[cold]
+#[inline(never)]
+fn scan_slabs(
     blocks: &dyn Blocks,
+    scan: &Scan<'_>,
     read_min: BlockPos,
     read_max: BlockPos,
-    mut cell: impl FnMut(i32, i32, i32, BlockState),
+    each: &mut impl FnMut(BlockPos, Aabb, Option<GridAt>),
 ) {
-    let span = |lo: i32, hi: i32| i64::from(hi) - i64::from(lo) + 1;
-    let (lx, ly, lz) = (
-        span(read_min.x, read_max.x),
-        span(read_min.y, read_max.y),
-        span(read_min.z, read_max.z),
-    );
-    if lx <= 0 || ly <= 0 || lz <= 0 {
+    let cells = |lo: i32, hi: i32| i64::from(hi) - i64::from(lo) + 1;
+    let (ly, lz) = (cells(read_min.y, read_max.y), cells(read_min.z, read_max.z));
+    if cells(read_min.x, read_max.x) <= 0 || ly <= 0 || lz <= 0 {
         return;
     }
     let cap = i64::try_from(BOX_READ_SLAB).unwrap_or(i64::MAX);
@@ -500,8 +425,6 @@ fn each_state(
     } else {
         (1, 1, cap)
     };
-    let mut inline = [BlockState::AIR; BOX_READ_INLINE];
-    let mut spilled = Vec::new();
     let mut x0 = i64::from(read_min.x);
     while x0 <= i64::from(read_max.x) {
         let x1 = (x0 + step_x - 1).min(i64::from(read_max.x));
@@ -523,29 +446,167 @@ fn each_state(
                 };
                 let volume =
                     usize::try_from((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)).unwrap_or(0);
-                let states: &mut [BlockState] = if volume <= BOX_READ_INLINE {
-                    &mut inline[..volume]
-                } else {
-                    spilled.resize(volume, BlockState::AIR);
-                    &mut spilled
-                };
-                blocks.states_in(BlockPos::new(ax, ay, az), BlockPos::new(bx, by, bz), states);
-                let mut states = states.iter().copied();
-                for x in ax..=bx {
-                    for z in az..=bz {
-                        for y in ay..=by {
-                            let Some(state) = states.next() else {
-                                return;
-                            };
-                            cell(x, y, z, state);
-                        }
-                    }
-                }
+                let (min, max) = (BlockPos::new(ax, ay, az), BlockPos::new(bx, by, bz));
+                scan_box(blocks, scan, min, max, volume, each);
                 y0 = y1 + 1;
             }
             z0 = z1 + 1;
         }
         x0 = x1 + 1;
+    }
+}
+
+/// The cells from `read_min` to `read_max` (`volume` of them) of [`block_boxes_each`], read
+/// at once.
+#[allow(
+    clippy::inline_always,
+    reason = "the collision hot path: inlined it compiles like one loop in its caller"
+)]
+#[inline(always)]
+fn scan_box(
+    blocks: &dyn Blocks,
+    scan: &Scan<'_>,
+    read_min: BlockPos,
+    read_max: BlockPos,
+    volume: usize,
+    each: &mut impl FnMut(BlockPos, Aabb, Option<GridAt>),
+) {
+    let Scan {
+        area,
+        lava_bottom,
+        snow,
+        entity_bottom,
+        min: [min_x, min_y, min_z],
+        max: [max_x, max_y, max_z],
+    } = *scan;
+    // The box's states in one read, in the loops' order.
+    let mut inline = [BlockState::AIR; BOX_READ_INLINE];
+    let mut spilled = Vec::new();
+    let states: &mut [BlockState] = if volume <= BOX_READ_INLINE {
+        &mut inline[..volume]
+    } else {
+        spilled.resize(volume, BlockState::AIR);
+        &mut spilled
+    };
+    blocks.states_in(read_min, read_max, states);
+    let mut states = states.iter().copied();
+    for x in read_min.x..=read_max.x {
+        for z in read_min.z..=read_max.z {
+            for y in read_min.y..=read_max.y {
+                let Some(state) = states.next() else {
+                    return;
+                };
+                let edges = i32::from(x == min_x || x == max_x)
+                    + i32::from(y == min_y || y == max_y)
+                    + i32::from(z == min_z || z == max_z);
+                if edges == 3 {
+                    continue;
+                }
+                let pos = BlockPos::new(x, y, z);
+                if state.is_air() {
+                    continue;
+                }
+                if edges == 1 && !state.has(flags::LARGE_COLLISION_SHAPE) {
+                    continue;
+                }
+                if edges == 2 && state.block() != ids::MOVING_PISTON {
+                    continue;
+                }
+                let (ox, oy, oz) = (f64::from(x), f64::from(y), f64::from(z));
+                if let Some(bottom) = lava_bottom
+                    && state.block() == ids::LAVA
+                    && state.int("level") == Some(0)
+                    && bottom > oy + LAVA_STABLE_TOP - f64::from(1.0e-5_f32)
+                    && blocks.state(BlockPos::new(x, y + 1, z)).block() != ids::LAVA
+                {
+                    let shape = Aabb {
+                        min_x: ox,
+                        min_y: oy,
+                        min_z: oz,
+                        max_x: ox + 1.0,
+                        max_y: oy + LAVA_STABLE_TOP,
+                        max_z: oz + 1.0,
+                    };
+                    if shape.intersects(area) {
+                        each(pos, shape, None);
+                    }
+                    continue;
+                }
+                if snow != SnowCollision::None && state.block() == ids::POWDER_SNOW {
+                    let top = match snow {
+                        SnowCollision::Falling => Some(SNOW_FALLING_TOP),
+                        SnowCollision::Solid => Some(1.0),
+                        // `isAbove(Shapes.block(), pos, false)`.
+                        SnowCollision::Walker(bottom)
+                            if bottom > oy + 1.0 - f64::from(1.0e-5_f32) =>
+                        {
+                            Some(1.0)
+                        }
+                        _ => None,
+                    };
+                    if let Some(top) = top {
+                        let shape = Aabb {
+                            min_x: ox,
+                            min_y: oy,
+                            min_z: oz,
+                            max_x: ox + 1.0,
+                            max_y: oy + top,
+                            max_z: oz + 1.0,
+                        };
+                        if shape.intersects(area) {
+                            each(pos, shape, None);
+                        }
+                    }
+                    continue;
+                }
+                if has_dynamic_boxes(state) {
+                    let mut moving = Vec::new();
+                    let grid = dynamic_boxes(blocks, state, pos, &mut moving).map(|grid| GridAt {
+                        grid,
+                        offset: [0.0; 3],
+                        pos: [ox, oy, oz],
+                    });
+                    for b in moving {
+                        let shape = Aabb {
+                            min_x: ox + b[0],
+                            min_y: oy + b[1],
+                            min_z: oz + b[2],
+                            max_x: ox + b[3],
+                            max_y: oy + b[4],
+                            max_z: oz + b[5],
+                        };
+                        if shape.intersects(area) {
+                            each(pos, shape, grid);
+                        }
+                    }
+                    continue;
+                }
+                let (dx, dz) = collision_offset(state, x, z);
+                let shape = context_shape(state, oy, entity_bottom);
+                let grid = if std::ptr::eq(shape, state.collision_shape()) {
+                    state.collision_grid().map(|grid| GridAt {
+                        grid,
+                        offset: [dx, 0.0, dz],
+                        pos: [ox, oy, oz],
+                    })
+                } else {
+                    None
+                };
+                for b in shape {
+                    let shape = Aabb {
+                        min_x: ox + (b[0] + dx),
+                        min_y: oy + b[1],
+                        min_z: oz + (b[2] + dz),
+                        max_x: ox + (b[3] + dx),
+                        max_y: oy + b[4],
+                        max_z: oz + (b[5] + dz),
+                    };
+                    if shape.intersects(area) {
+                        each(pos, shape, grid);
+                    }
+                }
+            }
+        }
     }
 }
 
