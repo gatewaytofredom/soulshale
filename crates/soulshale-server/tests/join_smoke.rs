@@ -1089,3 +1089,102 @@ fn tablist_command_sets_and_clears_header_and_footer() {
     thread.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The translation keys of the system messages `player` gets until a plain `marker` message.
+fn keys_until(player: &mut Player, marker: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    player.until(marker, |p| {
+        let ClientboundPlay::SystemChat(chat) = p else {
+            return None;
+        };
+        if chat.content.plain() == marker {
+            return Some(());
+        }
+        let mut stack = vec![&chat.content];
+        while let Some(c) = stack.pop() {
+            if let soulshale_protocol::text::Content::Translatable { key, args, .. } = &c.content {
+                keys.push(key.clone());
+                stack.extend(args.iter().filter_map(|a| match a {
+                    soulshale_protocol::text::Arg::Component(c) => Some(&**c),
+                    _ => None,
+                }));
+            }
+            stack.extend(c.extra.iter());
+        }
+        None
+    });
+    keys
+}
+
+/// Command feedback goes to its source only; a success that informs admins also reaches the
+/// other operators (any op level) as `chat.type.admin`, never players without op and never
+/// the source twice; failures reach nobody else (#628, `CommandSourceStack.sendSuccess`).
+#[test]
+fn command_feedback_reaches_only_the_source_and_other_operators() {
+    let dir = std::env::temp_dir().join(format!("soulshale-feedback-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
+    std::fs::write(
+        dir.join("ops.json"),
+        format!(
+            r#"[{{"uuid":"{}","name":"Alice","level":4,"bypassesPlayerLimit":false}},
+                {{"uuid":"{}","name":"Bob","level":1,"bypassesPlayerLimit":false}}]"#,
+            Uuid::offline("Alice"),
+            Uuid::offline("Bob")
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let opener = server.virtual_opener().expect("network");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+    let mut players: Vec<Player> = ["Alice", "Bob", "Carol"]
+        .iter()
+        .map(|name| {
+            let mut p = connect(&opener, name);
+            join(&mut p);
+            p
+        })
+        .collect();
+    let round = |players: &mut Vec<Player>, command: &str, marker: &str| {
+        let alice = &mut players[0];
+        for line in [command.to_owned(), format!("tellraw @a \"{marker}\"")] {
+            alice.send(&ChatCommand { command: line });
+        }
+        players
+            .iter_mut()
+            .map(|p| keys_until(p, marker))
+            .collect::<Vec<_>>()
+    };
+
+    // Join messages and the like first.
+    round(&mut players, "tellraw @a \"start\"", "m0");
+    let seen = round(&mut players, "gamemode creative", "m1");
+    assert!(
+        seen[0]
+            .iter()
+            .any(|k| k == "commands.gamemode.success.self"),
+        "{seen:?}"
+    );
+    assert!(!seen[0].iter().any(|k| k == "chat.type.admin"), "{seen:?}");
+    assert!(seen[1].iter().any(|k| k == "chat.type.admin"), "{seen:?}");
+    assert!(seen[2].is_empty(), "{seen:?}");
+
+    let seen = round(&mut players, "gamemode survival Nobody", "m2");
+    assert!(!seen[0].is_empty(), "{seen:?}");
+    assert!(seen[1].is_empty() && seen[2].is_empty(), "{seen:?}");
+
+    // Without `send_command_feedback` neither the source nor the operators hear of it.
+    round(&mut players, "gamerule send_command_feedback false", "m3");
+    let seen = round(&mut players, "gamemode survival", "m4");
+    assert!(seen.iter().all(Vec::is_empty), "{seen:?}");
+
+    handle.stop();
+    thread.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
