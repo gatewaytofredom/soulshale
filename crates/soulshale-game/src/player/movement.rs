@@ -703,8 +703,10 @@ impl Movement {
             clamp_horizontal(target.z),
         );
         snap_rotation(body, y_rot, x_rot);
-        // `clientIsFloating` (its `yDist >= -0.03125` always holds: `yDist` was zeroed).
-        self.floating.player = !stands_on_something
+        // `clientIsFloating`: its `yDist` is the reported move, kept before the move zeroes
+        // it, so a falling player never floats (#621).
+        self.floating.player = delta.y >= -0.03125
+            && !stands_on_something
             && !ctx.allow_flight
             && ctx.rules.flying_kick
             && !ctx.may_fly
@@ -1361,6 +1363,33 @@ mod tests {
                 arrives,
                 "{profile:?} after {elapsed_ms} ms"
             );
+        }
+    }
+
+    /// #621: like Vanilla, which tests the reported `yDist` kept before the move, a falling
+    /// player does not float (falling into the void never kicks); rising or hovering does.
+    #[test]
+    fn only_moves_that_do_not_fall_float() {
+        let rules = rules();
+        let world = World::default();
+        let (mut movement, mut body) = start();
+        let sink = Sink::default();
+        for (y, floating) in [(66.0, true), (66.0, true), (65.9, false), (65.0, false)] {
+            let ctx = MoveContext {
+                allow_flight: false,
+                ..ctx(&rules, &world)
+            };
+            let request = MoveRequest {
+                pos: Some(Vec3::new(0.5, y, 0.5)),
+                rot: None,
+                on_ground: false,
+                horizontal_collision: false,
+            };
+            movement.client_tick_end();
+            movement
+                .handle_move(request, &mut body, ctx, &sink)
+                .unwrap();
+            assert_eq!(movement.floating.player, floating, "y {y}");
         }
     }
 
