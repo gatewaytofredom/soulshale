@@ -1640,10 +1640,7 @@
 "clippy::assert_is_empty" = 1
 
 [lints."crates/soulshale-game/src/riding.rs"]
-"clippy::cast_sign_loss" = 1
-"clippy::float_cmp" = 5
-"clippy::items_after_statements" = 2
-"clippy::many_single_char_names" = 2
+"clippy::float_cmp" = 3
 
 [lints."crates/soulshale-game/src/scoreboard.rs"]
 "clippy::needless_for_each" = 2
