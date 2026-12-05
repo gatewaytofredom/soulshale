@@ -109,7 +109,7 @@ pub mod suggest {
     pub const PLUGINS: &str = "plugins";
     /// Plugin files in the plugins folder that are not loaded (`/soulshale plugins load`).
     pub const PLUGIN_FILES: &str = "plugin.files";
-    /// Common durations in seconds (`/soulshale profile`, `/soulshale restart`).
+    /// Common durations in seconds (`/soulshale profile`, `/soulshale lag`, `/soulshale restart`).
     pub const SOULSHALE_SECONDS: &str = "soulshale.seconds";
     /// Common radii in blocks (`/soulshale pregen <world> <radius>`).
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
@@ -559,6 +559,13 @@ pub enum SoulshaleOp {
     Mspt,
     /// `soulshale profile [<seconds>]`.
     Profile,
+    /// `soulshale lag [<seconds>]`: starts a lag measurement.
+    Lag,
+    /// `soulshale lag stop`.
+    LagStop,
+    /// `soulshale lag (chunks|entities|blocks|worlds|plugins) [<page>]`: a ranking of the last
+    /// lag report.
+    LagShow,
     /// `soulshale chunks [<world>]`.
     Chunks,
     /// `soulshale entities [<world> [<type>]]`.
@@ -659,7 +666,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 25] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 26] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -707,6 +714,12 @@ impl SoulshaleOp {
             "profile",
             "soulshale.command.profile",
             level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Lag,
+            "lag",
+            "soulshale.command.lag",
+            level::ADMINS,
         ),
         (
             SoulshaleOp::ReloadConfig,

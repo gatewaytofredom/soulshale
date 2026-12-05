@@ -54,6 +54,7 @@ const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
 mod initial_spawn;
 mod portal_command;
+mod profile;
 mod raids;
 mod tickets;
 mod tracker_overload;
@@ -913,16 +914,8 @@ impl ServerWorld {
             .then(|| self.player_positions());
         self.profiling = ctx.global.diagnostics.profiler.is_active();
         self.mobs.profiling = self.profiling;
-        if self.profiling {
-            let loads = self.level.chunks.sync_loads();
-            self.profile
-                .get_or_insert_with(|| {
-                    Box::new(crate::profiler::WorldProfile::new((
-                        loads.count,
-                        loads.waited,
-                    )))
-                })
-                .begin_tick();
+        if self.profiling || self.level.timings.is_some() {
+            self.begin_profile_tick();
         }
         let started = Instant::now();
         if self.players.recording.wants_start(&self.level.entities) {
@@ -1294,22 +1287,6 @@ impl ServerWorld {
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
             .map(|rest| Instant::now() + rest);
-    }
-
-    /// Takes what this world measured for the last profile (`/soulshale profile`), with its
-    /// dimension name.
-    pub(crate) fn take_profile(&mut self) -> Option<(String, crate::profiler::WorldProfile)> {
-        let mut profile = *self.profile.take()?;
-        if let Some(entities) = self.mobs.take_entity_profile() {
-            profile.entities = entities;
-        }
-        let loads = self.level.chunks.sync_loads();
-        let (count, waited) = profile.sync_loads_at_start;
-        profile.sync_loads = (
-            loads.count.saturating_sub(count),
-            loads.waited.saturating_sub(waited),
-        );
-        Some((self.dimension.clone(), profile))
     }
 
     /// The night skip of `ServerLevel.tick`: enough players slept long enough. They wake,

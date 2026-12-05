@@ -4,7 +4,7 @@ Besides Vanilla's commands (and Paper's `/plugins`, `/version` with `commands.bu
 Soulshale has its own admin commands under `/soulshale <subcommand>`, alias `/soul`, also with
 the namespace: `/soulshale:soulshale`, `/soulshale:soul`. They cost nothing while nobody uses
 them: the figures are read when a command asks, and the profiler measures only while a profile
-runs. `/soulshale` alone (or `/soulshale help [<page>]`) lists the subcommands the sender may
+or a lag measurement runs. `/soulshale` alone (or `/soulshale help [<page>]`) lists the subcommands the sender may
 use, in pages, each with a short description; hover shows every form and the permission node,
 a click fills the command in. A line that does not parse gets the usage of its subcommand below
 the error.
@@ -24,7 +24,9 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale memory` | level 3 | Resident memory of the process and what the worlds' chunks (blocks, light, heightmaps), entities and block entities take (per world on hover); the rest is code, caches, network buffers, the allocator and plugins. |
 | `/soulshale chunks [<world>]` | level 3 | The chunks with the most entities and block entities, in one world or all; hover shows the entity types, a click teleports there. |
 | `/soulshale entities [<world> [<type>]]` | level 3 | Entities by type; with a type the chunks with the most of it (click to teleport). |
-| `/soulshale profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, and synchronous chunk loads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
+| `/soulshale profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, plugins by their own time, and synchronous chunk loads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
+| `/soulshale lag [<seconds>]` | level 3 | The built-in lag finder: measures what the ticks spend their time on for 1 to 300 seconds (default 10), then shows the top of each ranking; `/soulshale lag stop` ends the measurement early. See [Finding lag](#finding-lag). |
+| `/soulshale lag (chunks\|entities\|blocks\|worlds\|plugins) [<page>]` | level 3 | A full ranking of the last lag measurement, in pages of ten. |
 | `/soulshale reload config` | level 4 | Reloads `soulshale.toml` and names the changed keys that apply now and those that need a restart. Also from the console. |
 | `/soulshale config [list [<section>] [<page>]]` | level 4 | Every setting of `soulshale.toml`. Without a section: the profile and the sections (the first part of the keys, and `worlds.<world>` for every loaded world), a click opens one. With a section (`performance`, `performance.threads`, `worlds.the_nether`): its keys in pages of eight, each with its value and where it comes from (`file`, `world` for a world's section, `env` for an environment variable, `auto` when weak hardware lowered it, `default` for the profile's value). Hover shows the description, the allowed values, the profile's default and whether a change applies at once or after a restart; a click fills in `set`. The keys come from the same catalogue as the [configuration reference](configuration.md), so new settings appear by themselves. Also from the console. |
 | `/soulshale config get <key>` | level 4 | One key in full: value, source, default, allowed values, when a change applies, description, and `[Change]` and `[Reset]` buttons. A world's key is `worlds.<world>.<key>` (`worlds.the_nether.performance.spawning.monster-interval`; `minecraft:` may be left out, a world whose name has dots goes in quotes). |
@@ -55,6 +57,35 @@ client gets shows only what the player may use. Texts are translatable
 Secrets (`proxy.velocity-secret`, `proxy.bungeeguard-tokens` and other keys marked secret) are
 shown as `<redacted>` in every answer, also in the console, and only the console can change
 them (not players and not RCON).
+
+## Finding lag
+
+`/soulshale lag [<seconds>]` finds what slows the server down, like a profiler plugin but built
+in. While no measurement runs it costs nothing: the ticks only check a flag. During a
+measurement every world times, on its own tick thread, each ticked entity, block entity,
+scheduled block and fluid tick and block event, and the plugin host times each plugin's calls.
+When the time is up (or after `/soulshale lag stop`) the sender gets the top three of each
+ranking:
+
+- **Chunks**: the time of the entities and blocks in each chunk. Hover shows what the time is
+  made of (for example `hopper (block entity)`, `zombie`, `observer (block tick)`), a click
+  teleports there.
+- **Entity types**: the time of each entity type in all worlds; hover shows the chunks where it
+  is spent.
+- **Blocks and redstone**: block entities (hoppers, furnaces, spawners), scheduled block ticks
+  (repeaters, comparators, observers, command blocks), fluid ticks and block events (pistons,
+  note blocks); redstone dust updates count for the block that caused them. Hover shows the
+  chunks.
+- **Worlds**: each world's tick time, with its busiest tick phases on hover.
+- **Plugins**: each plugin's own time in calls from the server (event handlers, scheduled
+  tasks, commands) on every thread; the time of a plugin called from another plugin counts for
+  the called one. The Paper/Spigot layer counts as one plugin with the plugins it hosts.
+
+Each line shows the milliseconds per tick and the share of the server's tick time. Worlds tick
+in parallel, so the shares of several worlds can add up to more than 100%. Every ranking stays
+available in pages (`/soulshale lag chunks 2`) until the next measurement. One measurement runs
+at a time, a lag measurement or a `/soulshale profile`. The console gets the same report as
+plain text.
 
 ## How the commands look
 

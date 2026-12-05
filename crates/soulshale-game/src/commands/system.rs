@@ -219,6 +219,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                         .executes(run(SoulshaleOp::Profile)),
                     ),
                 ))
+                .then(guarded(SoulshaleOp::Lag, lag_node()))
                 .then(guarded(
                     SoulshaleOp::Chunks,
                     literal("chunks")
@@ -318,6 +319,33 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
         };
         d.register(guarded(op, literal(label).executes(run(op))));
     }
+}
+
+/// `soulshale lag [<seconds>]`, `lag stop` and `lag <ranking> [<page>]`.
+fn lag_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let mut node = literal("lag")
+        .executes(run(SoulshaleOp::Lag))
+        .then(
+            argument(
+                "seconds",
+                ArgumentType::Integer {
+                    min: Some(1),
+                    max: Some(300),
+                },
+            )
+            .suggests(suggest::SOULSHALE_SECONDS)
+            .executes(run(SoulshaleOp::Lag)),
+        )
+        .then(literal("stop").executes(run(SoulshaleOp::LagStop)));
+    for ranking in ["chunks", "entities", "blocks", "worlds", "plugins"] {
+        node = node.then(
+            literal(ranking)
+                .executes(run(SoulshaleOp::LagShow))
+                .then(page().executes(run(SoulshaleOp::LagShow))),
+        );
+    }
+    node
 }
 
 /// A subcommand node with its permission node and default level of

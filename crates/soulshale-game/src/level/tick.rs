@@ -15,6 +15,7 @@ use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_worldgen::behaviour as shared;
 
 use super::tiles::{PHASE_PART, Phases};
+use super::timings::{BlockCost, Timer, Untimed};
 use super::{BlockEvent, Level, update};
 use crate::block::{self, fluid};
 use soulshale_data::block::BlockState;
@@ -38,6 +39,16 @@ impl Level {
     /// `blockTicks.tick(...)` and `fluidTicks.tick(...)`: the scheduled ticks due now, block
     /// ticks first.
     pub fn run_scheduled_ticks(&mut self) {
+        match self.timings.take() {
+            Some(mut timings) => {
+                self.run_scheduled_ticks_with(&mut *timings);
+                self.timings = Some(timings);
+            }
+            None => self.run_scheduled_ticks_with(&mut Untimed),
+        }
+    }
+
+    fn run_scheduled_ticks_with<T: Timer>(&mut self, timer: &mut T) {
         self.chunks
             .collect_block_ticks(self.settings.max_block_ticks);
         while let Some((pos, kind)) = self.chunks.next_block_tick() {
@@ -46,7 +57,9 @@ impl Level {
             if state.block().0 == kind
                 && let Some(tick) = self.behaviours.get(state.block()).tick
             {
+                let mark = timer.start();
                 tick(self, state, pos);
+                timer.record(pos, mark, || BlockCost::BlockTick(kind));
             }
         }
         self.chunks
@@ -56,7 +69,9 @@ impl Level {
             let state = self.block(pos);
             let fluid = state.fluid_state();
             if !fluid.is_empty() && fluid.info().fluid == kind {
+                let mark = timer.start();
                 fluid::tick(self, pos, state, fluid);
+                timer.record(pos, mark, || BlockCost::FluidTick(kind));
             }
         }
     }
@@ -285,6 +300,16 @@ impl Level {
     /// `runBlockEvents`: every queued block event whose chunk ticks runs (events added meanwhile
     /// too); events in chunks that do not tick wait for a later tick.
     pub fn run_block_events(&mut self) {
+        match self.timings.take() {
+            Some(mut timings) => {
+                self.run_block_events_with(&mut *timings);
+                self.timings = Some(timings);
+            }
+            None => self.run_block_events_with(&mut Untimed),
+        }
+    }
+
+    fn run_block_events_with<T: Timer>(&mut self, timer: &mut T) {
         let mut queue: VecDeque<BlockEvent> = std::mem::take(&mut self.block_events).into();
         let mut reschedule = Vec::new();
         loop {
@@ -306,7 +331,10 @@ impl Level {
             let Some(trigger) = self.behaviours.get(state.block()).trigger_event else {
                 continue;
             };
-            if trigger(self, state, event.pos, event.a, event.b) {
+            let mark = timer.start();
+            let ran = trigger(self, state, event.pos, event.a, event.b);
+            timer.record(event.pos, mark, || BlockCost::BlockEvent(state.block().0));
+            if ran {
                 self.output.block_events.push(event);
             }
         }
