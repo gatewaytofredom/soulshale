@@ -95,55 +95,23 @@ pub(super) struct ReachMemo {
 }
 
 impl ReachMemo {
-    /// Forgets the last tick.
-    pub(super) fn clear(&mut self) {
+    /// Gathers, for the cells of `chunks`, the players that may be in reach of them; the
+    /// cells of the last tick are forgotten. Nothing while the rule is off.
+    pub(super) fn prepare(&mut self, index: &ReachIndex, chunks: &[ChunkPos]) {
         self.near.clear();
-    }
-
-    /// Per category (by [`Category::index`]) whether no attempt in `chunk` can place a mob:
-    /// no player within the category's despawn distance of any position its attempts reach.
-    /// Always false while the rule is off.
-    pub(super) fn unreachable(
-        &mut self,
-        index: &ReachIndex,
-        despawn: impl Fn(Category) -> i32,
-        chunk: ChunkPos,
-        here: Option<&ProtoChunk>,
-        min_y: i32,
-    ) -> [bool; 7] {
         if !index.on {
-            return [false; 7];
+            return;
         }
-        // The highest start: the top of the highest section with blocks (`WORLD_SURFACE`
-        // lies below it); without a chunk an attempt ends at its start.
-        let max_y = here.map_or(min_y, |c| {
-            c.chunk
-                .top_non_air_section()
-                .map_or(min_y, |i| min_y + 16 * (i as i32 + 1))
-        });
-        let distance = self.min_distance_sqr(index, chunk, f64::from(min_y), f64::from(max_y));
-        Category::ALL.map(|c| {
-            let d = f64::from(despawn(c));
-            distance > d * d
-        })
-    }
-
-    /// The smallest squared distance from a player to the positions the attempts of `chunk`
-    /// can reach: up to the walk outside the chunk, from `min_y` to `max_y`.
-    fn min_distance_sqr(
-        &mut self,
-        index: &ReachIndex,
-        chunk: ChunkPos,
-        min_y: f64,
-        max_y: f64,
-    ) -> f64 {
-        let cell = cell_of_chunk(chunk);
-        let near = self.near.entry(cell).or_insert_with(|| {
+        let r = (index.range / CELL_BLOCKS).ceil() as i32;
+        for &chunk in chunks {
+            let cell = cell_of_chunk(chunk);
+            if self.near.contains_key(&cell) {
+                continue;
+            }
             let (x0, z0) = (
                 f64::from(cell.0) * CELL_BLOCKS,
                 f64::from(cell.1) * CELL_BLOCKS,
             );
-            let r = (index.range / CELL_BLOCKS).ceil() as i32 + 1;
             let mut out = Vec::new();
             for dx in -r..=r {
                 for dz in -r..=r {
@@ -156,17 +124,53 @@ impl ReachMemo {
                     }));
                 }
             }
-            out
+            self.near.insert(cell, out);
+        }
+    }
+
+    /// The categories (bit [`Category::index`]) whose attempts in `chunk` cannot place a
+    /// mob: no player within the category's despawn distance of any position they reach.
+    /// None while the rule is off or for a chunk [`Self::prepare`] did not see.
+    pub(super) fn unreachable(
+        &self,
+        index: &ReachIndex,
+        despawn: impl Fn(Category) -> i32,
+        chunk: ChunkPos,
+        here: Option<&ProtoChunk>,
+        min_y: i32,
+    ) -> u8 {
+        if !index.on {
+            return 0;
+        }
+        let Some(near) = self.near.get(&cell_of_chunk(chunk)) else {
+            return 0;
+        };
+        // The highest start: the top of the highest section with blocks (`WORLD_SURFACE`
+        // lies below it); without a chunk an attempt ends at its start.
+        let max_y = here.map_or(min_y, |c| {
+            c.chunk
+                .top_non_air_section()
+                .map_or(min_y, |i| min_y + 16 * (i as i32 + 1))
         });
+        let (min_y, max_y) = (f64::from(min_y), f64::from(max_y));
         let (x, z) = (f64::from(chunk.x) * 16.0, f64::from(chunk.z) * 16.0);
         let walk = index.walk;
-        near.iter()
+        let distance = near
+            .iter()
             .map(|p| {
                 let dx = axis_gap(p.x, x - walk, x + 16.0 + walk);
                 let dy = axis_gap(p.y, min_y, max_y);
                 let dz = axis_gap(p.z, z - walk, z + 16.0 + walk);
                 dx * dx + dy * dy + dz * dz
             })
-            .fold(f64::INFINITY, f64::min)
+            .fold(f64::INFINITY, f64::min);
+        Category::ALL.into_iter().fold(0, |mask, c| {
+            let d = f64::from(despawn(c));
+            if distance > d * d {
+                mask | 1 << c.index()
+            } else {
+                mask
+            }
+        })
     }
 }

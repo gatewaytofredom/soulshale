@@ -530,6 +530,8 @@ pub struct Spawner {
     /// round's memo.
     reach: reach::ReachIndex,
     reach_memo: reach::ReachMemo,
+    /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
+    out_of_reach: Vec<u8>,
 }
 
 /// `canSpawnEntitiesInChunk` (ticking and inside the world border) of the chunks around the
