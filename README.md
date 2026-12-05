@@ -60,6 +60,18 @@ Or get your own free Soulshale test server at [megapanel.cloud](https://megapane
 All numbers, charts and how they were measured:
 [docs.soulshale.org/benchmarks](https://docs.soulshale.org/benchmarks).
 
+### Even on a Raspberry Pi Zero 2 W
+
+[![Soulshale on a Raspberry Pi Zero 2 W](https://img.youtube.com/vi/9KON9IM9CcQ/maxresdefault.jpg)](https://youtu.be/9KON9IM9CcQ)
+
+A test with Soulshale `0.1.0-beta.11` on a Raspberry Pi Zero 2 W (four 1 GHz cores, 512 MB RAM),
+Raspberry Pi OS Lite 64-bit, a SanDisk Ultra microSD card and the built-in WiFi. Friends joined
+from outside over the internet.
+
+- Started in about **5 seconds** with a new world, limited to 3 of the 4 cores.
+- About **155 MiB RAM** with one player.
+- **8–11 ms per tick** while playing (50 ms is the limit for 20 ticks per second).
+
 ## Get started
 
 **Download** the program for your system from the
