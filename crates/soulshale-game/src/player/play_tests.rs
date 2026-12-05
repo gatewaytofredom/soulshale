@@ -461,7 +461,7 @@ impl crate::hooks::GameHooks for DenyLeftClick {
         action: u32,
         _: u32,
         item: &crate::item::ItemStack,
-        _: Option<(BlockPos, u32, BlockState)>,
+        _: Option<crate::hooks::InteractBlock>,
     ) -> bool {
         self.0
             .lock()

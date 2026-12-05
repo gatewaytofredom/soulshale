@@ -237,6 +237,19 @@ decl! {
             /// broke and made the area effect cloud `other` (`holder`: the entity it hit).
             /// Cancellable: the cloud goes again.
             LINGERING_SPLASH = 35,
+            /// Since 2.11. Paper's `PlayerAttackEntityCooldownResetEvent`: the player `entity`
+            /// attacks `other` and its attack cooldown is about to start again; `amount` the
+            /// attack strength it attacked with (0 to 1). Cancellable: the cooldown goes on.
+            ATTACK_COOLDOWN_RESET = 36,
+            /// Since 2.11. Paper's `EntityLandEvent`: `entity` lands on the block `pos` after
+            /// falling `amount` blocks (changeable: the fall its landing counts, its damage).
+            /// Cancellable: the landing does nothing (no fall damage, no `fallOn` of the
+            /// block, no `hit_ground` game event); the fall distance is reset.
+            ENTITY_LAND = 37,
+            /// Since 2.11. Bukkit's `EntityPoseChangeEvent`: the pose of `entity` changed to
+            /// `value`, Vanilla's `Pose` id (0 standing, 5 crouching, 7 dying, ...). Players and
+            /// dying mobs.
+            POSE_CHANGE = 38,
         }
         /// Since 2.10. Why a hanging entity breaks ([`gameplay_action::HANGING_BREAK`]),
         /// Bukkit's `HangingBreakEvent.RemoveCause`.

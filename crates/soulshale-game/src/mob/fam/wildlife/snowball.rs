@@ -379,7 +379,7 @@ pub fn player_throw(
     } else {
         (0.0, 1.5)
     };
-    crate::mob::missile::spawn_from_rotation(
+    if crate::mob::missile::spawn_from_rotation(
         ents,
         network_ids,
         player,
@@ -388,7 +388,12 @@ pub fn player_throw(
         pow,
         1.0,
         data,
-    );
+    )
+    .is_none()
+    {
+        // A plugin cancelled the launch: the item stays.
+        return;
+    }
     let infinite = ents.player_mut(player).is_some_and(|p| {
         p.stats.award(
             crate::stats::Stat::of(crate::stats::StatType::Used, stack.item),

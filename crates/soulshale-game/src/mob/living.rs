@@ -813,7 +813,11 @@ fn check_fall_damage(
     }
     if on_ground {
         let distance = t.mob_ref().fall_distance;
-        if distance > 0.0 {
+        // Paper's `EntityLandEvent`: cancelled, the landing does nothing.
+        if distance > 0.0
+            && let Some(distance) =
+                crate::gameplay_actions::entity_land(t.ents, t.id, on_pos, distance)
+        {
             // `TurtleEggBlock.fallOn`: zombies land on eggs without breaking them.
             if on_state.block() == soulshale_data::block::ids::TURTLE_EGG
                 && !crate::mob::fam::undead::zombies::is_zombie(t.mob_ref().kind)

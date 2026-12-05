@@ -344,6 +344,8 @@ impl PluginHost {
         let pos = block_pos(block.map_or([0; 3], |b| b.pos));
         let face = block.map_or(0, |b| b.face);
         let state = block.map_or("", |b| b.state);
+        let cursor = block.and_then(|b| b.cursor);
+        let [cx, cy, cz] = cursor.unwrap_or([0.0; 3]);
         !self.inner.fire_kind(
             kind,
             access,
@@ -385,6 +387,12 @@ impl PluginHost {
                             pos,
                             face,
                             state: conv.state(state),
+                            cursor: soulshale_abi::v2::Vec3 {
+                                x: cx,
+                                y: cy,
+                                z: cz
+                            },
+                            has_cursor: u32::from(cursor.is_some())
                         }
                     );
                 },

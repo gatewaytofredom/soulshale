@@ -11,8 +11,8 @@ use pearls::PEARLS_TAG;
 use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashSet;
 use soulshale_config::GameMode;
-use soulshale_game::entities::Entities;
 use soulshale_game::entities::PERSISTENT_DATA;
+use soulshale_game::gameplay_actions::remove_cause::PICKUP as PICKED_UP;
 use soulshale_game::hooks::GameHooks;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -155,12 +155,11 @@ impl WorldPlayers {
                 // `AbstractArrow.playerTouch`: arrows and tridents in the ground.
                 let taken_arrows = &mut taken_projectiles;
                 soulshale_game::mob::arrow_pickup::take(level, &reach, player, id, taken_arrows);
-                let Entities { store, items, .. } = &mut level.entities;
                 for item_id in near {
-                    let Some(row) = store.get(item_id).map(|e| e.kind_row()) else {
+                    let Some(row) = level.entities.store.get(item_id).map(|e| e.kind_row()) else {
                         continue;
                     };
-                    let Some(item) = items.get_mut(row) else {
+                    let Some(item) = level.entities.items.get(row) else {
                         continue;
                     };
                     let target_ok = item.target.is_none_or(|t| t == uuid);
@@ -168,7 +167,8 @@ impl WorldPlayers {
                         continue;
                     }
                     // Bukkit's `EntityPickupItemEvent` with what fits: cancelled, the item
-                    // stays.
+                    // stays. The handlers read the world (the item entity) and the player's
+                    // inventory.
                     let hooks = crate::plugins::Hooks::of(global, dimension_name);
                     if soulshale_game::hooks::GameHooks::wants(
                         &hooks,
@@ -179,17 +179,23 @@ impl WorldPlayers {
                         } else {
                             player.inventory.room_for(&item.stack)
                         };
+                        let snbt = soulshale_game::hooks::item_snbt(&item.stack);
+                        let world = soulshale_game::hooks::HookWorld {
+                            player: Some((uuid, &player.inventory)),
+                            ..soulshale_game::hooks::HookWorld::of(level)
+                        };
                         if room > 0
-                            && let Some(item_uuid) = store.get(item_id).map(|e| e.uuid())
+                            && let Some(item_uuid) =
+                                level.entities.store.get(item_id).map(|e| e.uuid())
                             && soulshale_game::player::player_event(
                                 &hooks,
-                                soulshale_game::hooks::HookWorld::NONE,
+                                world,
                                 soulshale_abi::event::ENTITY_PICKUP_ITEM,
                                 uuid,
                                 |e| {
                                     e.other = item_uuid;
                                     e.other_type = "minecraft:item".to_owned();
-                                    e.item = soulshale_game::hooks::item_snbt(&item.stack);
+                                    e.item = snbt;
                                     e.value = i64::from(room);
                                 },
                             )
@@ -198,6 +204,9 @@ impl WorldPlayers {
                             continue;
                         }
                     }
+                    let Some(item) = level.entities.items.get_mut(row) else {
+                        continue;
+                    };
                     let count = item.stack.count;
                     let kind = item.stack.item;
                     let before = item.thrower.map(|t| (t, item.stack.clone()));
@@ -359,7 +368,7 @@ impl WorldPlayers {
                 }
             }
             if entities.experience_orb(orb).is_some_and(|d| d.count <= 0) {
-                entities.despawn(orb);
+                entities.despawn_for(orb, PICKED_UP);
             }
         }
         for (projectile, taker) in taken_projectiles {
@@ -380,7 +389,7 @@ impl WorldPlayers {
                     p.connection.sink.send_shared(&packet);
                 }
             }
-            entities.despawn(projectile);
+            entities.despawn_for(projectile, PICKED_UP);
         }
         for (item_id, player_id, count) in taken {
             let (Some(item_net), Some(player_net)) = (
@@ -401,7 +410,7 @@ impl WorldPlayers {
             }
             let empty = entities.item(item_id).is_none_or(|i| i.stack.is_empty());
             if empty {
-                entities.despawn(item_id);
+                entities.despawn_for(item_id, PICKED_UP);
             } else if let Some(mut e) = entities.store.get_mut(item_id) {
                 e.mark_data_dirty();
             }

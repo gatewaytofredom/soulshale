@@ -434,7 +434,9 @@ decl! {
             INVENTORY_CLICK = 0x602,
             /// A player drags its cursor stack over slots ([`DragEvent`](crate::v2::events::DragEvent)); cancellable.
             INVENTORY_DRAG = 0x603,
-            /// A player's menu closed ([`MenuEvent`](crate::v2::events::MenuEvent)).
+            /// A player's menu closed ([`MenuEvent`](crate::v2::events::MenuEvent)). Since 2.11
+            /// also when the player closes its own inventory (container 0,
+            /// `minecraft:inventory`, flag `CLIENT`).
             INVENTORY_CLOSE = 0x604,
             /// A crafting grid's result is computed ([`CraftPrepareEvent`](crate::v2::events::CraftPrepareEvent)).
             CRAFT_PREPARE = 0x605,

@@ -1588,6 +1588,15 @@ struct SsInteractEvent {
      * The block's state (`block_state::NONE` without a block).
      */
     SsBlockState state;
+    /**
+     * Since 2.11. `USE_ON_BLOCK`: where on the block the cursor is, relative to its
+     * corner (Bukkit's `getClickedPosition`).
+     */
+    SsVec3 cursor;
+    /**
+     * Since 2.11. Whether `cursor` is set (only `USE_ON_BLOCK`).
+     */
+    SsBool has_cursor;
 };
 
 /**
@@ -9052,7 +9061,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 10
+#define SS_EVENTS_MINOR 11
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -11729,6 +11738,9 @@ struct SsMaps {
 #define SS_GAMEPLAY_ACTION_BUCKET_ENTITY 33u
 #define SS_GAMEPLAY_ACTION_OPEN_SIGN 34u
 #define SS_GAMEPLAY_ACTION_LINGERING_SPLASH 35u
+#define SS_GAMEPLAY_ACTION_ATTACK_COOLDOWN_RESET 36u
+#define SS_GAMEPLAY_ACTION_ENTITY_LAND 37u
+#define SS_GAMEPLAY_ACTION_POSE_CHANGE 38u
 
 /**
  * Since 2.10. Why a hanging entity breaks (`gameplay_action::HANGING_BREAK`),
@@ -11854,6 +11866,7 @@ struct SsMaps {
  * Flags of menu events.
  */
 #define SS_MENU_FLAG_PLUGIN 1u
+#define SS_MENU_FLAG_CLIENT 2u
 
 /**
  * Recipe books, Vanilla's `RecipeBookType` ids.

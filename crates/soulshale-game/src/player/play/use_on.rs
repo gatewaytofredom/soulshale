@@ -83,6 +83,11 @@ impl Digging {
                         .and_then(|i| u32::try_from(i).ok())
                         .unwrap_or(0),
                     ctx.level.block(pos),
+                    Some(soulshale_base::Vec3::new(
+                        f64::from(p.cursor_x),
+                        f64::from(p.cursor_y),
+                        f64::from(p.cursor_z),
+                    )),
                 )),
             ) {
                 // A plugin cancelled the use: the block updates below correct the client.

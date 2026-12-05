@@ -156,7 +156,7 @@ impl Digging {
                         soulshale_abi::interact::LEFT_CLICK_BLOCK,
                         hand_index(Hand::MainHand),
                         held(ctx, Hand::MainHand),
-                        Some((pos, u32::from(direction % 6), ctx.level.block(pos))),
+                        Some((pos, u32::from(direction % 6), ctx.level.block(pos), None)),
                     )
                 {
                     block_update(sink, ctx.level, pos);

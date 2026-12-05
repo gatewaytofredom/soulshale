@@ -172,9 +172,9 @@ pub struct Burn {
     pub destroyed: bool,
     /// The blocks with an `entityInside` of their own the item is in, in Vanilla's order.
     pub inside: [Option<BlockPos>; 4],
-    /// `checkFallDamage`: the item landed after a fall, at this position on this block
-    /// (`fallOn` and the `HIT_GROUND` game event).
-    pub landed: Option<(Vec3, BlockPos)>,
+    /// `checkFallDamage`: the item landed after a fall of this distance, at this position on
+    /// this block (`fallOn` and the `HIT_GROUND` game event).
+    pub landed: Option<(Vec3, BlockPos, f64)>,
     /// `applyEffectsFromBlocks` on the ground: the block with a `stepOn` of its own below it.
     pub step_on: Option<BlockPos>,
     /// The tops of the bubble columns the item is above (`onAboveBubbleColumn`): their
@@ -533,7 +533,10 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: Burn) {
             pitch,
         );
     }
-    if let Some((at, on)) = burn.landed {
+    // Paper's `EntityLandEvent`: cancelled, the landing does nothing.
+    if let Some((at, on, distance)) = burn.landed
+        && crate::gameplay_actions::entity_land(&level.entities, id, on, distance).is_some()
+    {
         let on_state = level.block(on);
         // `Block.fallOn`: only farmland draws for an item (`nextFloat() < fallDistance - 0.5`
         // comes before its `LivingEntity` check).
@@ -1063,7 +1066,8 @@ pub fn tick(
             }
             if out.on_ground {
                 if data.fall_distance > 0.0 {
-                    burn.landed = Some((out.pos, on_pos(block, out.pos, data.supporting, 0.2)));
+                    let on = on_pos(block, out.pos, data.supporting, 0.2);
+                    burn.landed = Some((out.pos, on, data.fall_distance));
                 }
                 data.fall_distance = 0.0;
             }

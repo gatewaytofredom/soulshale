@@ -213,6 +213,11 @@ decl! {
             pub face: u32,
             /// The block's state ([`block_state::NONE`] without a block).
             pub state: BlockState,
+            /// Since 2.11. `USE_ON_BLOCK`: where on the block the cursor is, relative to its
+            /// corner (Bukkit's `getClickedPosition`).
+            pub cursor: Vec3,
+            /// Since 2.11. Whether `cursor` is set (only `USE_ON_BLOCK`).
+            pub has_cursor: Bool,
         }
         /// `PLAYER_INTERACT_ENTITY` and `PLAYER_ATTACK_ENTITY`.
         pub struct InteractEntityEvent {
