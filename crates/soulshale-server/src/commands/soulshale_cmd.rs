@@ -158,6 +158,13 @@ pub(crate) fn run(
         | SoulshaleOp::PluginsEnable
         | SoulshaleOp::PluginsDisable
         | SoulshaleOp::PluginsLoad => super::plugin_manager::run(op, parsed, source, global),
+        SoulshaleOp::Inspect
+        | SoulshaleOp::BlockLogLookup
+        | SoulshaleOp::BlockLogPage
+        | SoulshaleOp::BlockLogConfirm
+        | SoulshaleOp::BlockLogCancel
+        | SoulshaleOp::Rollback
+        | SoulshaleOp::Restore => super::blocklog_cmd::run(op, parsed, source, env),
         SoulshaleOp::Tunnel
         | SoulshaleOp::TunnelOn
         | SoulshaleOp::TunnelOff

@@ -380,6 +380,13 @@ fn backup_name() -> Builder<CommandId> {
         .executes(CommandId::Soulshale(SoulshaleOp::BackupNow))
 }
 
+/// A `<backup>` of `/soulshale backup restore|export`: `latest`, a time stamp or a name.
+fn backup_arg(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("backup", ArgumentType::String(StringKind::SingleWord))
+        .suggests(suggest::SOULSHALE_BACKUPS)
+        .executes(CommandId::Soulshale(op))
+}
+
 fn one_player() -> ArgumentType {
     ArgumentType::Entity {
         single: true,
@@ -450,10 +457,32 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
             .then(
                 status("list", SoulshaleOp::BackupList)
                     .then(page().executes(run(SoulshaleOp::BackupList))),
-            ),
+            )
+            .then(
+                status("restore", SoulshaleOp::BackupRestore)
+                    .then(status("cancel", SoulshaleOp::BackupRestoreCancel))
+                    .then(
+                        backup_arg(SoulshaleOp::BackupRestore)
+                            .then(status("confirm", SoulshaleOp::BackupRestoreConfirm)),
+                    ),
+            )
+            .then(literal("export").then(backup_arg(SoulshaleOp::BackupExport))),
     ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
     .then(guarded(SoulshaleOp::Config, config_node()))
+    .then(guarded(
+        SoulshaleOp::Inspect,
+        status("inspect", SoulshaleOp::Inspect),
+    ))
+    .then(guarded(SoulshaleOp::BlockLogLookup, blocklog_node()))
+    .then(guarded(
+        SoulshaleOp::Rollback,
+        literal("rollback").then(filters(SoulshaleOp::Rollback)),
+    ))
+    .then(guarded(
+        SoulshaleOp::Restore,
+        literal("restore").then(filters(SoulshaleOp::Restore)),
+    ))
     .then(guarded(
         SoulshaleOp::Dump,
         status("dump", SoulshaleOp::Dump),
@@ -471,6 +500,28 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
                 ),
             ),
     ))
+}
+
+/// The `<filters>` of the block log (`user:`, `time:`, `radius:`, ...): greedy, parsed by
+/// the command.
+fn filters(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("filters", ArgumentType::String(StringKind::GreedyPhrase))
+        .suggests(suggest::SOULSHALE_BLOCKLOG_FILTER)
+        .executes(CommandId::Soulshale(op))
+}
+
+/// `soulshale blocklog (lookup [<filters>] | page <page> | confirm | cancel)` (#668).
+fn blocklog_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    literal("blocklog")
+        .then(
+            literal("lookup")
+                .executes(run(SoulshaleOp::BlockLogLookup))
+                .then(filters(SoulshaleOp::BlockLogLookup)),
+        )
+        .then(literal("page").then(page().executes(run(SoulshaleOp::BlockLogPage))))
+        .then(literal("confirm").executes(run(SoulshaleOp::BlockLogConfirm)))
+        .then(literal("cancel").executes(run(SoulshaleOp::BlockLogCancel)))
 }
 
 /// `soulshale config [list [<section>] [<page>] | get <key> | set <key> <value> | reset <key> |
@@ -517,40 +568,80 @@ fn config_node() -> Builder<CommandId> {
         )
 }
 
-/// `soulshale pregen (<world> (<radius>|border) [<center>] | status | pause [<world>] |
-/// resume [<world>] | cancel [<world>])`.
+/// `soulshale pregen [status | start [<world>] [center <x> <z> | spawn] [radius <radius>
+/// [blocks|chunks]] [shape square|circle] | start [<world>] worldborder | confirm |
+/// pause [<world>] | continue [<world>] | cancel [<world>]]` (`resume` as an alias of
+/// `continue`). The options of `start` come in this order, each one optional.
 fn pregen_node() -> Builder<CommandId> {
     let run = CommandId::Soulshale;
     let world = || argument("world", ArgumentType::Dimension);
-    let center = |op: SoulshaleOp| argument("center", ArgumentType::ColumnPos).executes(run(op));
     let control = |name: &str, op: SoulshaleOp| {
         literal(name)
             .executes(run(op))
             .then(world().executes(run(op)))
     };
-    let start = SoulshaleOp::PregenStart;
     literal("pregen")
         .executes(run(SoulshaleOp::PregenStatus))
         .then(literal("status").executes(run(SoulshaleOp::PregenStatus)))
+        .then(literal("confirm").executes(run(SoulshaleOp::PregenConfirm)))
         .then(control("pause", SoulshaleOp::PregenPause))
+        .then(control("continue", SoulshaleOp::PregenResume))
         .then(control("resume", SoulshaleOp::PregenResume))
         .then(control("cancel", SoulshaleOp::PregenCancel))
-        .then(
-            world()
-                .then(
-                    argument(
-                        "radius",
-                        ArgumentType::Integer {
-                            min: Some(1),
-                            max: Some(30_000_000),
-                        },
-                    )
-                    .suggests(suggest::SOULSHALE_RADIUS)
-                    .executes(run(start))
-                    .then(center(start)),
-                )
-                .then(literal("border").executes(run(start)).then(center(start))),
-        )
+        .then(pregen_options(literal("start"), 0))
+}
+
+/// The options of `soulshale pregen start` from option `from` on (0 the world, 1 the center,
+/// 2 the radius, 3 the shape) below `node`, which runs the command.
+fn pregen_options(node: Builder<CommandId>, from: u8) -> Builder<CommandId> {
+    let start = CommandId::Soulshale(SoulshaleOp::PregenStart);
+    let mut node = node.executes(start);
+    if from == 0 {
+        node = node
+            .then(pregen_options(
+                argument("world", ArgumentType::Dimension),
+                1,
+            ))
+            .then(literal("worldborder").executes(start));
+    }
+    if from <= 1 {
+        node = node
+            .then(literal("center").then(pregen_options(
+                argument("center", ArgumentType::ColumnPos),
+                2,
+            )))
+            .then(pregen_options(literal("spawn"), 2));
+        if from == 1 {
+            node = node.then(literal("worldborder").executes(start));
+        }
+    }
+    if from <= 2 {
+        let radius = || {
+            argument(
+                "radius",
+                ArgumentType::Integer {
+                    min: Some(1),
+                    max: Some(30_000_000),
+                },
+            )
+            .suggests(suggest::SOULSHALE_RADIUS)
+        };
+        node = node.then(
+            literal("radius").then(
+                pregen_options(radius(), 3)
+                    .then(pregen_options(literal("blocks"), 3))
+                    .then(pregen_options(literal("chunks"), 3)),
+            ),
+        );
+    }
+    if from <= 3 {
+        node = node.then(
+            literal("shape")
+                .then(literal("square").executes(start))
+                .then(literal("circle").executes(start)),
+        );
+    }
+    node
 }
 
 /// `soulshale plugins [list | reload [<plugin>] | enable <plugin> | disable <plugin> |

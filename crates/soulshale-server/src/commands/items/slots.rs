@@ -112,6 +112,18 @@ pub(crate) fn slot_set(
     slot: EntitySlot,
     stack: ItemStack,
 ) -> bool {
+    slot_put(entities, id, slot, stack, true)
+}
+
+/// Puts a stack into a slot; `armour_only`: armour slots below the head take only their own
+/// armour (`/item`), else any stack (plugins, as `setItemSlot` takes any).
+pub(crate) fn slot_put(
+    entities: &mut Entities,
+    id: EntityId,
+    slot: EntitySlot,
+    stack: ItemStack,
+    armour_only: bool,
+) -> bool {
     if let EntitySlot::ItemEntity = slot {
         return entities.item_mut(id).is_some_and(|i| {
             i.stack = stack;
@@ -137,7 +149,7 @@ pub(crate) fn slot_set(
             EquipmentSlot::Head | EquipmentSlot::MainHand | EquipmentSlot::OffHand
         );
         let fits = || item::equippable_slot(&stack) == Some(e);
-        if !any && !stack.is_empty() && !fits() {
+        if armour_only && !any && !stack.is_empty() && !fits() {
             return false;
         }
         return entities.mob_mut(id).is_some_and(|m| {
@@ -147,7 +159,7 @@ pub(crate) fn slot_set(
     }
     entities
         .player_mut(id)
-        .is_some_and(|p| player_slot_set(&mut p.inventory, slot, stack))
+        .is_some_and(|p| player_slot_set(&mut p.inventory, slot, stack, armour_only))
 }
 
 /// The stack in a slot of a player's inventory ([`player_slot`]).
@@ -165,12 +177,13 @@ pub(crate) fn player_slot_get(inventory: &PlayerInventory, slot: EntitySlot) -> 
     stack.cloned().unwrap_or_default()
 }
 
-/// `SlotAccess.set` of a player's inventory slot: armour slots below the head take only their
-/// own armour.
+/// `SlotAccess.set` of a player's inventory slot; `armour_only`: armour slots below the head
+/// take only their own armour ([`slot_put`]).
 pub(crate) fn player_slot_set(
     inventory: &mut PlayerInventory,
     slot: EntitySlot,
     stack: ItemStack,
+    armour_only: bool,
 ) -> bool {
     let target = match slot {
         EntitySlot::Inventory(i @ 36..=38) => {
@@ -179,7 +192,7 @@ pub(crate) fn player_slot_set(
                 37 => EquipmentSlot::Legs,
                 _ => EquipmentSlot::Chest,
             };
-            if !stack.is_empty() && item::equipment_slot(&stack) != wanted {
+            if armour_only && !stack.is_empty() && item::equipment_slot(&stack) != wanted {
                 return false;
             }
             inventory.get_mut(i)

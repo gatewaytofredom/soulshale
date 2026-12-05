@@ -7,6 +7,22 @@ version shows its section.
 
 ### Server and plugins
 
+- A vanished player (`/soulshale vanish`) gives itself away nowhere in the world any more, in
+  every game mode: mobs ignore it, it triggers no pressure plates, tripwires, sculk or turtle
+  eggs, does not count for sleeping, pushes and picks up nothing, projectiles pass through it,
+  it opens containers silently, and its sounds, death and advancement messages reach only
+  players who see vanished players. `@a`, `@p` and the other selectors of players who do not
+  see it skip it.
+- Backups store only what changed: every backup is still a complete snapshot, but files that did
+  not change since an earlier backup, such as most region files, are stored once
+  (`backup.format = "incremental"`, the new default; `"zip"` keeps one archive per backup).
+  Rotation (`backup.keep`) deletes only data no remaining backup needs.
+- `/soulshale backup restore <backup>` restores a backup at the next start after a
+  confirmation, keeping the current worlds as a backup first; `soulshale backup restore` does
+  it from the command line, in place or into a new folder. `/soulshale backup export` and
+  `soulshale backup export` write a backup as one zip archive.
+- Backups can be copied to S3-compatible storage (AWS S3, MinIO, Backblaze B2, Cloudflare R2) in
+  the background after each backup (`backup.remote`).
 - Built-in lag finder: `/soulshale lag` (also `/soul lag`) measures for a few seconds which
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
@@ -16,6 +32,30 @@ version shows its section.
   it). The address stays the same, `/soulshale tunnel name <name>` picks an own one, and
   `tunnel.relay` points the server at an own relay. Players keep their real addresses for bans
   and the whitelist; off, nothing runs.
+- A built-in block log to undo griefing, like CoreProtect but without a plugin or database:
+  `/soulshale inspect` shows who changed a block and when, `/soulshale blocklog lookup` searches
+  by player, time, radius, action and block, and `/soulshale rollback` and `restore` undo and
+  redo changes after a preview, without stalling the server. It records blocks players break,
+  place and change, container items, sign texts, explosions, fire, flowing water and lava,
+  pistons and mobs, and keeps entries 30 days. On in every profile but `vanilla` and
+  `technical` (`blocklog.enabled`).
+- Updates and restarts without kicking anyone: on Linux, `/soulshale restart` (`/soul restart`)
+  keeps the players connected (`restart.keep-players`, on by default). The server saves, starts
+  its program again in the same process (a new binary at the same path, or one placed next to
+  it as `<name>.new`) and hands it the connections; the players only see the world reload for a
+  moment. Plugins are disabled and loaded again as in a normal restart. Elsewhere the server
+  exits with `restart.exit-code` as before.
+- Weak hardware no longer caps view distance, chunk work or mobs while the server has time to
+  spare: it only lowers the packet compression level and turns on the overload regulator, which
+  sheds load while ticks are slow and gives it back afterwards. The fixed caps are now a setting
+  for small machines: `performance.hardware.fixed-savings = true` (off by default).
+
+### Downloads
+
+- The Linux and macOS archives are now `.tar.xz` instead of `.tar.gz` and much smaller (Linux
+  x86_64 about 24 MB instead of 62 MB, Linux ARM64 14 instead of 38, macOS 11–13 instead of
+  19–20); unpack them with `tar -xf`. The Windows zip is packed a little tighter. The programs
+  inside are the same and just as fast.
 
 ## 0.1.0-beta.11
 
@@ -29,6 +69,13 @@ version shows its section.
 - A vanished player can no longer be found by players who do not see it: it is missing from
   `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
   the locator bar.
+- `/soulshale pregen start` pregenerates the chunks of a square or circle around a position,
+  the spawn or the whole world border, with the radius in blocks or chunks. It shows the chunks
+  and the disk space they will take before `/soulshale pregen confirm` starts it, skips chunks
+  that exist without loading them, and reports chunks per second, time left and disk space used
+  to its starter and the console; `status` has buttons to pause, continue and cancel. Memory
+  stays flat and players do not lag. `pregen.idle` (off by default) pregenerates around the
+  spawn while nobody is online.
 - `/soulshale config` views and changes every setting of `soulshale.toml` in game and in the
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
@@ -54,12 +101,13 @@ version shows its section.
 - The Linux x86-64 builds (release archives and Docker image) use the jemalloc allocator instead
   of mimalloc: about 15-35 MiB less memory with players online at the same or better tick and
   chunk generation speed. Its options can be changed with `_RJEM_MALLOC_CONF`.
-- Sleep mode for empty servers (Linux and other Unix systems, off by default):
-  `performance.sleep.after` lets a paused empty server save everything and shrink to a small
-  listener of a few MiB in the same process. It still answers the server list, and the first
-  player who joins (or a console command) wakes it in about a second; the login simply waits.
-  RCON, Query, the Bedrock frontend and plugins keep the server awake
-  (`performance.sleep.with-plugins` lets it sleep with plugins).
+- Sleep mode for empty servers (Linux and other Unix systems, on by default): after 30 minutes
+  without players (`performance.sleep.after`, `"disabled"` turns it off) a paused empty server
+  saves everything and shrinks to a small listener of a few MiB in the same process. It still
+  answers the server list, and the first player who joins (or a console command) wakes it in
+  about a second; the login simply waits. RCON, Query, the Bedrock frontend and plugins keep the
+  server awake (`performance.sleep.with-plugins` lets it sleep with plugins). The startup log
+  says whether and when the server sleeps, or why not.
 
 ### Gameplay
 

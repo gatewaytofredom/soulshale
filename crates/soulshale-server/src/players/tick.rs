@@ -16,6 +16,7 @@ use soulshale_game::entities::PERSISTENT_DATA;
 use soulshale_game::hooks::GameHooks;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
+use soulshale_game::level::block_log::Cause;
 use soulshale_game::player::join;
 use soulshale_game::player::play::{PlayContext, throw_item};
 use soulshale_game::stats::{Stat, StatType, custom};
@@ -47,7 +48,7 @@ impl WorldPlayers {
         let mut players = std::mem::take(&mut level.entities.players);
         let spectators: FxHashSet<EntityId> = players
             .iter()
-            .filter(|(_, p)| p.game_mode == GameMode::Spectator)
+            .filter(|(_, p)| p.unseen())
             .map(|(id, _)| id)
             .collect();
         let mut taken: Vec<(EntityId, EntityId, i32)> = Vec::new();
@@ -65,7 +66,7 @@ impl WorldPlayers {
             let Some(entity) = level.entities.store.get(id) else {
                 continue;
             };
-            let actor = actor_of(
+            let mut actor = actor_of(
                 &entity,
                 player.game_mode,
                 &player.survival,
@@ -73,11 +74,13 @@ impl WorldPlayers {
                 global,
                 &level.chunks,
             );
+            actor.vanished = player.vanished();
             let aabb = entity.aabb();
             let network_id = entity.network_id().0;
             let uuid = entity.uuid();
             let op = actor.permission_level > 0;
             let protected = |pos: BlockPos| protection.protects(pos, op);
+            let logged = level.log_cause_begin(|_| Cause::Player(uuid));
             {
                 let mut level = WorldLevel {
                     level: &mut *level,
@@ -112,6 +115,7 @@ impl WorldPlayers {
                     dig.destroy_block(&mut play, pos, sink.as_ref());
                 }
             }
+            level.log_cause_end(logged);
             // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
             // the player's server-side travel took it (as its push and the cubes' touch,
             // `player_ai_step_end`).
@@ -138,7 +142,8 @@ impl WorldPlayers {
                 }
                 None => own.inflate(1.0, 0.5, 1.0),
             };
-            if player.game_mode != GameMode::Spectator && player.survival.health > 0.0 {
+            // A vanished player picks nothing up (items, arrows, orbs), as vanish plugins do.
+            if !player.unseen() && player.survival.health > 0.0 {
                 let store = &level.entities.store;
                 let mut near = Vec::new();
                 store.for_each_non_player_in(&reach, |e| {
@@ -212,7 +217,7 @@ impl WorldPlayers {
                 }
             }
             // The rest of `touch`: one random experience orb of those the box touches.
-            if player.game_mode != GameMode::Spectator && player.survival.health > 0.0 {
+            if !player.unseen() && player.survival.health > 0.0 {
                 touch_orb(
                     level,
                     id,
@@ -266,6 +271,7 @@ impl WorldPlayers {
                         spectator: player.game_mode == GameMode::Spectator,
                         infinite: player.game_mode == GameMode::Creative,
                         disconnected: false,
+                        vanished: player.vanished(),
                     };
                     let mut drops = Vec::new();
                     menus::close(

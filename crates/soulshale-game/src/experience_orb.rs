@@ -20,7 +20,6 @@ use crate::entities::Entities;
 use crate::inventory::PlayerInventory;
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::level::Level;
-use soulshale_config::GameMode;
 
 /// `LIFETIME`: ticks until an orb despawns.
 pub const LIFETIME: i32 = 6000;
@@ -905,7 +904,7 @@ fn follow_nearby_player(
     let keep = following.and_then(|p| {
         let player = entities.player(p)?;
         let at = entities.store.get(p)?.pos();
-        (player.game_mode != GameMode::Spectator && distance_sqr(at, pos) <= 64.0).then_some(at)
+        (!player.unseen() && distance_sqr(at, pos) <= 64.0).then_some(at)
     });
     if keep.is_none() {
         following = nearest_player(entities, pos);
@@ -942,7 +941,7 @@ fn nearest_player(entities: &Entities, pos: Vec3) -> Option<EntityId> {
         let Some(player) = entities.player(id) else {
             return;
         };
-        if player.game_mode == GameMode::Spectator {
+        if player.unseen() {
             return;
         }
         let Some(at) = entities.store.get(id).map(|e| e.pos()) else {

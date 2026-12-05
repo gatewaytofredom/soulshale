@@ -327,6 +327,22 @@ impl ConnectionLimiter {
     }
 }
 
+impl ConnectionLimiter {
+    /// A slot for a player that a previous server process handed over: it counts against the
+    /// total but no pending or per-address limit (it joined long ago).
+    pub(crate) fn admit_joined(self: &Arc<Self>) -> ConnectionGuard {
+        if let Ok(mut g) = self.state.lock() {
+            g.total = g.total.saturating_add(1);
+        }
+        ConnectionGuard {
+            slot: Arc::new(Slot {
+                limiter: Arc::clone(self),
+            }),
+            pending: None,
+        }
+    }
+}
+
 fn is_mapped_loopback(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback()),

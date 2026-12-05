@@ -172,12 +172,17 @@ enum Reach {
         pos: Vec3,
         chunk: ChunkPos,
         own_row: Option<u32>,
+        /// `entity` is a vanished player: only receivers that see vanished players.
+        hidden: bool,
     },
     /// The players within `range` of `pos` but `except`.
     Nearby {
         pos: Vec3,
         range: f64,
         except: Option<EntityId>,
+        /// `except` is a vanished player (what it causes): only receivers that see vanished
+        /// players.
+        hidden: bool,
     },
     /// The player in `row`.
     Row(u32),
@@ -190,6 +195,8 @@ struct Receiver {
     view: soulshale_world::tracking::Viewer,
     /// Its position; `None` if it has no entity.
     pos: Option<Vec3>,
+    /// It sees vanished players.
+    sees: bool,
 }
 
 /// The packets of one delivery, queued per receiver as one batch: each packet is framed

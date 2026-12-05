@@ -552,6 +552,10 @@ pub fn is_shulker_box(stack: &ItemStack) -> bool {
 
 /// What opening and closing need to know about the player.
 #[derive(Clone, Copy, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the opening player, each read on its own"
+)]
 pub struct Opener {
     /// The player is a spectator (not counted as a viewer, cannot click).
     pub spectator: bool,
@@ -559,6 +563,9 @@ pub struct Opener {
     pub infinite: bool,
     /// The player left: what the menu holds drops instead of going back into the inventory.
     pub disconnected: bool,
+    /// The player is vanished: like a spectator, it is not counted as a viewer (the container
+    /// opens silently), but it can click.
+    pub vanished: bool,
 }
 
 /// `ServerPlayer.openMenu`: closes the open menu, opens the requested one and sends it.
@@ -750,7 +757,7 @@ fn open_with(
     };
     // The menu's constructor counts the viewer (`container.startOpen`).
     for pos in menu.viewed().into_iter().flatten() {
-        blocks::start_open(level, pos, who.spectator, menu.opener);
+        blocks::start_open(level, pos, who.spectator || who.vanished, menu.opener);
     }
     if let Storage::Mount(mount) = request.storage {
         // `openHorseInventory` / `openNautilusInventory`.
@@ -820,6 +827,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
+            vanished: p.vanished(),
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
         let mut out = Vec::new();
@@ -859,6 +867,7 @@ fn with_player<R>(
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
+            vanished: p.vanished(),
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
         f(&mut p.inventory, level, who, pos, &mut drops, sink.as_ref())
@@ -909,6 +918,11 @@ pub fn close(
     let Some(mut menu) = inv.container.take() else {
         return;
     };
+    if let Some(opener) = menu.opener
+        && level.block_log_on()
+    {
+        level.log_container_close(opener);
+    }
     if let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_CLOSE) {
         let mut ev = menu_event(&menu, soulshale_abi::event::INVENTORY_CLOSE);
         ev.pos = menu.pos;
@@ -924,7 +938,7 @@ pub fn close(
     give_back(inv, carried, who, drops);
     // `ChestMenu.removed` etc.: one viewer less.
     for pos in menu.viewed().into_iter().flatten() {
-        blocks::stop_open(level, pos, who.spectator, menu.opener);
+        blocks::stop_open(level, pos, who.spectator || who.vanished, menu.opener);
     }
     // `CraftingMenu.removed`: the grid goes back; workstations give their inputs back.
     if menu.kind == MenuKind::Crafting {
@@ -1015,6 +1029,7 @@ pub fn close_on_leave(
         spectator,
         infinite: false,
         disconnected: true,
+        vanished: false,
     };
     close(inv, level, who, drops, None);
     let carried = std::mem::take(&mut inv.menu.carried);

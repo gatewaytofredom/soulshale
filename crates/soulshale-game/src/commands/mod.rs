@@ -113,8 +113,12 @@ pub mod suggest {
     pub const SOULSHALE_SECONDS: &str = "soulshale.seconds";
     /// Common radii in blocks (`/soulshale pregen <world> <radius>`).
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
+    /// The backups of the server (`/soulshale backup restore|export`).
+    pub const SOULSHALE_BACKUPS: &str = "soulshale.backups";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
+    /// The filters of the block log (`/soulshale blocklog lookup`, `rollback`, `restore`).
+    pub const SOULSHALE_BLOCKLOG_FILTER: &str = "soulshale.blocklog.filter";
     /// Keys of `soulshale.toml` (`/soulshale config get|reset`).
     pub const SOULSHALE_CONFIG_KEY: &str = "soulshale.config.key";
     /// A key of `soulshale.toml` and its value (`/soulshale config set`).
@@ -626,6 +630,14 @@ pub enum SoulshaleOp {
     BackupNow,
     /// `soulshale backup list`.
     BackupList,
+    /// `soulshale backup restore [<backup>]`: what a restore would do, or the scheduled one.
+    BackupRestore,
+    /// `soulshale backup restore <backup> confirm`: restores at the next start.
+    BackupRestoreConfirm,
+    /// `soulshale backup restore cancel`.
+    BackupRestoreCancel,
+    /// `soulshale backup export <backup>`: an incremental backup as one zip archive.
+    BackupExport,
     /// `soulshale save [status]`: what the worlds still have to write.
     SaveStatus,
     /// `soulshale players [<page>]`.
@@ -634,13 +646,17 @@ pub enum SoulshaleOp {
     Ping,
     /// `soulshale worlds`.
     Worlds,
-    /// `soulshale pregen <world> (<radius>|border) [<center>]`.
+    /// `soulshale pregen start [<world>] [center <x> <z> | spawn] [radius <radius>
+    /// [blocks|chunks]] [shape square|circle]`, `... start [<world>] worldborder`: shows what
+    /// it would cost and asks for `confirm`.
     PregenStart,
+    /// `soulshale pregen confirm`: starts what `start` showed.
+    PregenConfirm,
     /// `soulshale pregen status`.
     PregenStatus,
     /// `soulshale pregen pause [<world>]`.
     PregenPause,
-    /// `soulshale pregen resume [<world>]`.
+    /// `soulshale pregen continue [<world>]` (also `resume`).
     PregenResume,
     /// `soulshale pregen cancel [<world>]`.
     PregenCancel,
@@ -648,6 +664,20 @@ pub enum SoulshaleOp {
     Dump,
     /// `soulshale vanish [<player>]`.
     Vanish,
+    /// `soulshale inspect`: the block log's inspector mode (#668).
+    Inspect,
+    /// `soulshale blocklog lookup [<filters>]`.
+    BlockLogLookup,
+    /// `soulshale blocklog page <page>`: another page of the last lookup.
+    BlockLogPage,
+    /// `soulshale blocklog confirm`: applies the planned rollback or restore.
+    BlockLogConfirm,
+    /// `soulshale blocklog cancel`.
+    BlockLogCancel,
+    /// `soulshale rollback <filters>`.
+    Rollback,
+    /// `soulshale restore <filters>`.
+    Restore,
     /// `soulshale tunnel [status]`: the tunnel to the relay (#673).
     Tunnel,
     /// `soulshale tunnel on`.
@@ -674,7 +704,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 27] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 31] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -830,6 +860,30 @@ impl SoulshaleOp {
             "dump",
             "soulshale.command.dump",
             level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Inspect,
+            "inspect",
+            "soulshale.command.inspect",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::BlockLogLookup,
+            "blocklog",
+            "soulshale.command.blocklog",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Rollback,
+            "rollback",
+            "soulshale.command.rollback",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Restore,
+            "restore",
+            "soulshale.command.restore",
+            level::ADMINS,
         ),
         (
             SoulshaleOp::Tunnel,

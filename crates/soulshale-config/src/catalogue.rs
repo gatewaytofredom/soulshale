@@ -5,10 +5,14 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass, PluginRuntime,
-    RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
+    AntiXrayMode, AutoOr, BackupFormat, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass,
+    PluginRuntime, RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
+
+mod defaults;
+
+use defaults::{anti_xray_hidden_blocks, anti_xray_replacement_blocks};
 
 rules! {
     /// Rules and settings of server scope.
@@ -62,21 +66,11 @@ rules! {
             /// hardware the free physical memory (`performance.hardware`).
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
         }
-        /// Weak hardware: at startup the server measures the speed of one core (a short
-        /// calibration of about 10 to 40 ms, cached in `cache/hardware.toml` and measured again
-        /// when the CPU, the cores or the limits change) and combines it with the cores, the
-        /// CPU quota, the steal time and the memory. On weak hardware (a Raspberry Pi, a small
-        /// VPS, one core, less than 1.5 GiB) it lowers the defaults the operator did not set
-        /// in `soulshale.toml` or an environment variable: view distance at most 8, simulation
-        /// distance at most 6, `performance.chunks.max-jobs` 16 and `packet-recompression` 0,
-        /// `network.compression-level` 2, the activation ranges to three quarters,
-        /// `performance.mobs.path-nodes-per-tick` at most 20000, `storage.autosave.tick-budget`
-        /// 250, `pregen.max-chunks-in-flight` 16, and it turns the overload regulator on
-        /// (`performance.overload` `tick-millis` 45, `memory-percent` 85, `min-view-distance`
-        /// 4). Without a memory limit (`performance.budget.memory`, cgroup) weak hardware takes
-        /// the free physical memory at startup, less an eighth of the machine, as the limit.
-        /// The startup log names the class and every change. Normal and strong hardware keep
-        /// the profile.
+        /// Weak hardware: a startup calibration of one core (cached in `cache/hardware.toml`),
+        /// the cores, CPU quota, steal time and memory give the class. On weak hardware unset
+        /// defaults change without capping anything: `network.compression-level` 2 and the
+        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4);
+        /// without a memory limit the free physical memory less an eighth is the limit.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.
@@ -86,6 +80,14 @@ rules! {
             /// skip the measurement.
             class: HardwareClass = "class", Setting, restart = true,
                 vanilla = HardwareClass::Auto;
+            /// Fixed savings for small machines (a Raspberry Pi, a small hosting plan), whatever
+            /// the load and the hardware class: caps the defaults the operator did not set to
+            /// view distance 8, simulation distance 6, `performance.chunks.max-jobs` 16,
+            /// `packet-recompression` 0, `performance.mobs.path-nodes-per-tick` 20000,
+            /// `storage.autosave.tick-budget` 250, `pregen.max-chunks-in-flight` 16 and the
+            /// activation ranges to three quarters. Lower tick times and memory, but chunks and
+            /// mobs no longer use spare capacity. `false` changes nothing.
+            fixed_savings: bool = "fixed-savings", Performance, restart = true, vanilla = false;
         }
         /// Memory of an empty server.
         memory: MemoryRules = "performance.memory" {
@@ -107,14 +109,14 @@ rules! {
         /// typed into the console; the joining player's login waits during the start. While
         /// asleep RCON and Query are closed and plugins' tasks do not run.
         sleep: SleepRules = "performance.sleep" {
-            /// Seconds without players after which the server sleeps; disabled never. Only a
-            /// server that is paused (`pause-when-empty-seconds` of `server.properties`
-            /// above 0) sleeps, at the earliest when it pauses, so no game time is lost: a
-            /// paused server runs no ticks either. It stays awake while RCON, Query or the
-            /// Bedrock frontend are on, and while plugins are loaded unless `with-plugins`
-            /// is set.
+            /// Seconds without players after which the server sleeps (default 30 minutes);
+            /// disabled never. Only a server that is paused (`pause-when-empty-seconds` of
+            /// `server.properties` above 0) sleeps, at the earliest when it pauses, so no game
+            /// time is lost: a paused server runs no ticks either. It stays awake while RCON,
+            /// Query or the Bedrock frontend are on, and while plugins are loaded unless
+            /// `with-plugins` is set. The startup log says whether and when it sleeps.
             after: DisabledOr<u32> = "after", Setting, range = [1, 86_400], restart = true,
-                vanilla = DisabledOr::Disabled;
+                vanilla = DisabledOr::Value(1800);
             /// Sleeps with plugins loaded too: for them a sleep is a stop and the wake a
             /// start (they are disabled and enabled again, as in a restart). Plugins that must
             /// run while nobody is online (web maps, chat bridges, timed tasks) stop meanwhile.
@@ -191,21 +193,52 @@ rules! {
             min_chunks_per_tick: u32 = "min-chunks-per-tick", Performance, range = [1, 1024],
                 vanilla = 16;
         }
-        /// Automatic backups: zip archives of the world, made in the background from a fresh
-        /// save while the server runs. Vanilla has none.
+        /// Automatic backups of the world, made in the background from a fresh save while the
+        /// server runs. Vanilla has none.
         backup: BackupRules = "backup" {
             /// Minutes between backups; disabled makes none. The first one is made one interval
             /// after the start.
             interval: DisabledOr<u32> = "interval", Setting, range = [1, 525_600],
                 vanilla = DisabledOr::Disabled;
-            /// Backups kept; older ones are deleted after a new one is complete. 0 keeps all.
+            /// Unnamed backups kept; older ones are deleted after a new one is complete, and
+            /// with them the stored files no remaining backup needs. Named backups are never
+            /// deleted. 0 keeps all.
             keep: u32 = "keep", Setting, range = [0, 10_000], vanilla = 10;
-            /// Folder of the archives, relative to the server folder.
+            /// Folder of the backups, relative to the server folder.
             directory: String = "directory", Setting, vanilla = "backups".to_owned();
-            /// Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without
-            /// compression. Region files are compressed already, so higher levels gain little.
+            /// `"incremental"`: every backup is a complete snapshot, but a file that did not
+            /// change since an earlier backup (most region files) is stored only once, and
+            /// only changed files are read; `/soulshale backup export` writes one as a zip.
+            /// `"zip"`: one self-contained zip archive per backup with every file.
+            format: BackupFormat = "format", Setting, vanilla = BackupFormat::Incremental;
+            /// Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental
+            /// backups, deflate for zip archives; 0 stores without compression. Region files are
+            /// compressed already, so higher levels gain little.
             compression_level: u8 = "compression-level", Performance, range = [0, 9],
                 vanilla = 1;
+        }
+        /// Copies of the backups on S3-compatible storage (AWS S3, `MinIO`, Backblaze B2,
+        /// Cloudflare R2), uploaded in the background after each backup. What the rotation
+        /// (`backup.keep`) deletes is deleted there too; enable versioning or object lock on the
+        /// bucket to keep deleted backups. Off while `endpoint` is empty.
+        backup_remote: BackupRemoteRules = "backup.remote" {
+            /// URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`,
+            /// `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000`
+            /// (`MinIO`). Empty: no upload.
+            endpoint: String = "endpoint", Setting, vanilla = String::new();
+            /// Bucket of the backups.
+            bucket: String = "bucket", Setting, vanilla = String::new();
+            /// Put in front of every file name in the bucket, e.g. `"survival/"`.
+            prefix: String = "prefix", Setting, vanilla = String::new();
+            /// Region the requests are signed for (`auto` for Cloudflare R2).
+            region: String = "region", Setting, vanilla = "us-east-1".to_owned();
+            /// Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses
+            /// `<bucket>.<endpoint host>`.
+            path_style: bool = "path-style", Setting, vanilla = true;
+            /// Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`.
+            access_key: String = "access-key", Setting, secret = true, vanilla = String::new();
+            /// Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`.
+            secret_key: String = "secret-key", Setting, secret = true, vanilla = String::new();
         }
         /// Maintenance mode (`/soulshale maintenance`): only players with
         /// `soulshale.command.maintenance.bypass` (operators of level 3 by default) may join.
@@ -222,24 +255,69 @@ rules! {
         /// Restarts (`/soulshale restart`): a countdown, then the server saves and exits with
         /// `exit-code`, which a process manager (Docker, systemd, a panel) restarts.
         restart: RestartRules = "restart" {
-            /// Exit code of a restart. A plain stop exits with 0, so a process manager that
-            /// restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts
-            /// after this code but not after `/stop`.
+            /// Exit code of a restart; `/stop` exits with 0, so a process manager that restarts
+            /// only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this.
             exit_code: u8 = "exit-code", Setting, range = [0, 255], vanilla = 75;
-            /// Times of day (`HH:MM`, the server's local time) of automatic restarts, each with
-            /// a countdown of `countdown` seconds before it. Empty: none.
+            /// Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`.
             schedule: Vec<String> = "schedule", Setting, vanilla = Vec::new();
-            /// Seconds of the countdown of `/soulshale restart` without seconds and of the
-            /// scheduled restarts.
+            /// Seconds of the countdown of `/soulshale restart` without seconds and `schedule`.
             countdown: u32 = "countdown", Setting, range = [0, 86_400], vanilla = 60;
+            /// Players stay connected (Linux): the server saves and replaces itself with its
+            /// program (`<name>.new` next to it first), which takes them over. Else: `exit-code`.
+            keep_players: bool = "keep-players", Setting, vanilla = true;
         }
         /// Chunk pregeneration (`/soulshale pregen`).
         pregen: PregenRules = "pregen" {
             /// Chunks one world generates at once for a pregeneration. More finish sooner but
             /// hold more memory; new chunks wait while a tick takes more than 80 % of its time,
-            /// so players never lag for it.
-            max_chunks_in_flight: u32 = "max-chunks-in-flight", Performance,
-                range = [1, 1024], vanilla = 64;
+            /// so players never lag for it. `auto`: 16 per CPU core, at least 64.
+            max_chunks_in_flight: AutoOr<u32> = "max-chunks-in-flight", Performance,
+                range = [1, 1024], vanilla = AutoOr::Auto;
+            /// Pregenerates the overworld around its spawn while no player is online, up to
+            /// `idle-radius`; it pauses as soon as someone joins. Off by default: every
+            /// generated chunk takes disk space.
+            idle: bool = "idle", Setting, vanilla = false;
+            /// Radius in blocks of the circle around the overworld spawn that `idle`
+            /// pregenerates.
+            idle_radius: u32 = "idle-radius", Setting, range = [16, 30_000_000], vanilla = 3000;
+        }
+        /// The block log (`/soulshale inspect`, `/soulshale blocklog lookup`, `/soulshale
+        /// rollback` and `restore`): who changed which block when, so that griefing can be
+        /// looked up and undone. Each world keeps its log in `<dimension folder>/blocklog/`,
+        /// compressed and only appended to, written in the background; the tick only notes the
+        /// changes. Off in the `vanilla` and `technical` profiles (no extra files), on in the
+        /// others: a change that was not logged cannot be rolled back later.
+        blocklog: BlockLogRules = "blocklog" {
+            /// Records block changes. Off: nothing is recorded and lookups find only what was
+            /// recorded before.
+            enabled: bool = "enabled", Setting, vanilla = false, paper = true, spigot = true;
+            /// Days entries are kept; older ones are deleted at the start and once a day.
+            /// 0 keeps them all.
+            keep_days: u32 = "keep-days", Setting, range = [0, 36_500], vanilla = 30;
+            /// MiB the log of one world may take on disk; the oldest entries go first.
+            /// 0: no limit.
+            max_size_mb: u32 = "max-size-mb", Setting, range = [0, 16_777_216], vanilla = 2048;
+            /// Records the blocks players break, place and change (doors, levers, buckets,
+            /// commands they run), with the blocks that fall off with them.
+            record_players: bool = "record-players", Setting, vanilla = true;
+            /// Records the items players put into and take out of containers.
+            record_containers: bool = "record-containers", Setting, vanilla = true;
+            /// Records sign texts players write.
+            record_signs: bool = "record-signs", Setting, vanilla = true;
+            /// Records the blocks explosions destroy (as `#tnt`, `#creeper`, ...).
+            record_explosions: bool = "record-explosions", Setting, vanilla = true;
+            /// Records fire spreading and burning blocks (as `#fire`).
+            record_fire: bool = "record-fire", Setting, vanilla = true;
+            /// Records water and lava flowing into air and away (as `#water`, `#lava`).
+            record_fluids: bool = "record-fluids", Setting, vanilla = true;
+            /// Records the blocks pistons move (as `#piston`).
+            record_pistons: bool = "record-pistons", Setting, vanilla = true;
+            /// Records the blocks mobs change (as `#enderman`, `#ravager`, ...).
+            record_entities: bool = "record-entities", Setting, vanilla = true;
+            /// Milliseconds per tick a rollback or restore may set blocks in a world; a large
+            /// one takes several ticks and the server keeps running meanwhile.
+            rollback_tick_millis: u32 = "rollback-tick-millis", Setting, range = [1, 1000],
+                vanilla = 20;
         }
         /// The watchdog that detects a hanging server. The hard limit is `max-tick-time` in
         /// `server.properties`.
@@ -1240,6 +1318,14 @@ rules! {
             fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
                 range = [1, 1000], vanilla = DisabledOr::Disabled,
                 paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
+            /// Skips the natural spawn attempts of a chunk when no player is within the
+            /// despawn distance of any position they can reach (players flying high above the
+            /// terrain): nearly all such attempts fail, but they cost a lot with many
+            /// spread-out players. Deviation: the skipped attempts draw no random numbers, so a
+            /// seeded world spawns other mobs than Vanilla; animals and ocelots, which Vanilla
+            /// rarely places that far from players, do not spawn there.
+            skip_out_of_reach: bool = "skip-out-of-reach", Performance, vanilla = false,
+                paper = true, performance = true;
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.
@@ -1390,54 +1476,6 @@ rules! {
             hide_item_meta: bool = "hide-item-meta", Limit, vanilla = false;
         }
     }
-}
-
-/// Default of `anticheat.anti-xray.hidden-blocks`: ores, raw ore blocks and blocks that mark
-/// dungeons, mineshafts and strongholds, in all three dimensions.
-fn anti_xray_hidden_blocks() -> Vec<String> {
-    [
-        "coal_ore",
-        "deepslate_coal_ore",
-        "copper_ore",
-        "deepslate_copper_ore",
-        "raw_copper_block",
-        "iron_ore",
-        "deepslate_iron_ore",
-        "raw_iron_block",
-        "gold_ore",
-        "deepslate_gold_ore",
-        "redstone_ore",
-        "deepslate_redstone_ore",
-        "lapis_ore",
-        "deepslate_lapis_ore",
-        "diamond_ore",
-        "deepslate_diamond_ore",
-        "emerald_ore",
-        "deepslate_emerald_ore",
-        "nether_gold_ore",
-        "nether_quartz_ore",
-        "ancient_debris",
-        "mossy_cobblestone",
-        "obsidian",
-        "clay",
-        "chest",
-        "ender_chest",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
-}
-
-/// Default of `anticheat.anti-xray.replacement-blocks`: the common blocks around hidden ones.
-fn anti_xray_replacement_blocks() -> Vec<String> {
-    [
-        "stone",
-        "deepslate",
-        "oak_planks",
-        "netherrack",
-        "end_stone",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
 }
 
 #[cfg(test)]
