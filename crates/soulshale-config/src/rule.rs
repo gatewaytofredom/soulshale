@@ -528,6 +528,36 @@ impl RuleValue for WorldFormat {
     }
 }
 
+/// How backups are stored (`backup.format`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum BackupFormat {
+    /// A manifest per backup; unchanged files are stored once for all backups.
+    #[default]
+    Incremental,
+    /// A zip archive per backup with every file.
+    Zip,
+}
+
+impl RuleValue for BackupFormat {
+    const SHAPE: ValueShape = ValueShape::one_of(&["incremental", "zip"]);
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        match value.as_str().map(str::trim) {
+            Some(s) if s.eq_ignore_ascii_case("incremental") => Ok(BackupFormat::Incremental),
+            Some(s) if s.eq_ignore_ascii_case("zip") => Ok(BackupFormat::Zip),
+            _ => Err(format!(
+                "expected \"incremental\" or \"zip\", found {value}"
+            )),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        let name = match self {
+            BackupFormat::Incremental => "incremental",
+            BackupFormat::Zip => "zip",
+        };
+        toml::Value::String(name.to_owned())
+    }
+}
+
 /// How the built-in generator computes new chunks (`generation.engine`). Room for a faster
 /// engine that is not bit-exact; only Vanilla's exact one exists so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]

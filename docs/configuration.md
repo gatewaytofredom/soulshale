@@ -138,7 +138,7 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `after` | setting | yes | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | Seconds without players after which the server sleeps; disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__SLEEP__AFTER`. |
+| `after` | setting | yes | `1800` | `1800` | `1800` | `1800` | `1800` | `1800` | Seconds without players after which the server sleeps (default 30 minutes); disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. The startup log says whether and when it sleeps. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__SLEEP__AFTER`. |
 | `with-plugins` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Sleeps with plugins loaded too: for them a sleep is a stop and the wake a start (they are disabled and enabled again, as in a restart). Plugins that must run while nobody is online (web maps, chat bridges, timed tasks) stop meanwhile. Environment: `SOULSHALE_PERFORMANCE__SLEEP__WITH_PLUGINS`. |
 
 #### `[performance.autosave]`
@@ -175,9 +175,22 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `interval` | setting |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | Minutes between backups; disabled makes none. The first one is made one interval after the start. Integer from 1 to 525600. Also accepts `"disabled"`. Environment: `SOULSHALE_BACKUP__INTERVAL`. |
-| `keep` | setting |  | `10` | `10` | `10` | `10` | `10` | `10` | Backups kept; older ones are deleted after a new one is complete. 0 keeps all. Integer from 0 to 10000. Environment: `SOULSHALE_BACKUP__KEEP`. |
-| `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the archives, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
-| `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | `1` | Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
+| `keep` | setting |  | `10` | `10` | `10` | `10` | `10` | `10` | Unnamed backups kept; older ones are deleted after a new one is complete, and with them the stored files no remaining backup needs. Named backups are never deleted. 0 keeps all. Integer from 0 to 10000. Environment: `SOULSHALE_BACKUP__KEEP`. |
+| `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the backups, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
+| `format` | setting |  | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"`: every backup is a complete snapshot, but a file that did not change since an earlier backup (most region files) is stored only once, and only changed files are read; `/soulshale backup export` writes one as a zip. `"zip"`: one self-contained zip archive per backup with every file. Values: `"incremental"`, `"zip"`. Environment: `SOULSHALE_BACKUP__FORMAT`. |
+| `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | `1` | Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental backups, deflate for zip archives; 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
+
+#### `[backup.remote]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `endpoint` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` (`MinIO`). Empty: no upload. Environment: `SOULSHALE_BACKUP__REMOTE__ENDPOINT`. |
+| `bucket` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Bucket of the backups. Environment: `SOULSHALE_BACKUP__REMOTE__BUCKET`. |
+| `prefix` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Put in front of every file name in the bucket, e.g. `"survival/"`. Environment: `SOULSHALE_BACKUP__REMOTE__PREFIX`. |
+| `region` | setting |  | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | Region the requests are signed for (`auto` for Cloudflare R2). Environment: `SOULSHALE_BACKUP__REMOTE__REGION`. |
+| `path-style` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses `<bucket>.<endpoint host>`. Environment: `SOULSHALE_BACKUP__REMOTE__PATH_STYLE`. |
+| `access-key` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`. Environment: `SOULSHALE_BACKUP__REMOTE__ACCESS_KEY`. |
+| `secret-key` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`. Environment: `SOULSHALE_BACKUP__REMOTE__SECRET_KEY`. |
 
 #### `[maintenance]`
 
@@ -190,15 +203,33 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
-| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
-| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart; `/stop` exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
+| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
+| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `keep-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. Environment: `SOULSHALE_RESTART__KEEP_PLAYERS`. |
 
 #### `[pregen]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `max-chunks-in-flight` | performance |  | `64` | `64` | `64` | `64` | `64` | `64` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Integer from 1 to 1024. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
+
+#### `[blocklog]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `enabled` | setting |  | `false` | `false` | `true` | `true` | `true` | `true` | Records block changes. Off: nothing is recorded and lookups find only what was recorded before. Environment: `SOULSHALE_BLOCKLOG__ENABLED`. |
+| `keep-days` | setting |  | `30` | `30` | `30` | `30` | `30` | `30` | Days entries are kept; older ones are deleted at the start and once a day. 0 keeps them all. Integer from 0 to 36500. Environment: `SOULSHALE_BLOCKLOG__KEEP_DAYS`. |
+| `max-size-mb` | setting |  | `2048` | `2048` | `2048` | `2048` | `2048` | `2048` | MiB the log of one world may take on disk; the oldest entries go first. 0: no limit. Integer from 0 to 16777216. Environment: `SOULSHALE_BLOCKLOG__MAX_SIZE_MB`. |
+| `record-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks players break, place and change (doors, levers, buckets, commands they run), with the blocks that fall off with them. Environment: `SOULSHALE_BLOCKLOG__RECORD_PLAYERS`. |
+| `record-containers` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the items players put into and take out of containers. Environment: `SOULSHALE_BLOCKLOG__RECORD_CONTAINERS`. |
+| `record-signs` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records sign texts players write. Environment: `SOULSHALE_BLOCKLOG__RECORD_SIGNS`. |
+| `record-explosions` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks explosions destroy (as `#tnt`, `#creeper`, ...). Environment: `SOULSHALE_BLOCKLOG__RECORD_EXPLOSIONS`. |
+| `record-fire` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records fire spreading and burning blocks (as `#fire`). Environment: `SOULSHALE_BLOCKLOG__RECORD_FIRE`. |
+| `record-fluids` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records water and lava flowing into air and away (as `#water`, `#lava`). Environment: `SOULSHALE_BLOCKLOG__RECORD_FLUIDS`. |
+| `record-pistons` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks pistons move (as `#piston`). Environment: `SOULSHALE_BLOCKLOG__RECORD_PISTONS`. |
+| `record-entities` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks mobs change (as `#enderman`, `#ravager`, ...). Environment: `SOULSHALE_BLOCKLOG__RECORD_ENTITIES`. |
+| `rollback-tick-millis` | setting |  | `20` | `20` | `20` | `20` | `20` | `20` | Milliseconds per tick a rollback or restore may set blocks in a world; a large one takes several ticks and the server keeps running meanwhile. Integer from 1 to 1000. Environment: `SOULSHALE_BLOCKLOG__ROLLBACK_TICK_MILLIS`. |
 
 #### `[watchdog]`
 
@@ -552,6 +583,7 @@ view-distance = 8
 | `water-creature-cap` | gameplay |  | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | Mob cap of squids and dolphins (`water_creature`, Vanilla 5). Integer from 0 to 1000. Also accepts `"vanilla"`. Environment: `SOULSHALE_PERFORMANCE__SPAWNING__WATER_CREATURE_CAP`. |
 | `water-ambient-cap` | gameplay |  | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `10` | `10` | Mob cap of fish (`water_ambient`, Vanilla 20). Integer from 0 to 1000. Also accepts `"vanilla"`. Environment: `SOULSHALE_PERFORMANCE__SPAWNING__WATER_AMBIENT_CAP`. |
 | `fast-player-speed` | performance |  | `"disabled"` | `"disabled"` | `16` | `"disabled"` | `16` | `16` | Players moving faster than this many blocks per second (horizontally, averaged over about a second; teleports do not count) do not make the chunks around them spawn mobs naturally, so fast flight (elytra, creative flight, boats on ice) does not pay for spawn attempts in chunks the player leaves again within moments. The animals of newly generated chunks still appear. Deviation: no natural spawns (and no thunder and inhabited time) in chunks near only fast players; spawning resumes about 10 seconds after the player slowed down (short waits and turns keep a flyer fast). "disabled" = Vanilla. Integer from 1 to 1000. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__SPAWNING__FAST_PLAYER_SPEED`. |
+| `skip-out-of-reach` | performance |  | `false` | `false` | `true` | `false` | `true` | `true` | Skips the natural spawn attempts of a chunk when no player is within the despawn distance of any position they can reach (players flying high above the terrain): nearly all such attempts fail, but they cost a lot with many spread-out players. Deviation: the skipped attempts draw no random numbers, so a seeded world spawns other mobs than Vanilla; animals and ocelots, which Vanilla rarely places that far from players, do not spawn there. Environment: `SOULSHALE_PERFORMANCE__SPAWNING__SKIP_OUT_OF_REACH`. |
 | `hard-despawn-range` | gameplay |  | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `96` | `96` | Blocks from the nearest player beyond which a mob that may despawn is removed at once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to tick. Deviation: mobs disappear closer to players. Integer from 8 to 512. Also accepts `"vanilla"`. Environment: `SOULSHALE_PERFORMANCE__SPAWNING__HARD_DESPAWN_RANGE`. |
 | `soft-despawn-range` | gameplay |  | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | Blocks from the nearest player beyond which an idle mob may despawn by chance (Vanilla 32). Integer from 8 to 512. Also accepts `"vanilla"`. Environment: `SOULSHALE_PERFORMANCE__SPAWNING__SOFT_DESPAWN_RANGE`. |
 

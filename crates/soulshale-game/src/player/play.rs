@@ -531,7 +531,7 @@ fn build_limit_message(sink: &dyn PacketSink, too_high: bool, limit: i32) {
     );
 }
 
-fn block_update(sink: &dyn PacketSink, level: &dyn PlayLevel, pos: BlockPos) {
+pub(crate) fn block_update(sink: &dyn PacketSink, level: &dyn PlayLevel, pos: BlockPos) {
     sink.send(&BlockUpdate {
         pos: wire(pos),
         state: i32::from(level.block(pos).0),

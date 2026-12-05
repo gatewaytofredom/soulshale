@@ -35,7 +35,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 26] = [
+const SUBS: [Sub; 30] = [
     sub("version", "", &[""], "Server version"),
     sub("tps", "", &[""], "Ticks per second"),
     sub("mspt", "", &[""], "Tick times"),
@@ -138,7 +138,14 @@ const SUBS: [Sub; 26] = [
     sub(
         "backup",
         "[<name>]",
-        &["[<name>]", "now [<name>]", "status", "list [<page>]"],
+        &[
+            "[<name>]",
+            "now [<name>]",
+            "status",
+            "list [<page>]",
+            "restore <backup> | cancel",
+            "export <backup>",
+        ],
         "Backups",
     ),
     sub(
@@ -155,6 +162,25 @@ const SUBS: [Sub; 26] = [
         "Generate chunks",
     ),
     sub("dump", "", &[""], "Bug report file"),
+    sub("inspect", "", &[""], "Block history on click"),
+    sub(
+        "blocklog",
+        "<action>",
+        &["lookup [<filters>]", "page <page>", "confirm", "cancel"],
+        "Block changes",
+    ),
+    sub(
+        "rollback",
+        "<filters>",
+        &["<filters>"],
+        "Undo block changes",
+    ),
+    sub(
+        "restore",
+        "<filters>",
+        &["<filters>"],
+        "Redo undone changes",
+    ),
 ];
 
 /// Help entries per page.
@@ -321,14 +347,14 @@ mod tests {
         assert_eq!(text[0], "--- Soulshale commands (1/4) ---");
         assert_eq!(text[1], "/soulshale version - Server version");
         assert_eq!(text[9], "« Page 1/4 »");
-        assert_eq!(help_page(&all(), 7).len(), 4);
+        assert_eq!(help_page(&all(), 7).len(), 8);
         let hint: Vec<String> = usage_hint(&all(), "soul debug")
             .iter()
             .map(english)
             .collect();
         assert_eq!(hint, ["Usage: /soulshale debug <player>"]);
         let hint = usage_hint(&all(), "soulshale backup x");
-        assert_eq!(hint.len(), 5);
+        assert_eq!(hint.len(), 7);
         assert_eq!(english(&hint[4]), " • /soulshale backup list [<page>]");
         assert_eq!(
             english(&usage_hint(&all(), "soulshale nope")[0]),

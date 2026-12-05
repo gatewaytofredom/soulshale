@@ -734,7 +734,7 @@
     },
     {
       "name": "Performance: Sleep › After",
-      "description": "Seconds without players after which the server sleeps; disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: disabled). soulshale.toml: performance.sleep.after.",
+      "description": "Seconds without players after which the server sleeps (default 30 minutes); disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. The startup log says whether and when it sleeps. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: 1800). soulshale.toml: performance.sleep.after.",
       "env_variable": "SOULSHALE_PERFORMANCE__SLEEP__AFTER",
       "default_value": "",
       "user_viewable": true,
@@ -1633,6 +1633,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Spawning › Skip Out Of Reach",
+      "description": "Skips the natural spawn attempts of a chunk when no player is within the despawn distance of any position they can reach (players flying high above the terrain): nearly all such attempts fail, but they cost a lot with many spread-out players. Deviation: the skipped attempts draw no random numbers, so a seeded world spawns other mobs than Vanilla; animals and ocelots, which Vanilla rarely places that far from players, do not spawn there. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.spawning.skip-out-of-reach.",
+      "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__SKIP_OUT_OF_REACH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Spawning › Hard Despawn Range",
       "description": "Blocks from the nearest player beyond which a mob that may despawn is removed at once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to tick. Deviation: mobs disappear closer to players. Applies to every world. Range: 8 to 512. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). soulshale.toml: performance.spawning.hard-despawn-range.",
       "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__HARD_DESPAWN_RANGE",
@@ -1934,7 +1944,7 @@
     },
     {
       "name": "Backup: Keep",
-      "description": "Backups kept; older ones are deleted after a new one is complete. 0 keeps all. Range: 0 to 10000. Empty: the profile's value (paper profile: 10). soulshale.toml: backup.keep.",
+      "description": "Unnamed backups kept; older ones are deleted after a new one is complete, and with them the stored files no remaining backup needs. Named backups are never deleted. 0 keeps all. Range: 0 to 10000. Empty: the profile's value (paper profile: 10). soulshale.toml: backup.keep.",
       "env_variable": "SOULSHALE_BACKUP__KEEP",
       "default_value": "",
       "user_viewable": true,
@@ -1944,7 +1954,7 @@
     },
     {
       "name": "Backup: Directory",
-      "description": "Folder of the archives, relative to the server folder. Empty: the profile's value (paper profile: backups). soulshale.toml: backup.directory.",
+      "description": "Folder of the backups, relative to the server folder. Empty: the profile's value (paper profile: backups). soulshale.toml: backup.directory.",
       "env_variable": "SOULSHALE_BACKUP__DIRECTORY",
       "default_value": "",
       "user_viewable": true,
@@ -1953,13 +1963,93 @@
       "field_type": "text"
     },
     {
+      "name": "Backup: Format",
+      "description": "`\"incremental\"`: every backup is a complete snapshot, but a file that did not change since an earlier backup (most region files) is stored only once, and only changed files are read; `/soulshale backup export` writes one as a zip. `\"zip\"`: one self-contained zip archive per backup with every file. default: the profile's value (paper profile: incremental). soulshale.toml: backup.format.",
+      "env_variable": "SOULSHALE_BACKUP__FORMAT",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,incremental,zip",
+      "field_type": "text"
+    },
+    {
       "name": "Backup: Compression Level",
-      "description": "Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without compression. Region files are compressed already, so higher levels gain little. Range: 0 to 9. Empty: the profile's value (paper profile: 1). soulshale.toml: backup.compression-level.",
+      "description": "Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental backups, deflate for zip archives; 0 stores without compression. Region files are compressed already, so higher levels gain little. Range: 0 to 9. Empty: the profile's value (paper profile: 1). soulshale.toml: backup.compression-level.",
       "env_variable": "SOULSHALE_BACKUP__COMPRESSION_LEVEL",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:0,9",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Endpoint",
+      "description": "URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` (`MinIO`). Empty: no upload. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.endpoint.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__ENDPOINT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Bucket",
+      "description": "Bucket of the backups. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.bucket.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__BUCKET",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Prefix",
+      "description": "Put in front of every file name in the bucket, e.g. `\"survival/\"`. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.prefix.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__PREFIX",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Region",
+      "description": "Region the requests are signed for (`auto` for Cloudflare R2). Empty: the profile's value (paper profile: us-east-1). soulshale.toml: backup.remote.region.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__REGION",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Path Style",
+      "description": "Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses `<bucket>.<endpoint host>`. default: the profile's value (paper profile: true). soulshale.toml: backup.remote.path-style.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__PATH_STYLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Access Key",
+      "description": "Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.access-key.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__ACCESS_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Secret Key",
+      "description": "Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.secret-key.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__SECRET_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
       "field_type": "text"
     },
     {
@@ -2794,7 +2884,7 @@
     },
     {
       "name": "Restart: Exit Code",
-      "description": "Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
+      "description": "Exit code of a restart; `/stop` exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
       "env_variable": "SOULSHALE_RESTART__EXIT_CODE",
       "default_value": "",
       "user_viewable": true,
@@ -2804,7 +2894,7 @@
     },
     {
       "name": "Restart: Schedule",
-      "description": "Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
+      "description": "Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
       "env_variable": "SOULSHALE_RESTART__SCHEDULE",
       "default_value": "",
       "user_viewable": true,
@@ -2814,12 +2904,22 @@
     },
     {
       "name": "Restart: Countdown",
-      "description": "Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
+      "description": "Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
       "env_variable": "SOULSHALE_RESTART__COUNTDOWN",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:0,86400",
+      "field_type": "text"
+    },
+    {
+      "name": "Restart: Keep Players",
+      "description": "Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. default: the profile's value (paper profile: true). soulshale.toml: restart.keep-players.",
+      "env_variable": "SOULSHALE_RESTART__KEEP_PLAYERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
     },
     {
@@ -2830,6 +2930,126 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:1,1024",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Enabled",
+      "description": "Records block changes. Off: nothing is recorded and lookups find only what was recorded before. default: the profile's value (paper profile: true). soulshale.toml: blocklog.enabled.",
+      "env_variable": "SOULSHALE_BLOCKLOG__ENABLED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Keep Days",
+      "description": "Days entries are kept; older ones are deleted at the start and once a day. 0 keeps them all. Range: 0 to 36500. Empty: the profile's value (paper profile: 30). soulshale.toml: blocklog.keep-days.",
+      "env_variable": "SOULSHALE_BLOCKLOG__KEEP_DAYS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,36500",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Max Size Mb",
+      "description": "MiB the log of one world may take on disk; the oldest entries go first. 0: no limit. Range: 0 to 16777216. Empty: the profile's value (paper profile: 2048). soulshale.toml: blocklog.max-size-mb.",
+      "env_variable": "SOULSHALE_BLOCKLOG__MAX_SIZE_MB",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,16777216",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Players",
+      "description": "Records the blocks players break, place and change (doors, levers, buckets, commands they run), with the blocks that fall off with them. default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-players.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_PLAYERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Containers",
+      "description": "Records the items players put into and take out of containers. default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-containers.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_CONTAINERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Signs",
+      "description": "Records sign texts players write. default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-signs.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_SIGNS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Explosions",
+      "description": "Records the blocks explosions destroy (as `#tnt`, `#creeper`, ...). default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-explosions.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_EXPLOSIONS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Fire",
+      "description": "Records fire spreading and burning blocks (as `#fire`). default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-fire.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_FIRE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Fluids",
+      "description": "Records water and lava flowing into air and away (as `#water`, `#lava`). default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-fluids.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_FLUIDS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Pistons",
+      "description": "Records the blocks pistons move (as `#piston`). default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-pistons.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_PISTONS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Record Entities",
+      "description": "Records the blocks mobs change (as `#enderman`, `#ravager`, ...). default: the profile's value (paper profile: true). soulshale.toml: blocklog.record-entities.",
+      "env_variable": "SOULSHALE_BLOCKLOG__RECORD_ENTITIES",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Blocklog: Rollback Tick Millis",
+      "description": "Milliseconds per tick a rollback or restore may set blocks in a world; a large one takes several ticks and the server keeps running meanwhile. Range: 1 to 1000. Empty: the profile's value (paper profile: 20). soulshale.toml: blocklog.rollback-tick-millis.",
+      "env_variable": "SOULSHALE_BLOCKLOG__ROLLBACK_TICK_MILLIS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,1000",
       "field_type": "text"
     },
     {
