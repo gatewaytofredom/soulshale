@@ -3,7 +3,7 @@
 use crate::Result;
 use crate::loadtest::Target;
 
-pub(super) const WORLD_SERVERS: &[&str] = &["soulshale", "paper", "vanilla", "pumpkin"];
+pub(super) const WORLD_SERVERS: &[&str] = &["soulshale", "paper", "vanilla", "divinemc", "pumpkin"];
 /// World scenarios where Paper's throttling rules (activation range, spawning) matter: with the
 /// row of Soulshale's default profile.
 pub(super) const THROTTLED_SERVERS: &[&str] = &[
@@ -11,6 +11,7 @@ pub(super) const THROTTLED_SERVERS: &[&str] = &[
     "soulshale-paper",
     "paper",
     "vanilla",
+    "divinemc",
     "pumpkin",
 ];
 pub(super) const PLAYER_SERVERS: &[&str] = &[
@@ -19,6 +20,7 @@ pub(super) const PLAYER_SERVERS: &[&str] = &[
     "soulshale-performance",
     "paper",
     "vanilla",
+    "divinemc",
     "pumpkin",
 ];
 
@@ -29,6 +31,7 @@ pub(super) const SERVERS: &[(&str, &str)] = &[
     ("soulshale-performance", "Soulshale (performance profile)"),
     ("paper", "Paper"),
     ("vanilla", "Vanilla"),
+    ("divinemc", "DivineMC"),
     ("pumpkin", "Pumpkin"),
     ("soulshale-proxy", "soulshale-proxy"),
     ("velocity", "Velocity"),
@@ -50,6 +53,7 @@ pub(super) fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> 
         "soulshale-performance" => (Target::Soulshale, Some("performance")),
         "paper" => (Target::Paper, None),
         "vanilla" => (Target::Vanilla, None),
+        "divinemc" => (Target::DivineMc, None),
         "pumpkin" => (Target::Pumpkin, None),
         "velocity" => (Target::Velocity, None),
         "soulshale-proxy" => (Target::SoulshaleProxy, None),

@@ -359,7 +359,7 @@ pub const USAGE: &str = "usage:
                                      [--limits 4c8g|1c1g] [--repeat <n>]
       Benchmark suite (`bench list` shows the scenarios): every scenario against Soulshale
       (soulshale@30901, deployed from this checkout; also with the paper rule profile), Paper,
-      Vanilla and Pumpkin (taking turns on 30900), or the proxies Velocity and soulshale-proxy,
+      Vanilla, DivineMC and Pumpkin (taking turns on 30900), or the proxies Velocity and soulshale-proxy,
       with the same settings and a new world each (`soulshale-bench` on the benchmark server
       soulshale-bench, SOULSHALE_BENCH_HOST overrides it). Player load from tools/loadbot
       there; command-built scenarios (redstone, mobs, farm, monsters, villagers, mobs-far,
