@@ -15,7 +15,8 @@ const NATIVE_HEADER: Color = Color::Rgb(0x02_88_D1);
 /// Header colour of the `Bukkit` group.
 const BUKKIT_HEADER: Color = Color::Rgb(0xED_81_06);
 /// Author, website and licence of the server, shown by `/version`.
-pub(super) const AUTHOR: &str = env!("CARGO_PKG_AUTHORS");
+/// The thank-you line of `version` and `soulshale version`.
+pub(super) const THANKS: &str = "Thanks to everyone in the community who helped build Soulshale!";
 pub(super) const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
 pub(super) const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 /// Plugin names per line of `/plugins`.
@@ -127,7 +128,7 @@ fn version_lines(server: &str, list: &[PluginEntry], plugin: Option<&str>) -> Ve
                     "Click to copy to clipboard",
                 )))
                 .click(ClickEvent::CopyToClipboard(server.to_owned())),
-            Component::text("Author: ").append(named(AUTHOR, NamedColor::Green)),
+            Component::text(THANKS),
             Component::text("Website: ").append(
                 named(WEBSITE, NamedColor::Green).click(ClickEvent::OpenUrl(WEBSITE.to_owned())),
             ),
@@ -292,7 +293,7 @@ mod tests {
             plain(&version_lines(server, &list, None)),
             [
                 "This server is running Soulshale 0.1.0 (Minecraft 26.3, abc1234)",
-                "Author: Hannes Thöne",
+                "Thanks to everyone in the community who helped build Soulshale!",
                 "Website: https://soulshale.org",
                 "License: Apache-2.0",
             ]

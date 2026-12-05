@@ -18,7 +18,7 @@ use soulshale_protocol::text::style::{self, Rating};
 use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
 
 use super::Env;
-use super::plugins_cmd::{AUTHOR, LICENSE, WEBSITE};
+use super::plugins_cmd::{LICENSE, THANKS, WEBSITE};
 use super::source::CommandSource;
 use crate::diagnostics::{self, Detail, WorldSnapshot};
 use crate::global::Global;
@@ -220,7 +220,7 @@ fn tab_list(
     Ok(count)
 }
 
-/// `soulshale version`: the version (a click copies it), author, website and licence.
+/// `soulshale version`: the version (a click copies it), a thank-you, website and licence.
 fn version_lines(version: &str) -> Vec<Component> {
     vec![
         style::header(Component::text("Soulshale")),
@@ -229,7 +229,7 @@ fn version_lines(version: &str) -> Vec<Component> {
                 "Click to copy to clipboard",
             )))
             .click(ClickEvent::CopyToClipboard(version.to_owned())),
-        style::field(t("version.author", "Author", vec![]), style::name(AUTHOR)),
+        style::text(t("version.thanks", THANKS, vec![])),
         style::field(
             t("version.website", "Website", vec![]),
             style::colored(WEBSITE, style::COMMAND)
@@ -1116,7 +1116,7 @@ mod tests {
     }
 
     #[test]
-    fn version_names_author_website_and_licence() {
+    fn version_names_thanks_website_and_licence() {
         let lines = version_lines("Soulshale 0.1.0 (Minecraft 26.3, abc1234)");
         let text: Vec<String> = lines.iter().map(english).collect();
         assert_eq!(
@@ -1124,7 +1124,7 @@ mod tests {
             [
                 "--- Soulshale ---",
                 "Soulshale 0.1.0 (Minecraft 26.3, abc1234)",
-                "Author: Hannes Thöne",
+                "Thanks to everyone in the community who helped build Soulshale!",
                 "Website: https://soulshale.org",
                 "License: Apache-2.0",
             ]
