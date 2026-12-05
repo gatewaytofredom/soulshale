@@ -858,6 +858,13 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<()> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn tick_times(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: &mut dyn for<'a> FnMut(&'a i64),
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_worlds,

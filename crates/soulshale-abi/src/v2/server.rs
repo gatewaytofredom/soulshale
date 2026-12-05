@@ -67,7 +67,7 @@ output_by_pointer!(ServerStats);
 
 interface! {
     /// The server as a whole.
-    pub interface Server = "soulshale.server" (2, 2), export soulshale_server {
+    pub interface Server = "soulshale.server" (2, 3), export soulshale_server {
         /// Tick statistics and player counts.
         fn stats(plugin: PluginId) -> ServerStats [global];
         /// Replaces the server list's message of the day.
@@ -134,6 +134,10 @@ interface! {
         /// join and quit messages); kept across restarts. Applies with the next tick (after
         /// `PLAYER_VANISH`).
         fn set_vanished(plugin: PluginId, player: Uuid, vanished: Bool) [global];
+        /// Since 2.3. The durations of the last 100 ticks in nanoseconds
+        /// (`MinecraftServer.tickTimesNanos`, Paper's `getTickTimes`): entry `tick % 100` is
+        /// that tick's, 0 for a tick that has not run yet.
+        fn tick_times(plugin: PluginId) -> Each<i64> [global];
     }
 }
 

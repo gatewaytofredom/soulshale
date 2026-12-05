@@ -106,6 +106,8 @@ pub struct PrimedTntData {
     /// `usedPortal`: it came through a portal (not saved), so its explosion spares nether
     /// portal blocks.
     pub used_portal: bool,
+    /// `tickCount`: the ticks it lived (not saved).
+    pub tick_count: u32,
 }
 
 /// The key of the plugins' persistent data in an entity's NBT (Paper's `BukkitValues`).

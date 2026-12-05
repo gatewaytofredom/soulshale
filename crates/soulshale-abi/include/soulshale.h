@@ -9513,7 +9513,7 @@ struct SsBossBars {
  */
 #define SS_SERVER_NAME "soulshale.server"
 #define SS_SERVER_MAJOR 2
-#define SS_SERVER_MINOR 2
+#define SS_SERVER_MINOR 3
 struct SsServer {
     uint32_t size;
     uint16_t major;
@@ -9630,6 +9630,12 @@ struct SsServer {
      * `PLAYER_VANISH`).
      */
     SsStatus (*set_vanished)(SsPluginId plugin, SsUuid player, SsBool vanished);
+    /**
+     * Since 2.3. The durations of the last 100 ticks in nanoseconds
+     * (`MinecraftServer.tickTimesNanos`, Paper's `getTickTimes`): entry `tick % 100` is
+     * that tick's, 0 for a tick that has not run yet.
+     */
+    SsStatus (*tick_times)(SsPluginId plugin, const SsListSink_i64 *out);
 };
 
 /**

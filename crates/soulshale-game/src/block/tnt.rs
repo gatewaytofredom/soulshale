@@ -222,6 +222,7 @@ pub(crate) fn spawn_primed(
             fall_distance: 0.0,
             stuck: Vec3::ZERO,
             used_portal: false,
+            tick_count: 0,
         },
     );
     let parent = owner
@@ -439,6 +440,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     let fuse = data.fuse - 1;
     if let Some(d) = level.entities.primed_tnt_mut(id) {
         d.fuse = fuse;
+        d.tick_count = d.tick_count.saturating_add(1);
     }
     if fuse > 0 {
         // `updateFluidInteraction`: water resets the fall distance, flowing water and lava push.
@@ -456,8 +458,10 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     if fuse <= 0 {
         // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
         let fire = level.entities.incendiary(id).unwrap_or(false);
-        level.entities.despawn(id);
+        // Vanilla discards the TNT before `explode`; it leaves the store only afterwards so the
+        // plugins' prime and explode events name it (an explosion never touches its source).
         explode(level, id, new_pos, data, fire);
+        level.entities.despawn(id);
     }
 }
 

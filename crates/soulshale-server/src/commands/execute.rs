@@ -909,6 +909,7 @@ fn summon_one(
             },
             stuck: soulshale_base::Vec3::ZERO,
             used_portal: false,
+            tick_count: 0,
         };
         entities.spawn_primed_tnt(new, data)
     } else {
