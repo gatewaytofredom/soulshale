@@ -557,6 +557,18 @@ pub fn update_text(
         log::warn!("A player just tried to change a non-editable sign");
         return;
     }
+    let logged = level
+        .logs_signs()
+        .then(|| level.block_entity_nbt(pos))
+        .flatten();
+    write_text(level, pos, player, front, lines);
+    if logged.is_some() {
+        level.log_sign_change(pos, player, logged);
+    }
+}
+
+/// [`update_text`] of an editable sign.
+fn write_text(level: &mut Level, pos: BlockPos, player: u128, front: bool, lines: &[String; 4]) {
     // `ChatFormatting.stripFormatting`.
     let mut plain: [String; 4] = std::array::from_fn(|i| strip_formatting(&lines[i]));
     let writing = level.settings.writing;

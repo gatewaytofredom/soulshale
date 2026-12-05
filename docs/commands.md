@@ -53,6 +53,10 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale backup [<name>]` | level 4 | Makes a backup at once while the server keeps running (the server saves, a background thread writes the archive) and tells the sender when it is written; `/soulshale backup now [<name>]` does the same. A name (1 to 48 letters, digits, `-` and `_`) goes into the archive's file name (`<level>-<date>_<time>-<name>.zip`); named archives are never deleted by `backup.keep`. `/soulshale backup status` shows the running backup, the last one with its archive and duration, and when the next automatic one (`backup.interval`) is due; `/soulshale backup list [<page>]` lists the archives in `backup.directory` with size and age, in pages of ten, named ones marked with their name (a click copies an archive's path). |
 | `/soulshale pregen <world> (<radius>\|border) [<center>]` | level 4 | Generates every chunk of the square around the center (the sender's position, or the column given) with the radius in blocks, or of the world border: in a spiral from the center, in the background, at most `pregen.max-chunks-in-flight` chunks at once and none while the ticks are slow, so players do not lag. Chunks that exist are only loaded. `/soulshale pregen status` shows the progress with rate and time left, `pause`, `resume` and `cancel [<world>]` control it (all worlds without one). Progress is logged every 30 seconds and survives restarts (`soulshale-pregen.json`); one pregeneration per world. |
 | `/soulshale dump` | level 4 | Writes `dumps/dump-<date>.zip` for bug reports: version, system, tick times, worlds, plugins, threads, `soulshale.toml` and `server.properties` with every password, secret, token and key replaced by `<redacted>`, and the end of `logs/latest.log` with IP addresses masked. Nothing is uploaded; check the file before sharing it. |
+| `/soulshale inspect` | level 3 | Turns inspector mode on or off: hitting or using a block then changes nothing and shows who changed it, what and when, newest first in pages of eight (hover: the exact time, position and states). Needs the [block log](#block-log). |
+| `/soulshale blocklog lookup [<filters>]` | level 3 | The recorded changes that match the [filters](#block-log), newest first in pages of eight with the position (a click teleports there); `/soulshale blocklog page <page>` shows another page. Without a `world:` filter the sender's world. |
+| `/soulshale rollback <filters>` | level 3 | Undoes the matching changes: first a preview with the number of changes and blocks and `[Confirm]` / `[Cancel]` (`/soulshale blocklog confirm`, `cancel`; a preview waits five minutes). Needs `time:`. Without `user:` and `radius:` it covers 10 blocks around the sender. Blocks somebody else changed later are left alone. The blocks are set a few milliseconds per tick (`blocklog.rollback-tick-millis`), so the server keeps running; the sender is told when it is done. |
+| `/soulshale restore <filters>` | level 3 | Redoes changes a rollback undid, with the same filters, preview and confirmation. |
 
 Secrets (`proxy.velocity-secret`, `proxy.bungeeguard-tokens` and other keys marked secret) are
 shown as `<redacted>` in every answer, also in the console, and only the console can change
@@ -86,6 +90,45 @@ in parallel, so the shares of several worlds can add up to more than 100%. Every
 available in pages (`/soulshale lag chunks 2`) until the next measurement. One measurement runs
 at a time, a lag measurement or a `/soulshale profile`. The console gets the same report as
 plain text.
+
+## Block log
+
+The block log records who changed which block when, so that operators can see the history of a
+block and undo griefing, like the CoreProtect plugin but built in. It records the blocks players
+break, place and change (doors, levers, buckets, the commands they run) together with the blocks
+that fall off with them, the items players put into and take out of containers, sign texts, and
+the blocks explosions (`#tnt`, `#creeper`), fire (`#fire`), flowing water and lava (`#water`,
+`#lava`), pistons (`#piston`) and mobs (`#enderman`, `#ravager`, ...) change. Redstone, growth and
+other changes the world makes by itself are not recorded. Rollbacks and restores themselves are
+not recorded either.
+
+It is on in every profile but `vanilla` and `technical` (`blocklog.enabled`): a change that was
+not recorded cannot be rolled back later. The tick only notes each change; a background thread
+writes the entries every five seconds into `<dimension folder>/blocklog/r.<x>.<z>.sbl`, one file
+per region of 512 × 512 blocks, compressed and only appended to, with each block of entries
+summarised by its time range and area so that lookups read only what they need. Entries older
+than `blocklog.keep-days` (30) and, per world, beyond `blocklog.max-size-mb` (2048) are deleted
+at the start and once a day. A crash loses at most the last five seconds of entries.
+
+Filters of `/soulshale blocklog lookup`, `rollback` and `restore`, separated by spaces (tab
+completion offers them):
+
+| Filter | What |
+|---|---|
+| `user:<name>[,<name>]` | Changes of these players, or causes such as `#creeper`, `#fire`, `#water`. Short: `u:`. |
+| `exclude:<name>[,<name>]` | Not these players or causes. Short: `e:`. |
+| `time:<time>` | Changes of the last `30s`, `15m`, `2h`, `3d`, `1w`, also combined (`1d12h`). Short: `t:`. |
+| `radius:<blocks>` | Changes within this many blocks of the sender (a cube); `radius:global` for the whole world. Short: `r:`. |
+| `action:<action>[,<action>]` | `break`, `place`, `change`, `container`, `sign`. Short: `a:`. |
+| `block:<id>[,<id>]` | Changes from or to these blocks (or items for `container`), `minecraft:` optional. Short: `b:`. |
+| `world:<world>` | Another world than the sender's (`the_nether`). Short: `w:`. |
+
+Settings (`[blocklog]` in `soulshale.toml`, see the [configuration reference](configuration.md)):
+`enabled`, `keep-days`, `max-size-mb`, `record-players`, `record-containers`, `record-signs`,
+`record-explosions`, `record-fire`, `record-fluids`, `record-pistons`, `record-entities` and
+`rollback-tick-millis`. A rollback sets blocks without updating their neighbours, like a world
+editor: restored sand does not fall and restored water does not flow until something next to it
+changes.
 
 ## How the commands look
 

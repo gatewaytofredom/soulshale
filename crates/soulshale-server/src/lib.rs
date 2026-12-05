@@ -8,6 +8,7 @@
 mod access;
 mod admin;
 pub mod anti_xray;
+mod blocklog;
 mod blocks;
 mod border;
 mod bossbars;

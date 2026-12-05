@@ -39,6 +39,8 @@ pub(crate) struct OperatorState {
     pub(crate) backups: Backups,
     /// The running chunk pregenerations.
     pub(crate) pregen: pregen::Jobs,
+    /// The block log, once it was turned on (#668).
+    pub(crate) blocklog: crate::blocklog::Slot,
 }
 
 impl OperatorState {
@@ -52,6 +54,7 @@ impl OperatorState {
             restart: restart::Restarts::default(),
             backups: Backups::default(),
             pregen: pregen::Jobs::default(),
+            blocklog: crate::blocklog::Slot::new(),
         };
         let path = dir.join(STATE_FILE);
         let text = match std::fs::read_to_string(&path) {
@@ -228,10 +231,11 @@ pub(crate) fn backup_finished(
     }
 }
 
-/// Runs once per tick on the server: the restart countdown, and every five minutes the
-/// progress of running pregenerations to their file.
+/// Runs once per tick on the server: the restart countdown, the block log's settings, and
+/// every five minutes the progress of running pregenerations to their file.
 pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     restart::tick(server, tick);
+    crate::blocklog::server_tick(server, tick);
     if tick.is_multiple_of(6000) {
         let operator = &server.global().operator;
         if !operator.pregen.list().is_empty() {

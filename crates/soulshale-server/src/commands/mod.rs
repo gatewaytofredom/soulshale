@@ -7,6 +7,7 @@
 mod admin_cmd;
 mod advancement_cmd;
 mod bans;
+pub(crate) mod blocklog_cmd;
 mod blocks_cmd;
 mod border_cmd;
 mod bossbar_cmd;

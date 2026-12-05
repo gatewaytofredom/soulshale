@@ -11,6 +11,13 @@ version shows its section.
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
   there, every ranking has pages, and nothing is measured while it is not running.
+- A built-in block log to undo griefing, like CoreProtect but without a plugin or database:
+  `/soulshale inspect` shows who changed a block and when, `/soulshale blocklog lookup` searches
+  by player, time, radius, action and block, and `/soulshale rollback` and `restore` undo and
+  redo changes after a preview, without stalling the server. It records blocks players break,
+  place and change, container items, sign texts, explosions, fire, flowing water and lava,
+  pistons and mobs, and keeps entries 30 days. On in every profile but `vanilla` and
+  `technical` (`blocklog.enabled`).
 
 ## 0.1.0-beta.11
 

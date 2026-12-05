@@ -115,6 +115,8 @@ pub mod suggest {
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
+    /// The filters of the block log (`/soulshale blocklog lookup`, `rollback`, `restore`).
+    pub const SOULSHALE_BLOCKLOG_FILTER: &str = "soulshale.blocklog.filter";
     /// Keys of `soulshale.toml` (`/soulshale config get|reset`).
     pub const SOULSHALE_CONFIG_KEY: &str = "soulshale.config.key";
     /// A key of `soulshale.toml` and its value (`/soulshale config set`).
@@ -648,6 +650,20 @@ pub enum SoulshaleOp {
     Dump,
     /// `soulshale vanish [<player>]`.
     Vanish,
+    /// `soulshale inspect`: the block log's inspector mode (#668).
+    Inspect,
+    /// `soulshale blocklog lookup [<filters>]`.
+    BlockLogLookup,
+    /// `soulshale blocklog page <page>`: another page of the last lookup.
+    BlockLogPage,
+    /// `soulshale blocklog confirm`: applies the planned rollback or restore.
+    BlockLogConfirm,
+    /// `soulshale blocklog cancel`.
+    BlockLogCancel,
+    /// `soulshale rollback <filters>`.
+    Rollback,
+    /// `soulshale restore <filters>`.
+    Restore,
 }
 
 impl SoulshaleOp {
@@ -666,7 +682,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 26] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 30] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -822,6 +838,30 @@ impl SoulshaleOp {
             "dump",
             "soulshale.command.dump",
             level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Inspect,
+            "inspect",
+            "soulshale.command.inspect",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::BlockLogLookup,
+            "blocklog",
+            "soulshale.command.blocklog",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Rollback,
+            "rollback",
+            "soulshale.command.rollback",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Restore,
+            "restore",
+            "soulshale.command.restore",
+            level::ADMINS,
         ),
     ];
 }

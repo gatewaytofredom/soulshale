@@ -219,6 +219,10 @@ impl soulshale_command::Source for CommandSource {
             super::config_cmd::suggest(provider, &self.global, builder);
             return;
         }
+        if provider == suggest::SOULSHALE_BLOCKLOG_FILTER {
+            super::blocklog_cmd::suggest(&self.global, builder);
+            return;
+        }
         let access = &self.global.access;
         let known = crate::operator::vanish::known_to(&self.global, self.receiver_uuid());
         let mut online = self.global.players.snapshot();
