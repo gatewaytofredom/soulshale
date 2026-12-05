@@ -43,7 +43,13 @@ pub(crate) fn run(
     source: &CommandSource,
     global: &Global,
 ) -> Result<i32, CommandError> {
-    let name = |arg: &str| parsed.args.string(arg).map(|s| s.trim().to_owned());
+    let name = |arg: &str| {
+        parsed
+            .args
+            .string(arg)
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+    };
     let (code, target) = match op {
         SoulshaleOp::Plugins => return Ok(list(source, global, super::admin_cmd::page(parsed))),
         SoulshaleOp::PluginsReload => match name("plugin") {
@@ -52,8 +58,25 @@ pub(crate) fn run(
         },
         SoulshaleOp::PluginsEnable => (manager_op::ENABLE, name("plugin").unwrap_or_default()),
         SoulshaleOp::PluginsDisable => (manager_op::DISABLE, name("plugin").unwrap_or_default()),
-        _ => (manager_op::LOAD, name("file").unwrap_or_default()),
+        _ => match name("file") {
+            Some(file) => (manager_op::LOAD, file),
+            None => return Ok(load_choices(source, global)),
+        },
     };
+    if code == manager_op::LOAD && native_library(&target) {
+        return Err(err(
+            "native",
+            "Native plugins load when the server starts: restart it to load %s",
+            vec![value(target)],
+        ));
+    }
+    if global.plugins.plugin_manager().is_none() {
+        return Err(CommandError::new(
+            "%s",
+            vec![ErrArg::Component(Box::new(no_manager()))],
+        ));
+    }
+    source.send_system(global, started(code, &target));
     if code == manager_op::DISABLE {
         global
             .plugins
@@ -85,6 +108,75 @@ pub(crate) fn run(
 }
 
 const UNAVAILABLE: &str = "The plugins cannot be managed now: %s";
+
+/// Whether `file` names a native plugin library, which loads only at the start.
+fn native_library(file: &str) -> bool {
+    std::path::Path::new(file).extension().is_some_and(|e| {
+        ["so", "dll", "dylib"]
+            .iter()
+            .any(|n| e.eq_ignore_ascii_case(n))
+    })
+}
+
+/// Why nothing can load, enable or disable a plugin while the server runs: no installed
+/// plugin hosts plugins.
+fn no_manager() -> Component {
+    t(
+        "no_manager",
+        "No installed plugin manages plugins while the server runs; Java plugins need the Bukkit layer. Other plugins load when the server starts",
+        vec![],
+    )
+}
+
+/// The first answer of an operation the hosting plugin does in its next tick; it answers
+/// with the result itself.
+fn started(code: u32, target: &str) -> Component {
+    let (key, fallback) = match code {
+        manager_op::LOAD => ("loading", "Loading plugins/%s..."),
+        manager_op::ENABLE => ("enabling", "Enabling %s..."),
+        manager_op::DISABLE => ("disabling", "Disabling %s..."),
+        _ => ("reloading_one", "Reloading %s..."),
+    };
+    style::text(t(key, fallback, vec![value(target)]))
+}
+
+/// `soulshale plugins load` without a file: the jars of the plugins folder to choose from,
+/// each loads on click.
+fn load_choices(source: &CommandSource, global: &Global) -> i32 {
+    let files = files(global);
+    for line in load_choices_lines(&files, global.plugins.plugin_manager().is_some()) {
+        source.send_system(global, line);
+    }
+    i32::try_from(files.len()).unwrap_or(i32::MAX)
+}
+
+fn load_choices_lines(files: &[String], managed: bool) -> Vec<Component> {
+    if !managed {
+        return vec![style::error(no_manager())];
+    }
+    if files.is_empty() {
+        return vec![style::warning(t(
+            "load.none",
+            "There is no plugin jar in the plugins folder: put one there, then /soulshale plugins load <file>",
+            vec![],
+        ))];
+    }
+    let mut lines = vec![style::header(t(
+        "load.choose",
+        "Plugin jars: %s",
+        vec![Arg::String(files.len().to_string())],
+    ))];
+    lines.extend(files.iter().map(|file| {
+        style::item(style::run(
+            style::name(file.clone()),
+            &format!("/soulshale plugins load {file}"),
+            Component::text(format!(
+                "/soulshale plugins load {file}\nLoads and enables it (a loaded one says so)"
+            )),
+        ))
+    }));
+    lines
+}
 
 /// Plugins per page of the list.
 const PER_PAGE: usize = 10;
@@ -232,6 +324,9 @@ fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandErr
     Ok(1)
 }
 
+/// Up to this many running plugins, the reload summary names each with its version.
+const SUMMARY_NAMES: usize = 10;
+
 /// The summary of a finished reload: how many hosted plugins run, which do not, the time.
 pub(crate) fn reload_summary(done: &RestartDone, entries: &[PluginEntry]) -> Vec<Component> {
     let seconds = format!("{:.1}", done.elapsed.as_secs_f64());
@@ -264,6 +359,16 @@ pub(crate) fn reload_summary(done: &RestartDone, entries: &[PluginEntry]) -> Vec
             value(seconds),
         ],
     ))];
+    let running: Vec<&&PluginEntry> = hosted.iter().filter(|e| e.enabled).collect();
+    if running.len() <= SUMMARY_NAMES {
+        lines.extend(running.iter().map(|e| {
+            style::item(
+                style::name(e.name.clone())
+                    .append(Component::text(" "))
+                    .append(style::value(e.version.clone())),
+            )
+        }));
+    }
     if !off.is_empty() {
         lines.push(style::hover(
             style::error(t("reloaded_off", "Not running:", vec![])),
@@ -335,9 +440,55 @@ mod tests {
             lines,
             [
                 "Reloaded 1 Java plugins in 2.3 s",
+                " • LuckPerms 1.0",
                 "Not running:",
                 " • Broken",
             ]
         );
+    }
+
+    #[test]
+    fn load_answers_with_the_jars_or_why_nothing_loads() {
+        let lines = |files: &[&str], managed: bool| -> Vec<String> {
+            let files: Vec<String> = files.iter().map(|f| (*f).to_owned()).collect();
+            load_choices_lines(&files, managed)
+                .iter()
+                .map(english)
+                .collect()
+        };
+        assert_eq!(
+            lines(&["Chunky-1.5.66.jar"], true),
+            ["--- Plugin jars: 1 ---", " • Chunky-1.5.66.jar"]
+        );
+        let json = load_choices_lines(&["Chunky.jar".to_owned()], true)
+            .get(1)
+            .map(Component::to_json_string)
+            .unwrap_or_default();
+        assert!(
+            json.contains(r#""command":"/soulshale plugins load Chunky.jar""#),
+            "{json}"
+        );
+        assert_eq!(
+            lines(&[], true),
+            [
+                "There is no plugin jar in the plugins folder: put one there, then /soulshale plugins load <file>"
+            ]
+        );
+        assert_eq!(
+            lines(&["Chunky.jar"], false),
+            [
+                "No installed plugin manages plugins while the server runs; Java plugins need the Bukkit layer. Other plugins load when the server starts"
+            ]
+        );
+        assert_eq!(
+            english(&started(manager_op::LOAD, "Chunky.jar")),
+            "Loading plugins/Chunky.jar..."
+        );
+        assert_eq!(
+            english(&started(manager_op::DISABLE, "Chunky")),
+            "Disabling Chunky..."
+        );
+        assert!(native_library("hello.DLL") && native_library("libhello.so"));
+        assert!(!native_library("Chunky.jar"));
     }
 }

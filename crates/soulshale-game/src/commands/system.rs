@@ -645,7 +645,7 @@ fn pregen_options(node: Builder<CommandId>, from: u8) -> Builder<CommandId> {
 }
 
 /// `soulshale plugins [list | reload [<plugin>] | enable <plugin> | disable <plugin> |
-/// load <file>]`.
+/// load [<file>]]`.
 fn plugins_node() -> Builder<CommandId> {
     let run = CommandId::Soulshale;
     let plugin = |op: SoulshaleOp| {
@@ -668,11 +668,13 @@ fn plugins_node() -> Builder<CommandId> {
         .then(literal("enable").then(plugin(SoulshaleOp::PluginsEnable)))
         .then(literal("disable").then(plugin(SoulshaleOp::PluginsDisable)))
         .then(
-            literal("load").then(
-                argument("file", ArgumentType::String(StringKind::GreedyPhrase))
-                    .suggests(suggest::PLUGIN_FILES)
-                    .executes(run(SoulshaleOp::PluginsLoad)),
-            ),
+            literal("load")
+                .executes(run(SoulshaleOp::PluginsLoad))
+                .then(
+                    argument("file", ArgumentType::String(StringKind::GreedyPhrase))
+                        .suggests(suggest::PLUGIN_FILES)
+                        .executes(run(SoulshaleOp::PluginsLoad)),
+                ),
         )
 }
 

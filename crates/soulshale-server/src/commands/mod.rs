@@ -82,6 +82,8 @@ pub(crate) use player_data::add_experience;
 pub(crate) use select::{find_uuid, local as local_target};
 pub(crate) use soulshale_cmd::profile_finished;
 pub(crate) use sound::{send_post_effects, sound_source};
+#[cfg(test)]
+pub(crate) use source::RconOutput;
 pub(crate) use source::{CommandSource, SourceKind};
 pub(crate) use survival::{Weather, clock_changed, on_game_rule_changed, set_weather};
 pub(crate) use world_cmd::sprint_finished;
@@ -964,23 +966,58 @@ pub(crate) fn run_replay_command(world: &mut ServerWorld, global: &Global, bot: 
 }
 
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the `others`
-/// at hand: its feedback.
+/// at hand: its feedback goes to `reply`. A command that answers later (`/soulshale` between
+/// the ticks or from a thread of its own) still holds its source: `reply` waits for it up to
+/// [`RCON_WAIT`] on a thread; what comes after that goes to the log.
 pub(crate) fn run_rcon_command(
     world: &mut ServerWorld,
     others: OtherLevels<'_>,
     global: &Global,
     line: &str,
-) -> String {
-    let buffer = Arc::new(std::sync::Mutex::new(String::new()));
+    reply: Box<dyn FnOnce(String) + Send>,
+) {
+    let out = Arc::new(source::RconOutput::default());
     let pos = global.systems.spawn();
-    let kind = SourceKind::Rcon(Arc::clone(&buffer));
+    let kind = SourceKind::Rcon(Arc::clone(&out));
     run_server_command_at(world, others, global, line, kind, pos, None);
-    std::mem::take(
-        &mut *buffer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    )
+    if Arc::strong_count(&out) == 1 {
+        reply(out.answer());
+        return;
+    }
+    // Shared with the thread, so that the answer also goes out when it cannot start.
+    let slot = Arc::new(std::sync::Mutex::new(Some((out, reply))));
+    let in_thread = Arc::clone(&slot);
+    let take = |slot: &std::sync::Mutex<Option<_>>| {
+        slot.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    };
+    let spawned = std::thread::Builder::new()
+        .name("RCON answer".to_owned())
+        .spawn(move || {
+            let Some((out, reply)) = take(&in_thread) else {
+                return;
+            };
+            let deadline = std::time::Instant::now() + RCON_WAIT;
+            while Arc::strong_count(&out) > 1 && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let mut text = out.answer();
+            if Arc::strong_count(&out) > 1 {
+                text.push_str("\n(continues in the background; the rest goes to the server log)");
+            }
+            reply(text);
+        });
+    if let Err(e) = spawned {
+        log::warn!("Cannot start the thread of an RCON answer: {e}");
+        if let Some((out, reply)) = take(&slot) {
+            reply(out.answer());
+        }
+    }
 }
+
+/// How long an RCON answer waits for feedback that comes after the command.
+const RCON_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The dispatcher of one world's command blocks and command block minecarts
 /// (`BaseCommandBlock.performCommand`).
@@ -1170,7 +1207,7 @@ pub(crate) fn run_collected(
     world: &mut ServerWorld,
     global: &Global,
     line: &str,
-    buffer: &Arc<std::sync::Mutex<String>>,
+    buffer: &Arc<source::RconOutput>,
 ) {
     run_server_command(world, global, line, SourceKind::Rcon(Arc::clone(buffer)));
 }

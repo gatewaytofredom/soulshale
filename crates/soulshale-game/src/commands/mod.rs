@@ -610,7 +610,8 @@ pub enum SoulshaleOp {
     PluginsEnable,
     /// `soulshale plugins disable <plugin>`.
     PluginsDisable,
-    /// `soulshale plugins load <file>`: a plugin jar added while the server runs.
+    /// `soulshale plugins load [<file>]`: a plugin jar added while the server runs (none: the
+    /// jars to choose from).
     PluginsLoad,
     /// `soulshale maintenance`: whether maintenance mode is on.
     Maintenance,

@@ -237,7 +237,7 @@ fn start(
     };
     let border = has("worldborder");
     let source = source.clone();
-    global.run_in_world(world, move |w| {
+    let queued = global.run_in_world(world, move |w| {
         let level_border = &w.level().border;
         // The border's square, or the radius in blocks (or chunks); both to whole chunks.
         let (center, blocks, shape) = if border {
@@ -276,6 +276,9 @@ fn start(
             reply(&source, line);
         }
     });
+    if !queued {
+        return Err(super::soulshale_cmd::not_running());
+    }
     Ok(1)
 }
 

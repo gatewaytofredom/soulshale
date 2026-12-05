@@ -31,12 +31,57 @@ pub(crate) enum SourceKind {
     /// The server console.
     Console,
     /// A remote console (`RconConsoleSource`): the feedback is collected as the answer.
-    Rcon(Arc<std::sync::Mutex<String>>),
+    Rcon(Arc<RconOutput>),
     /// The server itself (functions of the game loop, scheduled functions): no feedback.
     Server,
     /// A command block or command block minecart: `CloseableCommandBlockSource` while it
     /// tracks its output, else `CommandSource.NULL`.
     CommandBlock(Arc<BlockOutput>),
+}
+
+/// The answer of an RCON command (`RconConsoleSource`'s buffer). Once it went out, later
+/// lines (of work that went on in the background) go to the log.
+#[derive(Default)]
+pub(crate) struct RconOutput {
+    text: std::sync::Mutex<String>,
+    answered: std::sync::atomic::AtomicBool,
+}
+
+impl RconOutput {
+    fn push(&self, global: &Global, message: &Component) {
+        use std::sync::atomic::Ordering;
+        let mut text = self
+            .text
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.answered.load(Ordering::Acquire) {
+            drop(text);
+            log::info!("RCON: {}", global.console_text(message));
+        } else {
+            // `RconConsoleSource.sendSystemMessage`: appended without a separator.
+            text.push_str(&global.english(message));
+        }
+    }
+
+    /// The answer so far; what comes later goes to the log.
+    pub(crate) fn answer(&self) -> String {
+        let mut text = self
+            .text
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.answered
+            .store(true, std::sync::atomic::Ordering::Release);
+        std::mem::take(&mut *text)
+    }
+
+    /// The answer so far.
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> String {
+        self.text
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
 }
 
 /// What a command block source keeps of its run: its name and the last message.
@@ -588,11 +633,7 @@ impl CommandSource {
                     .push(format!("msg {}", message.to_json_string())),
                 None => log::info!("System chat: {}", global.console_text(&message)),
             },
-            // `RconConsoleSource.sendSystemMessage`: appended without a separator.
-            SourceKind::Rcon(buffer) => buffer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push_str(&global.english(&message)),
+            SourceKind::Rcon(out) => out.push(global, &message),
             SourceKind::Server => {}
             // `CloseableCommandBlockSource.sendSystemMessage`: the block's last output.
             SourceKind::CommandBlock(out) => {

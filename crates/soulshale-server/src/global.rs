@@ -136,15 +136,16 @@ impl Global {
     }
 
     /// Runs `task` on another world between its ticks (cross-world command effects). Dropped
-    /// before the server runs.
+    /// before the server runs; `false` when it was dropped (also for an unknown world or a
+    /// stopped server).
     pub fn run_in_world(
         &self,
         world: WorldId,
         task: impl FnOnce(&mut ServerWorld) + Send + 'static,
-    ) {
-        if let Some(handle) = self.handle.get() {
-            handle.run_in_world(world, task);
-        }
+    ) -> bool {
+        self.handle
+            .get()
+            .is_some_and(|handle| handle.run_in_world(world, task))
     }
 
     /// The tick rate state, locked for one read or change.

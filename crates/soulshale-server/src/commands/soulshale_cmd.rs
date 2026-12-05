@@ -1070,7 +1070,7 @@ fn session(
         .find(|w| global.dimensions.name(*w) == Some("minecraft:overworld"))
         .unwrap_or(WorldId(0));
     let source = source.clone();
-    global.run_in_world(overworld, move |w| {
+    let queued = global.run_in_world(overworld, move |w| {
         use crate::session_recording::Mark;
         let recording = &mut w.players.recording;
         let line = match &mark {
@@ -1093,6 +1093,9 @@ fn session(
         };
         source.send_system(&source.global, line);
     });
+    if !queued {
+        return Err(not_running());
+    }
     Ok(1)
 }
 

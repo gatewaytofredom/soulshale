@@ -1958,7 +1958,7 @@ impl Server {
     pub(crate) fn run_rcon_command(&mut self, line: String, reply: Box<dyn FnOnce(String) + Send>) {
         let global = Arc::clone(&self.global);
         self.run_on_overworld(move |w, others| {
-            reply(crate::commands::run_rcon_command(w, others, &global, &line));
+            crate::commands::run_rcon_command(w, others, &global, &line, reply);
         });
     }
 
