@@ -51,13 +51,20 @@ pub(crate) fn bukkit_yml(server_dir: &Path, world: &str) -> Option<String> {
 }
 
 /// The Bukkit name of a dimension of the default world `level_name`; `None` for a dimension
-/// Bukkit has no world of its own for.
+/// Bukkit has no world of its own for. A data pack's dimension of another namespace is
+/// `<level>_<namespace>_<path>`, as Paper names it (the worlds of a `WorldCreator` key).
 pub(crate) fn bukkit_world_name(level_name: &str, dimension: &str) -> Option<String> {
     match dimension {
         "minecraft:overworld" => Some(level_name.to_owned()),
         "minecraft:the_nether" => Some(format!("{level_name}_nether")),
         "minecraft:the_end" => Some(format!("{level_name}_the_end")),
-        _ => None,
+        other => match other.split_once(':') {
+            Some((namespace, path)) if namespace != "minecraft" => Some(format!(
+                "{level_name}_{namespace}_{}",
+                path.replace('/', "_")
+            )),
+            _ => None,
+        },
     }
 }
 
@@ -321,5 +328,10 @@ mod tests {
             bukkit_world_name("survival", "minecraft:the_nether").as_deref(),
             Some("survival_nether")
         );
+        assert_eq!(
+            bukkit_world_name("world", "iris:iw/one").as_deref(),
+            Some("world_iris_iw_one")
+        );
+        assert_eq!(bukkit_world_name("world", "minecraft:other"), None);
     }
 }

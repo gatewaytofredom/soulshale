@@ -7407,7 +7407,10 @@ struct SsWorldCreate {
     uint32_t size;
     /**
      * Its name and folder (letters, digits, `_`, `-`, `.`); the dimension key is
-     * `minecraft:<name in lower case>`.
+     * `minecraft:<name in lower case>`. Since 2.7 also a namespaced key of another
+     * namespace (`iris:name`, a Bukkit `WorldCreator` key): the dimension key itself, a
+     * dimension of the default world (`<level>/dimensions/<namespace>/<path>/`), as
+     * Paper keeps such worlds.
      */
     SsStr name;
     /**
@@ -7428,6 +7431,12 @@ struct SsWorldCreate {
      * Flags from `world_create_flag`.
      */
     uint32_t flags;
+    /**
+     * Since 2.7. The dimension type of a new world, a data pack's key (e.g. one of a
+     * world generator plugin, which needs its own heights); empty for the type of
+     * `environment`. A world created before keeps its type.
+     */
+    SsStr dimension_type;
 };
 
 /**
@@ -7470,6 +7479,10 @@ struct SsWorldInfo {
      * Height in blocks.
      */
     uint32_t height;
+    /**
+     * Since 2.7. Its dimension type key, e.g. `minecraft:overworld`.
+     */
+    SsStr dimension_type;
 };
 
 /**
@@ -9923,7 +9936,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 6
+#define SS_WORLDS_MINOR 7
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
