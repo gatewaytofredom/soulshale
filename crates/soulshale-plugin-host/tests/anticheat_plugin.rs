@@ -606,6 +606,20 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::players::PlayTimes> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn position(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+        ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::players::PlayerPosition> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn positions(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: &mut dyn FnMut(&soulshale_abi::v2::players::PlayerPosition),
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     soulshale_plugin_host::unsupported!(
         soulshale_abi::soulshale_scheduler,

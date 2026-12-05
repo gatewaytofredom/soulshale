@@ -1,0 +1,4 @@
+# Known open findings of `cargo xtask robustness` (#713): `<scenario>: <reason and ticket>`.
+# A finding of a scenario listed here is shown as open and does not fail the run.
+del-soulshale-toml: without soulshale.toml the folder (bukkit.yml of the Bukkit layer) is taken for a Spigot server and world_nether/world_the_end are made (#712)
+to-vanilla: a world in the own format (the default) copied into Vanilla is generated anew there; `soulshale export` makes a Vanilla copy (design)

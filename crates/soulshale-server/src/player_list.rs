@@ -405,6 +405,14 @@ impl PlayerList {
             .map(|p| (p.world, Arc::clone(&p.presence)))
     }
 
+    /// Every online player with its world and published presence.
+    pub fn presences(&self) -> Vec<(Uuid, WorldId, Arc<soulshale_game::presence::Presence>)> {
+        self.lock()
+            .iter()
+            .map(|p| (p.uuid, p.world, Arc::clone(&p.presence)))
+            .collect()
+    }
+
     /// The world an online player is in.
     pub fn world_of(&self, uuid: Uuid) -> Option<WorldId> {
         self.lock().iter().find(|p| p.uuid == uuid).map(|p| p.world)

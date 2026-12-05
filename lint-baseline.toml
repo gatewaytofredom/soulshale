@@ -2424,7 +2424,6 @@
 "clippy::cast_possible_wrap" = 2
 "clippy::cast_precision_loss" = 2
 "clippy::default_trait_access" = 1
-"clippy::format_push_string" = 1
 "clippy::redundant_closure_for_method_calls" = 2
 
 [lints."crates/soulshale-storage/src/format/tests.rs"]
