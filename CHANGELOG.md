@@ -7,6 +7,11 @@ version shows its section.
 
 ### Server and plugins
 
+- `soulshale check` in a Paper, Spigot or Bukkit server folder shows before switching which
+  plugins are expected to work on Soulshale and why (results of the Bukkit layer's plugin tests,
+  and a look into each jar: dependencies, Java version, server internals, API the layer does not
+  implement yet), and which settings and worlds the first start would take over. It changes
+  nothing; `--json` gives the result to scripts.
 - A vanished player can no longer be found by players who do not see it: it is missing from
   `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
   the locator bar.
