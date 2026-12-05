@@ -195,7 +195,7 @@ rules! {
             compression_level: u8 = "compression-level", Performance, range = [0, 9],
                 vanilla = 1;
         }
-        /// Copies of the backups on S3-compatible storage (AWS S3, MinIO, Backblaze B2,
+        /// Copies of the backups on S3-compatible storage (AWS S3, `MinIO`, Backblaze B2,
         /// Cloudflare R2), uploaded in the background after each backup. What the rotation
         /// (`backup.keep`) deletes is deleted there too; enable versioning or object lock on the
         /// bucket to keep deleted backups. Off while `endpoint` is empty.

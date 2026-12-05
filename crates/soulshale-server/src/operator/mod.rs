@@ -155,6 +155,9 @@ pub(crate) struct BackupResult {
     pub(crate) took: Duration,
 }
 
+/// An upload of the backups: when it ended and what it did, or why it failed.
+pub(crate) type UploadResult = (SystemTime, Result<String, String>);
+
 /// Told the result of a backup.
 pub(crate) type BackupWaiter = Box<dyn FnOnce(&BackupResult) + Send>;
 
@@ -173,8 +176,8 @@ struct BackupState {
     waiters: Vec<BackupWaiter>,
     /// When the running upload to `backup.remote` started.
     uploading_since: Option<SystemTime>,
-    /// The last upload: when it ended and what it did, or why it failed.
-    last_upload: Option<(SystemTime, Result<String, String>)>,
+    /// The last upload.
+    last_upload: Option<UploadResult>,
     /// The backup folder and the level name, for the suggestions of backup names.
     location: Option<(PathBuf, String)>,
 }
@@ -198,12 +201,7 @@ impl Backups {
     }
 
     /// The running upload's start and the last upload.
-    pub(crate) fn upload_status(
-        &self,
-    ) -> (
-        Option<SystemTime>,
-        Option<(SystemTime, Result<String, String>)>,
-    ) {
+    pub(crate) fn upload_status(&self) -> (Option<SystemTime>, Option<UploadResult>) {
         let state = lock(&self.state);
         (state.uploading_since, state.last_upload.clone())
     }

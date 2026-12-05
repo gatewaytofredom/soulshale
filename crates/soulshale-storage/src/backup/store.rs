@@ -432,7 +432,7 @@ pub(super) fn manifests(dir: &Path) -> io::Result<Vec<PathBuf>> {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with(MANIFEST))
+                .is_some_and(|n| super::has_ext(n, "manifest"))
         })
         .collect();
     list.sort();
@@ -466,7 +466,7 @@ pub(super) fn collect_garbage(dir: &Path) -> io::Result<(u64, u64)> {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let hash = name.strip_suffix(".zst").unwrap_or(&name);
-            if name.ends_with(".tmp") || !needed.contains(hash) {
+            if super::has_ext(&name, "tmp") || !needed.contains(hash) {
                 let len = entry.metadata().map_or(0, |m| m.len());
                 if fs::remove_file(entry.path()).is_ok() {
                     count += 1;

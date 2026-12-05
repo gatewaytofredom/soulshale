@@ -33,13 +33,11 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn objects(dir: &Path) -> usize {
-    fs::read_dir(dir.join(OBJECTS))
-        .map(|d| {
-            d.flatten()
-                .map(|f| fs::read_dir(f.path()).unwrap().count())
-                .sum()
-        })
-        .unwrap_or(0)
+    fs::read_dir(dir.join(OBJECTS)).map_or(0, |d| {
+        d.flatten()
+            .map(|f| fs::read_dir(f.path()).unwrap().count())
+            .sum()
+    })
 }
 
 /// Sets the time of `path` an hour back, as for a file not written since long before a backup.
@@ -260,7 +258,14 @@ fn scheduled_restore_keeps_the_replaced_world() {
         compression_level: 1,
         format: Format::Incremental,
     };
-    let backup = create_backup("world", None, &root, &[world.clone()], &settings).unwrap();
+    let backup = create_backup(
+        "world",
+        None,
+        &root,
+        std::slice::from_ref(&world),
+        &settings,
+    )
+    .unwrap();
     let before = files(&world);
     fs::write(world.join("level.dat"), b"new").unwrap();
     fs::write(world.join("data/extra.dat"), b"extra").unwrap();
@@ -291,7 +296,9 @@ fn scheduled_restore_keeps_the_replaced_world() {
 }
 
 /// A minimal S3 server: stores PUT bodies, multipart uploads and deletes by path.
-fn mock_s3() -> (String, Arc<Mutex<BTreeMap<String, Vec<u8>>>>) {
+type Bucket = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
+
+fn mock_s3() -> (String, Bucket) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let store = Arc::new(Mutex::new(BTreeMap::new()));
@@ -403,7 +410,14 @@ fn remote_mirrors_the_backup_folder() {
         secret_key: "SK".to_owned(),
     };
     let stop = AtomicBool::new(false);
-    let first = create_backup("world", None, &root, &[world.clone()], &settings).unwrap();
+    let first = create_backup(
+        "world",
+        None,
+        &root,
+        std::slice::from_ref(&world),
+        &settings,
+    )
+    .unwrap();
     // Parts of 10 kB: the region goes up in five parts.
     let stats = remote::sync_parts(&settings.directory, &remote, &stop, 10_000).unwrap();
     assert_eq!(stats.uploaded, 3);
@@ -425,7 +439,14 @@ fn remote_mirrors_the_backup_folder() {
     // The next backup replaces the first (keep = 1); the remote follows.
     fs::write(world.join("level.dat"), b"level 2").unwrap();
     std::thread::sleep(Duration::from_millis(1100));
-    create_backup("world", None, &root, &[world.clone()], &settings).unwrap();
+    create_backup(
+        "world",
+        None,
+        &root,
+        std::slice::from_ref(&world),
+        &settings,
+    )
+    .unwrap();
     let stats = remote::sync_parts(&settings.directory, &remote, &stop, 10_000).unwrap();
     assert_eq!((stats.uploaded, stats.deleted), (2, 2));
     let keys: Vec<String> = bucket.lock().unwrap().keys().cloned().collect();

@@ -1,4 +1,4 @@
-//! Mirrors the backup folder to S3-compatible storage (AWS S3, MinIO, Backblaze B2, Cloudflare
+//! Mirrors the backup folder to S3-compatible storage (AWS S3, `MinIO`, Backblaze B2, Cloudflare
 //! R2): plain HTTP requests signed with AWS Signature Version 4.
 //!
 //! After each backup the objects and backups not uploaded yet are uploaded (objects first, so a
@@ -8,7 +8,7 @@
 //! still fails is done again after the next backup. Credentials never appear in messages.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -105,7 +105,7 @@ pub(super) fn sync_parts(
     let local = local_files(dir)?;
     let state_path = dir.join(STATE_FILE);
     let mut uploaded = read_state(&state_path, remote);
-    let mut state = State::open(&state_path, remote, &uploaded)?;
+    let mut record = State::open(&state_path, remote, &uploaded)?;
     let mut stats = SyncStats::default();
     // Objects first: a backup on the remote never lacks one of its objects.
     let order = local
@@ -118,7 +118,7 @@ pub(super) fn sync_parts(
         }
         stats.bytes += client.upload(key, path, part_size)?;
         stats.uploaded += 1;
-        state.add(key)?;
+        record.add(key)?;
         uploaded.insert(key.clone());
     }
     // Backups first, then the objects only they needed.
@@ -148,7 +148,7 @@ fn local_files(dir: &Path) -> io::Result<BTreeMap<String, PathBuf>> {
     for entry in fs::read_dir(dir)?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if entry.file_type().is_ok_and(|t| t.is_file())
-            && (name.ends_with(super::MANIFEST) || name.ends_with(".zip"))
+            && (super::has_ext(&name, "manifest") || super::has_ext(&name, "zip"))
         {
             files.insert(name, entry.path());
         }
@@ -327,9 +327,10 @@ impl<'a> Client<'a> {
             let etag = answer
                 .etag
                 .ok_or_else(|| io::Error::other(format!("{key}: no ETag for part {number}")))?;
-            done.push_str(&format!(
+            let _ = write!(
+                done,
                 "<Part><PartNumber>{number}</PartNumber><ETag>{etag}</ETag></Part>"
-            ));
+            );
             offset += part;
             number += 1;
         }
@@ -577,7 +578,7 @@ fn encode(s: &str, keep_slash: bool) -> String {
         {
             out.push(char::from(b));
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            let _ = write!(out, "%{b:02X}");
         }
     }
     out

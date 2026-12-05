@@ -140,7 +140,7 @@ pub fn archive_parts<'a>(file: &'a str, name: &str) -> Option<(&'a str, Option<&
 }
 
 fn format_of(file: &str) -> Format {
-    if file.ends_with(MANIFEST) {
+    if has_ext(file, "manifest") {
         Format::Incremental
     } else {
         Format::Zip
@@ -247,10 +247,10 @@ pub fn create_backup(
 ) -> io::Result<PathBuf> {
     let path = write_backup(name, label, base, sources, settings)?;
     prune(&settings.directory, name, settings.keep)?;
-    if settings.format == Format::Incremental || store::has_objects(&settings.directory) {
-        if let Err(e) = store::collect_garbage(&settings.directory) {
-            log::warn!("Cannot delete unused backup data: {e}");
-        }
+    if (settings.format == Format::Incremental || store::has_objects(&settings.directory))
+        && let Err(e) = store::collect_garbage(&settings.directory)
+    {
+        log::warn!("Cannot delete unused backup data: {e}");
     }
     Ok(path)
 }
@@ -346,7 +346,7 @@ fn walk(
                 continue;
             }
             walk(&path, &inner, skip, f)?;
-        } else if kind.is_file() && name != "session.lock" && !name.ends_with(".tmp") {
+        } else if kind.is_file() && name != "session.lock" && !has_ext(&name, "tmp") {
             f(&path, &inner, &name)?;
         }
     }
@@ -355,7 +355,14 @@ fn walk(
 
 /// Whether `name` is a region file, which changes in place.
 fn is_region(name: &str) -> bool {
-    name.ends_with(".mca") || name.ends_with(".vwr")
+    has_ext(name, "mca") || has_ext(name, "vwr")
+}
+
+/// Whether the file `name` has the extension `ext`, in any case.
+fn has_ext(name: &str, ext: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 /// Copies the region file `path` (named `name`) into `directory` while no chunk is written into
