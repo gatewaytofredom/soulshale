@@ -46,12 +46,12 @@ pub(super) fn run(
     let source = source.clone();
     handle.run_global(move |s: &mut Server| {
         let lines = match op {
-            SoulshaleOp::TunnelOn => change(s, "tunnel.enabled", toml::Value::Boolean(true)),
-            SoulshaleOp::TunnelOff => change(s, "tunnel.enabled", toml::Value::Boolean(false)),
+            SoulshaleOp::TunnelOn => change(s, "tunnel.enabled", &toml::Value::Boolean(true)),
+            SoulshaleOp::TunnelOff => change(s, "tunnel.enabled", &toml::Value::Boolean(false)),
             SoulshaleOp::TunnelName => change(
                 s,
                 "tunnel.name",
-                toml::Value::String(name.clone().unwrap_or_default()),
+                &toml::Value::String(name.clone().unwrap_or_default()),
             ),
             _ => status(s),
         };
@@ -74,12 +74,12 @@ fn valid_name(name: &str) -> bool {
 
 /// Sets a key in `soulshale.toml`, reloads it (which applies the tunnel), then shows the
 /// status.
-fn change(server: &mut Server, key: &str, value: toml::Value) -> Vec<Component> {
+fn change(server: &mut Server, key: &str, value: &toml::Value) -> Vec<Component> {
     let Ok(path) = KeyPath::parse(key) else {
         return Vec::new();
     };
     let reload = match super::config_cmd::edit_file(server, |text| {
-        edit::set_in_text(text, &path, &value).map(Some)
+        edit::set_in_text(text, &path, value).map(Some)
     }) {
         Ok(Some(reload)) => reload,
         Ok(None) => return Vec::new(),
@@ -101,7 +101,7 @@ fn change(server: &mut Server, key: &str, value: toml::Value) -> Vec<Component> 
             "The environment variable %s overrides it: the server keeps %s until it is removed",
             vec![
                 super::soulshale_cmd::name(env),
-                super::soulshale_cmd::value(edit::shown(&path, &value)),
+                super::soulshale_cmd::value(edit::shown(&path, value)),
             ],
         )));
     }
