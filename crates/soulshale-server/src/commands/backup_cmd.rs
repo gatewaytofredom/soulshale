@@ -307,7 +307,7 @@ fn backup_status(source: &CommandSource, global: &Global) -> Result<i32, Command
 /// The `Remote` line of the status: off, uploading, or the last upload.
 fn remote_field(server: &Server) -> Component {
     let label = t("backup.remote", "Remote", vec![]);
-    let Some(remote) = crate::server::backup_remote(server.config()) else {
+    let Some(remote) = crate::server::backup::remote(server.config()) else {
         return style::field(
             label,
             style::hover(

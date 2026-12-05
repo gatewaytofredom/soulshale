@@ -228,6 +228,11 @@ impl Backups {
         lock(&self.state).location = Some((dir, name));
     }
 
+    /// Ends a running upload after its current request (the server stops).
+    pub(crate) fn stop_upload(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+
     /// A backup started.
     pub(crate) fn started(&self) {
         lock(&self.state).running_since = Some(SystemTime::now());

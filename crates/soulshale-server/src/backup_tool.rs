@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use soulshale_config::Config;
 use soulshale_storage::backup::{self as storage, BackupEntry, RestoreStats};
 
-use crate::server::{StartError, backup_settings};
+use crate::server::StartError;
+use crate::server::backup::settings as backup_settings;
 
 /// The backups of the server in `dir`, newest first.
 pub fn backup_list(dir: &Path) -> Result<Vec<BackupEntry>, StartError> {

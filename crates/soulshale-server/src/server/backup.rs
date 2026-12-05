@@ -53,6 +53,17 @@ pub(crate) fn remote(config: &Config) -> Option<Remote> {
     })
 }
 
+/// Locks the world in `level_dir`, then applies a scheduled restore.
+pub(super) fn lock_and_restore(
+    dir: &Path,
+    level_dir: &Path,
+    config: &Config,
+) -> Result<std::fs::File, StartError> {
+    let lock = super::lock_world(level_dir)?;
+    apply_pending_restore(dir, config)?;
+    Ok(lock)
+}
+
 /// Applies the restore scheduled in the server folder `dir` (`/soulshale backup restore`,
 /// `soulshale backup restore`) while the worlds are locked and not loaded yet.
 pub(crate) fn apply_pending_restore(dir: &Path, config: &Config) -> Result<(), StartError> {
@@ -115,6 +126,14 @@ fn upload(global: &crate::global::Global, dir: &Path, remote: &Remote, stop: &At
 }
 
 impl Server {
+    /// Schedules the first automatic backup and tells the suggestions the backup folder.
+    pub(super) fn init_backups(&mut self) {
+        self.next_backup = self.backup_due_after();
+        let backups = settings(&self.config, &self.dir).directory;
+        let level = self.config.properties.level_name.clone();
+        self.global.operator.backups.set_location(backups, level);
+    }
+
     /// When the backup after one starting now is due.
     pub(super) fn backup_due_after(&self) -> Instant {
         let minutes = self.config.server.backup.interval.get().unwrap_or(0);
