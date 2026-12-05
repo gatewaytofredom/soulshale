@@ -1,4 +1,4 @@
-abi 2.7
+abi 2.8
 const world_prop::VOID_DAMAGE: u32 = 1
 const world_prop::VOID_DAMAGE_AMOUNT: u32 = 2
 const world_prop::VOID_DAMAGE_OFFSET: u32 = 3
@@ -57,14 +57,15 @@ const lightning_flag::VISUAL_ONLY: u32 = 1
 const distance_limits::MIN: i32 = 2
 const distance_limits::MAX: i32 = 32
 const query_limits::MAX_EXTENT: u32 = 64
-struct WorldCreate size=64 align=8
+struct WorldCreate size=80 align=8
   size: u32 @0
   name: Str @8
   environment: u32 @24
   generator: Str @32
   seed: i64 @48
   flags: u32 @56
-struct WorldInfo size=72 align=8
+  dimension_type: Str @64
+struct WorldInfo size=88 align=8
   size: u32 @0
   world: WorldHandle @4
   environment: u32 @12
@@ -74,6 +75,7 @@ struct WorldInfo size=72 align=8
   folder: Str @48
   min_y: i32 @64
   height: u32 @68
+  dimension_type: Str @72
 struct WeatherInfo size=20 align=4
   size: u32 @0
   weather: u32 @4

@@ -568,6 +568,7 @@ fn prepare_folder(
         generator: "normal".to_owned(),
         seed: recording.meta["seed"].as_i64(),
         generate_structures: true,
+        dimension_type: None,
     };
     let generator = spec.generator_json(server.factory.packs.as_deref(), &server.world_gen)?;
     crate::world_setup::WorldGen::create_single(

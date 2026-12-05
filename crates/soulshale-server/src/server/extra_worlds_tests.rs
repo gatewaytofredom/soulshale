@@ -128,6 +128,7 @@ fn open(services: &crate::plugins::Services, name: &str, flags: u32) -> Result<W
         generator: Str::new("void"),
         seed: 7,
         flags,
+        dimension_type: Str::new(""),
     };
     services
         .create(&Caller::server(), &spec)
@@ -318,6 +319,7 @@ fn new_worlds_prepare_off_the_server_thread() {
         generator: "void".to_owned(),
         seed: Some(1),
         generate_structures: true,
+        dimension_type: None,
     };
     let void = server.open_world_in_background(&spec, true).unwrap();
     assert!(!server.global.dimensions.is_loaded(void));
@@ -357,6 +359,7 @@ fn global_callbacks_use_every_world_and_open_worlds_at_once() {
             generator: "void",
             seed: Some(7),
             structures: true,
+            dimension_type: "",
         };
         {
             let mut worlds = lent::LentWorlds::new(&mut server);

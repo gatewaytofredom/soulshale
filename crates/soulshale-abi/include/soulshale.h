@@ -7418,7 +7418,10 @@ struct SsWorldCreate {
     uint32_t size;
     /**
      * Its name and folder (letters, digits, `_`, `-`, `.`); the dimension key is
-     * `minecraft:<name in lower case>`.
+     * `minecraft:<name in lower case>`. Since 2.7 also a namespaced key of another
+     * namespace (`iris:name`, a Bukkit `WorldCreator` key): the dimension key itself, a
+     * dimension of the default world (`<level>/dimensions/<namespace>/<path>/`), as
+     * Paper keeps such worlds.
      */
     SsStr name;
     /**
@@ -7439,6 +7442,12 @@ struct SsWorldCreate {
      * Flags from `world_create_flag`.
      */
     uint32_t flags;
+    /**
+     * Since 2.7. The dimension type of a new world, a data pack's key (e.g. one of a
+     * world generator plugin, which needs its own heights); empty for the type of
+     * `environment`. A world created before keeps its type.
+     */
+    SsStr dimension_type;
 };
 
 /**
@@ -7481,6 +7490,10 @@ struct SsWorldInfo {
      * Height in blocks.
      */
     uint32_t height;
+    /**
+     * Since 2.7. Its dimension type key, e.g. `minecraft:overworld`.
+     */
+    SsStr dimension_type;
 };
 
 /**
@@ -9965,7 +9978,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 7
+#define SS_WORLDS_MINOR 8
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -10187,28 +10200,28 @@ struct SsWorlds {
      */
     SsStatus (*locate_biome)(SsContext *ctx, SsWorldHandle world, const SsBiomeSearch *search, SsBiomeHit *out);
     /**
-     * Since 2.7. A property of the world (`world_prop`).
+     * Since 2.8. A property of the world (`world_prop`).
      */
     SsStatus (*prop)(SsContext *ctx, SsWorldHandle world, uint32_t prop, SsValue *out);
     /**
-     * Since 2.7. Sets a property of the world (`world_prop`).
+     * Since 2.8. Sets a property of the world (`world_prop`).
      */
     SsStatus (*set_prop)(SsContext *ctx, SsWorldHandle world, uint32_t prop, const SsValue *value);
     /**
-     * Since 2.7. Where lightning near `pos` strikes (`findLightningTargetAround`: a
+     * Since 2.8. Where lightning near `pos` strikes (`findLightningTargetAround`: a
      * lightning rod in reach, else a living entity under the open sky in reach, else the
      * top of the column), a `value_tag::VEC3` block position; with `rod_only` only a
      * rod, none without one. Uses the world's random.
      */
     SsStatus (*lightning_target)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsBool rod_only, SsValue *out);
     /**
-     * Since 2.7. The plugin data of the world or of the loaded chunk `x`, `z`
+     * Since 2.8. The plugin data of the world or of the loaded chunk `x`, `z`
      * (`data_scope`): uncompressed NBT with a named root compound, empty without any.
      * `status::NOT_FOUND` for a chunk that is not loaded.
      */
     SsStatus (*plugin_data)(SsContext *ctx, SsWorldHandle world, uint32_t scope, int32_t x, int32_t z, const SsByteSink *out);
     /**
-     * Since 2.7. Replaces that plugin data (an empty compound removes it); saved with the
+     * Since 2.8. Replaces that plugin data (an empty compound removes it); saved with the
      * world or the chunk.
      */
     SsStatus (*set_plugin_data)(SsContext *ctx, SsWorldHandle world, uint32_t scope, int32_t x, int32_t z, SsBytes nbt);
@@ -12528,7 +12541,7 @@ struct SsMaps {
 #define SS_NPC_FLAG_AI 2u
 
 /**
- * Since 2.7. Properties of a world for `prop` and `set_prop`.
+ * Since 2.8. Properties of a world for `prop` and `set_prop`.
  */
 #define SS_WORLD_PROP_VOID_DAMAGE 1u
 #define SS_WORLD_PROP_VOID_DAMAGE_AMOUNT 2u
@@ -12537,7 +12550,7 @@ struct SsMaps {
 #define SS_WORLD_PROP_TICKING_BLOCK_ENTITIES 5u
 
 /**
- * Since 2.7. Whose plugin data `plugin_data` and `set_plugin_data` mean.
+ * Since 2.8. Whose plugin data `plugin_data` and `set_plugin_data` mean.
  */
 #define SS_DATA_SCOPE_WORLD 0u
 #define SS_DATA_SCOPE_CHUNK 1u

@@ -2278,7 +2278,9 @@ impl Server {
             }
             None => {
                 let used = fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some());
-                if used && !folder.join("level.dat").exists() {
+                // A dimension folder of the default world has no level.dat (a plugin may have
+                // put its own data there first).
+                if used && !place.in_default && !folder.join("level.dat").exists() {
                     return Err(StartError::Io(format!("{name}/ exists and holds no world")));
                 }
                 fs::create_dir_all(&folder).map_err(|e| StartError::io(&folder, e))?;
@@ -2286,7 +2288,7 @@ impl Server {
                     .generator_json(packs.as_deref(), &self.world_gen)
                     .map_err(StartError::Io)?;
                 let seed = spec.seed.unwrap_or_else(crate::world_setup::random_seed);
-                let kind = spec.environment.kind();
+                let kind = spec.kind(packs.as_deref()).map_err(StartError::Io)?;
                 let world_gen = crate::world_setup::WorldGen::create_single(
                     &folder,
                     (&key, kind),
@@ -2296,7 +2298,9 @@ impl Server {
                 )?;
                 log::info!(
                     "New world {name}: {}, generator {}, seed {seed}",
-                    spec.environment.name(),
+                    spec.dimension_type
+                        .as_deref()
+                        .unwrap_or(spec.environment.name()),
                     spec.generator
                 );
                 (kind.to_owned(), world_gen, key.clone())
@@ -2313,7 +2317,8 @@ impl Server {
             .insert(key.clone(), world_gen.clone());
         if place.in_default {
             log::info!(
-                "World {name} is a world Paper created: opened in place, in {}",
+                "World {name} is a dimension of the default world: {} in place, in {}",
+                if new_world { "created" } else { "opened" },
                 place.relative(&self.dir)
             );
         }
