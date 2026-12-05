@@ -1,6 +1,7 @@
 //! Chunk steps that fail: a panicking step must not leave its chunks busy for ever (#607).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use soulshale_base::ChunkPos;
 use std::sync::Arc;
@@ -47,6 +48,30 @@ pub(super) fn decode<T>(
             ),
         ))
     })
+}
+
+/// Whether the step to `next` is the generator's and the generator failed for good: the
+/// step does not start and the chunk waits (#710). A step that ran while it failed is dropped
+/// by the job ([`ChunkGenerator::failed`]).
+pub(super) fn stopped(generator: &dyn ChunkGenerator, next: ChunkStatus) -> bool {
+    !matches!(
+        next,
+        ChunkStatus::InitializeLight | ChunkStatus::Light | ChunkStatus::Spawn | ChunkStatus::Full
+    ) && generator.failed()
+}
+
+/// Restores Java's floating point environment on the calling worker before a generation or
+/// light job, in case a native library changed it (#291): logged once.
+pub(super) fn ensure_fp_default() {
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    if let Some(found) = soulshale_base::fpenv::ensure_default()
+        && !LOGGED.swap(true, Ordering::Relaxed)
+    {
+        log::warn!(
+            "A native library changed the floating point mode of a worker thread \
+             (control register {found:#x}); restored it so world generation stays exact"
+        );
+    }
 }
 
 /// [`run`] of the generator's step `status` for the job of chunk `pos`.

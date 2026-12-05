@@ -105,6 +105,10 @@ struct Stem {
     id: String,
     kind: String,
     generator: Option<serde_json::Value>,
+    /// The dimension's own seed: a plugin world of the default world saved with settings of
+    /// its own in its dimension folder (Paper 26 keeps the worlds it creates there); `None`
+    /// takes the world seed.
+    seed: Option<i64>,
 }
 
 impl Stem {
@@ -119,6 +123,7 @@ impl Stem {
                 .unwrap_or(id)
                 .to_owned(),
             generator: json.get("generator").cloned(),
+            seed: None,
         }
     }
 }
@@ -171,6 +176,7 @@ impl WorldGen {
                     id: id.to_owned(),
                     kind: id.to_owned(),
                     generator: None,
+                    seed: None,
                 });
             }
         }
@@ -190,10 +196,9 @@ impl WorldGen {
         crate::dimensions::Dimensions::new(
             self.stems
                 .iter()
-                .map(|s| (s.id.clone(), s.kind.clone()))
+                .map(|s| (s.id.clone(), s.kind.clone(), s.seed.unwrap_or(self.seed)))
                 .collect(),
             packs,
-            self.seed,
         )
     }
 
@@ -203,7 +208,7 @@ impl WorldGen {
         packs: Option<&LoadedPacks>,
     ) -> Result<Self, StartError> {
         if let Some(world_gen) = Self::load(level_dir)? {
-            return Ok(world_gen.bake(packs));
+            return world_gen.bake(packs).with_own_seeds(level_dir);
         }
         let seed = parse_seed(&properties.level_seed).unwrap_or_else(random_seed);
         let preset = match properties.level_type.trim().to_lowercase().as_str() {
@@ -241,6 +246,31 @@ impl WorldGen {
             .map_err(|e| StartError::io(level_dir, e))?;
         log::info!("New world: preset {preset}, seed {seed}");
         Ok(Self::from_nbt(&data).bake(packs))
+    }
+
+    /// Takes the seeds of the plugin dimensions (not `minecraft:`) that saved world settings of
+    /// their own in their dimension folder of `level_dir`: a world a plugin created there (a
+    /// data pack dimension of the same key loads it at the next start) keeps its seed.
+    fn with_own_seeds(mut self, level_dir: &Path) -> Result<Self, StartError> {
+        for stem in &mut self.stems {
+            if crate::worlds::plugin_key_dir(level_dir, &stem.id).is_none() {
+                continue;
+            }
+            let dir = soulshale_storage::dimension_dir(level_dir, &stem.id);
+            let data = soulshale_storage::read_saved_data(&dir, WORLD_GEN_SETTINGS)
+                .map_err(|e| StartError::io(&dir, e))?;
+            stem.seed = data.map(|d| Self::from_nbt(&d).seed);
+        }
+        Ok(self)
+    }
+
+    /// The seed of `dimension`: its own (`with_own_seeds`), else the world seed.
+    pub(crate) fn seed_of(&self, dimension: &str) -> i64 {
+        self.stems
+            .iter()
+            .find(|s| s.id == dimension)
+            .and_then(|s| s.seed)
+            .unwrap_or(self.seed)
     }
 
     /// The settings of an extra world: one dimension `id` of type `kind` with `generator`
@@ -455,7 +485,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
         // #325) and again after an empty server released it (`performance.memory`).
         let terrain = {
             let (packs, biome_source) = (Arc::clone(packs), biome_source.clone());
-            let (seed, dimension) = (world_gen.seed, world.dimension.clone());
+            let (seed, dimension) = (world_gen.seed_of(&world.dimension), world.dimension.clone());
             let templates = Arc::clone(&self.templates);
             let feature_seed = self.config.world_rules(&dimension).generation.feature_seed;
             soulshale_worldgen::SharedTerrain::deferred(move || {
@@ -500,7 +530,13 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                 terrain
             })
         };
-        let key = soulshale_worldgen::memo_key(packs, generator, world_gen.seed, min_y, height);
+        let key = soulshale_worldgen::memo_key(
+            packs,
+            generator,
+            world_gen.seed_of(&world.dimension),
+            min_y,
+            height,
+        );
         terrain.persist_memo(world.dir.join("data").join("soulshale-memo.bin"), key);
         let generator = VanillaChunkGenerator::new(terrain, world.clone())
             .with_structures(world_gen.generate_structures);
@@ -1262,7 +1298,9 @@ pub(crate) fn climate(
         .unwrap_or(-63);
     Some(soulshale_game::block::weather::Climate {
         biomes,
-        manager: soulshale_worldgen::biome::BiomeManager::for_world_seed(world_gen.seed),
+        manager: soulshale_worldgen::biome::BiomeManager::for_world_seed(
+            world_gen.seed_of(dimension),
+        ),
         sea_level,
     })
 }

@@ -15,6 +15,21 @@ use soulshale_config::{GenerationRules, GeneratorEngine, plugin_generator};
 use soulshale_plugin_host::PluginHost;
 use soulshale_storage::level_dat::GeneratorRecord;
 
+/// The stored generator choice of the default world's `dimension`: in its `level.dat`, else
+/// (a plugin world created at runtime, loaded by its data pack dimension now) in the
+/// `level.dat` of its own folder below `level_dir`.
+pub(crate) fn stored(
+    level: &crate::level::LevelState,
+    level_dir: &Path,
+    dimension: &str,
+) -> Option<GeneratorRecord> {
+    level.generator(dimension).or_else(|| {
+        let dir = crate::worlds::plugin_key_dir(level_dir, dimension)?;
+        let data = soulshale_storage::level_dat::LevelData::read(&dir).ok()??;
+        data.generator(dimension)
+    })
+}
+
 /// What the configuration asks for: an extra world's `generator` when it names a plugin
 /// generator, else `generation.generator`, else the plugin generator a Bukkit server gave the
 /// world in its `bukkit.yml` (`bukkit`, see [`bukkit_yml`]), with `generation.engine`.

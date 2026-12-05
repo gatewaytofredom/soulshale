@@ -855,7 +855,7 @@ impl ServerBuilder {
                 .and_then(|name| crate::generator_choice::bukkit_yml(&dir, &name));
             let (generator, store) = crate::generator_choice::resolve(
                 dimension,
-                global.level.generator(dimension),
+                crate::generator_choice::stored(&global.level, &level_dir, dimension),
                 crate::generator_choice::configured(&generation, None, bukkit.as_deref()),
                 !spawn_known,
                 generation.switch,
@@ -867,7 +867,7 @@ impl ServerBuilder {
             }
             let place = crate::worlds::WorldPlace {
                 dir: layout.dimension_dir(&dir, &level_name, dimension),
-                seed,
+                seed: world_gen.seed_of(dimension),
                 format: world_format,
                 upgrades: Arc::clone(&upgrades),
                 world_gen: &world_gen,
