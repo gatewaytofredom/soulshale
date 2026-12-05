@@ -571,10 +571,7 @@ impl Conn {
                     "Player exceeded rate-limit (sent {} packets per second)",
                     r.average
                 );
-                return Err(kick(Component::translatable(
-                    "disconnect.exceeded_packet_rate",
-                    vec![],
-                )));
+                return Err(exceeded_rate());
             }
         }
         r.received = r.received.saturating_add(1);
@@ -624,10 +621,7 @@ impl Conn {
             {
                 if self.bytes.as_mut().is_some_and(|b| !b.take(frame.len())) {
                     log::warn!("{} exceeded the inbound byte limit", self.who());
-                    return Err(kick(Component::translatable(
-                        "disconnect.exceeded_packet_rate",
-                        vec![],
-                    )));
+                    return Err(exceeded_rate());
                 }
                 match &mut self.adapter {
                     None => deliver!(self, decode, frame),
@@ -661,6 +655,10 @@ impl Conn {
                             let max = match &self.source { Source::Virtual { max, .. } => *max, Source::Tcp { .. } => 0 };
                             if f.len() > max {
                                 return Err(Error::TooLong { what: "frame", len: f.len(), max }.into());
+                            }
+                            if self.bytes.as_mut().is_some_and(|b| !b.take(f.len())) {
+                                log::warn!("{} exceeded the inbound byte limit", self.who());
+                                return Err(exceeded_rate());
                             }
                             match &mut self.adapter {
                                 None => deliver!(self, decode, &f),
@@ -773,10 +771,7 @@ impl Conn {
                 self.who(),
                 cost.0
             );
-            Err(kick(Component::translatable(
-                "disconnect.exceeded_packet_rate",
-                vec![],
-            )))
+            Err(exceeded_rate())
         }
     }
 
@@ -1336,10 +1331,7 @@ impl Conn {
                             self.who(),
                             self.shared.config.max_inbound_packets
                         );
-                        return Err(kick(Component::translatable(
-                            "disconnect.exceeded_packet_rate",
-                            vec![],
-                        )));
+                        return Err(exceeded_rate());
                     }
                 }
             }
@@ -1368,6 +1360,14 @@ fn is_terminal(action: ResourcePackAction) -> bool {
         action,
         ResourcePackAction::Accepted | ResourcePackAction::Downloaded
     )
+}
+
+/// The kick of a client that sends too much.
+fn exceeded_rate() -> End {
+    kick(Component::translatable(
+        "disconnect.exceeded_packet_rate",
+        vec![],
+    ))
 }
 
 fn kick(reason: Component) -> End {
