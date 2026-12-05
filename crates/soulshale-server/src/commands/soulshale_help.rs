@@ -114,7 +114,7 @@ const SUBS: [Sub; 31] = [
             "reload [<plugin>]",
             "enable <plugin>",
             "disable <plugin>",
-            "load <file>",
+            "load [<file>]",
         ],
         "Manage plugins",
     ),

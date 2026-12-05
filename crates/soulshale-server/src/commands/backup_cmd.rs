@@ -96,12 +96,20 @@ fn in_background(
     thread: &str,
     task: impl FnOnce(&CommandSource) + Send + 'static,
 ) {
-    let source = source.clone();
+    let to = source.clone();
     let spawned = std::thread::Builder::new()
         .name(thread.to_owned())
-        .spawn(move || task(&source));
+        .spawn(move || task(&to));
     if let Err(e) = spawned {
         log::error!("Cannot start the thread {thread}: {e}");
+        reply(
+            source,
+            style::error(t(
+                "backup.thread",
+                "Could not start the work in the background: %s",
+                vec![value(e.to_string())],
+            )),
+        );
     }
 }
 
@@ -199,12 +207,6 @@ fn backup_now(
             reply(source, style::error(line));
             return;
         }
-        let waiter = source.clone();
-        server
-            .global()
-            .operator
-            .backups
-            .wait(Box::new(move |result| backup_result(&waiter, result)));
         let line = if server.backup_running() {
             style::text(t(
                 "backup.running",
@@ -218,12 +220,18 @@ fn backup_now(
                 vec![],
             ))
         } else {
-            style::error(t(
-                "backup.prevented",
-                "A plugin prevented the backup",
-                vec![],
-            ))
+            let line = t("backup.prevented", "A plugin prevented the backup", vec![]);
+            reply(source, style::error(line));
+            return;
         };
+        // Only now: a prevented backup would otherwise answer with the next one's result. The
+        // backup ends after a save that needs ticks, so it cannot end before this.
+        let waiter = source.clone();
+        server
+            .global()
+            .operator
+            .backups
+            .wait(Box::new(move |result| backup_result(&waiter, result)));
         reply(source, line);
     })
 }

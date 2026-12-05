@@ -20,7 +20,7 @@ use soulshale_protocol::text::{ClickEvent, Component};
 use soulshale_storage::blocklog::{Action, ActorMatch, Entry, Filter, block_id};
 
 use super::Env;
-use super::soulshale_cmd::{count, err, name, plain, t, value};
+use super::soulshale_cmd::{count, err, name, not_running, plain, t, value};
 use super::source::CommandSource;
 use crate::blocklog::{self, BlockLog, Session, lock, now_ms, plan};
 use crate::global::Global;
@@ -100,18 +100,26 @@ fn inspect_toggle(source: &CommandSource, global: &Global) -> Result<i32, Comman
         return Err(err("blocklog.players", "Only players can inspect blocks"));
     };
     let source = source.clone();
-    global.run_in_world(source.world, move |w| {
+    let world = source.world;
+    let queued = global.run_in_world(world, move |w| {
         let level = w.level_mut();
-        let Some(id) = level.entities.players.iter().map(|(id, _)| id).find(|id| {
+        let id = level.entities.players.iter().map(|(id, _)| id).find(|id| {
             level
                 .entities
                 .store
                 .get(*id)
                 .is_some_and(|e| e.uuid() == uuid)
-        }) else {
-            return;
-        };
-        let Some((_, player)) = level.entities.players.iter_mut().find(|(p, _)| *p == id) else {
+        });
+        let player = id.and_then(|id| level.entities.players.iter_mut().find(|(p, _)| *p == id));
+        let Some((_, player)) = player else {
+            source.send_failure(
+                &source.global,
+                t(
+                    "blocklog.inspect.elsewhere",
+                    "Inspect from the world you are in",
+                    vec![],
+                ),
+            );
             return;
         };
         let on = !player.connection.inspector.on;
@@ -127,6 +135,9 @@ fn inspect_toggle(source: &CommandSource, global: &Global) -> Result<i32, Comman
         };
         source.send_system(&source.global, line);
     });
+    if !queued {
+        return Err(not_running());
+    }
     Ok(1)
 }
 
@@ -315,7 +326,7 @@ fn lookup(
     } else {
         format!("Block log: {}", text.trim())
     };
-    log.query(
+    let sent = log.query(
         worlds,
         query.filter,
         Box::new(move |found| {
@@ -325,7 +336,18 @@ fn lookup(
             }
         }),
     );
+    if !sent {
+        return Err(log_gone());
+    }
     Ok(1)
+}
+
+/// The block log's thread ended (an error); nothing can be looked up.
+fn log_gone() -> CommandError {
+    err(
+        "blocklog.gone",
+        "The block log is not running; see the server log",
+    )
 }
 
 /// Keeps a lookup's entries (newest first) for its pages; the lines of the first page.
@@ -495,11 +517,15 @@ fn prepare(
     let worlds = worlds_of(log, query.world)?;
     let source = source.clone();
     let (wanted, world) = (query.filter, query.world);
-    log.query(
+    let sent = log.query(
         worlds,
         query.broad,
         Box::new(move |found| {
             let Some(log) = source.global.operator.blocklog.get() else {
+                source.send_failure(
+                    &source.global,
+                    t("blocklog.gone", "The block log is not running", vec![]),
+                );
                 return;
             };
             let planned = plan::plan(found, &wanted, world, restore);
@@ -512,6 +538,9 @@ fn prepare(
             source.send_system(&source.global, line);
         }),
     );
+    if !sent {
+        return Err(log_gone());
+    }
     Ok(1)
 }
 

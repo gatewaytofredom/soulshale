@@ -226,13 +226,23 @@ impl BlockLog {
     }
 
     /// Looks up the entries of `filter` in `worlds` on the log's thread; `reply` gets them
-    /// there (after everything recorded so far is written).
-    pub(crate) fn query(&self, worlds: Vec<(WorldId, PathBuf)>, filter: Filter, reply: Reply) {
-        self.send(Job::Query {
+    /// there (after everything recorded so far is written). `false` when the thread is gone.
+    pub(crate) fn query(
+        &self,
+        worlds: Vec<(WorldId, PathBuf)>,
+        filter: Filter,
+        reply: Reply,
+    ) -> bool {
+        let job = Job::Query {
             worlds,
             filter,
             reply,
-        });
+        };
+        let sent = self.tx.send(job).is_ok();
+        if !sent {
+            log::warn!("The block log's thread is gone; block changes are not recorded");
+        }
+        sent
     }
 
     /// Writes what was recorded and waits for it.

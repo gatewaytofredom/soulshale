@@ -30,7 +30,7 @@ fn step(server: &mut Server) {
 /// Runs `line` as an RCON-like source on the overworld and steps until the feedback holds
 /// `until` (answers that need every world come between the ticks), at most 20 s.
 fn run(server: &mut Server, line: &str, until: &str) -> String {
-    let buffer = Arc::new(Mutex::new(String::new()));
+    let buffer = Arc::new(crate::commands::RconOutput::default());
     let global = Arc::clone(&server.global);
     let world = match &mut server.worlds {
         Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
@@ -38,10 +38,10 @@ fn run(server: &mut Server, line: &str, until: &str) -> String {
     };
     crate::commands::run_collected(world, &global, line, &buffer);
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !buffer.lock().unwrap().contains(until) && Instant::now() < deadline {
+    while !buffer.text().contains(until) && Instant::now() < deadline {
         step(server);
     }
-    buffer.lock().unwrap().clone()
+    buffer.text()
 }
 
 #[test]
