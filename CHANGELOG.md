@@ -11,10 +11,12 @@ version shows its section.
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
   with its comments kept and apply at once, or after a restart where the setting needs one.
-- Paper and Spigot plugins: the Bukkit layer 0.1.18. The Java side needs about 80 MiB less
-  memory, Typewriter, GSit, GrimAC and HoloMobHealth work better, Simple Voice Chat hears
-  players by their current position, WorldEdit brushes place their blocks, and small servers
-  no longer run out of memory while the layer writes its class cache.
+- Paper and Spigot plugins: the Bukkit layer 0.1.19. The Java side needs about 80 MiB less
+  memory and its default heap leaves room below a container's memory limit, Typewriter, GSit,
+  GrimAC and HoloMobHealth work better, Simple Voice Chat hears players by their current
+  position, WorldEdit brushes place their blocks, tab completion of plugin commands (for
+  example WorldGuard's) no longer fails, and small servers no longer run out of memory while
+  the layer writes its class cache.
 - Portals can run a command of `soulshale-proxy` instead of travelling, for example a lobby
   portal that takes each player to their own world: `portals.proxy-command` on the server and
   `server-commands` in `proxy.toml`.
