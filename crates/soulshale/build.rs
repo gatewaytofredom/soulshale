@@ -28,7 +28,9 @@ fn allocator() {
     let var = |name: &str| std::env::var(name).unwrap_or_default();
     let release = var("CARGO_CFG_TARGET_ENV") == "musl"
         || (std::env::var_os("CARGO_FEATURE_RELEASE_ALLOCATOR").is_some()
-            && var("CARGO_CFG_TARGET_FAMILY").split(',').any(|f| f == "unix"));
+            && var("CARGO_CFG_TARGET_FAMILY")
+                .split(',')
+                .any(|f| f == "unix"));
     if release {
         let alloc = if var("CARGO_CFG_TARGET_ARCH") == "x86_64" {
             "jemalloc"

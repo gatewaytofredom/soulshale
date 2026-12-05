@@ -173,4 +173,3 @@ pub(crate) fn release_thread_memory() {
     // SAFETY: `mi_collect` may be called from any thread at any time.
     unsafe { mi_collect(true) };
 }
-
