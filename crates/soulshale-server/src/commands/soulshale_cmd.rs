@@ -1,5 +1,5 @@
 //! Soulshale's own commands (#250): `soulshale <sub>` (`soul`, also `soulshale:`): `version`,
-//! `status`, `tps`, `mspt`, `profile`, `chunks`, `entities`, `memory`, `reload config` and
+//! `status`, `tps`, `mspt`, `profile`, `lag`, `chunks`, `entities`, `memory`, `reload config` and
 //! `debug`, `session [mark [<note>]]`, `tablist`. They cost nothing while nobody runs them: everything is read when asked, and what
 //! needs every world runs on the worlds between their ticks and answers a moment later.
 //!
@@ -23,7 +23,7 @@ use super::source::CommandSource;
 use crate::diagnostics::{self, Detail, WorldSnapshot};
 use crate::global::Global;
 use crate::player_list::Uuid;
-use crate::profiler::{Finished, Report, Row, WorldProfile};
+use crate::profiler::{Finished, Kind, Report, Row, WorldProfile};
 use crate::server::Server;
 use crate::tick_rate::TickWindow;
 use crate::world::WorldId;
@@ -135,6 +135,9 @@ pub(crate) fn run(
             on_server(global, source, Detail::Entities(only), world, entities)
         }
         SoulshaleOp::Profile => profile(parsed, source, global),
+        SoulshaleOp::Lag | SoulshaleOp::LagStop | SoulshaleOp::LagShow => {
+            super::lag_cmd::run(op, parsed, source, global)
+        }
         SoulshaleOp::ReloadConfig => reload(source, global),
         SoulshaleOp::Config
         | SoulshaleOp::ConfigList
@@ -155,6 +158,13 @@ pub(crate) fn run(
         | SoulshaleOp::PluginsEnable
         | SoulshaleOp::PluginsDisable
         | SoulshaleOp::PluginsLoad => super::plugin_manager::run(op, parsed, source, global),
+        SoulshaleOp::Inspect
+        | SoulshaleOp::BlockLogLookup
+        | SoulshaleOp::BlockLogPage
+        | SoulshaleOp::BlockLogConfirm
+        | SoulshaleOp::BlockLogCancel
+        | SoulshaleOp::Rollback
+        | SoulshaleOp::Restore => super::blocklog_cmd::run(op, parsed, source, env),
         // The operator subcommands.
         _ => super::admin_cmd::run(op, parsed, source, env),
     }
@@ -649,7 +659,12 @@ fn memory_impl(
 }
 
 /// A chunk of a top list as a line: teleports there on click.
-fn chunk_line(dimension: &str, pos: ChunkPos, text: Component, hover: String) -> Component {
+pub(super) fn chunk_line(
+    dimension: &str,
+    pos: ChunkPos,
+    text: Component,
+    hover: String,
+) -> Component {
     let (x, z) = (pos.x * 16 + 8, pos.z * 16 + 8);
     let short = short(dimension);
     let mut hover = hover;
@@ -805,9 +820,14 @@ fn profile(
         .copied()
         .unwrap_or(PROFILE_SECONDS);
     let seconds = u32::try_from(seconds).unwrap_or(1).max(1);
-    if !global.diagnostics.profiler.start(source.clone(), seconds) {
+    if !global
+        .diagnostics
+        .profiler
+        .start(source.clone(), Kind::Profile, seconds)
+    {
         return Err(err("profile.running", "A profile is already running"));
     }
+    global.plugins.start_timings();
     source.send_system(
         global,
         style::text(t(
@@ -1327,6 +1347,7 @@ mod tests {
                 count: 2000,
                 chunk: Some(("minecraft:overworld".into(), ChunkPos::new(1, 2))),
             }],
+            plugins: Vec::new(),
             sync_loads: (0, Duration::ZERO),
         };
         let lines: Vec<String> = profile_lines(&report, Some(Path::new("profiles/p.txt")))

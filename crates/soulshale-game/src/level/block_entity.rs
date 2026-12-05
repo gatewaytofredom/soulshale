@@ -15,6 +15,7 @@ use soulshale_worldgen::behaviour::StateExt;
 
 use super::Level;
 use super::game_event::{GameEventListeners, Listener};
+use super::timings::{BlockCost, Timer, Untimed};
 use crate::block::bell::Bell;
 use crate::block::lectern::Lectern;
 use crate::block::piston::MovingPiston;
@@ -823,6 +824,16 @@ impl Level {
     /// `tickBlockEntities`: pending tickers join, then every live ticker in a block ticking
     /// chunk runs if its block still fits its block entity; removed ones leave the list.
     pub fn tick_block_entities(&mut self) {
+        match self.timings.take() {
+            Some(mut timings) => {
+                self.tick_block_entities_with(&mut *timings);
+                self.timings = Some(timings);
+            }
+            None => self.tick_block_entities_with(&mut Untimed),
+        }
+    }
+
+    fn tick_block_entities_with<T: Timer>(&mut self, timer: &mut T) {
         let store = &mut self.block_entities;
         let pending = std::mem::take(&mut store.pending);
         store.tickers.extend(pending);
@@ -851,7 +862,11 @@ impl Level {
                 .get(pos)
                 .is_some_and(|entity| is_valid(entity, state))
             {
+                let mark = timer.start();
                 ticker(self, pos, state);
+                timer.record(pos, mark, || {
+                    BlockCost::BlockEntity(state.block().info().block_entity)
+                });
             }
         }
         self.block_entities.tickers.truncate(kept);

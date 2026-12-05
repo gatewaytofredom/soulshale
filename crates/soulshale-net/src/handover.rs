@@ -66,6 +66,11 @@ pub struct Package {
 }
 
 impl Package {
+    /// Takes the listening socket out (for [`crate::Network::start_inherited`]).
+    pub fn take_listener(&mut self) -> Option<std::net::TcpListener> {
+        self.listener.take()
+    }
+
     /// The players in the package.
     pub fn players(&self) -> usize {
         self.connections.len()

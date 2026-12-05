@@ -33,8 +33,11 @@ mod restart;
 mod scheduler;
 mod serial_lock;
 mod server;
+mod timing;
 mod v1;
 pub mod v2;
+
+pub use timing::PluginTime;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -272,6 +275,8 @@ pub(crate) struct Plugin {
     pub(crate) config: Mutex<Option<toml::Table>>,
     /// Refused calls already logged: (why, event kind or `u32::MAX`).
     refused: Mutex<std::collections::HashSet<(crash::Refused, u32)>>,
+    /// The time of its calls while the server measures.
+    timing: timing::Timing,
 }
 
 // SAFETY: `info` points to static data and functions of the plugin's library, which is never
@@ -370,7 +375,11 @@ impl Plugin {
             Some(None) => return self.refuse(crash::Refused::Deadlock, what, event),
             lock => lock,
         };
-        let result = f();
+        let result = if self.timing.is_on() {
+            self.timing.time(f)
+        } else {
+            f()
+        };
         if result == status::PANICKED && self.enabled.swap(false, Ordering::AcqRel) {
             log::error!(
                 "Plugin {} panicked in {what} and is disabled; the server keeps running",
@@ -767,6 +776,7 @@ impl PluginHost {
                 serialized: (manifest.threading == Threading::Serialized).then(SerialLock::default),
                 enabled: AtomicBool::new(true),
                 refused: Mutex::default(),
+                timing: timing::Timing::default(),
                 config: Mutex::new(None),
             }));
             local
@@ -994,6 +1004,7 @@ impl PluginHost {
                 .then(SerialLock::default),
             enabled: AtomicBool::new(true),
             refused: Mutex::default(),
+            timing: timing::Timing::default(),
             config: Mutex::new(None),
         });
         if let Some(slot) = self

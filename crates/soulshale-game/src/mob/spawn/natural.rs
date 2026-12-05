@@ -33,7 +33,19 @@ pub fn tick(
         return;
     }
     spawner.nearby.update(input.players);
+    update_reach(spawner, table, input);
     tick_world(level, table, spawner, input, phases);
+}
+
+/// The players of the tick for `performance.spawning.skip-out-of-reach`.
+fn update_reach(spawner: &mut Spawner, table: &SpawnTable, input: &SpawnInput<'_>) {
+    let players = spawner.nearby.players().map(|(_, pos, _)| pos);
+    let limits = &input.limits;
+    spawner
+        .reach
+        .update(limits.skip_out_of_reach, players, table, |c| {
+            limits.despawn_distance(c)
+        });
 }
 
 /// [`tick`] after the players were taken over: the round on the world itself.
@@ -60,6 +72,7 @@ fn tick_world(
         return;
     }
     let mut state = create_state(level, table, spawner, input);
+    spawner.reach_memo.clear();
     let categories = spawn_categories(&state, input);
     collect_spawning_chunks(level, spawner, phases);
     let chunks = std::mem::take(&mut spawner.chunks);
@@ -88,20 +101,27 @@ fn tick_world(
         if !can_spawn_entities_in_chunk(round.level, chunk) {
             continue;
         }
+        let mut here = round.level.chunks.chunk(chunk).cloned();
+        let unreachable = spawner.reach_memo.unreachable(
+            &spawner.reach,
+            |c| input.limits.despawn_distance(c),
+            chunk,
+            here.as_deref(),
+            round.level.min_y(),
+        );
         // `canSpawnForCategoryLocal` of every category: the local caps only change when a mob
         // is added, so the answers hold until then.
         let mut attempts = 0;
         for (want, &c) in wants.iter_mut().zip(&categories) {
-            *want = round.can_spawn_local(c, &spawner.nearby, chunk);
+            *want = !unreachable[c.index()] && round.can_spawn_local(c, &spawner.nearby, chunk);
             attempts += usize::from(*want);
         }
-        let mut here = round.level.chunks.chunk(chunk).cloned();
         if let Some(c) = &here {
             prefetch_starts(round.level, c, chunk, attempts);
         }
         let spawns = round.spawns;
         for (&want, &c) in wants.iter().zip(&categories) {
-            let want = if round.spawns == spawns {
+            let want = if round.spawns == spawns || unreachable[c.index()] {
                 want
             } else {
                 round.can_spawn_local(c, &spawner.nearby, chunk)
@@ -233,6 +253,7 @@ pub fn tick_tiled(
         return;
     }
     spawner.nearby.update(input.players);
+    update_reach(spawner, table, input);
     let mut chunks = std::mem::take(&mut spawner.chunks);
     chunks.clear();
     chunks.extend(spawner.nearby.chunks());
@@ -260,6 +281,7 @@ pub fn tick_tiled(
     spawner.tiles.clear();
     let shared: &Level = level;
     let nearby = &spawner.nearby;
+    let reach = &spawner.reach;
     let world_potential = &spawner.potential;
     let (seed, time) = (shared.seed(), shared.game_time());
     let caps = &state.local;
@@ -272,6 +294,7 @@ pub fn tick_tiled(
         sort_chunks(&mut spawning);
         shuffle(&mut spawning, &mut random);
         own.close.clear();
+        own.reach.clear();
         let mut round = TileRound {
             level: shared,
             random,
@@ -290,8 +313,20 @@ pub fn tick_tiled(
                     continue;
                 }
                 let mut here = None;
+                let unreachable = if reach.on {
+                    here = shared.chunks.chunk(chunk).cloned();
+                    own.reach.unreachable(
+                        reach,
+                        |c| input.limits.despawn_distance(c),
+                        chunk,
+                        here.as_deref(),
+                        shared.min_y(),
+                    )
+                } else {
+                    [false; 7]
+                };
                 for &c in categories {
-                    if round.can_spawn_local(c, nearby, chunk) {
+                    if !unreachable[c.index()] && round.can_spawn_local(c, nearby, chunk) {
                         spawn_category_for_chunk(
                             &mut round, table, nearby, &no_flags, input, c, chunk, &mut here,
                         );
@@ -415,7 +450,7 @@ pub(super) fn can_spawn_entities_in_chunk(level: &Level, chunk: ChunkPos) -> boo
 }
 
 /// The nether fortress enemies (`NetherFortressStructure.FORTRESS_ENEMIES`).
-fn fortress_enemies() -> &'static [SpawnEntry] {
+pub(super) fn fortress_enemies() -> &'static [SpawnEntry] {
     use soulshale_data::entity::ids as e;
     static LIST: std::sync::OnceLock<[SpawnEntry; 5]> = std::sync::OnceLock::new();
     LIST.get_or_init(|| {
@@ -448,20 +483,22 @@ pub(super) fn mobs_at<'t>(
 ) -> &'t [SpawnEntry] {
     let mut fortress = false;
     let mut overridden: Option<&'t [SpawnEntry]> = None;
-    let below_bricks = category == Category::Monster
-        && level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)).block() == ids::NETHER_BRICKS;
-    // Only structures that can change the list are looked up: the fortress on nether bricks
-    // and those with an override for this category.
+    // Only structures that can change the list are looked up: the fortress (for monsters on
+    // nether bricks) and those with an override for this category. The block below is only
+    // read inside a fortress.
+    let monster = category == Category::Monster;
+    let below_bricks =
+        || level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)).block() == ids::NETHER_BRICKS;
     let overrides = |name: &str| {
         table
             .structures
             .get(name)
             .is_some_and(|o| o[category.index()].is_some())
     };
-    let wanted = |name: &str| (below_bricks && name == "minecraft:fortress") || overrides(name);
-    if below_bricks || table.any_override(category) {
+    let wanted = |name: &str| (monster && name == "minecraft:fortress") || overrides(name);
+    if monster || table.any_override(category) {
         index.structures_at_of(level, pos, wanted, |name, in_piece, in_box| {
-            if below_bricks && name == "minecraft:fortress" && in_box {
+            if monster && in_box && name == "minecraft:fortress" && below_bricks() {
                 fortress = true;
             }
             if overridden.is_none()

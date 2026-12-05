@@ -51,6 +51,8 @@ struct HotSections {
     maybe_ticking: u64,
     /// Every block of the section is a redstone conductor.
     solid: u64,
+    /// The section has a block other than air (`!hasOnlyAir`).
+    non_air: u64,
 }
 
 impl HotSections {
@@ -76,6 +78,7 @@ impl HotSections {
                 0
             };
         self.solid = (self.solid & !bit) | if summary.all_conductors() { bit } else { 0 };
+        self.non_air = (self.non_air & !bit) | if summary.is_empty() { 0 } else { bit };
     }
 
     /// After a write the summary of `index` is not followed: assume the worst.
@@ -85,6 +88,7 @@ impl HotSections {
             let bit = 1u64 << index;
             self.maybe_ticking |= bit;
             self.solid &= !bit;
+            self.non_air |= bit;
         }
     }
 }
@@ -177,6 +181,7 @@ impl Chunk {
             Some(_) => HotSections {
                 maybe_ticking: u64::MAX,
                 solid: 0,
+                non_air: u64::MAX,
             },
             None => HotSections::of(&sections),
         };
@@ -414,6 +419,17 @@ impl Chunk {
     #[inline]
     pub fn section_all_conductors(&self, index: usize) -> bool {
         index < 64 && self.hot.solid & (1u64 << index) != 0
+    }
+
+    /// The index of the highest section that may hold a block other than air (`None`: only
+    /// air). Never below the real one.
+    #[inline]
+    pub fn top_non_air_section(&self) -> Option<usize> {
+        if self.sections.len() > 64 {
+            return Some(self.sections.len() - 1);
+        }
+        let bits = self.hot.non_air & (u64::MAX >> (64 - self.sections.len().max(1)));
+        (bits != 0).then(|| 63 - bits.leading_zeros() as usize)
     }
 
     /// Light.

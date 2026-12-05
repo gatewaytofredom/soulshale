@@ -4,7 +4,7 @@ Besides Vanilla's commands (and Paper's `/plugins`, `/version` with `commands.bu
 Soulshale has its own admin commands under `/soulshale <subcommand>`, alias `/soul`, also with
 the namespace: `/soulshale:soulshale`, `/soulshale:soul`. They cost nothing while nobody uses
 them: the figures are read when a command asks, and the profiler measures only while a profile
-runs. `/soulshale` alone (or `/soulshale help [<page>]`) lists the subcommands the sender may
+or a lag measurement runs. `/soulshale` alone (or `/soulshale help [<page>]`) lists the subcommands the sender may
 use, in pages, each with a short description; hover shows every form and the permission node,
 a click fills the command in. A line that does not parse gets the usage of its subcommand below
 the error.
@@ -24,7 +24,9 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale memory` | level 3 | Resident memory of the process and what the worlds' chunks (blocks, light, heightmaps), entities and block entities take (per world on hover); the rest is code, caches, network buffers, the allocator and plugins. |
 | `/soulshale chunks [<world>]` | level 3 | The chunks with the most entities and block entities, in one world or all; hover shows the entity types, a click teleports there. |
 | `/soulshale entities [<world> [<type>]]` | level 3 | Entities by type; with a type the chunks with the most of it (click to teleport). |
-| `/soulshale profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, and synchronous chunk loads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
+| `/soulshale profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, plugins by their own time, and synchronous chunk loads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
+| `/soulshale lag [<seconds>]` | level 3 | The built-in lag finder: measures what the ticks spend their time on for 1 to 300 seconds (default 10), then shows the top of each ranking; `/soulshale lag stop` ends the measurement early. See [Finding lag](#finding-lag). |
+| `/soulshale lag (chunks\|entities\|blocks\|worlds\|plugins) [<page>]` | level 3 | A full ranking of the last lag measurement, in pages of ten. |
 | `/soulshale reload config` | level 4 | Reloads `soulshale.toml` and names the changed keys that apply now and those that need a restart. Also from the console. |
 | `/soulshale config [list [<section>] [<page>]]` | level 4 | Every setting of `soulshale.toml`. Without a section: the profile and the sections (the first part of the keys, and `worlds.<world>` for every loaded world), a click opens one. With a section (`performance`, `performance.threads`, `worlds.the_nether`): its keys in pages of eight, each with its value and where it comes from (`file`, `world` for a world's section, `env` for an environment variable, `auto` when weak hardware lowered it, `default` for the profile's value). Hover shows the description, the allowed values, the profile's default and whether a change applies at once or after a restart; a click fills in `set`. The keys come from the same catalogue as the [configuration reference](configuration.md), so new settings appear by themselves. Also from the console. |
 | `/soulshale config get <key>` | level 4 | One key in full: value, source, default, allowed values, when a change applies, description, and `[Change]` and `[Reset]` buttons. A world's key is `worlds.<world>.<key>` (`worlds.the_nether.performance.spawning.monster-interval`; `minecraft:` may be left out, a world whose name has dots goes in quotes). |
@@ -48,13 +50,85 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale vanish [<player>]` | level 3 | Vanishes the player (itself without an argument) or shows it again: it is hidden in the world, off the tab list and the server list's count and sample, and joins and leaves without a message, also for Bedrock players. Players who do not see it cannot find it either: it is missing from `/list`, name suggestions, player names in commands (`/msg`, `/soulshale ping`) and the locator bar. Players with `soulshale.command.vanish.see` (level 3) still see it. Another player needs `soulshale.command.vanish.others` (level 3). Kept across restarts. For plugins of the Paper layer a vanished player is not visible by default (`Entity.isVisibleByDefault`), so `Player.canSee` is `false` unless a plugin shows it. |
 | `/soulshale maintenance` | level 4 | Whether maintenance mode is on. `/soulshale maintenance on [<reason>]` turns it on: only players with `soulshale.command.maintenance.bypass` (level 3) may join, others are refused with `maintenance.kick-message` and the reason, and the server list shows `maintenance.motd`. Players online stay; `/soulshale maintenance kick [<reason>]` also kicks those without bypass. `/soulshale maintenance off` ends it. Kept across restarts. |
 | `/soulshale restart [<seconds> [<reason>]]` | level 4 | Restarts after a countdown (`restart.countdown`, 60 seconds, without seconds): players see it in the chat at fixed steps and above the hotbar in the last ten seconds; then the server saves like `/stop` and exits with `restart.exit-code` (75), which a process manager restarts (Docker or systemd with a restart policy, a panel's restart on crash). On Linux with `restart.keep-players` (on by default) the players stay connected instead: the server starts the program again in the same process, which takes over their connections, and they only see the world reload ([Updating without downtime](updating.md)); a new binary placed next to the old one as `<name>.new` is used for it. `/soulshale restart 0` restarts at once. `/soulshale restart cancel` stops the countdown. `restart.schedule` restarts at fixed times of day. |
-| `/soulshale backup [<name>]` | level 4 | Makes a backup at once while the server keeps running (the server saves, a background thread writes the archive) and tells the sender when it is written; `/soulshale backup now [<name>]` does the same. A name (1 to 48 letters, digits, `-` and `_`) goes into the archive's file name (`<level>-<date>_<time>-<name>.zip`); named archives are never deleted by `backup.keep`. `/soulshale backup status` shows the running backup, the last one with its archive and duration, and when the next automatic one (`backup.interval`) is due; `/soulshale backup list [<page>]` lists the archives in `backup.directory` with size and age, in pages of ten, named ones marked with their name (a click copies an archive's path). |
+| `/soulshale backup [<name>]` | level 4 | Makes a backup at once while the server keeps running (the server saves, a background thread writes the backup, then uploads it to `backup.remote` if set) and tells the sender when it is written; `/soulshale backup now [<name>]` does the same. A name (1 to 48 letters, digits, `-` and `_`) goes into the backup's file name (`<level>-<date>_<time>-<name>.manifest`, or `.zip` with `backup.format = "zip"`); named backups are never deleted by `backup.keep`. `/soulshale backup status` shows the running backup, the last one with its file and duration, when the next automatic one (`backup.interval`) is due, the format, the remote with its last upload and a scheduled restore; `/soulshale backup list [<page>]` lists the backups in `backup.directory` with size (of the world; the hover shows what each added) and age, in pages of ten, named ones marked with their name (a click copies a backup's path, **Restore** suggests the restore). `/soulshale backup restore <backup>` (`latest`, a time stamp or a name, tab-completed) shows the folders a restore replaces with a **Confirm** button (`/soulshale backup restore <backup> confirm`): the restore is applied at the next start, never into the running world, after the worlds are kept as the backup `before-restore`; `/soulshale backup restore cancel` drops it. `/soulshale backup export <backup>` writes an incremental backup as one zip archive into `backup.directory/exports/`. See [Worlds](worlds.md#backups). |
 | `/soulshale pregen <world> (<radius>\|border) [<center>]` | level 4 | Generates every chunk of the square around the center (the sender's position, or the column given) with the radius in blocks, or of the world border: in a spiral from the center, in the background, at most `pregen.max-chunks-in-flight` chunks at once and none while the ticks are slow, so players do not lag. Chunks that exist are only loaded. `/soulshale pregen status` shows the progress with rate and time left, `pause`, `resume` and `cancel [<world>]` control it (all worlds without one). Progress is logged every 30 seconds and survives restarts (`soulshale-pregen.json`); one pregeneration per world. |
 | `/soulshale dump` | level 4 | Writes `dumps/dump-<date>.zip` for bug reports: version, system, tick times, worlds, plugins, threads, `soulshale.toml` and `server.properties` with every password, secret, token and key replaced by `<redacted>`, and the end of `logs/latest.log` with IP addresses masked. Nothing is uploaded; check the file before sharing it. |
+| `/soulshale inspect` | level 3 | Turns inspector mode on or off: hitting or using a block then changes nothing and shows who changed it, what and when, newest first in pages of eight (hover: the exact time, position and states). Needs the [block log](#block-log). |
+| `/soulshale blocklog lookup [<filters>]` | level 3 | The recorded changes that match the [filters](#block-log), newest first in pages of eight with the position (a click teleports there); `/soulshale blocklog page <page>` shows another page. Without a `world:` filter the sender's world. |
+| `/soulshale rollback <filters>` | level 3 | Undoes the matching changes: first a preview with the number of changes and blocks and `[Confirm]` / `[Cancel]` (`/soulshale blocklog confirm`, `cancel`; a preview waits five minutes). Needs `time:`. Without `user:` and `radius:` it covers 10 blocks around the sender. Blocks somebody else changed later are left alone. The blocks are set a few milliseconds per tick (`blocklog.rollback-tick-millis`), so the server keeps running; the sender is told when it is done. |
+| `/soulshale restore <filters>` | level 3 | Redoes changes a rollback undid, with the same filters, preview and confirmation. |
 
 Secrets (`proxy.velocity-secret`, `proxy.bungeeguard-tokens` and other keys marked secret) are
 shown as `<redacted>` in every answer, also in the console, and only the console can change
 them (not players and not RCON).
+
+## Finding lag
+
+`/soulshale lag [<seconds>]` finds what slows the server down, like a profiler plugin but built
+in. While no measurement runs it costs nothing: the ticks only check a flag. During a
+measurement every world times, on its own tick thread, each ticked entity, block entity,
+scheduled block and fluid tick and block event, and the plugin host times each plugin's calls.
+When the time is up (or after `/soulshale lag stop`) the sender gets the top three of each
+ranking:
+
+- **Chunks**: the time of the entities and blocks in each chunk. Hover shows what the time is
+  made of (for example `hopper (block entity)`, `zombie`, `observer (block tick)`), a click
+  teleports there.
+- **Entity types**: the time of each entity type in all worlds; hover shows the chunks where it
+  is spent.
+- **Blocks and redstone**: block entities (hoppers, furnaces, spawners), scheduled block ticks
+  (repeaters, comparators, observers, command blocks), fluid ticks and block events (pistons,
+  note blocks); redstone dust updates count for the block that caused them. Hover shows the
+  chunks.
+- **Worlds**: each world's tick time, with its busiest tick phases on hover.
+- **Plugins**: each plugin's own time in calls from the server (event handlers, scheduled
+  tasks, commands) on every thread; the time of a plugin called from another plugin counts for
+  the called one. The Paper/Spigot layer counts as one plugin with the plugins it hosts.
+
+Each line shows the milliseconds per tick and the share of the server's tick time. Worlds tick
+in parallel, so the shares of several worlds can add up to more than 100%. Every ranking stays
+available in pages (`/soulshale lag chunks 2`) until the next measurement. One measurement runs
+at a time, a lag measurement or a `/soulshale profile`. The console gets the same report as
+plain text.
+
+## Block log
+
+The block log records who changed which block when, so that operators can see the history of a
+block and undo griefing, like the CoreProtect plugin but built in. It records the blocks players
+break, place and change (doors, levers, buckets, the commands they run) together with the blocks
+that fall off with them, the items players put into and take out of containers, sign texts, and
+the blocks explosions (`#tnt`, `#creeper`), fire (`#fire`), flowing water and lava (`#water`,
+`#lava`), pistons (`#piston`) and mobs (`#enderman`, `#ravager`, ...) change. Redstone, growth and
+other changes the world makes by itself are not recorded. Rollbacks and restores themselves are
+not recorded either.
+
+It is on in every profile but `vanilla` and `technical` (`blocklog.enabled`): a change that was
+not recorded cannot be rolled back later. The tick only notes each change; a background thread
+writes the entries every five seconds into `<dimension folder>/blocklog/r.<x>.<z>.sbl`, one file
+per region of 512 × 512 blocks, compressed and only appended to, with each block of entries
+summarised by its time range and area so that lookups read only what they need. Entries older
+than `blocklog.keep-days` (30) and, per world, beyond `blocklog.max-size-mb` (2048) are deleted
+at the start and once a day. A crash loses at most the last five seconds of entries.
+
+Filters of `/soulshale blocklog lookup`, `rollback` and `restore`, separated by spaces (tab
+completion offers them):
+
+| Filter | What |
+|---|---|
+| `user:<name>[,<name>]` | Changes of these players, or causes such as `#creeper`, `#fire`, `#water`. Short: `u:`. |
+| `exclude:<name>[,<name>]` | Not these players or causes. Short: `e:`. |
+| `time:<time>` | Changes of the last `30s`, `15m`, `2h`, `3d`, `1w`, also combined (`1d12h`). Short: `t:`. |
+| `radius:<blocks>` | Changes within this many blocks of the sender (a cube); `radius:global` for the whole world. Short: `r:`. |
+| `action:<action>[,<action>]` | `break`, `place`, `change`, `container`, `sign`. Short: `a:`. |
+| `block:<id>[,<id>]` | Changes from or to these blocks (or items for `container`), `minecraft:` optional. Short: `b:`. |
+| `world:<world>` | Another world than the sender's (`the_nether`). Short: `w:`. |
+
+Settings (`[blocklog]` in `soulshale.toml`, see the [configuration reference](configuration.md)):
+`enabled`, `keep-days`, `max-size-mb`, `record-players`, `record-containers`, `record-signs`,
+`record-explosions`, `record-fire`, `record-fluids`, `record-pistons`, `record-entities` and
+`rollback-tick-millis`. A rollback sets blocks without updating their neighbours, like a world
+editor: restored sand does not fall and restored water does not flow until something next to it
+changes.
 
 ## How the commands look
 

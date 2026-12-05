@@ -444,13 +444,11 @@ impl GameWorld {
         };
         level.settings.difficulty = difficulty;
         // The world starts at day time 0 unless the scenario sets one; time advances with
-        // `advance_time` (off by default).
-        let env = environment(
-            spec,
-            spec.time.unwrap_or(0),
-            LevelWeather::default(),
-            &mut level,
-        );
+        // `advance_time` (off by default). The environment holds the scenario's weather from
+        // the start: without `advance_time` and `advance_weather` it is never computed again
+        // (rain keeps bees in their hives, `BEES_STAY_IN_HIVE`).
+        let weather = level.weather();
+        let env = environment(spec, spec.time.unwrap_or(0), weather, &mut level);
         // What spawner blocks and creaking hearts read when the block entities tick.
         level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
             env,
