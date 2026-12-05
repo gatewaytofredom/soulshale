@@ -84,6 +84,14 @@ rules! {
             /// skip the measurement.
             class: HardwareClass = "class", Setting, restart = true,
                 vanilla = HardwareClass::Auto;
+            /// Fixed savings for small machines (a Raspberry Pi, a small hosting plan), whatever
+            /// the load and the hardware class: caps the defaults the operator did not set to
+            /// view distance 8, simulation distance 6, `performance.chunks.max-jobs` 16,
+            /// `packet-recompression` 0, `performance.mobs.path-nodes-per-tick` 20000,
+            /// `storage.autosave.tick-budget` 250, `pregen.max-chunks-in-flight` 16 and the
+            /// activation ranges to three quarters. Lower tick times and memory, but chunks and
+            /// mobs no longer use spare capacity. `false` changes nothing.
+            fixed_savings: bool = "fixed-savings", Performance, restart = true, vanilla = false;
         }
         /// Memory of an empty server.
         memory: MemoryRules = "performance.memory" {

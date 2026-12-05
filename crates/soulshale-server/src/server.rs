@@ -1995,6 +1995,7 @@ impl Server {
         };
         new.properties = self.config.properties.clone();
         self.hardware.adapt(&mut new);
+        crate::hardware::fixed_savings(&mut new, self.config.server.hardware.fixed_savings);
         let mut report = ReloadReport::default();
         changed_rules(&self.config.server, &new.server, None, &mut report);
         for dimension in self.global.dimensions.names() {

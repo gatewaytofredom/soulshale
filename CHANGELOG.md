@@ -11,6 +11,10 @@ version shows its section.
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
   there, every ranking has pages, and nothing is measured while it is not running.
+- Weak hardware no longer caps view distance, chunk work or mobs while the server has time to
+  spare: it only lowers the packet compression level and turns on the overload regulator, which
+  sheds load while ticks are slow and gives it back afterwards. The fixed caps are now a setting
+  for small machines: `performance.hardware.fixed-savings = true` (off by default).
 
 ## 0.1.0-beta.11
 
