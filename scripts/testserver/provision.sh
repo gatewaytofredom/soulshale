@@ -8,7 +8,7 @@
 # - Benchmark instances (`cargo xtask loadtest` and `cargo xtask bench`), running only during a
 #   run, all offline mode with the settings of `soulshale-bench props`: Soulshale on 30901 and,
 #   taking turns on 30900, Paper (/opt/paper-loadtest), Vanilla (/opt/vanilla-loadtest),
-#   Pumpkin (/opt/pumpkin-loadtest) and the proxies Velocity (/opt/velocity-loadtest) and
+#   DivineMC (/opt/divinemc-loadtest), Pumpkin (/opt/pumpkin-loadtest) and the proxies Velocity (/opt/velocity-loadtest) and
 #   soulshale-proxy (/opt/soulshale/bench/proxy) in front of 30901. Controlled with
 #   /usr/local/bin/soulshale-bench; every run pins them to a fixed hardware profile
 #   (`soulshale-bench limit`: 4c8g or 1c1g) so results stay comparable when this machine changes.
@@ -617,11 +617,15 @@ EOF
 
 echo "== benchmark instances (xtask loadtest and bench; running only during a run)"
 # Soulshale on 30901; the references take turns on 30900: Paper (paper-loadtest), Vanilla
-# (vanilla-loadtest), Pumpkin (pumpkin-loadtest), and as proxies in front of 30901 Velocity
+# (vanilla-loadtest), DivineMC (divinemc-loadtest), Pumpkin (pumpkin-loadtest), and as proxies in front of 30901 Velocity
 # (velocity-loadtest) and soulshale-proxy (soulshale-proxy-loadtest). All share the settings of
 # `soulshale-bench props` (same seed, world type, difficulty and distances).
 VANILLA_VERSION=26.3
 VANILLA_SHA1=33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+# DivineMC (Purpur fork): the official build from its download API (api.bxteam.org).
+DIVINEMC_VERSION=26.3
+DIVINEMC_BUILD=12
+DIVINEMC_SHA256=57650f5427d441d1e1bc120c1cae19e9d7bc47a2bfc128804cfbcf354dfa6fdd
 # Release tag and its commit; `cargo xtask bench` reads both into the published results.
 PUMPKIN_TAG="0.2.2+26.3-26.60"
 PUMPKIN_COMMIT=eda69440e6369c5f8a05c3f69fc809c40dab93a6
@@ -690,6 +694,31 @@ After=network-online.target
 User=minecraft
 WorkingDirectory=/opt/vanilla-loadtest
 ExecStart=/usr/bin/java -Xms1G -Xmx6G -jar server.jar --nogui
+LimitNOFILE=65536
+SuccessExitStatus=143
+EOF
+
+# DivineMC with its default configuration, like Paper: only the shared benchmark settings and
+# no per-address connection throttle.
+install -d -o minecraft -g minecraft /opt/divinemc-loadtest /opt/divinemc-loadtest/plugins
+fetch "/opt/divinemc-loadtest/divinemc-$DIVINEMC_VERSION-$DIVINEMC_BUILD.jar" \
+    "https://files.bxteam.org/divinemc/versions/$DIVINEMC_VERSION/$DIVINEMC_BUILD/divinemc-$DIVINEMC_VERSION-$DIVINEMC_BUILD.jar" \
+    sha256 "$DIVINEMC_SHA256"
+ln -sfn "divinemc-$DIVINEMC_VERSION-$DIVINEMC_BUILD.jar" /opt/divinemc-loadtest/divinemc.jar
+if [ -f /opt/divinemc-loadtest/bukkit.yml ]; then
+    sed -i 's/^\(\s*connection-throttle:\).*/\1 -1/' /opt/divinemc-loadtest/bukkit.yml
+else
+    printf 'settings:\n  connection-throttle: -1\n' > /opt/divinemc-loadtest/bukkit.yml
+fi
+chown -R minecraft:minecraft /opt/divinemc-loadtest
+write_if_changed /etc/systemd/system/divinemc-loadtest.service <<'EOF'
+[Unit]
+Description=DivineMC benchmark reference (offline mode, port 30900, only during xtask bench)
+After=network-online.target
+[Service]
+User=minecraft
+WorkingDirectory=/opt/divinemc-loadtest
+ExecStart=/usr/bin/java -Xms1G -Xmx6G -jar divinemc.jar --nogui
 LimitNOFILE=65536
 SuccessExitStatus=143
 EOF
@@ -906,7 +935,7 @@ EOF
 write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #!/usr/bin/env bash
 # Usage: soulshale-bench <command> [<target>] ...   (driven by `cargo xtask bench`)
-# Targets: soulshale (soulshale@30901), paper, vanilla, pumpkin (30900), velocity and
+# Targets: soulshale (soulshale@30901), paper, vanilla, divinemc, pumpkin (30900), velocity and
 # soulshale-proxy (30900, in front of 30901).
 #   props <target>                 write the shared benchmark settings into server.properties
 #   reset <target>                 stop it, delete its world (fresh world with the shared seed) and
@@ -937,9 +966,10 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   cpu <target>                   prints {"cpu_s"}: CPU time of the server process so far
 #   chunks <target>                prints {"chunks"}: chunks in the overworld region files
 #   idle <target> <seconds>        prints {"rss_mib", "rss_max_mib", "cpu_percent"} over the time
-#   chunky on <threads>|off        add the Chunky plugin to paper-loadtest and give its chunk
-#                                  system <threads> worker threads (Paper's default is 1 on 4
-#                                  CPUs), or remove both again
+#   chunky on <threads> [<target>] | off [<target>]
+#                                  add the Chunky plugin to paper-loadtest (or divinemc) and give
+#                                  its chunk system <threads> worker threads (Paper's default is 1
+#                                  on 4 CPUs), or remove both again
 #   install <name>                 binary from stdin into /opt/soulshale/bench/bin/<name>
 #   bots <loadbot args...>         runs bin/loadbot against 127.0.0.1 (stdin/stdout passed through)
 #                                  on the physical cores the 4c8g profile leaves free (all CPUs when none
@@ -961,7 +991,7 @@ target=${1:-}
 unit_of() {
     case $1 in
         soulshale) echo soulshale@30901.service ;;
-        paper | vanilla | pumpkin | velocity | soulshale-proxy) echo "$1-loadtest.service" ;;
+        paper | vanilla | divinemc | pumpkin | velocity | soulshale-proxy) echo "$1-loadtest.service" ;;
         *) echo "unknown target $1" >&2; exit 2 ;;
     esac
 }
@@ -977,6 +1007,7 @@ rcon_of() {
     case $1 in
         paper) echo 25576 ;;
         vanilla) echo 25578 ;;
+        divinemc) echo 25579 ;;
         *) echo "" ;;
     esac
 }
@@ -1158,7 +1189,7 @@ bot_cpus() { cpu_layout bots; }
 case $cmd in
     props)
         case $target in
-            soulshale | paper | vanilla)
+            soulshale | paper | vanilla | divinemc)
                 props "$(dir_of "$target")/server.properties" "$(port_of "$target")" "$(rcon_of "$target")"
                 chown "$( [ "$target" = soulshale ] && echo soulshale || echo minecraft)": \
                     "$(dir_of "$target")/server.properties" "$(dir_of "$target")/eula.txt"
@@ -1170,7 +1201,7 @@ case $cmd in
         # The references take turns on 30900: one left running would answer the status ping of
         # the next one, which then cannot bind the port.
         if [ "$(port_of "$target")" = 30900 ]; then
-            for other in paper vanilla pumpkin velocity soulshale-proxy; do
+            for other in paper vanilla divinemc pumpkin velocity soulshale-proxy; do
                 stop_unit "$(unit_of "$other")"
             done
         fi
@@ -1412,19 +1443,22 @@ print(json.dumps({"chunks": n}))
         cat > /dev/null
         ;;
     chunky)
-        paper_global=/opt/paper-loadtest/config/paper-global.yml
+        ref=${3:-paper}
+        [ "$target" = off ] && ref=${2:-paper}
+        case $ref in paper | divinemc) ;; *) echo "chunky: paper or divinemc, not $ref" >&2; exit 2 ;; esac
+        paper_global=/opt/$ref-loadtest/config/paper-global.yml
         case $target in
             on)
-                threads=${2:?usage: soulshale-bench chunky on <threads>}
-                ln -sfn /opt/soulshale/bench/Chunky-Paper-*.jar /opt/paper-loadtest/plugins/Chunky.jar
+                threads=${2:?usage: soulshale-bench chunky on <threads> [<target>]}
+                ln -sfn /opt/soulshale/bench/Chunky-Paper-*.jar "/opt/$ref-loadtest/plugins/Chunky.jar"
                 # A task saved by an interrupted run makes `chunky start` wait for `chunky confirm`.
-                rm -rf /opt/paper-loadtest/plugins/Chunky
-                # Paper writes its configuration on the first start.
+                rm -rf "/opt/$ref-loadtest/plugins/Chunky"
+                # Paper (and DivineMC) writes its configuration on the first start.
                 if [ ! -e "$paper_global" ]; then
-                    systemctl start paper-loadtest.service
+                    systemctl start "$ref-loadtest.service"
                     for _ in $(seq 600); do [ -e "$paper_global" ] && break; sleep 0.5; done
-                    stop_unit paper-loadtest.service
-                    rm -rf /opt/paper-loadtest/world*
+                    stop_unit "$ref-loadtest.service"
+                    rm -rf "/opt/$ref-loadtest"/world*
                 fi
                 sed -i "/^chunk-system:/,/^[a-z]/s/^  worker-threads: .*/  worker-threads: $threads/" "$paper_global"
                 chown minecraft:minecraft "$paper_global"
@@ -1432,12 +1466,12 @@ print(json.dumps({"chunks": n}))
                     || { echo "could not set worker-threads in $paper_global" >&2; exit 1; }
                 ;;
             off)
-                rm -rf /opt/paper-loadtest/plugins/Chunky.jar /opt/paper-loadtest/plugins/Chunky
+                rm -rf "/opt/$ref-loadtest/plugins/Chunky.jar" "/opt/$ref-loadtest/plugins/Chunky"
                 [ ! -e "$paper_global" ] \
                     || { sed -i "/^chunk-system:/,/^[a-z]/s/^  worker-threads: .*/  worker-threads: -1/" "$paper_global" \
                         && chown minecraft:minecraft "$paper_global"; }
                 ;;
-            *) echo "usage: soulshale-bench chunky on <threads>|off" >&2; exit 2 ;;
+            *) echo "usage: soulshale-bench chunky on <threads> [<target>] | off [<target>]" >&2; exit 2 ;;
         esac
         ;;
     install)
@@ -1483,6 +1517,7 @@ esac
 EOF
 "/usr/local/bin/soulshale-bench" props paper
 "/usr/local/bin/soulshale-bench" props vanilla
+"/usr/local/bin/soulshale-bench" props divinemc
 
 write_if_changed /usr/local/bin/soulshale-loadtest-monitor 755 <<'EOF'
 #!/usr/bin/env bash
@@ -1492,7 +1527,7 @@ write_if_changed /usr/local/bin/soulshale-loadtest-monitor 755 <<'EOF'
 #   S <rss KiB> <cpu ticks> <net rx bytes> <net tx bytes> <read syscalls> <storage read bytes>
 #     <storage write bytes>                                  every second
 #   T <tick nanoseconds>                                     every tick (soulshale@<port>)
-#   Q <output of /tick query>                                every 5 s (paper/vanilla/pumpkin-loadtest)
+#   Q <output of /tick query>                                every 5 s (paper/vanilla/divinemc/pumpkin-loadtest)
 # Installed by scripts/testserver/provision.sh.
 set -u
 unit=${1:?usage: soulshale-loadtest-monitor <unit>}
@@ -1504,9 +1539,9 @@ case $unit in
         port=${port%.service}
         tail -n 0 -F "/opt/soulshale/$port/tick.log" 2> /dev/null | sed -u 's/^/T /' &
         ;;
-    paper-loadtest* | vanilla-loadtest*)
+    paper-loadtest* | vanilla-loadtest* | divinemc-loadtest*)
         rcon=25576
-        case $unit in vanilla-loadtest*) rcon=25578 ;; esac
+        case $unit in vanilla-loadtest*) rcon=25578 ;; divinemc-loadtest*) rcon=25579 ;; esac
         while sleep 5; do
             echo "Q $(paper-rcon --port "$rcon" tick query 2> /dev/null | tr '\n' ' ')"
         done &

@@ -14,4 +14,4 @@ kept with the code:
 | [Plugin development](plugins.md) | Writing native plugins with the Rust SDK, `plugin.toml`, threads, the API and ABI versioning. |
 | [Architecture](architecture/README.md) | Crates, principles, threads and the way of a chunk; details on the server, configuration and world access. |
 | [Development](development.md) | Setup, everyday commands, merging, Minecraft version updates, parity tests, benchmarks, Docker, releases and CI. |
-| [Benchmarks](../benchmarks/README.md) | Nightly measurements against Paper, Vanilla and Pumpkin (generated). |
+| [Benchmarks](../benchmarks/README.md) | Nightly measurements against Paper, Vanilla, DivineMC and Pumpkin (generated). |
