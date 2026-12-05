@@ -452,8 +452,8 @@ pub(crate) fn clear(
     let counting = max == 0;
     let mut tracker = Tracker::<Component>::default();
     for player in &players {
-        let count = match player.entity {
-            Some(id) => clear_player(&mut env.level.entities, id, &accepted, counting, max),
+        let count = match env.target_level(player) {
+            Some((level, id)) => clear_player(&mut level.entities, id, &accepted, counting, max),
             None => {
                 if !counting {
                     let accepted = accepted.clone();
