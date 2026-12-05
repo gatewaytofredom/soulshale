@@ -1201,6 +1201,14 @@ rules! {
             fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
                 range = [1, 1000], vanilla = DisabledOr::Disabled,
                 paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
+            /// Skips the natural spawn attempts of a chunk when no player is within the
+            /// despawn distance of any position they can reach (players flying high above the
+            /// terrain): nearly all such attempts fail, but they cost a lot with many
+            /// spread-out players. Deviation: the skipped attempts draw no random numbers, so a
+            /// seeded world spawns other mobs than Vanilla; animals and ocelots, which Vanilla
+            /// rarely places that far from players, do not spawn there.
+            skip_out_of_reach: bool = "skip-out-of-reach", Performance, vanilla = false,
+                paper = true, performance = true;
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.
