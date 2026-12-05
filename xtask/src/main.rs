@@ -38,6 +38,7 @@
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask lints [--update]
+//! cargo xtask size [--update] | size --binary <file> --key <os-arch/file> [--update] [--warn]
 //! cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>] [--set K=V,...]... [-- <args>]
 //! cargo xtask setup [--global] | regen
 //! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
@@ -61,6 +62,7 @@ mod parity_fluids;
 mod parity_worlds;
 mod realclients;
 mod roundtrip;
+mod size;
 mod version;
 mod weak;
 mod worldgen;
@@ -398,6 +400,14 @@ pub const USAGE: &str = "usage:
       The clean-code ratchet (#502): runs clippy over the workspace and fails on any warning
       or oversized source file beyond the committed baseline lint-baseline.toml. --update
       writes the current state as the baseline; it only lowers the debt of a crate.
+  cargo xtask size [--update]
+      The binary size ratchet (#677): builds soulshale with the release-fast profile and
+      fails when its stripped size is more than 5 % above its entry for this target in
+      size-baseline.toml. --update records the current size (deliberately: a larger baseline
+      is a reviewed change).
+  cargo xtask size --binary <file> --key <os-arch/file> [--update] [--warn]
+      The same for a prebuilt release binary against its [release] entry (release
+      workflow); --warn reports growth as a warning instead of failing.
   cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>]
                         [--profile <name>] [--set K=V[,K=V...]]... [--top N] [--jobs N]
                         [-- <test binary args>]
@@ -488,6 +498,7 @@ fn main() -> ExitCode {
         ["loadtest", rest @ ..] => loadtest::run(&repo_root(), rest),
         ["bench", rest @ ..] => bench::run(&repo_root(), rest),
         ["lints", rest @ ..] => lints::run(&repo_root(), rest),
+        ["size", rest @ ..] => size::run(&repo_root(), rest),
         ["callgrind", rest @ ..] => callgrind::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),
         ["regen"] => merge::regen(&repo_root()),
