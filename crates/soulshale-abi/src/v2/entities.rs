@@ -438,6 +438,33 @@ decl! {
             /// Since 2.10. Players: whether the player counts for mob spawning, despawning and
             /// spawners (Paper's `affectsSpawning`, 1 unless a plugin set it). Not saved.
             PLAYER_AFFECTS_SPAWNING = 208,
+            /// Since 2.11. Paper's `frictionState`: -1 Vanilla's friction, 0 none (the
+            /// horizontal motion keeps its speed on the ground and in the air), 1 always the
+            /// ground friction of the block below, also in the air. Mobs and items follow it;
+            /// for players it is only kept (their client moves them). Not saved.
+            FRICTION_STATE = 209,
+            /// Since 2.11. Players: `enchantmentSeed`, the seed of the enchanting table offers.
+            PLAYER_ENCHANTMENT_SEED = 210,
+            /// Since 2.11. Players: `seenCredits`, whether the player saw the credits of the End.
+            PLAYER_SEEN_CREDITS = 211,
+            /// Since 2.11. Players: the warning level of the warden spawn tracker (0 to 4).
+            PLAYER_WARDEN_LEVEL = 212,
+            /// Since 2.11. Players: the cooldown ticks of the warden spawn tracker.
+            PLAYER_WARDEN_COOLDOWN = 213,
+            /// Since 2.11. Players: the ticks since the last warning of the warden spawn tracker.
+            PLAYER_WARDEN_SINCE_WARNING = 214,
+            /// Since 2.11. A living entity's combat tracker: whether it is in combat
+            /// (`inCombat`), read only. Mobs record damage only while plugins listen to damage
+            /// events; armour stands never do (as in Vanilla).
+            COMBAT_IN = 215,
+            /// Since 2.11. Whether the combat tracker records damage (`takingDamage`), read only.
+            COMBAT_TAKING_DAMAGE = 216,
+            /// Since 2.11. The ticks of the current or last combat (`getCombatDuration`), read
+            /// only.
+            COMBAT_DURATION = 217,
+            /// Since 2.11. The `tickCount` of the last recorded damage (`lastDamageTime`), read
+            /// only.
+            COMBAT_LAST_DAMAGE_TIME = 218,
         }
         /// How [`prop::ITEM_USE_END`] ends an item use.
         pub mod item_use_end: u32 {
@@ -557,6 +584,61 @@ decl! {
             /// (`canUseSlot`: 0 main hand, 1 off hand, 2 feet, 3 legs, 4 chest, 5 head, 6 body,
             /// 7 saddle). Writes it.
             CAN_USE_SLOT = 53,
+            /// Since 2.11. A player attacks the entity `target` with the item in its main hand
+            /// as when the client attacks (`Player.attack`: strength, critical hits, sweeping,
+            /// knockback, the damage events). Writes true.
+            PLAYER_ATTACK = 54,
+            /// Since 2.11. A player's attack strength starts charging anew
+            /// (`resetAttackStrengthTicker`). Writes true.
+            RESET_ATTACK_STRENGTH = 55,
+            /// Since 2.11. The ticks a player floated without flying permission start anew
+            /// (`aboveGroundTickCount`, Paper's `resetFlyingTicks`). Writes true.
+            RESET_FLYING_TICKS = 56,
+            /// Since 2.11. A player's warden spawn tracker warns once more
+            /// (`WardenSpawnTracker.increaseWarningLevel`, nothing while on cooldown). Writes
+            /// true.
+            WARDEN_WARN = 57,
+            /// Since 2.11. A player starts a riptide spin attack of `arg` ticks
+            /// (`startAutoSpinAttack`); [`ActionSpec::data`] is an SNBT compound with `damage`
+            /// (a float) and `item` (the item stack the spin attacks with). Writes true.
+            RIPTIDE = 58,
+            /// Since 2.11. Writes the experience a mob would drop now when killed by a player
+            /// (`getExperienceReward`, with the random of its type).
+            XP_REWARD = 59,
+            /// Since 2.11. Writes whether a mob stands in daylight this tick as the sun burn
+            /// check sees it (`isSunBurnTick`, its random included).
+            IN_DAYLIGHT = 60,
+            /// Since 2.11. The combat tracker of a living entity forgets its combat
+            /// (`resetCombatState`). Writes true.
+            COMBAT_RESET = 61,
+            /// Since 2.11. Replaces the entries of a living entity's combat tracker with
+            /// [`ActionSpec::data`], a list in the form of [`entity_action::COMBAT_ENTRIES`];
+            /// `arg` 1 appends them instead, as `recordDamage` does. Writes true.
+            COMBAT_SET_ENTRIES = 62,
+            /// Since 2.11. Writes the index of the most significant fall among the combat
+            /// entries (`getMostSignificantFall`), -1 for none.
+            COMBAT_SIGNIFICANT_FALL = 63,
+            /// Since 2.11. Replaces a player's post-processing shaders (`/posteffect`) with
+            /// the keys in [`ActionSpec::data`], separated by `,`; the client gets the new
+            /// list. Writes whether it changed.
+            SET_POST_EFFECTS = 64,
+            /// Since 2.11, for `act_text`. The entries of a living entity's combat tracker as
+            /// an SNBT list of compounds: `type` (the damage type), `causing` and `direct`
+            /// (UUIDs as int arrays, missing for none), `pos` (the source position as a double
+            /// list, missing for none), `damage`, `fall_location` (the location's id, missing
+            /// for none) and `fall_distance`.
+            COMBAT_ENTRIES = 80,
+            /// Since 2.11, for `act_text`. The death message of a living entity's combat
+            /// tracker now (`getDeathMessage`) in JSON.
+            COMBAT_DEATH_MESSAGE = 81,
+            /// Since 2.11, for `act_text`. Where a living entity falls from now
+            /// (`FallLocation.getCurrentFallLocation`): the location's id (`ladder`, `vines`,
+            /// `weeping_vines`, `twisting_vines`, `scaffolding`, `other_climbable`, `water`),
+            /// empty when it does not fall from anywhere special.
+            COMBAT_FALL_LOCATION = 82,
+            /// Since 2.11, for `act_text`. A player's post-processing shaders
+            /// (`/posteffect`), their keys separated by `,`.
+            POST_EFFECTS = 83,
         }
         /// Flags of [`EffectSpec::flags`].
         pub mod effect_flag: u32 {
@@ -667,6 +749,9 @@ decl! {
             pub target: Uuid,
             /// The block the action is aimed at.
             pub pos: BlockPos,
+            /// Since 2.11. Text the action takes (SNBT), empty otherwise; read only when
+            /// `size` covers it.
+            pub data: Str,
         }
     }
 }
@@ -675,7 +760,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 10), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 11), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -755,6 +840,9 @@ interface! {
         /// effects, invulnerability and the hurt events as for any damage. Writes whether it
         /// was hurt. The causing and direct entities must be in the same world.
         fn damage(ctx: Ctx, entity: Uuid, amount: f32, source: In<DamageSpec>) -> Bool [write(entity)];
+        /// Since 2.11. An action that writes a text (the `entity_action`s marked "for
+        /// `act_text`"); [`status::INVALID_ARGUMENT`] for an entity the action is not for.
+        fn act_text(ctx: Ctx, entity: Uuid, spec: In<ActionSpec>) -> Str [write(entity)];
     }
 }
 

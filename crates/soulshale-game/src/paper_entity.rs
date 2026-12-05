@@ -76,6 +76,9 @@ pub struct PaperState {
     /// A player's `affectsSpawning`: false, it neither makes mobs spawn nor keeps them from
     /// despawning, and activates no spawner.
     pub affects_spawning: bool,
+    /// Paper's `frictionState`: `None` Vanilla's friction, `Some(false)` none, `Some(true)`
+    /// the ground friction also in the air.
+    pub friction: Option<bool>,
 }
 
 /// The speed and motion factors Bukkit adds to a minecart; the default is Vanilla's.
@@ -125,6 +128,7 @@ impl Default for PaperState {
             peaceful_despawn: None,
             burns_in_day: true,
             affects_spawning: true,
+            friction: None,
         }
     }
 }
@@ -145,6 +149,12 @@ impl Entities {
     #[inline]
     pub fn affects_spawning(&self, id: EntityId) -> bool {
         self.paper(id).is_none_or(|s| s.affects_spawning)
+    }
+
+    /// Paper's `frictionState` of an entity (`None`: Vanilla's friction).
+    #[inline]
+    pub fn friction(&self, id: EntityId) -> Option<bool> {
+        self.paper(id).and_then(|s| s.friction)
     }
 
     /// The Paper state of an entity a plugin changed.

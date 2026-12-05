@@ -144,6 +144,7 @@ impl PlayersGlobal for Services {
             version: Str::new(""),
             brand: Str::new(""),
             address: Str::new(""),
+            virtual_host: Str::new(""),
         };
         if protocol != own {
             info.flags |= client_flag::TRANSLATED;
@@ -166,6 +167,13 @@ impl PlayersGlobal for Services {
         info.version = Str::new(&version);
         info.brand = Str::new(&brand);
         info.address = Str::new(&entry.ip);
+        let host = entry
+            .details
+            .as_ref()
+            .and_then(|d| d.virtual_host())
+            .unwrap_or_default()
+            .to_owned();
+        info.virtual_host = Str::new(&host);
         out(&info);
         Ok(())
     }
@@ -731,6 +739,19 @@ pub(super) fn advancement_done(
     Ok(p.advancements.is_done(index))
 }
 
+/// The chunks a player of this world has on its client, as `x & 0xffffffff | z << 32` keys.
+fn sent_chunks(w: &impl ReadWorld, player: u128, out: &mut dyn FnMut(&i64)) -> Result<()> {
+    let entities = w.entities()?;
+    let p = entities
+        .player_by_uuid(player)
+        .and_then(|id| entities.player(id))
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    p.connection.chunks.for_each_sent(|pos| {
+        out(&(i64::from(pos.x) & 0xffff_ffff | i64::from(pos.z) << 32));
+    });
+    Ok(())
+}
+
 macro_rules! players_read {
     ($ty:ty) => {
         impl PlayersRead for $ty {
@@ -748,6 +769,10 @@ macro_rules! players_read {
 
             fn cooldown(&self, player: AbiUuid, group: &str) -> Result<i32> {
                 super::player_views::cooldown(self, player.to_u128(), group)
+            }
+
+            fn sent_chunks(&self, player: AbiUuid, out: &mut dyn FnMut(&i64)) -> Result<()> {
+                sent_chunks(self, player.to_u128(), out)
             }
         }
     };

@@ -364,6 +364,61 @@ impl ServerGlobal for Services {
         }
         Ok(())
     }
+
+    fn set_max_players(&self, _caller: &Caller<'_>, max: i32) -> Result<()> {
+        let max = usize::try_from(max).map_err(|_| Error::invalid("the maximum is negative"))?;
+        self.live()?.players.set_max_players(max);
+        Ok(())
+    }
+
+    fn set_pause_when_empty(&self, _caller: &Caller<'_>, seconds: i32) -> Result<()> {
+        on_server(&*self.live()?, move |server| {
+            server.set_pause_when_empty(seconds);
+        })
+    }
+
+    fn set_respawn_world(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<()> {
+        let global = self.live()?;
+        let id = super::owners::world_of(&global, world)
+            .ok_or_else(|| Error::not_found("the world is not loaded"))?;
+        let dimension = global.dimensions.name_or_overworld(id).to_owned();
+        let shared = std::sync::Arc::clone(&global);
+        // The respawn data moves to the world's own spawn (`setRespawnData` with its position).
+        global.run_in_world(id, move |w| {
+            let spawn = super::block_spawn::spawn_of(w, &shared);
+            let [x, y, z] = spawn.pos;
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "spawn positions are floored block coordinates"
+            )]
+            let pos = soulshale_base::BlockPos::new(x as i32, y as i32, z as i32);
+            crate::commands::world_cmd::set_respawn(
+                &shared,
+                &dimension,
+                pos,
+                spawn.yaw,
+                spawn.pitch,
+            );
+        });
+        Ok(())
+    }
+
+    fn update_resources(&self, _caller: &Caller<'_>) -> Result<()> {
+        let global = self.live()?;
+        let ids = global.packs.repository().selected().to_vec();
+        let mut source = crate::commands::CommandSource::new(
+            std::sync::Arc::clone(&global),
+            crate::commands::SourceKind::Server,
+            4,
+            crate::world::WorldId(0),
+            soulshale_base::Vec3::new(0.0, 0.0, 0.0),
+            (0.0, 0.0),
+            None,
+        );
+        source.silent = true;
+        crate::packs::reload(&global, ids, source);
+        Ok(())
+    }
 }
 
 /// Runs `task` on the global owner with the next tick.

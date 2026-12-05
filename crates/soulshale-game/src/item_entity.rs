@@ -816,6 +816,8 @@ pub struct TickInput {
     pub fast_lava: bool,
     /// `NoGravity`: `getGravity()` is 0.
     pub no_gravity: bool,
+    /// Paper's `frictionState` ([`crate::entities::Entities::friction`]).
+    pub friction: Option<bool>,
 }
 
 /// `Entity.getBlockSpeedFactor`: the block at the item, else (when that is neither water nor
@@ -1130,10 +1132,15 @@ pub fn tick(
         // `getAirDrag()` and the ground friction are floats, widened to double.
         let air_drag = 0.98_f32;
         let mut ground = air_drag;
-        if out.on_ground {
+        // Paper's `frictionState`: true takes the ground's friction also in the air, false
+        // keeps the horizontal speed.
+        if out.on_ground || input.friction == Some(true) {
             // `getBlockPosBelowThatAffectsMyMovement`.
             let below = block.state(on_pos(block, out.pos, data.supporting, 0.500_001));
             ground = air_drag * below.block().info().friction;
+        }
+        if input.friction == Some(false) {
+            ground = 1.0;
         }
         let (ground, air_drag) = (f64::from(ground), f64::from(air_drag));
         v = Vec3::new(v.x * ground, v.y * air_drag, v.z * ground);

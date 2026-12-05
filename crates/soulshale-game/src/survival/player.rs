@@ -565,6 +565,8 @@ pub struct Env<'a> {
     pub game_time: i64,
     /// The world's lowest block.
     pub min_y: i32,
+    /// The world's void damage (Paper's settings).
+    pub void_damage: crate::level::VoidDamage,
     /// `logicalHeight` of the world's dimension type.
     pub logical_height: i32,
     /// The world's dimension, e.g. `minecraft:overworld`.
@@ -2006,7 +2008,7 @@ fn apply_item_blocking(
 }
 
 /// `FallLocation.getCurrentFallLocation`.
-fn fall_location(s: &Survival) -> Option<FallLocation> {
+pub fn fall_location(s: &Survival) -> Option<FallLocation> {
     match s.last_climbable {
         Some(location) => Some(location),
         None if s.fluids.in_water() => Some(FallLocation::Water),
@@ -2474,10 +2476,13 @@ pub fn base_tick_after_portal(
             s.fall_distance *= 0.5;
         }
     }
-    if entity.as_ref().pos().y < f64::from(env.min_y.saturating_sub(64)) {
+    if let Some(amount) = env
+        .void_damage
+        .damage_at(entity.as_ref().pos().y, env.min_y)
+    {
         // `LivingEntity.onBelowWorld`.
         let source = DamageSource::of(env.types.out_of_world);
-        hurt(entity, player, env, source, 4.0);
+        hurt(entity, player, env, source, amount);
     }
     let on_fire = player.survival.fire_ticks > 0;
     entity.set_flags(EntityFlags::ON_FIRE, on_fire);

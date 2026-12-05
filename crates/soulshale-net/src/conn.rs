@@ -791,6 +791,7 @@ impl Conn {
             Intent::Login | Intent::Transfer => {
                 self.enter(State::Login, Some(self.shared.config.login_timeout));
                 self.details.set_protocol(hs.protocol_version);
+                self.details.set_virtual_host(&hs.host, hs.port);
                 if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION
                     && let Some(adapter) = self
                         .shared

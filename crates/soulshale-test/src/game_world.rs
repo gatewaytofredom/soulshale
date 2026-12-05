@@ -545,6 +545,7 @@ impl GameWorld {
                 dimension: "minecraft:overworld",
                 raining_at: &raining,
                 border: None,
+                void_damage: soulshale_game::level::VoidDamage::default(),
                 enter_gateway: &mut no_gateway,
                 random: &mut random,
                 out: &mut self.effects,

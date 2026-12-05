@@ -37,6 +37,9 @@ use knock::knockback_event;
 mod death;
 pub use death::*;
 
+mod tracker;
+pub use tracker::current as combat_tracker;
+
 /// A damage source caused by an entity (`damageSources().mobAttack(mob)` and friends): the
 /// source position is the attacker's.
 pub fn entity_source(
@@ -1003,7 +1006,11 @@ fn actually_hurt(
     let absorbed = damage - remaining;
     let damage = remaining;
     if damage != 0.0 {
-        m.health = (m.health - damage).max(0.0);
+        let alive = m.health > 0.0 && !m.dead;
+        tracker::record(ents, env, target, source, damage, alive);
+        if let Some(m) = ents.mob_mut(target) {
+            m.health = (m.health - damage).max(0.0);
+        }
         if let Some(mut e) = ents.store.get_mut(target) {
             e.mark_data_dirty();
         }

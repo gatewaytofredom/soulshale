@@ -1751,6 +1751,7 @@ impl Server {
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);
+            net.set_max_players(self.global.players.max_players());
             let motd = self
                 .global
                 .motd
