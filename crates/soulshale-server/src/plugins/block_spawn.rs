@@ -80,6 +80,23 @@ fn store_own_spawn(data: &SavedDataStore, spawn: &Spawn) {
     data.write(LEVEL_OVERRIDES, overrides);
 }
 
+/// Stores a new own spawn of the Nether or End (its first start, as Paper's initial spawn of
+/// each dimension).
+pub(crate) fn init_own_spawn(
+    world: &mut crate::world::ServerWorld,
+    dimension: String,
+    pos: BlockPos,
+) {
+    let spawn = Spawn {
+        dimension,
+        pos: [pos.x, pos.y, pos.z],
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+    store_own_spawn(&world.data, &spawn);
+    world.players.own_spawn = Some(spawn);
+}
+
 /// The world's spawn block (Bukkit's `getSpawnLocation`): an extra world's own, the own spawn
 /// a plugin set for the Nether or End, else the server's.
 pub(crate) fn spawn(w: &PluginWorld<'_>) -> Location {
