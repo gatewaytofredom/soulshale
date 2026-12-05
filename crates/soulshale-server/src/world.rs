@@ -1269,7 +1269,7 @@ impl ServerWorld {
             self.rule_simulation_distance,
             overload::Limited {
                 paths: self.rules.mobs.path_nodes_per_tick > 0,
-                loads: self.rules.chunks.max_load_rate.get().is_some(),
+                loads: true,
             },
         ) {
             self.apply_relief(&change, ctx.global);

@@ -753,6 +753,46 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Structure Searches › Treasure Maps",
+      "description": "Exploration maps of loot tables and cartographers search their structure; `false` skips the search and the maps stay as when no structure is found. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.structure-searches.treasure-maps.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TREASURE_MAPS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Trade Maps Find Discovered",
+      "description": "Cartographer maps may lead to structures other maps already lead to, so the search ends at the nearest one instead of searching on (Paper's `find-already-discovered.villager-trade`). Applies to every world. default: the profile's value (paper profile: false). soulshale.toml: performance.structure-searches.trade-maps-find-discovered.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TRADE_MAPS_FIND_DISCOVERED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Loot Maps Find Discovered",
+      "description": "The same for maps of loot tables; \"vanilla\" follows the table's `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`). Applies to every world. Also accepts vanilla. default: the profile's value (paper profile: vanilla). soulshale.toml: performance.structure-searches.loot-maps-find-discovered.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__LOOT_MAPS_FIND_DISCOVERED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Dolphin Treasure Search",
+      "description": "Dolphins fed with fish search the nearest treasure structure; `false` skips it. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.structure-searches.dolphin-treasure-search.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__DOLPHIN_TREASURE_SEARCH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Distances › View Distance",
       "description": "View distance in chunks; \"vanilla\" uses `view-distance` of server.properties. Applies to every world. Range: 2 to 32. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). soulshale.toml: performance.distances.view-distance.",
       "env_variable": "SOULSHALE_PERFORMANCE__DISTANCES__VIEW_DISTANCE",
@@ -1634,7 +1674,7 @@
     },
     {
       "name": "Performance: Overload › Load Rate Divisor",
-      "description": "Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`, when limited) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). soulshale.toml: performance.overload.load-rate-divisor.",
+      "description": "Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`; when it is disabled, of 100 chunks per second) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). soulshale.toml: performance.overload.load-rate-divisor.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__LOAD_RATE_DIVISOR",
       "default_value": "",
       "user_viewable": true,

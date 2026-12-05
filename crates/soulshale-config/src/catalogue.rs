@@ -645,6 +645,23 @@ rules! {
             sign_line_max_length: u32 = "sign-line-max-length", Security, range = [0, 384],
                 vanilla = 0, paper = 80, spigot = 80;
         }
+        /// Structure searches that run in the world tick, like Paper's treasure map switches.
+        structure_searches: StructureSearchRules = "performance.structure-searches" {
+            /// Exploration maps of loot tables and cartographers search their structure; `false`
+            /// skips the search and the maps stay as when no structure is found.
+            treasure_maps: bool = "treasure-maps", Setting, vanilla = true;
+            /// Cartographer maps may lead to structures other maps already lead to, so the
+            /// search ends at the nearest one instead of searching on (Paper's
+            /// `find-already-discovered.villager-trade`).
+            trade_maps_find_discovered: bool = "trade-maps-find-discovered", Performance,
+                vanilla = false;
+            /// The same for maps of loot tables; "vanilla" follows the table's
+            /// `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`).
+            loot_maps_find_discovered: VanillaOr<bool> = "loot-maps-find-discovered",
+                Performance, vanilla = VanillaOr::Vanilla;
+            /// Dolphins fed with fish search the nearest treasure structure; `false` skips it.
+            dolphin_treasure: bool = "dolphin-treasure-search", Setting, vanilla = true;
+        }
         /// View and simulation distance of this world.
         distances: DistanceRules = "performance.distances" {
             /// View distance in chunks; "vanilla" uses `view-distance` of server.properties.
@@ -1220,9 +1237,9 @@ rules! {
                 vanilla = 70;
             /// Seconds between two levels of the regulator.
             step_seconds: u16 = "step-seconds", Performance, range = [1, 600], vanilla = 5;
-            /// Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`,
-            /// when limited) under overload, the first step: new chunks are loaded and
-            /// generated more slowly; 1 = no step.
+            /// Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`;
+            /// when it is disabled, of 100 chunks per second) under overload, the first step:
+            /// new chunks are loaded and generated more slowly; 1 = no step.
             load_rate_divisor: u16 = "load-rate-divisor", Performance, range = [1, 100],
                 vanilla = 2;
             /// Factor on the natural spawn intervals under overload; 1 = no step.

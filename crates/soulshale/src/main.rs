@@ -10,8 +10,10 @@ mod terminal;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use soulshale_server::{ServerBuilder, StartError};
+use soulshale_server::{ServerBuilder, ServerHandle, StartError};
 
 // musl's allocator is slow with many threads; the static (Docker) build uses mimalloc, and so
 // does its glibc build for plugins (soulshale-gnu, feature `mimalloc`).
@@ -261,10 +263,16 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
 
     let early_console = terminal::read_early();
+    // Ctrl-C and SIGTERM are handled from the start on: during the start they stop the server
+    // as soon as it can save, like Vanilla's shutdown hook.
+    let signals = Signals::install();
+    let server_signals = Arc::clone(&signals);
     // The tick loop runs on a thread named like Vanilla's, so log lines show "Server thread".
     let server_thread = std::thread::Builder::new()
         .name("Server thread".to_owned())
+        .stack_size(soulshale_server::compute::TICK_THREAD_STACK)
         .spawn(move || {
+            let signals = server_signals;
             let server = loop {
                 let mut builder = ServerBuilder::new(dir.clone());
                 builder.version(version());
@@ -275,7 +283,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                     Ok(server) => break server,
                     Err(e @ StartError::Eula(_)) => {
                         log::error!("{e}");
-                        if !terminal::accept_eula(&dir) {
+                        if signals.stop_requested() || !terminal::accept_eula(&dir) {
                             return None;
                         }
                     }
@@ -286,10 +294,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                 }
             };
             let handle = server.handle();
-            let signal_handle = handle.clone();
-            if let Err(e) = ctrlc::set_handler(move || signal_handle.stop()) {
-                log::warn!("Cannot handle Ctrl-C and SIGTERM: {e}");
-            }
+            signals.running(&handle);
             terminal::spawn_console(handle, early_console);
             Some(server.run())
         });
@@ -312,6 +317,54 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     } else {
         terminal::hold_window();
         ExitCode::FAILURE
+    }
+}
+
+/// Ctrl-C and SIGTERM, installed before the server starts.
+#[derive(Default)]
+struct Signals {
+    /// A stop was asked for before the server ran.
+    requested: AtomicBool,
+    /// The running server.
+    handle: Mutex<Option<ServerHandle>>,
+}
+
+impl Signals {
+    fn install() -> Arc<Signals> {
+        let signals = Arc::new(Signals::default());
+        let handler = Arc::clone(&signals);
+        if let Err(e) = ctrlc::set_handler(move || handler.signal()) {
+            log::warn!("Cannot handle Ctrl-C and SIGTERM: {e}");
+        }
+        signals
+    }
+
+    /// A signal: stops the running server; during the start the server stops right after it
+    /// (a world half created is never left behind), and a second signal ends the process.
+    fn signal(&self) {
+        let handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(handle) = handle.as_ref() {
+            handle.stop();
+        } else if self.requested.swap(true, Ordering::SeqCst) {
+            log::warn!("Stopping without saving");
+            log::logger().flush();
+            std::process::exit(130);
+        } else {
+            log::info!("Stopping once the start finished (signal again to stop at once)");
+        }
+    }
+
+    fn stop_requested(&self) -> bool {
+        self.requested.load(Ordering::SeqCst)
+    }
+
+    /// The server runs: signals stop it from now on, and one during the start stops it now.
+    fn running(&self, server: &ServerHandle) {
+        let mut handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
+        *handle = Some(server.clone());
+        if self.stop_requested() {
+            server.stop();
+        }
     }
 }
 

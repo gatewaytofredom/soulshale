@@ -1267,6 +1267,7 @@ pub fn apply_simulation_rules(
     settings.hopper_check_cooldown = i32::from(rules.hoppers.check_cooldown);
     settings.xp_merge_radius = rules.items.xp_merge_radius;
     settings.exposure_cache = rules.explosions.exposure_cache;
+    settings.structure_searches = crate::server::structure_searches(rules);
 }
 
 /// The biomes of a world for the simulation: the biome registry, the seed's biome manager and

@@ -25,6 +25,43 @@ pub struct ExploitSettings {
 }
 
 /// Limits of what players write into books and signs (`writing`); 0 keeps Vanilla's limits.
+/// Switches of the structure searches in the tick (`performance.structure-searches`). The
+/// default is Vanilla.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StructureSearchSettings {
+    /// Exploration maps search their structure; `false`: as if none were found.
+    pub treasure_maps: bool,
+    /// Cartographer maps may lead to structures other maps lead to.
+    pub trade_maps_find_discovered: bool,
+    /// Loot table maps may lead to discovered structures; `None`: as the table says.
+    pub loot_maps_find_discovered: Option<bool>,
+    /// Fed dolphins search treasure.
+    pub dolphin_treasure: bool,
+}
+
+impl Default for StructureSearchSettings {
+    fn default() -> Self {
+        StructureSearchSettings {
+            treasure_maps: true,
+            trade_maps_find_discovered: false,
+            loot_maps_find_discovered: None,
+            dolphin_treasure: true,
+        }
+    }
+}
+
+impl StructureSearchSettings {
+    /// Whether an exploration map skips structures other maps lead to: `table` is the map
+    /// function's `skip_existing_chunks`, `trade` tells a cartographer's offer.
+    pub fn skip_known(&self, table: bool, trade: bool) -> bool {
+        if trade {
+            table && !self.trade_maps_find_discovered
+        } else {
+            self.loot_maps_find_discovered.map_or(table, |find| !find)
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WritingSettings {
     /// Most UTF-8 bytes of one saved book page.
@@ -141,6 +178,8 @@ pub struct LevelSettings {
     pub exploits: ExploitSettings,
     /// Book and sign limits.
     pub writing: WritingSettings,
+    /// Switches of the structure searches in the tick.
+    pub structure_searches: StructureSearchSettings,
     /// Ticks a hopper waits after moving an item (`HopperBlockEntity.MOVE_ITEM_SPEED`, 8).
     pub hopper_transfer_cooldown: i32,
     /// Ticks a hopper waits after finding nothing to move (Vanilla 1: every tick).
@@ -241,6 +280,7 @@ impl Default for LevelSettings {
             portal_dimension: true,
             exploits: ExploitSettings::default(),
             writing: WritingSettings::default(),
+            structure_searches: StructureSearchSettings::default(),
             hopper_transfer_cooldown: 8,
             hopper_check_cooldown: 1,
             xp_merge_radius: 0.5,
