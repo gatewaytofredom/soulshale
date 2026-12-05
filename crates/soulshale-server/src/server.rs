@@ -773,6 +773,48 @@ impl ServerBuilder {
         let (sender, receiver) = mpsc::channel();
         phases.lap("watchdog state");
 
+        // The port opens before the worlds are built and a new world searches its spawn: the
+        // server list answers at once, and a client that connects meanwhile waits in the login
+        // until the first tick, which runs after the spawn is ready, the plugins are enabled and
+        // queued commands and `#minecraft:load` wait, all in the order of a start without it.
+        let net = NetState::start(
+            &config,
+            &dir,
+            prepared.configuration,
+            (self.network, self.inherited),
+            global.chat.enforce_secure,
+            Arc::clone(&global.language),
+            Arc::clone(global.plugins.packet_tap()),
+            match config.server.threads.network {
+                0 => budget.limits().default_network_threads(),
+                n => usize::from(n),
+            },
+            budget.thread_release().is_some().then(|| {
+                let budget = Arc::clone(&budget);
+                soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
+            }),
+            self.handed,
+        )?;
+        let _ = global.connections.set(net.network.connections());
+        if budget.thread_release().is_some() {
+            budget.add_idle_waker(net.network.idle_waker());
+        }
+        if !config.properties.online_mode {
+            log::warn!("**** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!");
+        }
+        if let Some((frontend, _)) = &net.bedrock {
+            let forms = frontend.forms();
+            forms.set_handler(Arc::new(crate::plugins::BedrockForms(Arc::downgrade(
+                &global,
+            ))));
+            let _ = global.bedrock.set(forms);
+        }
+        let wake = sender.clone();
+        net.network.set_arrival_waker(Box::new(move || {
+            let _ = wake.send(ServerMsg::Arrivals);
+        }));
+        phases.lap("network");
+
         log::info!("Preparing level \"{level_name}\"");
         let factory = crate::worlds::WorldFactory {
             trees: {
@@ -861,44 +903,6 @@ impl ServerBuilder {
         }
         let worlds = owned;
         phases.lap("attach worlds");
-
-        let net = NetState::start(
-            &config,
-            &dir,
-            prepared.configuration,
-            (self.network, self.inherited),
-            global.chat.enforce_secure,
-            Arc::clone(&global.language),
-            Arc::clone(global.plugins.packet_tap()),
-            match config.server.threads.network {
-                0 => budget.limits().default_network_threads(),
-                n => usize::from(n),
-            },
-            budget.thread_release().is_some().then(|| {
-                let budget = Arc::clone(&budget);
-                soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
-            }),
-            self.handed,
-        )?;
-        let _ = global.connections.set(net.network.connections());
-        if budget.thread_release().is_some() {
-            budget.add_idle_waker(net.network.idle_waker());
-        }
-        if !config.properties.online_mode {
-            log::warn!("**** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!");
-        }
-        if let Some((frontend, _)) = &net.bedrock {
-            let forms = frontend.forms();
-            forms.set_handler(Arc::new(crate::plugins::BedrockForms(Arc::downgrade(
-                &global,
-            ))));
-            let _ = global.bedrock.set(forms);
-        }
-        let wake = sender.clone();
-        net.network.set_arrival_waker(Box::new(move || {
-            let _ = wake.send(ServerMsg::Arrivals);
-        }));
-        phases.lap("network");
 
         let watchdog = Watchdog::start(
             Arc::clone(&watch),
