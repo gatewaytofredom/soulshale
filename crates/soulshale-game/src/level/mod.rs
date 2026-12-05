@@ -73,7 +73,8 @@ mod settings;
 
 pub use generation::Generation;
 pub use settings::{
-    ExploitSettings, LevelSettings, SpawnProtection, StructureSearchSettings, WritingSettings,
+    ExploitSettings, LevelSettings, SpawnProtection, StructureSearchSettings, VoidDamage,
+    WritingSettings,
 };
 
 /// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).

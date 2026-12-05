@@ -12,7 +12,7 @@ use soulshale_abi::v2::worlds::{
     move_flag, query_limits, raytrace_flag, weather, world_create_flag, world_flag,
 };
 use soulshale_abi::v2::{
-    Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Vec3, WorldHandle, status,
+    Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, status,
 };
 use soulshale_game::survival::rules::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
@@ -548,6 +548,14 @@ impl WorldsRead for PluginWorld<'_> {
     fn locate_biome(&self, _world: WorldHandle, search: &BiomeSearch) -> Result<BiomeHit> {
         world_extras::locate_biome(self, search)
     }
+
+    fn prop(&self, _world: WorldHandle, prop: u32) -> Result<Value> {
+        super::world_props::get(self, prop)
+    }
+
+    fn plugin_data(&self, _world: WorldHandle, scope: u32, x: i32, z: i32) -> Result<Vec<u8>> {
+        super::world_props::plugin_data(self.0.level(), Some(self.1), scope, x, z)
+    }
 }
 
 impl WorldsRead for LevelView<'_> {
@@ -617,9 +625,43 @@ impl WorldsRead for LevelView<'_> {
     fn locate_biome(&self, _world: WorldHandle, _search: &BiomeSearch) -> Result<BiomeHit> {
         Err(Error::wrong_owner())
     }
+
+    fn prop(&self, _world: WorldHandle, prop: u32) -> Result<Value> {
+        super::world_props::get(self, prop)
+    }
+
+    /// The world's data is kept beside the level, which a view while the world ticks does not
+    /// reach; a chunk's is there.
+    fn plugin_data(&self, _world: WorldHandle, scope: u32, x: i32, z: i32) -> Result<Vec<u8>> {
+        super::world_props::plugin_data(self.level()?, None, scope, x, z)
+    }
 }
 
 impl WorldsWrite for PluginWorld<'_> {
+    fn set_prop(&mut self, _world: WorldHandle, prop: u32, value: &Value) -> Result<()> {
+        super::world_props::set(self, prop, value)
+    }
+
+    fn lightning_target(
+        &mut self,
+        _world: WorldHandle,
+        pos: AbiPos,
+        rod_only: bool,
+    ) -> Result<Value> {
+        Ok(super::world_props::lightning_target(self, pos, rod_only))
+    }
+
+    fn set_plugin_data(
+        &mut self,
+        _world: WorldHandle,
+        scope: u32,
+        x: i32,
+        z: i32,
+        nbt: &[u8],
+    ) -> Result<()> {
+        super::world_props::set_plugin_data(self, scope, x, z, nbt)
+    }
+
     fn set_spawn(&mut self, _world: WorldHandle, to: &Location) -> Result<()> {
         if !valid_pos(to.pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
             return Err(Error::invalid(

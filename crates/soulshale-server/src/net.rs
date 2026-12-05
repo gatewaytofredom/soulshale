@@ -577,6 +577,18 @@ impl NetState {
         self.network.status().update(&self.status);
     }
 
+    /// Updates the maximum player count of the server list (a plugin's `setMaxPlayers`).
+    pub(crate) fn set_max_players(&mut self, max: usize) {
+        let max = i32::try_from(max).unwrap_or(i32::MAX);
+        if max != self.status.max_players {
+            self.status.max_players = max;
+            self.network.status().update(&self.status);
+            if let Some((_, status)) = &self.bedrock {
+                status.set_max(u32::try_from(max).unwrap_or(0));
+            }
+        }
+    }
+
     /// Updates the player count of the server list.
     pub(crate) fn set_online(&mut self, online: usize) {
         if online != self.online {

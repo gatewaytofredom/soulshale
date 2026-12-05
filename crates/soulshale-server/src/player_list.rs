@@ -127,7 +127,7 @@ impl PlayerEntry {
 /// quit and world change, read for the server list, the tab list and messages to everyone.
 #[derive(Debug)]
 pub struct PlayerList {
-    max_players: usize,
+    max_players: std::sync::atomic::AtomicUsize,
     players: Mutex<Vec<PlayerEntry>>,
     /// Some player may have requested debug subscriptions (cleared by
     /// [`PlayerList::debug_subscribers`] when none has).
@@ -145,7 +145,7 @@ impl PlayerList {
     /// An empty list for at most `max_players` players.
     pub fn new(max_players: usize) -> PlayerList {
         PlayerList {
-            max_players,
+            max_players: std::sync::atomic::AtomicUsize::new(max_players),
             players: Mutex::new(Vec::new()),
             debug_requested: std::sync::atomic::AtomicBool::new(false),
             own_views: std::sync::atomic::AtomicBool::new(false),
@@ -358,7 +358,13 @@ impl PlayerList {
 
     /// The configured maximum.
     pub fn max_players(&self) -> usize {
+        self.max_players.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Changes the maximum (`Server.setMaxPlayers`); the server list follows with the tick.
+    pub fn set_max_players(&self, max: usize) {
         self.max_players
+            .store(max, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Number of online players.

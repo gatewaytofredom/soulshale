@@ -223,6 +223,40 @@ pub struct LevelSettings {
     pub dimension: String,
     /// Spawn protection of this world (set by the server every tick).
     pub spawn_protection: SpawnProtection,
+    /// Paper's void damage settings of this world (plugins change them).
+    pub void_damage: VoidDamage,
+}
+
+/// Paper's void damage of a world (`isVoidDamageEnabled`, `getVoidDamageAmount`,
+/// `getVoidDamageMinBuildHeightOffset`): the default is Vanilla's (4 damage per tick from 64
+/// blocks below the lowest block).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VoidDamage {
+    /// Whether living entities below the world take damage.
+    pub enabled: bool,
+    /// The damage per tick.
+    pub amount: f32,
+    /// Where it starts, relative to the world's lowest block.
+    pub offset: f64,
+}
+
+impl Default for VoidDamage {
+    fn default() -> Self {
+        VoidDamage {
+            enabled: true,
+            amount: 4.0,
+            offset: -64.0,
+        }
+    }
+}
+
+impl VoidDamage {
+    /// The damage a living entity at height `y` takes in a world whose lowest block is
+    /// `min_y`, `None` above the threshold (`LivingEntity.onBelowWorld` from
+    /// `Entity.checkBelowWorld`).
+    pub fn damage_at(&self, y: f64, min_y: i32) -> Option<f32> {
+        (self.enabled && y < f64::from(min_y) + self.offset).then_some(self.amount)
+    }
 }
 
 /// `isUnderSpawnProtection` of a world: the square around the world spawn that players other
@@ -296,6 +330,7 @@ impl Default for LevelSettings {
             universal_anger: false,
             projectiles_can_break_blocks: true,
             spawn_protection: SpawnProtection::default(),
+            void_damage: VoidDamage::default(),
             block_explosion_drop_decay: true,
             mob_explosion_drop_decay: true,
             players_sleeping_percentage: 100,

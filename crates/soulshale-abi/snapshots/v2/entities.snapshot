@@ -1,4 +1,4 @@
-abi 2.10
+abi 2.11
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -154,6 +154,16 @@ const prop::MOVE_SIDEWAYS: u32 = 205
 const prop::MOVE_UPWARDS: u32 = 206
 const prop::MOVE_FORWARDS: u32 = 207
 const prop::PLAYER_AFFECTS_SPAWNING: u32 = 208
+const prop::FRICTION_STATE: u32 = 209
+const prop::PLAYER_ENCHANTMENT_SEED: u32 = 210
+const prop::PLAYER_SEEN_CREDITS: u32 = 211
+const prop::PLAYER_WARDEN_LEVEL: u32 = 212
+const prop::PLAYER_WARDEN_COOLDOWN: u32 = 213
+const prop::PLAYER_WARDEN_SINCE_WARNING: u32 = 214
+const prop::COMBAT_IN: u32 = 215
+const prop::COMBAT_TAKING_DAMAGE: u32 = 216
+const prop::COMBAT_DURATION: u32 = 217
+const prop::COMBAT_LAST_DAMAGE_TIME: u32 = 218
 const item_use_end::STOP: u32 = 0
 const item_use_end::RELEASE: u32 = 1
 const item_use_end::COMPLETE: u32 = 2
@@ -188,6 +198,21 @@ const entity_action::FIREWORK_ATTACH: u32 = 50
 const entity_action::ALLAY_DUPLICATE: u32 = 51
 const entity_action::HANGING_REFRESH: u32 = 52
 const entity_action::CAN_USE_SLOT: u32 = 53
+const entity_action::PLAYER_ATTACK: u32 = 54
+const entity_action::RESET_ATTACK_STRENGTH: u32 = 55
+const entity_action::RESET_FLYING_TICKS: u32 = 56
+const entity_action::WARDEN_WARN: u32 = 57
+const entity_action::RIPTIDE: u32 = 58
+const entity_action::XP_REWARD: u32 = 59
+const entity_action::IN_DAYLIGHT: u32 = 60
+const entity_action::COMBAT_RESET: u32 = 61
+const entity_action::COMBAT_SET_ENTRIES: u32 = 62
+const entity_action::COMBAT_SIGNIFICANT_FALL: u32 = 63
+const entity_action::SET_POST_EFFECTS: u32 = 64
+const entity_action::COMBAT_ENTRIES: u32 = 80
+const entity_action::COMBAT_DEATH_MESSAGE: u32 = 81
+const entity_action::COMBAT_FALL_LOCATION: u32 = 82
+const entity_action::POST_EFFECTS: u32 = 83
 const effect_flag::AMBIENT: u32 = 1
 const effect_flag::HIDE_PARTICLES: u32 = 2
 const effect_flag::HIDE_ICON: u32 = 4
@@ -228,13 +253,14 @@ struct EffectSpec size=20 align=4
   duration_ticks: i32 @8
   amplifier: i32 @12
   flags: u32 @16
-struct ActionSpec size=48 align=8
+struct ActionSpec size=64 align=8
   size: u32 @0
   action: u32 @4
   arg: i64 @8
   target: Uuid @16
   pos: BlockPos @32
-struct Entities size=272 align=8
+  data: Str @48
+struct Entities size=280 align=8
   location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
   kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
   teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
@@ -268,3 +294,4 @@ struct Entities size=272 align=8
   register_attribute(ctx:Ctx,entity:Uuid,attribute:Key)->Bool [write(entity)] @248
   act(ctx:Ctx,entity:Uuid,spec:In<ActionSpec>)->Value [write(entity)] @256
   damage(ctx:Ctx,entity:Uuid,amount:f32,source:In<DamageSpec>)->Bool [write(entity)] @264
+  act_text(ctx:Ctx,entity:Uuid,spec:In<ActionSpec>)->Str [write(entity)] @272

@@ -780,6 +780,7 @@ pub fn tick_item(
     };
     scratch.gone.clear();
     item_entity::solid_boxes(entities, id, &mut scratch.solid);
+    let friction = entities.friction(id);
     let Entities { store, items, .. } = entities;
     let Some(entity) = store.get(id) else {
         return burn;
@@ -798,6 +799,7 @@ pub fn tick_item(
         lifetime,
         fast_lava: level.settings.fast_lava,
         no_gravity: entity.flags().contains(EntityFlags::NO_GRAVITY),
+        friction,
     };
     let Some(data) = items.get_mut(row) else {
         return burn;
