@@ -3,7 +3,7 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## Unreleased
+## 0.1.0-beta.11
 
 ### Server and plugins
 
@@ -11,15 +11,21 @@ version shows its section.
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
   with its comments kept and apply at once, or after a restart where the setting needs one.
-- Paper and Spigot plugins: the Bukkit layer 0.1.19. The Java side needs about 80 MiB less
+- Paper and Spigot plugins: the Bukkit layer 0.1.20. The Java side needs about 80 MiB less
   memory and its default heap leaves room below a container's memory limit, Typewriter, GSit,
   GrimAC and HoloMobHealth work better, Simple Voice Chat hears players by their current
   position, WorldEdit brushes place their blocks, tab completion of plugin commands (for
   example WorldGuard's) no longer fails, and small servers no longer run out of memory while
-  the layer writes its class cache.
+  the layer writes its class cache. Benchmark plugins such as VoxelBench run all their tests:
+  tick start and end events with real tick times, menus that switch, teleports between worlds
+  and primed TNT behave like on Paper.
 - Portals can run a command of `soulshale-proxy` instead of travelling, for example a lobby
   portal that takes each player to their own world: `portals.proxy-command` on the server and
   `server-commands` in `proxy.toml`.
+- Spawn eggs spawn any entity type their `entity_data` names.
+- `/soulshale` and its commands share one clear, coloured style.
+- `/version` thanks the community that helped build Soulshale.
+- One download for every platform: a zip with the server binaries of all platforms.
 
 ### Gameplay
 
@@ -27,12 +33,20 @@ version shows its section.
   riptide) faster than their chunks arrive: a player is held in place until the chunk ahead was
   sent. The setting `movement.unsent-chunk-check` is on in every profile but `vanilla` and
   `technical`.
+- Falling into the void kills the player like in Vanilla instead of kicking them for flying.
+- The Ender Dragon behaves like in Vanilla when it is killed from another dimension and when it
+  spawns, and players who change dimension no longer see stale entities.
+- Worlds with large structures or broken generation steps no longer stop generating chunks, and
+  flat worlds with non-solid layers start again.
+- On weak hardware Soulshale detects the machine at startup and adapts its defaults.
 
 ### Proxy
 
 - Personal worlds: owners delete their world with `/world delete` after a confirmation, and
   `[worlds] max-changes-per-hour` limits how often a player may create and delete worlds
   (off by default), with a warning before the limit is reached.
+- `soulshale-proxy` upgrades without disconnecting players (`proxy upgrade`).
+- `/world` and `/lobby` have a full command tree with tab completion and coloured answers.
 
 ## 0.1.0-beta.10
 
