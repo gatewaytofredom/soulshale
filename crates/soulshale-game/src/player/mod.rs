@@ -217,6 +217,8 @@ impl PlayerData {
             inventory.items.fill(crate::item::ItemStack::EMPTY);
             inventory.armor.fill(crate::item::ItemStack::EMPTY);
             inventory.offhand = crate::item::ItemStack::EMPTY;
+            inventory.body = crate::item::ItemStack::EMPTY;
+            inventory.saddle = crate::item::ItemStack::EMPTY;
         }
         self.survival = self.survival.respawned(keep);
     }

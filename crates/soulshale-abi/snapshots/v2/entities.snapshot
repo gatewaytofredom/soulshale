@@ -1,4 +1,4 @@
-abi 2.9
+abi 2.10
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -139,6 +139,21 @@ const prop::CAN_EXPLODE: u32 = 190
 const prop::POSE_FIXED: u32 = 191
 const prop::HOOK_MIN_LURE_TIME: u32 = 192
 const prop::HOOK_MAX_LURE_TIME: u32 = 193
+const prop::ARROWS_IN_BODY: u32 = 194
+const prop::ARROW_REMOVE_TIME: u32 = 195
+const prop::STINGERS_IN_BODY: u32 = 196
+const prop::STINGER_REMOVE_TIME: u32 = 197
+const prop::FREEZE_LOCKED: u32 = 198
+const prop::AIR_DRAG: u32 = 199
+const prop::BOOST_TICKS: u32 = 200
+const prop::CURRENT_BOOST_TICKS: u32 = 201
+const prop::DESPAWN_IN_PEACEFUL: u32 = 202
+const prop::DESPAWNS_IN_PEACEFUL: u32 = 203
+const prop::BURNS_IN_DAY: u32 = 204
+const prop::MOVE_SIDEWAYS: u32 = 205
+const prop::MOVE_UPWARDS: u32 = 206
+const prop::MOVE_FORWARDS: u32 = 207
+const prop::PLAYER_AFFECTS_SPAWNING: u32 = 208
 const item_use_end::STOP: u32 = 0
 const item_use_end::RELEASE: u32 = 1
 const item_use_end::COMPLETE: u32 = 2

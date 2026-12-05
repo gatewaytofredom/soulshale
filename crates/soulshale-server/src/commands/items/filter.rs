@@ -11,7 +11,7 @@ use soulshale_command::{
 };
 use soulshale_data::registry::{DATA_COMPONENT_TYPE, ITEM};
 use soulshale_game::entities::Entities;
-use soulshale_game::inventory::OFFHAND;
+use soulshale_game::inventory::SADDLE;
 use soulshale_game::item::{self, ItemStack};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::codec::Reader;
@@ -420,7 +420,7 @@ fn clear_player(
         count = count.saturating_add(removed);
     };
     let inventory = &mut player.inventory;
-    for index in 0..=OFFHAND {
+    for index in 0..=SADDLE {
         if let Some(stack) = inventory.get_mut(index) {
             take(stack);
         }

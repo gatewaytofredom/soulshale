@@ -490,9 +490,9 @@ impl StuckArrows {
         arrows || stingers
     }
 
-    /// Nothing stuck.
+    /// Nothing stuck and no countdown a plugin set.
     pub fn is_empty(&self) -> bool {
-        self.count == 0 && self.stingers == 0
+        *self == StuckArrows::default()
     }
 
     fn countdown(count: &mut u16, time: &mut i16) -> bool {

@@ -33,6 +33,7 @@ mod bedrock_forms;
 mod biomes_light;
 pub(crate) mod block_spawn;
 mod blocks;
+mod body_props;
 mod bossbars;
 mod bukkit_setup;
 mod chunk_batch;
