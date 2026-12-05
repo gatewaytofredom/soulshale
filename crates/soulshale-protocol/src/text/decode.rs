@@ -580,6 +580,42 @@ fn invalid_color(color: &str) -> TextError {
     }))
 }
 
+/// `ExtraCodecs.ARGB_COLOR_CODEC`'s alternative form: `[r, g, b, a]` channels from 0 to 1
+/// (`ARGB.colorFromFloat`).
+#[allow(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "`Number.floatValue()` and `ARGB.as8BitChannel` (`Mth.floor(v * 255)`, low 8 bits) like Java's casts"
+)]
+pub(crate) fn argb_from_floats(tag: &Tag) -> Option<i32> {
+    let float = |t: &Tag| -> Option<f32> {
+        Some(match *t {
+            Tag::Float(v) => v,
+            Tag::Double(v) => v as f32,
+            _ => t.as_i64()? as f32,
+        })
+    };
+    let floats: Vec<f32> = match tag {
+        Tag::List(l) => l.0.iter().map(float).collect::<Option<_>>()?,
+        Tag::ByteArray(a) => a.iter().map(|v| f32::from(*v)).collect(),
+        Tag::IntArray(a) => a.iter().map(|v| *v as f32).collect(),
+        Tag::LongArray(a) => a.iter().map(|v| *v as f32).collect(),
+        _ => return None,
+    };
+    let [r, g, b, a] = floats.as_slice() else {
+        return None;
+    };
+    let channel = |v: f32| (v * 255.0).floor() as i32 as u8;
+    Some(i32::from_be_bytes([
+        channel(*a),
+        channel(*r),
+        channel(*g),
+        channel(*b),
+    ]))
+}
+
 #[inline(never)]
 pub(super) fn decode_style<I: Input>(v: &I) -> Result<Style> {
     let color = match opt(v, "color", |c| c.as_str().map(str::to_owned))? {
@@ -589,7 +625,9 @@ pub(super) fn decode_style<I: Input>(v: &I) -> Result<Style> {
     let int = |x: &I| x.as_i64().and_then(|v| i32::try_from(v).ok());
     Ok(Style {
         color,
-        shadow_color: opt(v, "shadow_color", int)?,
+        shadow_color: opt(v, "shadow_color", |x| {
+            int(x).or_else(|| argb_from_floats(&x.to_tag()?))
+        })?,
         bold: opt(v, "bold", Input::as_bool)?,
         italic: opt(v, "italic", Input::as_bool)?,
         underlined: opt(v, "underlined", Input::as_bool)?,
@@ -772,9 +810,18 @@ fn decode_item_tooltip<I: Input>(v: &I) -> Result<Box<HoverEvent>> {
                 .ok_or(TextError::new("invalid count"))?,
             None => 1,
         },
-        components: opt(v, "components", |c| c.to_tag())?
-            .filter(|t| !matches!(t, Tag::Compound(c) if c.is_empty()))
-            .map(OpaqueNbt),
+        components: match opt(v, "components", |c| c.to_tag())? {
+            Some(Tag::Compound(c)) if c.is_empty() => None,
+            Some(tag) => {
+                // `DataComponentPatch.CODEC` against the registries, once the server has them.
+                if crate::item::registries_installed() {
+                    crate::components_nbt::check_patch(&tag, &crate::item::InstalledRegistries)
+                        .map_err(|_| TextError::new("invalid item components"))?;
+                }
+                Some(OpaqueNbt(tag))
+            }
+            None => None,
+        },
     }))
 }
 
