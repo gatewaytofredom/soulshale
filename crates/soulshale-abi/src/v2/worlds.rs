@@ -104,6 +104,10 @@ decl! {
             NO_STRUCTURES = 2,
             /// Only load a world its folder holds; [`status::NOT_FOUND`] when it holds none.
             EXISTING = 4,
+            /// Since 2.9. `spawn` and `spawn_yaw` are set: a new world takes them as its spawn
+            /// instead of searching one (Bukkit's `ChunkGenerator.getFixedSpawnLocation`), so
+            /// creating it generates no chunks. A world created before keeps its spawn.
+            SPAWN = 8,
         }
         /// Flags of [`WorldInfo`].
         pub mod world_flag: u32 {
@@ -223,6 +227,11 @@ decl! {
             /// world generator plugin, which needs its own heights); empty for the type of
             /// `environment`. A world created before keeps its type.
             pub dimension_type: Str,
+            /// Since 2.9. The spawn of a new world with [`world_create_flag::SPAWN`] (its block
+            /// is the one that contains it).
+            pub spawn: Vec3,
+            /// Since 2.9. The spawn's yaw in degrees with [`world_create_flag::SPAWN`].
+            pub spawn_yaw: f32,
         }
         /// What `info` tells about a world.
         pub struct WorldInfo {
@@ -442,7 +451,7 @@ output_by_pointer!(
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 8), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 9), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).

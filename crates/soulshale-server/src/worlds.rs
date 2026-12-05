@@ -85,6 +85,8 @@ pub(crate) struct WorldSpec {
     pub(crate) generate_structures: bool,
     /// A data pack's dimension type for a new world; `None`: the environment's.
     pub(crate) dimension_type: Option<String>,
+    /// The spawn of a new world (position, yaw) instead of the search; `None`: searched.
+    pub(crate) spawn: Option<([f64; 3], f32)>,
 }
 
 impl WorldSpec {
@@ -111,6 +113,10 @@ impl WorldSpec {
             generate_structures: world.structures,
             dimension_type: (!world.dimension_type.is_empty())
                 .then(|| world.dimension_type.to_owned()),
+            // a position inside the world's limits, else searched
+            spawn: world.spawn.filter(|(pos, yaw)| {
+                yaw.is_finite() && pos.iter().all(|c| c.is_finite() && c.abs() < 3.0e7)
+            }),
         })
     }
 
@@ -124,6 +130,7 @@ impl WorldSpec {
             seed: crate::world_setup::parse_seed(&world.seed),
             generate_structures: world.generate_structures,
             dimension_type: None,
+            spawn: None,
         })
     }
 

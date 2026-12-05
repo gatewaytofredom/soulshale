@@ -2325,10 +2325,13 @@ impl Server {
             &world_gen,
             (&spec.generator, new_world),
         );
-        let (mut world, prep) = match built {
+        let (mut world, mut prep) = match built {
             Ok(built) => built,
             Err(e) => return self.finish_open(id, &key, lock, Err(e)),
         };
+        if let Some(new) = prep.spawn.as_mut() {
+            new.fixed = spec.spawn;
+        }
         if !background || !prep.has_work(&world) {
             let prepared = prep.run(&mut world).map(|()| world);
             return self.finish_open(id, &key, lock, prepared);
@@ -2545,6 +2548,7 @@ impl Server {
                 level_data: level_data
                     .unwrap_or_else(|| soulshale_storage::level_dat::LevelData::new(&name)),
                 folder: folder.to_owned(),
+                fixed: None,
             }),
         };
         Ok((world, prep))
@@ -2621,57 +2625,6 @@ pub(crate) struct ReloadReport {
     pub(crate) applied: Vec<String>,
     /// Keys that take effect after a restart.
     pub(crate) restart: Vec<String>,
-}
-
-/// What a built extra world still does before it ticks: a new world searches its spawn
-/// (`MinecraftServer.setInitialSpawn`) and writes it to `level.dat`, then the chunks of the
-/// saved tickets load (`prepareLevels`).
-struct WorldPrep {
-    spawn: Option<NewSpawn>,
-}
-
-/// The spawn search of a new extra world.
-struct NewSpawn {
-    /// The flat layers' height (`getSpawnHeight`).
-    flat_height: Option<i32>,
-    /// The dimension key the spawn is stored for.
-    key: String,
-    /// Its `level.dat`, written with the spawn into `folder`.
-    level_data: soulshale_storage::level_dat::LevelData,
-    folder: PathBuf,
-}
-
-impl WorldPrep {
-    /// Whether preparing `world` loads chunks.
-    fn has_work(&self, world: &ServerWorld) -> bool {
-        self.spawn.is_some() || world.has_saved_tickets()
-    }
-
-    fn run(self, world: &mut ServerWorld) -> Result<(), StartError> {
-        if let Some(new) = self.spawn {
-            let pos = world.search_initial_spawn(new.flat_height);
-            world.players.level.spawn = (
-                soulshale_base::Vec3::new(
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y),
-                    f64::from(pos.z) + 0.5,
-                ),
-                0.0,
-            );
-            let mut data = new.level_data;
-            data.spawn = Some(soulshale_storage::level_dat::Spawn {
-                dimension: new.key,
-                pos: [pos.x, pos.y, pos.z],
-                yaw: 0.0,
-                pitch: 0.0,
-            });
-            data.add_brand("soulshale", true);
-            data.write(&new.folder)
-                .map_err(|e| StartError::io(&new.folder, e))?;
-        }
-        prepare_levels(std::slice::from_mut(world));
-        Ok(())
-    }
 }
 
 /// A score for the parity harness: objective, holder, value, locked.
@@ -2941,10 +2894,13 @@ mod replay;
 mod crash;
 #[path = "server/start_error.rs"]
 mod start_error;
+#[path = "server/world_prep.rs"]
+mod world_prep;
 #[path = "server/world_thread.rs"]
 mod world_thread;
 pub(crate) use replay::is_control_item;
 pub use start_error::StartError;
+use world_prep::{NewSpawn, WorldPrep};
 use world_thread::{WorldThread, spawn_world_thread};
 
 #[cfg(test)]
