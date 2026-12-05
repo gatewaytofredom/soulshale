@@ -3133,6 +3133,16 @@
       "field_type": "text"
     },
     {
+      "name": "Tunnel: Relay Pin",
+      "description": "When the relay host stands for several relays, the server takes the fastest one with room and moves to the next when it fails. The id of one relay here keeps it on that relay. Empty = the best relay. Empty: the profile's value (paper profile: ). soulshale.toml: tunnel.relay-pin.",
+      "env_variable": "SOULSHALE_TUNNEL__RELAY_PIN",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
       "name": "Writing: Book Page Max Bytes",
       "description": "Most bytes (UTF-8) of one page a player saves in a writable book; a longer page refuses the whole edit. Applies to every world. Range: 0 to 1048576. Empty: the profile's value (paper profile: 2560). soulshale.toml: writing.book-page-max-bytes.",
       "env_variable": "SOULSHALE_WRITING__BOOK_PAGE_MAX_BYTES",

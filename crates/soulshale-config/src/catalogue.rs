@@ -716,6 +716,10 @@ rules! {
             /// SHA-256 fingerprint of the relay's certificate (hex), for a relay with a
             /// self-signed certificate. Empty = the certificate must be publicly trusted.
             relay_fingerprint: String = "relay-fingerprint", Security, vanilla = String::new();
+            /// When the relay host stands for several relays, the server takes the fastest one
+            /// with room and moves to the next when it fails. The id of one relay here keeps
+            /// it on that relay. Empty = the best relay.
+            relay_pin: String = "relay-pin", Setting, vanilla = String::new();
         }
         /// Chat. Spam thresholds are `chat-spam-threshold-seconds` and
         /// `command-spam-threshold-seconds` in `server.properties`.

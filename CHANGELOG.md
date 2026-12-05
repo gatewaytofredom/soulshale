@@ -32,6 +32,11 @@ version shows its section.
   it). The address stays the same, `/soulshale tunnel name <name>` picks an own one, and
   `tunnel.relay` points the server at an own relay. Players keep their real addresses for bans
   and the whitelist; off, nothing runs.
+- The tunnel picks the best relay by itself: when the relay address stands for several relays,
+  the server measures the way to each and how busy it is, connects to the best one with room and
+  moves to the next one when its relay is down or full; `tunnel.relay-pin` keeps it on one relay.
+  `/soulshale tunnel` shows the relay in use, and says clearly when a relay gives generated
+  names only (with a button back to the generated name).
 - A built-in block log to undo griefing, like CoreProtect but without a plugin or database:
   `/soulshale inspect` shows who changed a block and when, `/soulshale blocklog lookup` searches
   by player, time, radius, action and block, and `/soulshale rollback` and `restore` undo and
