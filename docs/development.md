@@ -377,7 +377,7 @@ written by hand. `soulshale --version` and the first log line show both and the 
 | What | Scheme | Example |
 |---|---|---|
 | Git tag, GitHub release | `v<version>+mc<minecraft>` | `v0.1.0-beta.1+mc26.3` |
-| Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.gz\|zip>` | `soulshale-0.1.0-beta.1-mc26.3-windows-x86_64.zip` |
+| Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.xz\|zip>` (`.tar.gz` up to 0.1.0-beta.11) | `soulshale-0.1.0-beta.1-mc26.3-windows-x86_64.zip` |
 | Bare server binary (without archive) | `soulshale-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `soulshale-0.1.0-beta.1-mc26.3-linux-x86_64`, `soulshale-0.1.0-beta.1-mc26.3-windows-x86_64.exe` |
 | All platforms in one zip | `soulshale-<version>-mc<minecraft>-all-platforms.zip` | `soulshale-0.1.0-beta.1-mc26.3-all-platforms.zip` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.3` |
@@ -402,6 +402,12 @@ To release: set the workspace version (and the `version` of every internal crate
   LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt (`scripts/release/package.sh`, template
   `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and generated
   notes. Every build job stops after 45 minutes; a stuck job can be re-run alone.
+- The archives: `.tar.xz` for Linux and macOS (`xz -9e`, files in name order: its 64 MiB
+  dictionary reaches back over one binary, so the three Linux x86_64 builds, which share most of
+  their bytes, pack to about 24 MB together; 64 MiB is the most BusyBox's tar unpacks),
+  `.zip` for Windows (7-Zip Deflate at its strongest, which Windows' own extractor opens).
+- Its `size` job holds every release binary against its `[release]` entry in
+  `size-baseline.toml` and warns about more than 5 % growth (see "Binary size" under CI).
 - `scripts/release/all-platforms.sh` also packs the binaries of every platform (Windows already
   signed) into one zip, `soulshale-<version>-mc<minecraft>-all-platforms.zip`: a folder per
   platform (`windows-x86_64/`, `linux-x86_64/`, `linux-aarch64/`, `macos-aarch64/`,
@@ -449,7 +455,10 @@ image and `cargo xtask docker` generate it themselves; CI's dependency job runs 
 new dependency without an allowed, readable licence fails there.
 
 The binaries hold everything but Mojang's data: the first start downloads the pinned server jar
-into `cache/` (internet access needed once, no Java).
+into `cache/` (internet access needed once, no Java). Only the part with the data (the inner
+server jar, a third of the jar) is downloaded and unpacked while it arrives; it is checked against
+its pinned SHA-256 before the server uses it. This runs while the plugins load, and the log shows
+the download's progress.
 
 ### Signing the Windows build
 
@@ -517,6 +526,7 @@ fix it and release the next version signed.
 ## CI
 
 `.github/workflows/ci.yml` runs on every push and pull request: format, clippy (`cargo xtask lints`), cargo-deny, the
+binary size check (`cargo xtask size`, see "Binary size"), the
 doc tests with the codegen, egg and golden checks, and the tests in four jobs, all in parallel
 with Rust and toolchain caches written by `dev`. The tests are split by crate: the world
 generation goldens (`-p soulshale-worldgen`), the game and world crates (`-p soulshale-game -p
@@ -525,6 +535,21 @@ scenarios (`-p soulshale-test`, built with the world crate at opt-level 1, in th
 `SOULSHALE_SCENARIO_SHARD=<k>/3`) and all
 other crates (`--workspace` with those four excluded). A crate added to the workspace lands in
 the last job by itself.
+### Binary size
+
+The `size` job of ci.yml (`cargo xtask size`) builds the server with the `release-fast` profile
+for x86_64-unknown-linux-gnu with `release-allocator` and fails when its stripped size is more
+than 5 % above its `[release-fast]` entry in `size-baseline.toml`. The release build (fat LTO,
+one codegen unit) takes too long for every check run; the release-fast binary is larger than
+the release binary (x86_64 glibc, 0.1.0-beta.11: 57.2 MB against 49.1 MB of `soulshale-gnu`),
+but new code, data and dependencies grow both. The release workflow checks
+the real release binaries against the `[release]` entries the same way, warning only
+(`cargo xtask size --binary <file> --key <os-arch/file> --warn`). When the growth is intended,
+`cargo xtask size --update` (for a release binary with `--binary` and `--key`) records the new
+size; the changed baseline is part of the reviewed change, never edited by hand. Speed comes
+first: the release profile stays at opt-level 3 with fat LTO, never opt-level `s`/`z`,
+`panic = "abort"` or packed executables.
+
 `.github/workflows/nightly.yml` records missing bulk goldens and runs the ignored bulk tests (with
 Java 25 and a goldens cache), a
 release build and the fuzz targets (`scripts/fuzz.sh`, corpus cached between nights) once a

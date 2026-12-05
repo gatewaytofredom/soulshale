@@ -49,6 +49,19 @@ pub(crate) enum Out {
     Wake,
     /// Flush and close the connection.
     Close,
+    /// Continue the encryption of a connection another process wrote to
+    /// ([`soulshale_protocol::cipher::Cfb8::state`]).
+    Resume(Box<[u8; 32]>),
+    /// Write what is queued, then give the socket and the cipher state back instead of
+    /// closing (a handover to a new server process).
+    Detach(tokio::sync::oneshot::Sender<Detached>),
+}
+
+/// A TCP writer's socket and cipher state after [`Out::Detach`].
+#[derive(Debug)]
+pub(crate) struct Detached {
+    pub(crate) socket: tokio::net::tcp::OwnedWriteHalf,
+    pub(crate) cipher: Option<[u8; 32]>,
 }
 
 impl Out {
@@ -272,6 +285,15 @@ impl Outbound {
             self.threshold.store(t, Ordering::Relaxed);
         }
         self.push(msg, 0)
+    }
+
+    /// Asks the writer to write what is queued, then give its socket and cipher state back
+    /// ([`Out::Detach`]); `None` once the connection is closed.
+    pub(crate) fn detach(&self) -> Option<tokio::sync::oneshot::Receiver<Detached>> {
+        let (to, from) = tokio::sync::oneshot::channel();
+        let queued = self.push(Out::Detach(to), 0);
+        self.flushes.notify.notify_one();
+        queued.then_some(from)
     }
 
     /// Flushes what is queued and closes the connection.
@@ -716,12 +738,16 @@ impl Wire {
                 encoder.enable_encryption(&secret);
                 true
             }
+            Out::Resume(state) => {
+                encoder.resume_encryption(&state);
+                true
+            }
             Out::Adapter(a) => {
                 *adapter = Some(a);
                 true
             }
             Out::State(_) | Out::Player(..) | Out::Wake => true,
-            Out::Close => false,
+            Out::Close | Out::Detach(_) => false,
         }
     }
 }
@@ -870,6 +896,7 @@ pub(crate) async fn tcp_writer(
     let mut open = true;
     // A full buffer was written with messages left in the queue.
     let mut more = false;
+    let mut detach = None;
     // The buffers hold memory from a write since the last release.
     let mut holds = true;
     while open {
@@ -907,6 +934,11 @@ pub(crate) async fn tcp_writer(
                 .fold(consumed, usize::saturating_add);
             for msg in early.into_iter().map(Out::Untapped).chain(msg) {
                 record(&sent, ms, &msg);
+                if let Out::Detach(to) = msg {
+                    detach = Some(to);
+                    open = false;
+                    break;
+                }
                 let closing = matches!(msg, Out::Close);
                 // The packet tap takes the state messages and keeps the state.
                 wire.play = tap.state == State::Play;
@@ -971,6 +1003,12 @@ pub(crate) async fn tcp_writer(
             wire.buf = Vec::with_capacity(8192);
         }
         wire.encoder.trim(IDLE_BUFFER_MAX);
+    }
+    // A failed write leaves the stream in an unknown state: it ends instead.
+    if let Some(to) = detach.filter(|_| rx.cause.get().is_none()) {
+        let cipher = wire.encoder.cipher_state();
+        let _ = to.send(Detached { socket, cipher });
+        return;
     }
     let shutdown = closing
         .left()
@@ -1066,10 +1104,11 @@ pub(crate) async fn virtual_writer(
                 }
                 Out::Compression(_)
                 | Out::Encryption(_)
+                | Out::Resume(_)
                 | Out::State(_)
                 | Out::Player(..)
                 | Out::Wake => continue,
-                Out::Close => break 'messages,
+                Out::Close | Out::Detach(_) => break 'messages,
             };
             if let Some(body) = body
                 && tx.send(body).await.is_err()

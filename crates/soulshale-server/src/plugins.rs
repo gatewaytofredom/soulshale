@@ -96,12 +96,15 @@ pub(crate) use populators::with_populators;
 /// Priority of plugin background jobs in the compute pool (after urgent world work).
 const BACKGROUND_PRIORITY: u32 = 1 << 20;
 
-/// Loads the plugins of `dir/plugins` with the `plugins.*` settings.
-pub(crate) fn load(
+/// Loads the plugins of `dir/plugins` with the `plugins.*` settings. `prepared` runs when the
+/// Bukkit layer and its Java runtime are installed, before the plugins load; its result is
+/// returned with them.
+pub(crate) fn load<T>(
     dir: &std::path::Path,
     config: &Config,
     pack: &crate::net::VanillaPack,
-) -> PluginHost {
+    prepared: impl FnOnce() -> T,
+) -> (PluginHost, T) {
     let rules = &config.server.plugins;
     let mut skip = Vec::new();
     if rules.enabled {
@@ -111,7 +114,8 @@ pub(crate) fn load(
             skip.push(bukkit_setup::LAYER_ID.to_owned());
         }
     }
-    PluginHost::load(
+    let prepared = prepared();
+    let host = PluginHost::load(
         &dir.join("plugins"),
         Settings {
             enabled: rules.enabled,
@@ -122,7 +126,8 @@ pub(crate) fn load(
             data_version: soulshale_data::version::DATA_VERSION,
             server_jar: hosting::server_jar(dir, pack),
         },
-    )
+    );
+    (host, prepared)
 }
 
 /// Paper's `PlayerAdvancementCriterionGrantEvent` for a player's advancements: asks the

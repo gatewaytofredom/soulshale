@@ -1,12 +1,16 @@
 //! The Soulshale server binary: a thin CLI over `soulshale-server`.
 
 mod alloc;
+mod check;
 mod cpu;
+mod handover;
 mod health;
 mod license;
 mod logfile;
 mod logger;
 mod runtime;
+#[cfg(unix)]
+mod sleep;
 mod terminal;
 
 use std::path::PathBuf;
@@ -14,17 +18,28 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use soulshale_server::{ServerBuilder, ServerHandle, StartError};
+use soulshale_server::{Ended, ServerBuilder, ServerHandle, StartError};
 
 const USAGE: &str = "\
 Usage: soulshale [command] [options]
 
 Commands:
   run              Start the server (default)
+  check [<path>]   Check which plugins of a Paper, Spigot or Bukkit server folder are
+                   expected to work on Soulshale, and what the first start would take
+                   over; changes nothing (default: the current folder)
   health           Send a status ping to the local server; exit code 0 if it answers
   convert          Convert the world into another format while the server is stopped
   export <target>  Write a copy of the world in another format into <target>
                    (default: a Vanilla (Anvil) copy of an own-format world)
+  backup list      List the backups (backup.directory of soulshale.toml)
+  backup restore <backup> [--to <folder>]
+                   Restore a backup (latest, its time stamp or its name): into
+                   <folder>, or in place of the worlds while the server is stopped
+                   (the worlds are kept as the backup before-restore first)
+  backup export <backup> [--to <file>]
+                   Write an incremental backup as one zip archive (default:
+                   <backup folder>/exports/<backup>.zip)
   upgrade-world    Rewrite every chunk of an own-format world written by an older
                    Minecraft version in this version (otherwise chunks are upgraded
                    when they are saved)
@@ -32,8 +47,11 @@ Commands:
   license          Print the licence (LICENSE) and notices (NOTICE); with --third-party
                    the licences of the third-party software in the program
 
-Options of run, health, convert, export and upgrade-world:
+Options of run, check, health, convert, export, backup and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
+
+Options of check:
+  --json         The result as JSON
 
 Options of convert:
   --to <format>  soulshale or anvil (default: storage.world-format of soulshale.toml).
@@ -56,15 +74,22 @@ Environment:
                           (e.g. SOULSHALE_SERVER_PORT, SOULSHALE_MOTD)";
 
 fn main() -> ExitCode {
+    // The sleeping listener of `performance.sleep` touches nothing else.
+    #[cfg(unix)]
+    if let Some(code) = sleep::sleeping() {
+        return code;
+    }
     soulshale_config::adopt_legacy_env();
     let mut args = std::env::args().skip(1);
     let command = args.next();
     match command.as_deref() {
         None | Some("run") => run(args),
+        Some("check") => check::run(args, USAGE),
         Some("health") => health::run(args, USAGE),
         Some("convert") => convert(args),
         Some("export") => export(args),
         Some("upgrade-world") => upgrade_world(args),
+        Some("backup") => backup(args),
         Some("version" | "--version" | "-V") => {
             println!("{}\n{}", version(), about());
             ExitCode::SUCCESS
@@ -109,6 +134,11 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     // `soulshale-gnu`. In this order the process that logs is the one that decided.
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
+    // SAFETY: the process has one thread yet (the logger starts below).
+    let handed = unsafe { soulshale_net::handover::Package::inherited() };
+    let program = handover::program();
+    #[cfg(unix)]
+    let woken = sleep::woken();
     logger::init();
     // An invalid configuration is reported by the server start; the file stays on then.
     if soulshale_config::Config::peek(&dir)
@@ -119,6 +149,11 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
     license::write_missing(&dir);
     runtime.log();
+    #[cfg(unix)]
+    let mut inherited = woken.map(|(inherited, why)| {
+        log::info!("Waking up from sleep: {why}");
+        inherited
+    });
     match baseline {
         Some(why) => log::info!("CPU build: {} ({why})", cpu::level()),
         None => log::info!("CPU build: {}", cpu::level()),
@@ -132,6 +167,14 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
         );
     }
 
+    let mut handed = match handed {
+        Some(Ok(package)) => Some(package),
+        Some(Err(e)) => {
+            log::error!("The players of the previous server process are lost: {e}");
+            None
+        }
+        None => None,
+    };
     let early_console = terminal::read_early();
     // Ctrl-C and SIGTERM are handled from the start on: during the start they stop the server
     // as soon as it can save, like Vanilla's shutdown hook.
@@ -146,9 +189,19 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             let server = loop {
                 let mut builder = ServerBuilder::new(dir.clone());
                 builder.version(version());
+                #[cfg(unix)]
+                {
+                    builder.sleep(true);
+                    if let Some(inherited) = inherited.take() {
+                        builder.inherit(inherited);
+                    }
+                }
                 builder.memory_release(alloc::release_memory);
                 #[cfg(any(alloc = "jemalloc", alloc = "mimalloc"))]
                 builder.thread_memory_release(alloc::release_thread_memory);
+                if let Some(package) = handed.take() {
+                    builder.adopt(package);
+                }
                 match builder.start() {
                     Ok(server) => break server,
                     Err(e @ StartError::Eula(_)) => {
@@ -166,10 +219,23 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             let handle = server.handle();
             signals.running(&handle);
             terminal::spawn_console(handle, early_console);
-            Some(server.run())
+            Some(server.run_or_sleep())
         });
     let exit_code = match server_thread.map(|thread| thread.join()) {
-        Ok(Ok(code)) => code,
+        Ok(Ok(Some(Ended::KeepPlayers(code, package)))) => {
+            terminal::finish();
+            handover::exec(package, program.as_deref());
+            Some(code)
+        }
+        Ok(Ok(Some(Ended::Exit(code)))) => Some(code),
+        #[cfg(unix)]
+        Ok(Ok(Some(Ended::Sleep(handover)))) if !signals.stop_requested() => {
+            terminal::finish();
+            log::logger().flush();
+            return sleep::enter(handover);
+        }
+        Ok(Ok(Some(Ended::Sleep(_)))) => Some(0),
+        Ok(Ok(None)) => None,
         Ok(Err(_)) => {
             log::error!("The server thread crashed");
             None
@@ -214,6 +280,8 @@ impl Signals {
     fn signal(&self) {
         let handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(handle) = handle.as_ref() {
+            // A server going to sleep stops instead.
+            self.requested.store(true, Ordering::SeqCst);
             handle.stop();
         } else if self.requested.swap(true, Ordering::SeqCst) {
             log::warn!("Stopping without saving");
@@ -302,6 +370,75 @@ fn upgrade_world(mut args: impl Iterator<Item = String>) -> ExitCode {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Upgrade failed: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `soulshale backup list | restore <backup> [--to <folder>] | export <backup> [--to <file>]`
+/// with `[--dir <path>]`.
+fn backup(mut args: impl Iterator<Item = String>) -> ExitCode {
+    let action = args.next();
+    let mut dir = PathBuf::from(".");
+    let mut backup = None;
+    let mut to = None;
+    while let Some(arg) = args.next() {
+        let target = match arg.as_str() {
+            "--dir" => &mut dir,
+            "--to" => to.insert(PathBuf::new()),
+            _ if backup.is_none() && !arg.starts_with("--") => {
+                backup = Some(arg);
+                continue;
+            }
+            _ => {
+                eprintln!("Invalid option {arg:?}\n\n{USAGE}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let Some(value) = args.next() else {
+            eprintln!("{arg} needs a path\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        };
+        *target = PathBuf::from(value);
+    }
+    logger::init();
+    let result = match (action.as_deref(), backup.as_deref()) {
+        (Some("list"), None) => soulshale_server::backup_list(&dir).map(|list| {
+            if list.is_empty() {
+                println!("No backups");
+            }
+            for b in list {
+                println!(
+                    "{:<40} {:>12} bytes  {}",
+                    b.display(),
+                    b.size,
+                    b.path.display()
+                );
+            }
+        }),
+        (Some("restore"), Some(backup)) => {
+            soulshale_server::backup_restore(&dir, backup, to.as_deref()).map(|stats| {
+                if let Some(saved) = &stats.saved {
+                    log::info!("The replaced worlds are kept as {}", saved.display());
+                }
+                log::info!(
+                    "Restored {backup}: {} files ({} bytes)",
+                    stats.files,
+                    stats.bytes
+                );
+            })
+        }
+        (Some("export"), Some(backup)) => soulshale_server::backup_export(&dir, backup, to)
+            .map(|(out, len)| log::info!("Exported {backup} to {} ({len} bytes)", out.display())),
+        _ => {
+            eprintln!("backup needs list, restore <backup> or export <backup>\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            log::error!("Backup {}: {e}", action.unwrap_or_default());
             ExitCode::FAILURE
         }
     }

@@ -909,6 +909,11 @@ pub fn close(
     let Some(mut menu) = inv.container.take() else {
         return;
     };
+    if let Some(opener) = menu.opener
+        && level.block_log_on()
+    {
+        level.log_container_close(opener);
+    }
     if let Some(hooks) = level.hooks_for(soulshale_abi::event::INVENTORY_CLOSE) {
         let mut ev = menu_event(&menu, soulshale_abi::event::INVENTORY_CLOSE);
         ev.pos = menu.pos;

@@ -210,9 +210,65 @@ covers and how much disk space they take (see [Commands](commands.md)):
 
 ## Backups
 
-`backup.interval` (minutes, off by default) makes zip archives of the world in
-`backup.directory` while the server runs: the server saves, then a background thread copies the
-files, so ticks never wait. Region files are copied while no chunk is written into them, so
-every chunk in an archive is complete. `backup.keep` limits the number of archives; the oldest
-are deleted first. `/soulshale backup [<name>]` makes one at once; an archive with a name is
-never deleted by `backup.keep`.
+`backup.interval` (minutes, off by default) makes backups of the world in `backup.directory`
+while the server runs: the server saves, then a background thread reads the files, so ticks
+never wait. Region files are read while no chunk is written into them, so every chunk in a
+backup is complete. `/soulshale backup [<name>]` makes one at once; a backup with a name is
+never deleted by `backup.keep`, which limits the number of the others (the oldest go first).
+
+**Formats** (`backup.format`):
+
+- `"incremental"` (default): each backup is a small manifest `<level>-<date>_<time>[-<name>].manifest`
+  listing every file with the SHA-256 of its content; the contents lie once in
+  `backup.directory/objects/`, compressed with zstd (`backup.compression-level`). A file that
+  did not change since the previous backup is neither read nor stored again, so a backup of a
+  large world whose players changed a few regions takes seconds and adds only those regions.
+  Every backup is still a complete snapshot: deleting older ones never affects newer ones, and
+  rotation deletes only objects no remaining backup needs. This is the default because it
+  saves most of the space and time while each backup stays restorable on its own.
+- `"zip"`: one self-contained zip archive `<level>-<date>_<time>[-<name>].zip` per backup with
+  every file, readable by any zip tool.
+
+`/soulshale backup list` shows each backup with the size of the world it holds; its hover shows
+what it added to the folder, and the header the size of the whole folder.
+
+**Restoring.** A running world is never overwritten. `/soulshale backup restore <backup>`
+(`latest`, a time stamp such as `2026-12-05_15-00-00`, or a backup's name) shows the folders it
+replaces and asks for a confirmation; once confirmed, the restore is applied at the next start
+(`restore-pending.txt` in the server folder), after the world is locked and before it is read:
+the folders are backed up first as the named backup `before-restore`, then emptied and filled
+from the backup. `/soulshale backup restore cancel` drops a scheduled restore. From the command
+line, with the server stopped:
+
+```sh
+soulshale backup list
+soulshale backup restore latest                # in place; the worlds are kept as before-restore
+soulshale backup restore 2026-12-05_15-00-00 --to /srv/copy   # into a new folder
+soulshale backup export latest --to world.zip  # an incremental backup as one zip archive
+```
+
+Restoring an incremental backup checks every file against its hash. `/soulshale backup export
+<backup>` writes the zip archive into `backup.directory/exports/` while the server runs.
+
+**Remote copies** (`backup.remote`): with an `endpoint`, each backup is uploaded in the
+background to an S3-compatible bucket (AWS S3, MinIO, Backblaze B2, Cloudflare R2), objects
+first so that a backup on the remote is always complete; what the rotation deletes locally is
+deleted there too (enable versioning or object lock on the bucket to keep deleted backups).
+Failed requests are retried with growing pauses; what is still missing is uploaded after the
+next backup, and `remote-state.txt` in the backup folder records what is there. Files above
+64 MiB go up in parts. The next backup waits until an upload is done (it is skipped meanwhile),
+and stopping the server ends an upload after its current request.
+
+```toml
+[backup.remote]
+endpoint = "https://s3.eu-central-1.amazonaws.com"   # R2: https://<account>.r2.cloudflarestorage.com
+bucket = "my-backups"
+prefix = "survival/"
+region = "eu-central-1"                              # R2: auto
+path-style = true                                    # MinIO needs it
+```
+
+The keys come from `access-key` and `secret-key`, from the environment variables
+`SOULSHALE_BACKUP__REMOTE__ACCESS_KEY` and `SOULSHALE_BACKUP__REMOTE__SECRET_KEY`, or, when both are
+empty, from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. They are never logged or shown.
+`/soulshale backup status` shows the remote and the last upload.

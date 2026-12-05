@@ -8,6 +8,8 @@
 mod access;
 mod admin;
 pub mod anti_xray;
+mod backup_tool;
+mod blocklog;
 mod blocks;
 mod border;
 mod bossbars;
@@ -57,6 +59,7 @@ mod world_setup;
 mod world_updates;
 mod worlds;
 
+pub use backup_tool::{backup_export, backup_list, backup_restore};
 pub use blocks::{ItemScratch, ItemSettings, LevelEffects, WorldLevel, game_data, tick_item};
 pub use clock::Clock;
 pub use commands::{console_suggestions, install_command_runner, run_command_on_level};
@@ -69,10 +72,12 @@ pub use net::VanillaPack;
 pub use player_list::{PlayerEntry, PlayerList, Uuid};
 pub use players::player_actor;
 pub use scoreboard::{convert_team, entity_team, swap_scoreboard, team_push};
-pub use server::{GlobalTask, Server, ServerBuilder, ServerHandle, StartError, VANILLA_DIMENSIONS};
+pub use server::{
+    Ended, GlobalTask, Server, ServerBuilder, ServerHandle, StartError, VANILLA_DIMENSIONS,
+};
 pub use session_recording::bedrock_players;
 pub use slot::{Origin, Slot, SlotError};
-pub use soulshale_net::{VirtualConnection, VirtualOpener};
+pub use soulshale_net::{Inherited, SleepHandover, VirtualConnection, VirtualOpener};
 pub use tick_rate::TickRateManager;
 pub use watchdog::{Heartbeat, WatchState, Watchdog};
 pub use world::{ServerWorld, TickContext, WorldId, WorldTask};

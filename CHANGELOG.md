@@ -3,10 +3,54 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Server and plugins
+
+- Backups store only what changed: every backup is still a complete snapshot, but files that did
+  not change since an earlier backup, such as most region files, are stored once
+  (`backup.format = "incremental"`, the new default; `"zip"` keeps one archive per backup).
+  Rotation (`backup.keep`) deletes only data no remaining backup needs.
+- `/soulshale backup restore <backup>` restores a backup at the next start after a
+  confirmation, keeping the current worlds as a backup first; `soulshale backup restore` does
+  it from the command line, in place or into a new folder. `/soulshale backup export` and
+  `soulshale backup export` write a backup as one zip archive.
+- Backups can be copied to S3-compatible storage (AWS S3, MinIO, Backblaze B2, Cloudflare R2) in
+  the background after each backup (`backup.remote`).
+- Built-in lag finder: `/soulshale lag` (also `/soul lag`) measures for a few seconds which
+  chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
+  time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
+  there, every ranking has pages, and nothing is measured while it is not running.
+- A built-in block log to undo griefing, like CoreProtect but without a plugin or database:
+  `/soulshale inspect` shows who changed a block and when, `/soulshale blocklog lookup` searches
+  by player, time, radius, action and block, and `/soulshale rollback` and `restore` undo and
+  redo changes after a preview, without stalling the server. It records blocks players break,
+  place and change, container items, sign texts, explosions, fire, flowing water and lava,
+  pistons and mobs, and keeps entries 30 days. On in every profile but `vanilla` and
+  `technical` (`blocklog.enabled`).
+- Updates and restarts without kicking anyone: on Linux, `/soulshale restart` (`/soul restart`)
+  keeps the players connected (`restart.keep-players`, on by default). The server saves, starts
+  its program again in the same process (a new binary at the same path, or one placed next to
+  it as `<name>.new`) and hands it the connections; the players only see the world reload for a
+  moment. Plugins are disabled and loaded again as in a normal restart. Elsewhere the server
+  exits with `restart.exit-code` as before.
+
+### Downloads
+
+- The Linux and macOS archives are now `.tar.xz` instead of `.tar.gz` and much smaller (Linux
+  x86_64 about 24 MB instead of 62 MB, Linux ARM64 14 instead of 38, macOS 11–13 instead of
+  19–20); unpack them with `tar -xf`. The Windows zip is packed a little tighter. The programs
+  inside are the same and just as fast.
+
 ## 0.1.0-beta.11
 
 ### Server and plugins
 
+- `soulshale check` in a Paper, Spigot or Bukkit server folder shows before switching which
+  plugins are expected to work on Soulshale and why (results of the Bukkit layer's plugin tests,
+  and a look into each jar: dependencies, Java version, server internals, API the layer does not
+  implement yet), and which settings and worlds the first start would take over. It changes
+  nothing; `--json` gives the result to scripts.
 - A vanished player can no longer be found by players who do not see it: it is missing from
   `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
   the locator bar.
@@ -42,6 +86,13 @@ version shows its section.
 - The Linux x86-64 builds (release archives and Docker image) use the jemalloc allocator instead
   of mimalloc: about 15-35 MiB less memory with players online at the same or better tick and
   chunk generation speed. Its options can be changed with `_RJEM_MALLOC_CONF`.
+- Sleep mode for empty servers (Linux and other Unix systems, on by default): after 30 minutes
+  without players (`performance.sleep.after`, `"disabled"` turns it off) a paused empty server
+  saves everything and shrinks to a small listener of a few MiB in the same process. It still
+  answers the server list, and the first player who joins (or a console command) wakes it in
+  about a second; the login simply waits. RCON, Query, the Bedrock frontend and plugins keep the
+  server awake (`performance.sleep.with-plugins` lets it sleep with plugins). The startup log
+  says whether and when the server sleeps, or why not.
 
 ### Gameplay
 

@@ -4,9 +4,12 @@
 /// lists of scalars and scalars. Flow collections other than lists of scalars, block scalars
 /// and anchors are read as empty values.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Yaml {
+pub enum Yaml {
+    /// A scalar, unquoted.
     Scalar(String),
+    /// A list of scalars.
     List(Vec<String>),
+    /// A map, in the file's order.
     Map(Vec<(String, Yaml)>),
 }
 
@@ -17,7 +20,8 @@ struct Line<'a> {
 }
 
 impl Yaml {
-    pub(super) fn parse(text: &str) -> Yaml {
+    /// Parses `text`; what the subset does not cover is read as empty values.
+    pub fn parse(text: &str) -> Yaml {
         let lines: Vec<Line<'_>> = text
             .lines()
             .filter_map(|raw| {
@@ -177,7 +181,7 @@ impl Yaml {
     }
 
     /// The value at `path`.
-    pub(super) fn at(&self, path: &[&str]) -> Option<&Yaml> {
+    pub fn at(&self, path: &[&str]) -> Option<&Yaml> {
         let mut node = self;
         for key in path {
             let Yaml::Map(entries) = node else {
@@ -188,14 +192,16 @@ impl Yaml {
         Some(node)
     }
 
-    pub(super) fn text(&self) -> Option<&str> {
+    /// The scalar's text.
+    pub fn text(&self) -> Option<&str> {
         match self {
             Yaml::Scalar(s) => Some(s),
             _ => None,
         }
     }
 
-    pub(super) fn bool(&self) -> Option<bool> {
+    /// The scalar as a boolean (`true` or `false`).
+    pub fn bool(&self) -> Option<bool> {
         match self.text()? {
             "true" => Some(true),
             "false" => Some(false),

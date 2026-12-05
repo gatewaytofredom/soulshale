@@ -13,6 +13,7 @@
 
 pub mod attributes;
 pub mod block_entity;
+pub mod block_log;
 pub mod border;
 pub mod difficulty;
 mod entity_storage;
@@ -34,6 +35,7 @@ pub mod signal;
 pub mod structure_refs;
 pub(super) mod tick;
 pub mod tiles;
+pub mod timings;
 pub mod update;
 pub mod view;
 
@@ -275,6 +277,8 @@ pub struct Level {
     /// `ServerLevel.handlingTick`: the simulation phases of the tick run (scheduled ticks to
     /// block events).
     handling_tick: bool,
+    /// The block costs of a running measurement (`/soulshale lag`); `None` without one.
+    pub timings: Option<Box<timings::BlockTimings>>,
     /// `RedstoneWireBlock.shouldSignal`: `false` while a wire computes its power.
     wire_signals: bool,
     /// What redstone wire cascades read again and again ([`redstone_memo`]).
@@ -374,6 +378,8 @@ pub struct Level {
         Option<crate::poi::PoiType>,
         Option<crate::poi::PoiType>,
     )>,
+    /// The block log's recorder (#668); `None` while the log is off.
+    blocklog: Option<Box<block_log::Recorder>>,
 }
 
 // Read-only phases share the level between threads (tile region mode, `tiles`).
@@ -453,6 +459,7 @@ impl Level {
             generation: None,
             pistons: crate::block::piston::Scratch::default(),
             handling_tick: false,
+            timings: None,
             wire_signals: true,
             redstone_memo: redstone_memo::RedstoneMemo::default(),
             torch_toggles: Vec::new(),
@@ -498,6 +505,7 @@ impl Level {
             loot_access: None,
             hooks: None,
             poi_changes: Vec::new(),
+            blocklog: None,
         };
         level.entities.poi = crate::poi::PoiManager::new_live();
         // Chunks that are visible already queue their entities for the end of the first tick.

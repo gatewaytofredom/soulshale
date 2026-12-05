@@ -133,6 +133,38 @@ fn vanilla_root(pack: &VanillaPack, cache: &Path) -> Result<Option<PathBuf>, Sta
     })
 }
 
+/// The Vanilla data pack's root, prepared on a thread of its own while the plugins load (on the
+/// first start it is downloaded and unpacked).
+pub(crate) enum VanillaRoot {
+    Running(std::thread::JoinHandle<Result<Option<PathBuf>, StartError>>),
+    Ready(Result<Option<PathBuf>, StartError>),
+}
+
+impl VanillaRoot {
+    /// Starts preparing the Vanilla data pack of the server folder `dir`.
+    pub(crate) fn start(pack: &VanillaPack, dir: &Path) -> VanillaRoot {
+        let (owned, cache) = (pack.clone(), dir.join("cache"));
+        let job = std::thread::Builder::new()
+            .name("Vanilla data".into())
+            .spawn(move || vanilla_root(&owned, &cache));
+        match job {
+            Ok(job) => VanillaRoot::Running(job),
+            Err(_) => VanillaRoot::Ready(vanilla_root(pack, &dir.join("cache"))),
+        }
+    }
+
+    fn wait(self) -> Result<Option<PathBuf>, StartError> {
+        match self {
+            VanillaRoot::Running(job) => job.join().unwrap_or_else(|_| {
+                Err(StartError::Io(
+                    "Vanilla data pack: the preparing thread panicked".into(),
+                ))
+            }),
+            VanillaRoot::Ready(root) => root,
+        }
+    }
+}
+
 /// The data packs enabled in the world `level_dir` (with `initial` for a new world), loaded,
 /// for the offline commands; `None` without the Vanilla data pack.
 pub(crate) fn load_world_packs(
@@ -156,12 +188,12 @@ pub(crate) fn prepare(
     config: &Config,
     dir: &Path,
     level_dir: &Path,
-    pack: &VanillaPack,
+    (pack, vanilla): (&VanillaPack, VanillaRoot),
     player_store: &PlayerDataStore,
     phases: &mut crate::startup::StartupPhases,
 ) -> Result<Prepared, StartError> {
     let cache = dir.join("cache");
-    let vanilla = vanilla_root(pack, &cache)?;
+    let vanilla = vanilla.wait()?;
     phases.lap("vanilla pack");
     let language = vanilla
         .as_deref()
@@ -358,12 +390,13 @@ impl NetState {
         config: &Config,
         dir: &Path,
         configuration: ConfigurationData,
-        listen: bool,
+        (listen, inherited): (bool, Option<soulshale_net::Inherited>),
         enforces_secure_chat: bool,
         language: Arc<soulshale_protocol::text::Language>,
         tap: Arc<soulshale_protocol::tap::PacketTap>,
         io_threads: usize,
         on_idle: Option<soulshale_net::IdleHook>,
+        handed: Option<soulshale_net::handover::Package>,
     ) -> Result<NetState, StartError> {
         let p = &config.properties;
         let ip: std::net::IpAddr = if p.server_ip.is_empty() {
@@ -457,8 +490,24 @@ impl NetState {
             enforces_secure_chat,
             ..StatusInfo::default()
         };
-        let (network, arrivals) = Network::start(net, status.clone(), configuration, None)
-            .map_err(|e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)))?;
+        // A restart that kept the players hands over the listening socket with them.
+        let mut handed = handed;
+        let inherited = inherited.or_else(|| {
+            handed
+                .as_mut()
+                .and_then(soulshale_net::handover::Package::take_listener)
+                .map(|listener| soulshale_net::Inherited {
+                    listener,
+                    connection: None,
+                })
+        });
+        let (network, arrivals) =
+            Network::start_inherited(net, status.clone(), configuration, None, inherited).map_err(
+                |e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)),
+            )?;
+        if let Some(handed) = handed {
+            network.adopt(handed);
+        }
         let bedrock = if config.server.bedrock.enabled {
             Some(start_bedrock(config, &network, ip, listen, language)?)
         } else {

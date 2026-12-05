@@ -219,6 +219,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
                         .executes(run(SoulshaleOp::Profile)),
                     ),
                 ))
+                .then(guarded(SoulshaleOp::Lag, lag_node()))
                 .then(guarded(
                     SoulshaleOp::Chunks,
                     literal("chunks")
@@ -320,6 +321,33 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, paper_aliases: b
     }
 }
 
+/// `soulshale lag [<seconds>]`, `lag stop` and `lag <ranking> [<page>]`.
+fn lag_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let mut node = literal("lag")
+        .executes(run(SoulshaleOp::Lag))
+        .then(
+            argument(
+                "seconds",
+                ArgumentType::Integer {
+                    min: Some(1),
+                    max: Some(300),
+                },
+            )
+            .suggests(suggest::SOULSHALE_SECONDS)
+            .executes(run(SoulshaleOp::Lag)),
+        )
+        .then(literal("stop").executes(run(SoulshaleOp::LagStop)));
+    for ranking in ["chunks", "entities", "blocks", "worlds", "plugins"] {
+        node = node.then(
+            literal(ranking)
+                .executes(run(SoulshaleOp::LagShow))
+                .then(page().executes(run(SoulshaleOp::LagShow))),
+        );
+    }
+    node
+}
+
 /// A subcommand node with its permission node and default level of
 /// [`SoulshaleOp::SUBCOMMANDS`].
 fn guarded(op: SoulshaleOp, node: Builder<CommandId>) -> Builder<CommandId> {
@@ -350,6 +378,13 @@ fn page() -> Builder<CommandId> {
 fn backup_name() -> Builder<CommandId> {
     argument("name", ArgumentType::String(StringKind::GreedyPhrase))
         .executes(CommandId::Soulshale(SoulshaleOp::BackupNow))
+}
+
+/// A `<backup>` of `/soulshale backup restore|export`: `latest`, a time stamp or a name.
+fn backup_arg(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("backup", ArgumentType::String(StringKind::SingleWord))
+        .suggests(suggest::SOULSHALE_BACKUPS)
+        .executes(CommandId::Soulshale(op))
 }
 
 fn one_player() -> ArgumentType {
@@ -422,14 +457,58 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
             .then(
                 status("list", SoulshaleOp::BackupList)
                     .then(page().executes(run(SoulshaleOp::BackupList))),
-            ),
+            )
+            .then(
+                status("restore", SoulshaleOp::BackupRestore)
+                    .then(status("cancel", SoulshaleOp::BackupRestoreCancel))
+                    .then(
+                        backup_arg(SoulshaleOp::BackupRestore)
+                            .then(status("confirm", SoulshaleOp::BackupRestoreConfirm)),
+                    ),
+            )
+            .then(literal("export").then(backup_arg(SoulshaleOp::BackupExport))),
     ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
     .then(guarded(SoulshaleOp::Config, config_node()))
     .then(guarded(
+        SoulshaleOp::Inspect,
+        status("inspect", SoulshaleOp::Inspect),
+    ))
+    .then(guarded(SoulshaleOp::BlockLogLookup, blocklog_node()))
+    .then(guarded(
+        SoulshaleOp::Rollback,
+        literal("rollback").then(filters(SoulshaleOp::Rollback)),
+    ))
+    .then(guarded(
+        SoulshaleOp::Restore,
+        literal("restore").then(filters(SoulshaleOp::Restore)),
+    ))
+    .then(guarded(
         SoulshaleOp::Dump,
         status("dump", SoulshaleOp::Dump),
     ))
+}
+
+/// The `<filters>` of the block log (`user:`, `time:`, `radius:`, ...): greedy, parsed by
+/// the command.
+fn filters(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("filters", ArgumentType::String(StringKind::GreedyPhrase))
+        .suggests(suggest::SOULSHALE_BLOCKLOG_FILTER)
+        .executes(CommandId::Soulshale(op))
+}
+
+/// `soulshale blocklog (lookup [<filters>] | page <page> | confirm | cancel)` (#668).
+fn blocklog_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    literal("blocklog")
+        .then(
+            literal("lookup")
+                .executes(run(SoulshaleOp::BlockLogLookup))
+                .then(filters(SoulshaleOp::BlockLogLookup)),
+        )
+        .then(literal("page").then(page().executes(run(SoulshaleOp::BlockLogPage))))
+        .then(literal("confirm").executes(run(SoulshaleOp::BlockLogConfirm)))
+        .then(literal("cancel").executes(run(SoulshaleOp::BlockLogCancel)))
 }
 
 /// `soulshale config [list [<section>] [<page>] | get <key> | set <key> <value> | reset <key> |

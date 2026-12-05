@@ -6,7 +6,9 @@
 
 mod admin_cmd;
 mod advancement_cmd;
+mod backup_cmd;
 mod bans;
+pub(crate) mod blocklog_cmd;
 mod blocks_cmd;
 mod border_cmd;
 mod bossbar_cmd;
@@ -23,6 +25,7 @@ mod execute;
 pub(crate) mod functions;
 pub(crate) mod gametest;
 pub(crate) mod items;
+mod lag_cmd;
 mod locate;
 pub(crate) mod loot_cmd;
 pub(crate) mod nbt_ops;
@@ -70,6 +73,7 @@ pub(crate) use data_cmd::merge_compound;
 pub(crate) use entities_cmd::{dismount, hurt_any, kill_any, mount, mount_refusal};
 pub(crate) use exec::permission_event;
 pub(crate) use execute::summon_for;
+pub(crate) use lag_cmd::lag_finished;
 pub(crate) use locate::{plugin_locate, plugin_locate_biome};
 pub(crate) use operator::handle as handle_admin;
 pub(crate) use particle::particle;

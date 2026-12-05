@@ -109,12 +109,16 @@ pub mod suggest {
     pub const PLUGINS: &str = "plugins";
     /// Plugin files in the plugins folder that are not loaded (`/soulshale plugins load`).
     pub const PLUGIN_FILES: &str = "plugin.files";
-    /// Common durations in seconds (`/soulshale profile`, `/soulshale restart`).
+    /// Common durations in seconds (`/soulshale profile`, `/soulshale lag`, `/soulshale restart`).
     pub const SOULSHALE_SECONDS: &str = "soulshale.seconds";
     /// Common radii in blocks (`/soulshale pregen <world> <radius>`).
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
+    /// The backups of the server (`/soulshale backup restore|export`).
+    pub const SOULSHALE_BACKUPS: &str = "soulshale.backups";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
+    /// The filters of the block log (`/soulshale blocklog lookup`, `rollback`, `restore`).
+    pub const SOULSHALE_BLOCKLOG_FILTER: &str = "soulshale.blocklog.filter";
     /// Keys of `soulshale.toml` (`/soulshale config get|reset`).
     pub const SOULSHALE_CONFIG_KEY: &str = "soulshale.config.key";
     /// A key of `soulshale.toml` and its value (`/soulshale config set`).
@@ -559,6 +563,13 @@ pub enum SoulshaleOp {
     Mspt,
     /// `soulshale profile [<seconds>]`.
     Profile,
+    /// `soulshale lag [<seconds>]`: starts a lag measurement.
+    Lag,
+    /// `soulshale lag stop`.
+    LagStop,
+    /// `soulshale lag (chunks|entities|blocks|worlds|plugins) [<page>]`: a ranking of the last
+    /// lag report.
+    LagShow,
     /// `soulshale chunks [<world>]`.
     Chunks,
     /// `soulshale entities [<world> [<type>]]`.
@@ -619,6 +630,14 @@ pub enum SoulshaleOp {
     BackupNow,
     /// `soulshale backup list`.
     BackupList,
+    /// `soulshale backup restore [<backup>]`: what a restore would do, or the scheduled one.
+    BackupRestore,
+    /// `soulshale backup restore <backup> confirm`: restores at the next start.
+    BackupRestoreConfirm,
+    /// `soulshale backup restore cancel`.
+    BackupRestoreCancel,
+    /// `soulshale backup export <backup>`: an incremental backup as one zip archive.
+    BackupExport,
     /// `soulshale save [status]`: what the worlds still have to write.
     SaveStatus,
     /// `soulshale players [<page>]`.
@@ -645,6 +664,20 @@ pub enum SoulshaleOp {
     Dump,
     /// `soulshale vanish [<player>]`.
     Vanish,
+    /// `soulshale inspect`: the block log's inspector mode (#668).
+    Inspect,
+    /// `soulshale blocklog lookup [<filters>]`.
+    BlockLogLookup,
+    /// `soulshale blocklog page <page>`: another page of the last lookup.
+    BlockLogPage,
+    /// `soulshale blocklog confirm`: applies the planned rollback or restore.
+    BlockLogConfirm,
+    /// `soulshale blocklog cancel`.
+    BlockLogCancel,
+    /// `soulshale rollback <filters>`.
+    Rollback,
+    /// `soulshale restore <filters>`.
+    Restore,
 }
 
 impl SoulshaleOp {
@@ -663,7 +696,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 25] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 30] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -711,6 +744,12 @@ impl SoulshaleOp {
             "profile",
             "soulshale.command.profile",
             level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Lag,
+            "lag",
+            "soulshale.command.lag",
+            level::ADMINS,
         ),
         (
             SoulshaleOp::ReloadConfig,
@@ -813,6 +852,30 @@ impl SoulshaleOp {
             "dump",
             "soulshale.command.dump",
             level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Inspect,
+            "inspect",
+            "soulshale.command.inspect",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::BlockLogLookup,
+            "blocklog",
+            "soulshale.command.blocklog",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Rollback,
+            "rollback",
+            "soulshale.command.rollback",
+            level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Restore,
+            "restore",
+            "soulshale.command.restore",
+            level::ADMINS,
         ),
     ];
 }
