@@ -43,6 +43,7 @@ impl WorldPlayers {
         let dimension_name = dimension_name.as_str();
         // As in `handle_packets`: the players leave the level while it may change.
         let gear_hooks = level.hooks().cloned();
+        let hide_items = level.entities.item_obfuscation;
         let mut players = std::mem::take(&mut level.entities.players);
         let spectators: FxHashSet<EntityId> = players
             .iter()
@@ -305,7 +306,14 @@ impl WorldPlayers {
                     id,
                     SetEquipment {
                         entity_id: network_id,
-                        slots: changed,
+                        slots: if hide_items.is_off() {
+                            changed
+                        } else {
+                            changed
+                                .iter()
+                                .map(|(slot, stack)| (*slot, hide_items.apply(stack).into_owned()))
+                                .collect()
+                        },
                     },
                 ));
             }

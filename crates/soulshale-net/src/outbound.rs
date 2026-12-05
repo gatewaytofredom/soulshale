@@ -776,21 +776,63 @@ pub(crate) async fn drain(mut read: tokio::net::tcp::OwnedReadHalf) {
     .await;
 }
 
-/// Writes all of `data`, giving up once the socket takes no byte for `timeout`: a client that
-/// stops reading cannot keep its socket and queue open forever.
+/// Once the connection is closed, its writer gets this long to write what is still queued
+/// (the disconnect packet last); then it drops the socket. A client that reads at a trickle
+/// cannot keep a closed connection's writer, socket and slot.
+const CLOSE_GRACE: Duration = Duration::from_secs(5);
+/// Bytes a client has to take per write timeout while the writer waits on it: reading a byte
+/// now and then does not keep a connection open.
+const MIN_WINDOW_BYTES: usize = 16 * 1024;
+
+/// When a writer has to be done once its connection is closed ([`CLOSE_GRACE`]).
+struct Closing {
+    closed: Arc<AtomicBool>,
+    deadline: Option<std::time::Instant>,
+}
+
+impl Closing {
+    /// The time left before the writer gives up: `None` while the connection is open.
+    fn left(&mut self) -> Option<Duration> {
+        if self.deadline.is_none() && self.closed.load(Ordering::Relaxed) {
+            self.deadline = std::time::Instant::now().checked_add(CLOSE_GRACE);
+        }
+        self.deadline
+            .map(|d| d.saturating_duration_since(std::time::Instant::now()))
+    }
+}
+
+/// Writes all of `data`, giving up once the socket takes no byte for `timeout`, less than
+/// [`MIN_WINDOW_BYTES`] in a `timeout`, or the connection was closed [`CLOSE_GRACE`] ago: a
+/// client that stops reading cannot keep its socket and queue open.
 async fn write_bounded<W: tokio::io::AsyncWrite + Unpin>(
     socket: &mut W,
     mut data: &[u8],
     timeout: Duration,
+    closing: &mut Closing,
 ) -> std::io::Result<()> {
+    let mut window = std::time::Instant::now();
+    let mut window_bytes = 0usize;
     while !data.is_empty() {
-        let n = tokio::time::timeout(timeout, socket.write(data))
+        let wait = match closing.left() {
+            Some(left) if left.is_zero() => return Err(std::io::ErrorKind::TimedOut.into()),
+            Some(left) => left.min(timeout),
+            None => timeout,
+        };
+        let n = tokio::time::timeout(wait, socket.write(data))
             .await
             .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
         if n == 0 {
             return Err(std::io::ErrorKind::WriteZero.into());
         }
         data = data.get(n..).unwrap_or_default();
+        window_bytes = window_bytes.saturating_add(n);
+        if window.elapsed() >= timeout {
+            if window_bytes < MIN_WINDOW_BYTES {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            window = std::time::Instant::now();
+            window_bytes = 0;
+        }
     }
     Ok(())
 }
@@ -820,6 +862,10 @@ pub(crate) async fn tcp_writer(
         degrade: hold.degrade,
     };
     let congested = Arc::clone(&rx.congested);
+    let mut closing = Closing {
+        closed: Arc::clone(&rx.closed),
+        deadline: None,
+    };
     let mut tap = OutTap::new(tap, peer);
     let mut open = true;
     // A full buffer was written with messages left in the queue.
@@ -899,13 +945,14 @@ pub(crate) async fn tcp_writer(
                     &mut socket,
                     wire.buf.get(done..).unwrap_or_default(),
                     hold.write_timeout,
+                    &mut closing,
                 )
                 .await;
                 congested.store(false, Ordering::Relaxed);
                 if let Err(e) = written {
                     rx.fail(if e.kind() == std::io::ErrorKind::TimedOut {
                         format!(
-                            "the client took no data for {} s (write timeout)",
+                            "the client took too little data for {} s (write timeout)",
                             hold.write_timeout.as_secs()
                         )
                     } else {
@@ -925,7 +972,10 @@ pub(crate) async fn tcp_writer(
         }
         wire.encoder.trim(IDLE_BUFFER_MAX);
     }
-    let _ = tokio::time::timeout(hold.write_timeout, socket.shutdown()).await;
+    let shutdown = closing
+        .left()
+        .map_or(hold.write_timeout, |left| left.min(hold.write_timeout));
+    let _ = tokio::time::timeout(shutdown, socket.shutdown()).await;
     // The socket closes here; then the connection's slot is free.
     drop(socket);
     drop(hold);
@@ -1064,7 +1114,22 @@ mod tests {
         rt.block_on(async {
             let timeout = Duration::from_millis(50);
             let (mut stalled, _peer) = tokio::io::duplex(64);
-            let r = write_bounded(&mut stalled, &[0; 4096], timeout).await;
+            let mut open_conn = Closing {
+                closed: Arc::new(AtomicBool::new(false)),
+                deadline: None,
+            };
+            let r = write_bounded(&mut stalled, &[0; 4096], timeout, &mut open_conn).await;
+            assert_eq!(r.map_err(|e| e.kind()), Err(std::io::ErrorKind::TimedOut));
+            // A closed connection past its grace gives up even though the peer reads.
+            let (mut reading, mut drain) = tokio::io::duplex(64);
+            tokio::spawn(async move {
+                let _ = tokio::io::copy(&mut drain, &mut tokio::io::sink()).await;
+            });
+            let mut closed = Closing {
+                closed: Arc::new(AtomicBool::new(true)),
+                deadline: Some(std::time::Instant::now()),
+            };
+            let r = write_bounded(&mut reading, &[0; 4096], timeout, &mut closed).await;
             assert_eq!(r.map_err(|e| e.kind()), Err(std::io::ErrorKind::TimedOut));
             let (mut open, mut reader) = tokio::io::duplex(64);
             let read = tokio::spawn(async move {
@@ -1072,7 +1137,16 @@ mod tests {
                 let _ = tokio::io::AsyncReadExt::read_to_end(&mut reader, &mut all).await;
                 all.len()
             });
-            assert!(write_bounded(&mut open, &[0; 4096], timeout).await.is_ok());
+            assert!(
+                write_bounded(
+                    &mut open,
+                    &[0; 4096],
+                    Duration::from_secs(5),
+                    &mut open_conn
+                )
+                .await
+                .is_ok()
+            );
             drop(open);
             assert_eq!(read.await.ok(), Some(4096));
         });

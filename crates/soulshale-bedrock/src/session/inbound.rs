@@ -80,7 +80,7 @@ impl Session {
                 let Some(version) = Version::of(protocol).filter(|_| accepted) else {
                     log::info!(
                         "Bedrock client {} speaks unsupported protocol {protocol}",
-                        self.peer
+                        self.shown()
                     );
                     let (oldest, latest) = self.shared.config.accepted_range();
                     let s = if protocol < oldest.protocol {
@@ -97,7 +97,7 @@ impl Session {
                     return Ok(());
                 };
                 self.version = version;
-                log::debug!("Bedrock client {} speaks protocol {protocol}", self.peer);
+                log::debug!("Bedrock client {} speaks protocol {protocol}", self.shown());
                 let threshold = self.shared.config.compression_threshold;
                 self.send(id::NETWORK_SETTINGS, &bp::network_settings(threshold));
                 self.flush_batch();
@@ -251,7 +251,7 @@ impl Session {
         }
         self.warnings_logged = self.warnings_logged.saturating_add(1);
         let who = if self.name.is_empty() {
-            self.peer.to_string()
+            self.shown().to_string()
         } else {
             self.name.clone()
         };

@@ -422,6 +422,11 @@ impl std::fmt::Debug for Session {
 }
 
 impl Session {
+    /// The client's address for a log line (`log-ips`).
+    pub(crate) fn shown(&self) -> soulshale_net::LoggedAddr<SocketAddr> {
+        soulshale_net::logged_addr(self.peer, self.shared.config.log_ips)
+    }
+
     pub(crate) fn new(shared: Arc<Shared>, peer: SocketAddr, link: Link, now: Instant) -> Self {
         let c = &shared.config;
         let codec = Codec::new(
@@ -570,7 +575,7 @@ impl Session {
         } else {
             log::info!(
                 "Bedrock connection {} closed during {:?}: {message}",
-                self.peer,
+                self.shown(),
                 self.phase
             );
         }
@@ -590,7 +595,7 @@ impl Session {
         } else {
             log::info!(
                 "Bedrock connection {} lost during {:?}: {why}",
-                self.peer,
+                self.shown(),
                 self.phase
             );
         }
@@ -600,7 +605,7 @@ impl Session {
         };
         log::info!(
             "Bedrock connection {} after {:.1}s: sent {}, received {}; {transport}",
-            self.peer,
+            self.shown(),
             self.started.elapsed().as_secs_f32(),
             self.sent_ids,
             self.received_ids
@@ -1222,9 +1227,10 @@ pub(crate) async fn run(
     link: Link,
     mut datagrams: mpsc::Receiver<(SocketAddr, Vec<u8>)>,
 ) {
+    let shown = soulshale_net::logged_addr(peer, shared.config.log_ips);
     match &link {
-        Link::Rak(rak) => log::info!("Bedrock connection from {peer} (MTU {})", rak.mtu()),
-        Link::Net(_) => log::info!("Bedrock connection from {peer} (NetherNet)"),
+        Link::Rak(rak) => log::info!("Bedrock connection from {shown} (MTU {})", rak.mtu()),
+        Link::Net(_) => log::info!("Bedrock connection from {shown} (NetherNet)"),
     }
     let mut s = Session::new(shared, peer, link, Instant::now());
     let mut java: Option<mpsc::Receiver<Vec<u8>>> = None;

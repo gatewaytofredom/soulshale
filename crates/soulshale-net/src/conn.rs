@@ -145,6 +145,11 @@ pub(crate) struct Conn {
     details: Arc<crate::player::ClientDetails>,
 }
 
+mod handshake_tap;
+#[cfg(test)]
+use handshake_tap::handshake_protocol;
+use handshake_tap::tap_handshake;
+
 /// The packet tap's verdict on a received body: one load and branch without listeners.
 #[inline]
 fn tap_in(
@@ -161,55 +166,6 @@ fn tap_in(
     } else {
         tap.serverbound(peer, state, body)
     }
-}
-
-/// The handshake of a client the multi-version layer translates reaches the listeners with the
-/// server's protocol version: they see all its later packets in the server's version as well,
-/// so a listener that reads packets by the client's version (`PacketEvents`) or translates them
-/// itself (`ViaVersion`) treats it as a client of the server's version. A handshake they replace
-/// keeps the client's real version; other clients' handshakes reach them unchanged.
-#[cold]
-fn tap_handshake(
-    tap: &PacketTap,
-    peer: Peer,
-    body: &[u8],
-    accepted: &soulshale_multiversion::Accepted,
-) -> Verdict<Vec<u8>> {
-    let native = soulshale_protocol::PROTOCOL_VERSION;
-    let Some(client) =
-        handshake_protocol(body).filter(|p| *p != native && accepted.version(*p).is_some())
-    else {
-        return tap.serverbound(peer, State::Handshake, body);
-    };
-    let Some(view) = with_protocol(body, native) else {
-        return tap.serverbound(peer, State::Handshake, body);
-    };
-    match tap.serverbound(peer, State::Handshake, &view) {
-        Verdict::Replace(b) if b == view => Verdict::Pass,
-        Verdict::Replace(b) if handshake_protocol(&b) == Some(native) => {
-            with_protocol(&b, client).map_or(Verdict::Replace(b), Verdict::Replace)
-        }
-        other => other,
-    }
-}
-
-/// The protocol version of a handshake body (`id` + fields).
-fn handshake_protocol(body: &[u8]) -> Option<i32> {
-    let mut r = soulshale_protocol::Reader::new(body);
-    r.varint().ok()?;
-    r.varint().ok()
-}
-
-/// A handshake body with another protocol version.
-fn with_protocol(body: &[u8], protocol: i32) -> Option<Vec<u8>> {
-    let mut r = soulshale_protocol::Reader::new(body);
-    let id = r.varint().ok()?;
-    r.varint().ok()?;
-    let mut out = Vec::with_capacity(body.len().saturating_add(5));
-    soulshale_protocol::codec::write_varint(&mut out, id);
-    soulshale_protocol::codec::write_varint(&mut out, protocol);
-    out.extend_from_slice(r.take_rest());
-    Some(out)
 }
 
 /// Decodes a received body and returns it from `recv_packet`, unless a packet listener
@@ -246,6 +202,15 @@ async fn adapter_ready(wake: Option<&tokio::sync::Notify>) {
 /// Resolves when the last plugin that kept the connection in configuration released it.
 async fn released(holds: &Holds) {
     holds.released.notified().await;
+}
+
+/// Resolves when the connection limiter gave the connection's pending place to a newcomer;
+/// never once it joined or without a guard.
+async fn evicted(guard: Option<&ConnectionGuard>) {
+    match guard {
+        Some(guard) => guard.evicted().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// Resolves when a plugin fed a packet into the connection; never without an injector.
@@ -367,8 +332,13 @@ impl Conn {
             injector,
             Arc::clone(&self.holds),
         );
+        let cleanup = crate::connections::Cleanup {
+            connections,
+            connection: self.peer.connection,
+            out: self.out.clone(),
+        };
         let end = self.drive().await;
-        connections.remove(self.peer.connection);
+        cleanup.connections.remove(self.peer.connection);
         let end = match end {
             Ok(()) => End::Done,
             Err(e) => e,
@@ -381,11 +351,11 @@ impl Conn {
                 let reason = *reason;
                 match &self.joined {
                     Some((_, name)) => {
-                        log::info!("{name} ({}) disconnected: {}", self.addr, reason.plain());
+                        log::info!("{name} ({}) disconnected: {}", self.shown(), reason.plain());
                     }
                     None => log::debug!(
                         "{}: disconnected in {:?}: {}",
-                        self.addr,
+                        self.shown(),
                         self.state,
                         reason.plain()
                     ),
@@ -393,11 +363,11 @@ impl Conn {
                 self.send_disconnect(&reason);
             }
             End::Timeout => {
-                log::debug!("{}: timed out in {:?}", self.addr, self.state);
+                log::debug!("{}: timed out in {:?}", self.shown(), self.state);
                 self.send_disconnect(&Component::translatable("disconnect.timeout", vec![]));
             }
             End::Protocol(e) => {
-                log::debug!("{}: protocol error in {:?}: {e}", self.addr, self.state);
+                log::debug!("{}: protocol error in {:?}: {e}", self.shown(), self.state);
                 self.send_disconnect(&Component::translatable(
                     "disconnect.genericReason",
                     vec![Component::text("Invalid packet")],
@@ -452,7 +422,7 @@ impl Conn {
                 level,
                 "{}{name} ({}) dropped {:.1}s after joining: {why}; last packets: {}",
                 if early { "Suspicious disconnect: " } else { "" },
-                self.addr,
+                self.shown(),
                 at.elapsed().as_secs_f32(),
                 sent.summary(LAST_PACKETS_ON_CLOSE, SUMMARY_KINDS)
             );
@@ -467,7 +437,7 @@ impl Conn {
                 .unwrap_or_default();
             log::debug!(
                 "{} ({:?}{}{after}): {why}; last packets sent: {}",
-                self.addr,
+                self.shown(),
                 self.state,
                 if after.is_empty() { "" } else { ", " },
                 sent.dump()
@@ -590,6 +560,11 @@ impl Conn {
         }
     }
 
+    /// The client's address for a log line ([`crate::logged_addr`]).
+    fn shown(&self) -> crate::LoggedAddr<SocketAddr> {
+        crate::logged_addr(self.addr, self.shared.config.log_ips)
+    }
+
     /// A packet listener cancelled a received packet: it still counts against the rate
     /// limits (SEC-16), so cancelling cannot be used to flood the server.
     fn cancelled(&mut self) -> Result<()> {
@@ -678,6 +653,7 @@ impl Conn {
                 () = injected_ready(self.injected.as_deref()) => {}
                 () = adapter_ready(self.adapter_wake.as_deref()) => {}
                 () = released(&self.holds) => return Ok(None),
+                () = evicted(self.guard.as_ref()) => return Err(End::Timeout),
             }
         }
     }
@@ -826,12 +802,17 @@ impl Conn {
                         vec![],
                     )));
                 }
+                let config = &self.shared.config;
                 let legacy =
-                    crate::bungee::accept(&self.shared.config, &hs.host).map_err(|text| {
-                        log::warn!("{}: {text} (BungeeCord forwarding)", self.addr);
+                    crate::bungee::accept(config, &hs.host, self.addr.ip()).map_err(|text| {
+                        log::warn!("{}: {text} (BungeeCord forwarding)", self.shown());
                         kick(Component::text(text))
                     })?;
                 if let Some(f) = &legacy {
+                    // A valid token proves a proxy, like a valid Velocity forward.
+                    if config.bungeeguard_tokens.is_some() {
+                        self.shared.limiter.trust(self.addr.ip());
+                    }
                     self.addr = SocketAddr::new(f.address, self.addr.port());
                 }
                 let (profile, overridden) = self.login(legacy).await?;
@@ -950,7 +931,7 @@ impl Conn {
             let hash = server_hash("", &secret, keys.public_der());
             self.authenticate(hello.name, hash).await?
         } else {
-            log::debug!("{}: offline-mode login of {}", self.addr, hello.name);
+            log::debug!("{}: offline-mode login of {}", self.shown(), hello.name);
             GameProfile {
                 id: Uuid::offline(&hello.name),
                 name: hello.name,
@@ -975,20 +956,12 @@ impl Conn {
             ServerboundLogin::LoginAcknowledged(_) => {}
             other => return Err(unexpected_login(&other, "unexpected login packet")),
         }
-        if self.shared.config.log_ips {
-            log::info!(
-                "{} ({}) logged in from {}",
-                profile.name,
-                profile.id,
-                self.addr
-            );
-        } else {
-            log::info!(
-                "{} ({}) logged in from <ip address withheld>",
-                profile.name,
-                profile.id
-            );
-        }
+        log::info!(
+            "{} ({}) logged in from {}",
+            profile.name,
+            profile.id,
+            self.shown()
+        );
         Ok((profile, overridden))
     }
 
@@ -1081,7 +1054,7 @@ impl Conn {
                 Ok(Some((f.profile, link)))
             }
             Ok(_) | Err(_) => {
-                log::warn!("{}: invalid forwarding data", self.addr);
+                log::warn!("{}: invalid forwarding data", self.shown());
                 Err(kick(Component::text("Unable to verify player details.")))
             }
         }

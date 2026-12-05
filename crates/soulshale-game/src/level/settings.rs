@@ -139,6 +139,8 @@ pub struct LevelSettings {
     pub portal_dimension: bool,
     /// Exploit switches (D1).
     pub exploits: ExploitSettings,
+    /// What the world hides of the items other players see (`anticheat.obfuscation.items`).
+    pub item_obfuscation: crate::item_obfuscation::ItemObfuscation,
     /// Book and sign limits.
     pub writing: WritingSettings,
     /// Ticks a hopper waits after moving an item (`HopperBlockEntity.MOVE_ITEM_SPEED`, 8).
@@ -240,6 +242,7 @@ impl Default for LevelSettings {
             cloud_height: Some(192.33),
             portal_dimension: true,
             exploits: ExploitSettings::default(),
+            item_obfuscation: crate::item_obfuscation::ItemObfuscation::default(),
             writing: WritingSettings::default(),
             hopper_transfer_cooldown: 8,
             hopper_check_cooldown: 1,

@@ -146,6 +146,14 @@ impl Shared {
                 old.limits.max_pending_per_ip != new.limits.max_pending_per_ip,
             ),
             (
+                "limits.max-pending-connections",
+                old.limits.max_pending_connections != new.limits.max_pending_connections,
+            ),
+            (
+                "limits.max-new-connections-per-ip",
+                old.limits.max_new_connections_per_ip != new.limits.max_new_connections_per_ip,
+            ),
+            (
                 "limits.max-concurrent-auth",
                 old.limits.max_concurrent_auth != new.limits.max_concurrent_auth,
             ),
@@ -434,10 +442,16 @@ impl Proxy {
             authenticator: Arc::new(SessionServer::new(std::time::Duration::from_secs(10))),
             auth_permits: Semaphore::new(config.limits.max_concurrent_auth.max(1)),
             rsa_permits: Semaphore::new(threads),
-            limiter: ConnectionLimiter::new(
-                config.limits.max_connections,
-                config.limits.max_pending_per_ip,
-            ),
+            limiter: ConnectionLimiter::with_limits(soulshale_net::ConnectionLimits {
+                max_total: config.limits.max_connections,
+                max_pending: config
+                    .limits
+                    .max_pending_connections
+                    .min(config.limits.max_connections),
+                max_pending_per_ip: config.limits.max_pending_per_ip,
+                max_new_per_ip: config.limits.max_new_connections_per_ip,
+                throttle_window: std::time::Duration::from_secs(10),
+            }),
             throttle: Mutex::new(AddressMap::new(
                 config.limits.login_interval,
                 THROTTLE_TRACKED,

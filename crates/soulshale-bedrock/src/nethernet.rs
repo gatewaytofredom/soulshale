@@ -357,7 +357,10 @@ async fn request(
                     body: answer,
                 },
                 Err((code, why)) => {
-                    log::info!("Bedrock NetherNet offer from {from} refused: {why}");
+                    log::info!(
+                        "Bedrock NetherNet offer from {} refused: {why}",
+                        soulshale_net::logged_addr(from, shared.config.log_ips)
+                    );
                     Response::text(code, &why)
                 }
             }

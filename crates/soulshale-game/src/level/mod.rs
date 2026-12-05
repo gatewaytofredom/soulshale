@@ -433,9 +433,11 @@ impl Level {
         let info = chunks.info();
         let min_y = info.min_y;
         let max_y = info.min_y + info.height as i32 - 1;
+        let mut entities = Entities::new();
+        entities.item_obfuscation = settings.item_obfuscation;
         let mut level = Level {
             chunks,
-            entities: Entities::new(),
+            entities,
             updater: NeighborUpdater::new(settings.max_chained_neighbor_updates),
             settings,
             behaviours,
@@ -686,6 +688,7 @@ impl Level {
     pub fn set_settings(&mut self, settings: LevelSettings) {
         self.updater
             .set_max_chained(settings.max_chained_neighbor_updates);
+        self.entities.item_obfuscation = settings.item_obfuscation;
         self.settings = settings;
     }
 

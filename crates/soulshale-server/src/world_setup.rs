@@ -28,7 +28,11 @@ use soulshale_worldgen::settings::NoiseGeneratorSettings;
 use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 use crate::compute::Compute;
+
+mod nbt_json;
 use crate::server::StartError;
+use nbt_json::json_to_nbt;
+pub(crate) use nbt_json::nbt_to_json;
 
 /// Installs the per-state block facts the chunk format needs (once per process). Without data
 /// packs (tests) the heightmap tags are empty and there is one biome.
@@ -362,56 +366,6 @@ impl WorldGen {
     }
 }
 
-/// JSON as NBT the way Vanilla's codecs read it back: integers as `Int` (`Long` if too large),
-/// other numbers as `Double`, booleans as `Byte`; `null` becomes an empty compound.
-fn json_to_nbt(json: &serde_json::Value) -> soulshale_nbt::Tag {
-    use serde_json::Value;
-    use soulshale_nbt::Tag;
-    match json {
-        Value::Null => Tag::Compound(soulshale_nbt::Compound::new()),
-        Value::Bool(b) => Tag::from(*b),
-        Value::Number(n) => match n.as_i64() {
-            Some(v) => i32::try_from(v).map_or(Tag::Long(v), Tag::Int),
-            None => Tag::Double(n.as_f64().unwrap_or(0.0)),
-        },
-        Value::String(s) => Tag::String(s.clone()),
-        Value::Array(items) => {
-            Tag::List(soulshale_nbt::List(items.iter().map(json_to_nbt).collect()))
-        }
-        Value::Object(map) => {
-            let mut c = soulshale_nbt::Compound::with_capacity(map.len());
-            for (k, v) in map {
-                c.insert(k.clone(), json_to_nbt(v));
-            }
-            Tag::Compound(c)
-        }
-    }
-}
-
-/// NBT as JSON for the data-driven parsers (numbers stay numbers, `Byte` too).
-pub(crate) fn nbt_to_json(tag: &soulshale_nbt::Tag) -> serde_json::Value {
-    use serde_json::Value;
-    use soulshale_nbt::Tag;
-    match tag {
-        Tag::Byte(v) => Value::from(*v),
-        Tag::Short(v) => Value::from(*v),
-        Tag::Int(v) => Value::from(*v),
-        Tag::Long(v) => Value::from(*v),
-        Tag::Float(v) => Value::from(*v),
-        Tag::Double(v) => Value::from(*v),
-        Tag::String(s) => Value::String(s.clone()),
-        Tag::ByteArray(v) => v.iter().map(|&b| Value::from(b)).collect(),
-        Tag::IntArray(v) => v.iter().map(|&b| Value::from(b)).collect(),
-        Tag::LongArray(v) => v.iter().map(|&b| Value::from(b)).collect(),
-        Tag::List(list) => list.0.iter().map(nbt_to_json).collect(),
-        Tag::Compound(c) => Value::Object(
-            c.iter()
-                .map(|(k, v)| (k.to_owned(), nbt_to_json(v)))
-                .collect(),
-        ),
-    }
-}
-
 /// The built-in `chunk-generator` slot: Vanilla's noise generator for `minecraft:noise`
 /// dimensions, the classic flat layers for everything else.
 #[derive(Debug)]
@@ -424,6 +378,8 @@ pub(crate) struct BuiltInGenerators {
     pub(crate) extra: ExtraWorldGens,
     /// The server's structure template cache.
     pub(crate) templates: Arc<soulshale_worldgen::template::StructureTemplateManager>,
+    /// The configuration, for each world's `generation.feature-seed`.
+    pub(crate) config: Arc<soulshale_config::Config>,
 }
 
 /// The generator settings of the extra worlds by dimension key, shared with the server.
@@ -501,6 +457,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             let (packs, biome_source) = (Arc::clone(packs), biome_source.clone());
             let (seed, dimension) = (world_gen.seed, world.dimension.clone());
             let templates = Arc::clone(&self.templates);
+            let feature_seed = self.config.world_rules(&dimension).generation.feature_seed;
             soulshale_worldgen::SharedTerrain::deferred(move || {
                 let started = std::time::Instant::now();
                 let spec = DimensionSpec {
@@ -536,6 +493,10 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                     "{dimension}: terrain generator built in {:.0?}",
                     started.elapsed()
                 );
+                if let Ok(terrain) = &terrain {
+                    let seed = &terrain.features().feature_seed;
+                    seed.store(feature_seed, std::sync::atomic::Ordering::Relaxed);
+                }
                 terrain
             })
         };
@@ -1256,6 +1217,7 @@ pub fn apply_simulation_rules(
         soulshale_config::VanillaOr::Vanilla => vanilla_max_chained,
     };
     settings.exploits = exploit_settings(rules);
+    settings.item_obfuscation = (&rules.item_obfuscation).into();
     let writing = &rules.writing;
     let size = |v: u32| usize::try_from(v).unwrap_or(usize::MAX);
     settings.writing = soulshale_game::level::WritingSettings {

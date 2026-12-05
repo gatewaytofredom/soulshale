@@ -2073,6 +2073,16 @@
       "field_type": "text"
     },
     {
+      "name": "Admin: Query Plugins",
+      "description": "Query's full stat lists the server's plugins with their versions (Bukkit's `query-plugins`). Off: only the server's name and version. default: the profile's value (paper profile: true). soulshale.toml: admin.query-plugins.",
+      "env_variable": "SOULSHALE_ADMIN__QUERY_PLUGINS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Commands: Max Command Length",
       "description": "Longest command line that is parsed (Vanilla: the packet's 32767 characters). Range: 16 to 32767. Empty: the profile's value (paper profile: 32767). soulshale.toml: commands.max-command-length.",
       "env_variable": "SOULSHALE_COMMANDS__MAX_COMMAND_LENGTH",
@@ -2423,6 +2433,26 @@
       "field_type": "text"
     },
     {
+      "name": "Anticheat: Obfuscation Items › Hide Durability",
+      "description": "Equipment and dropped items show full durability. Applies to every world. default: the profile's value (paper profile: false). soulshale.toml: anticheat.obfuscation.items.hide-durability.",
+      "env_variable": "SOULSHALE_ANTICHEAT__OBFUSCATION__ITEMS__HIDE_DURABILITY",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Anticheat: Obfuscation Items › Hide Item Meta",
+      "description": "Equipment and dropped items keep only what changes their look (dyes, armour trims, banner patterns, heads, models, an enchantment glint); names, lore, enchantments, contents and other data are left out. Applies to every world. default: the profile's value (paper profile: false). soulshale.toml: anticheat.obfuscation.items.hide-item-meta.",
+      "env_variable": "SOULSHALE_ANTICHEAT__OBFUSCATION__ITEMS__HIDE_ITEM_META",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Proxy: Velocity Secret",
       "description": "Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns forwarding off. With a secret, players' identities and addresses come from the proxy, signed with it; `online-mode` then only applies to direct connections. Empty: the profile's value (paper profile: ). soulshale.toml: proxy.velocity-secret.",
       "env_variable": "SOULSHALE_PROXY__VELOCITY_SECRET",
@@ -2446,6 +2476,16 @@
       "name": "Proxy: Bungeeguard Tokens",
       "description": "With `bungeecord`, the tokens of the `BungeeGuard` proxy plugin (or Velocity's `bungeeguard` mode, whose token is its forwarding secret) the proxy must present; a login without one of them is refused. Empty: no check. Like the `BungeeGuard` backend plugin, which is not needed on Soulshale. Empty: the profile's value (paper profile: []). soulshale.toml: proxy.bungeeguard-tokens.",
       "env_variable": "SOULSHALE_PROXY__BUNGEEGUARD_TOKENS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Proxy: Trusted Proxies",
+      "description": "Addresses or networks (`\"10.0.0.0/8\"`) of proxies and NAT gateways: exempt from the per-address connection limits. With `bungeecord`, forwarded data is then only taken from them (with `velocity-secret` also set: from them or with a token). Empty: the profile's value (paper profile: []). soulshale.toml: proxy.trusted-proxies.",
+      "env_variable": "SOULSHALE_PROXY__TRUSTED_PROXIES",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
@@ -2790,6 +2830,16 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Generation: Feature Seed",
+      "description": "A secret seed for the features (ores, trees, lakes, ...) instead of the world seed, so their places cannot be computed from it (like Paper's `feature-seeds`). 0 uses the world seed like Vanilla. Applies to every world. Empty: the profile's value (paper profile: 0). soulshale.toml: generation.feature-seed.",
+      "env_variable": "SOULSHALE_GENERATION__FEATURE_SEED",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer",
       "field_type": "text"
     }
   ]

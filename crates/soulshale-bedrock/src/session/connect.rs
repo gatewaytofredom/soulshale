@@ -17,7 +17,7 @@ impl Session {
         let verified = match login::verify(request, &self.shared.keys, online, login::now_secs()) {
             Ok(v) => v,
             Err(e) => {
-                log::info!("Bedrock login from {} refused: {e}", self.peer);
+                log::info!("Bedrock login from {} refused: {e}", self.shown());
                 self.kick(&format!("Login failed: {e}"));
                 return;
             }
@@ -27,7 +27,7 @@ impl Session {
         if !self.shared.names.claim(&key, uuid) {
             log::info!(
                 "Bedrock login from {} refused: {name} is online as another player",
-                self.peer
+                self.shown()
             );
             self.kick("Login failed: this name is already in use");
             return;
@@ -86,7 +86,7 @@ impl Session {
             {
                 log::info!(
                     "Bedrock login from {} refused: the login key is not the connection's key",
-                    self.peer
+                    self.shown()
                 );
                 self.kick("Login failed: identity mismatch");
                 return;

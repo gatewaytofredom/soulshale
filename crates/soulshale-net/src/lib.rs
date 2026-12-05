@@ -37,7 +37,9 @@ pub use config::{IdleHook, NetConfig, RateLimit, ResourcePackInfo};
 pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
 pub use conn::rand_bytes;
 pub use connections::{ConnectionError, Connections};
-pub use limits::{AddressMap, ConnectionGuard, ConnectionLimiter, ConnectionLimits, Slot, ip_key};
+pub use limits::{
+    AddressMap, ConnectionGuard, ConnectionLimiter, ConnectionLimits, IpNet, Slot, ip_key,
+};
 pub use outbound::Outbound;
 pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
 pub use soulshale_protocol::{Inbound, SharedPacket};
@@ -45,6 +47,29 @@ pub use status::{StatusCache, StatusInfo};
 
 use soulshale_protocol::types::{GameProfile, Uuid};
 use std::net::SocketAddr;
+
+/// A client address as the log shows it: the address itself, or a placeholder with
+/// `log-ips=false`. Every log line with a client address goes through it.
+#[derive(Clone, Copy, Debug)]
+pub struct LoggedAddr<A> {
+    addr: A,
+    show: bool,
+}
+
+impl<A: std::fmt::Display> std::fmt::Display for LoggedAddr<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.show {
+            self.addr.fmt(f)
+        } else {
+            f.write_str("<ip address withheld>")
+        }
+    }
+}
+
+/// `addr` for a log line; `show` is `log-ips`.
+pub fn logged_addr<A: std::fmt::Display>(addr: A, show: bool) -> LoggedAddr<A> {
+    LoggedAddr { addr, show }
+}
 use std::sync::Arc;
 use tokio::sync::{Semaphore, mpsc};
 
@@ -246,13 +271,17 @@ impl Network {
             keys,
             authenticator,
             configuration: std::sync::RwLock::new(Arc::new(configuration)),
-            limiter: ConnectionLimiter::with_limits(ConnectionLimits {
-                max_total: config.max_connections,
-                max_pending: config.max_pending_connections.min(config.max_connections),
-                max_pending_per_ip: config.max_pending_per_ip,
-                max_new_per_ip: config.max_new_connections_per_ip,
-                throttle_window: std::time::Duration::from_secs(10),
-            }),
+            limiter: {
+                let limiter = ConnectionLimiter::with_limits(ConnectionLimits {
+                    max_total: config.max_connections,
+                    max_pending: config.max_pending_connections.min(config.max_connections),
+                    max_pending_per_ip: config.max_pending_per_ip,
+                    max_new_per_ip: config.max_new_connections_per_ip,
+                    throttle_window: std::time::Duration::from_secs(10),
+                });
+                limiter.set_trusted_networks(config.trusted_proxies.clone());
+                limiter
+            },
             rsa_permits: Semaphore::new(config.io_threads.max(1)),
             auth_permits: Semaphore::new(config.max_concurrent_auth.max(1)),
             logins,

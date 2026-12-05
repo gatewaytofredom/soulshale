@@ -230,6 +230,7 @@ These apply to the whole server.
 | `rcon-max-connections` | security | yes | `16` | `16` | `16` | `16` | `16` | `16` | RCON connections open at the same time (Vanilla: no limit). Integer from 1 to 1024. Environment: `SOULSHALE_ADMIN__RCON_MAX_CONNECTIONS`. |
 | `query-bind` | security | yes | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | `"127.0.0.1"` | Address Query listens on. Vanilla listens on `server-ip`; Soulshale listens on the loopback interface unless this is changed (set `0.0.0.0` for public server lists). Empty = `server-ip` like Vanilla. Environment: `SOULSHALE_ADMIN__QUERY_BIND`. |
 | `query-max-packets-per-second` | security | yes | `20` | `20` | `20` | `20` | `20` | `20` | Query packets answered per IP address and second; more are dropped (Vanilla: no limit). Keeps the UDP listener from being used for reflection. Integer from 1 to 10000. Environment: `SOULSHALE_ADMIN__QUERY_MAX_PACKETS_PER_SECOND`. |
+| `query-plugins` | security |  | `false` | `false` | `true` | `false` | `true` | `true` | Query's full stat lists the server's plugins with their versions (Bukkit's `query-plugins`). Off: only the server's name and version. Environment: `SOULSHALE_ADMIN__QUERY_PLUGINS`. |
 
 #### `[commands]`
 
@@ -285,6 +286,7 @@ These apply to the whole server.
 | `velocity-secret` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | Shared secret of modern forwarding (the proxy's `forwarding.secret`). Empty turns forwarding off. With a secret, players' identities and addresses come from the proxy, signed with it; `online-mode` then only applies to direct connections. Environment: `SOULSHALE_PROXY__VELOCITY_SECRET`. |
 | `bungeecord` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | `BungeeCord` forwarding (Spigot's `settings.bungeecord`), for `BungeeCord`, Waterfall and Velocity with `player-info-forwarding-mode = "legacy"` or `"bungeeguard"`: players' addresses, UUIDs and skins come from the proxy in the handshake, and `online-mode` only applies to direct connections. The data is not signed: without `bungeeguard-tokens`, anyone who reaches the server's port can join as any player, so let only the proxy reach it (firewall). Prefer `velocity-secret` where the proxy supports it. Environment: `SOULSHALE_PROXY__BUNGEECORD`. |
 | `bungeeguard-tokens` | setting | yes | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | With `bungeecord`, the tokens of the `BungeeGuard` proxy plugin (or Velocity's `bungeeguard` mode, whose token is its forwarding secret) the proxy must present; a login without one of them is refused. Empty: no check. Like the `BungeeGuard` backend plugin, which is not needed on Soulshale. Environment: `SOULSHALE_PROXY__BUNGEEGUARD_TOKENS`. |
+| `trusted-proxies` | setting | yes | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Addresses or networks (`"10.0.0.0/8"`) of proxies and NAT gateways: exempt from the per-address connection limits. With `bungeecord`, forwarded data is then only taken from them (with `velocity-secret` also set: from them or with a token). Environment: `SOULSHALE_PROXY__TRUSTED_PROXIES`. |
 | `allow-direct-connections` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | With forwarding on, also accept players who connect directly instead of through the proxy. They are authenticated with the session server only in `online-mode`; with `online-mode=false` a direct player can join under any name (a warning is logged at startup). Off: they are refused. Environment: `SOULSHALE_PROXY__ALLOW_DIRECT_CONNECTIONS`. |
 
 #### `[multiversion]`
@@ -413,6 +415,7 @@ view-distance = 8
 | `generator` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | A named plugin generator for this world: `plugin:<name>[:<id>]` (registered by a native plugin) or `bukkit:<Plugin>[:<id>]` (a Bukkit plugin's `getDefaultWorldGenerator`, like `worlds.<name>.generator` of bukkit.yml); the id is passed to the plugin. Empty: the server's generator (`level-type`, an extra world's `generator`). A world whose plugin generator is missing does not start; it is never generated with another generator. Environment: `SOULSHALE_GENERATION__GENERATOR`. |
 | `engine` | performance | yes | `"exact"` | `"exact"` | `"exact"` | `"exact"` | `"exact"` | `"exact"` | How the built-in generator computes new chunks: "exact" is Vanilla's terrain bit for bit (the only engine so far). Values: `"exact"`. Environment: `SOULSHALE_GENERATION__ENGINE`. |
 | `switch` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Lets an existing world take a changed `generator` or `engine`: new chunks come from the new one, and the terrain does not fit at the border to the chunks generated before (steps, cut caves). Off keeps what the world was created with and logs the difference. Environment: `SOULSHALE_GENERATION__SWITCH`. |
+| `feature-seed` | setting | yes | `0` | `0` | `0` | `0` | `0` | `0` | A secret seed for the features (ores, trees, lakes, ...) instead of the world seed, so their places cannot be computed from it (like Paper's `feature-seeds`). 0 uses the world seed like Vanilla. Environment: `SOULSHALE_GENERATION__FEATURE_SEED`. |
 
 #### `[performance.chunks]`
 
@@ -579,6 +582,13 @@ view-distance = 8
 | `replacement-blocks` | limit |  | `["minecraft:stone", "minecraft:deepslate", "minecraft:oak_planks", "minecraft:netherrack", "minecraft:end_stone"]` | `["minecraft:stone", "minecraft:deepslate", "minecraft:oak_planks", "minecraft:netherrack", "minecraft:end_stone"]` | `["minecraft:stone", "minecraft:deepslate", "minecraft:oak_planks", "minecraft:netherrack", "minecraft:end_stone"]` | `["minecraft:stone", "minecraft:deepslate", "minecraft:oak_planks", "minecraft:netherrack", "minecraft:end_stone"]` | `["minecraft:stone", "minecraft:deepslate", "minecraft:oak_planks", "minecraft:netherrack", "minecraft:end_stone"]` | `["minecraft:stone", "minecraft:deepslate", "minecraft:oak_planks", "minecraft:netherrack", "minecraft:end_stone"]` | Blocks that "obfuscate" also replaces with random hidden blocks (block ids). Environment: `SOULSHALE_ANTICHEAT__ANTI_XRAY__REPLACEMENT_BLOCKS`. |
 | `max-block-height` | limit |  | `64` | `64` | `64` | `64` | `64` | `64` | Blocks at and above this height are always sent as they are. Integer from -2048 to 2048. Environment: `SOULSHALE_ANTICHEAT__ANTI_XRAY__MAX_BLOCK_HEIGHT`. |
 | `update-radius` | limit |  | `2` | `2` | `2` | `2` | `2` | `2` | Distance in blocks around a changed block (mined, exploded, moved) within which hidden blocks are sent with their real state. Integer from 1 to 4. Environment: `SOULSHALE_ANTICHEAT__ANTI_XRAY__UPDATE_RADIUS`. |
+
+#### `[anticheat.obfuscation.items]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `hide-durability` | limit |  | `false` | `false` | `false` | `false` | `false` | `false` | Equipment and dropped items show full durability. Environment: `SOULSHALE_ANTICHEAT__OBFUSCATION__ITEMS__HIDE_DURABILITY`. |
+| `hide-item-meta` | limit |  | `false` | `false` | `false` | `false` | `false` | `false` | Equipment and dropped items keep only what changes their look (dyes, armour trims, banner patterns, heads, models, an enchantment glint); names, lore, enchantments, contents and other data are left out. Environment: `SOULSHALE_ANTICHEAT__OBFUSCATION__ITEMS__HIDE_ITEM_META`. |
 
 ### Extra worlds
 

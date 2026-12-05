@@ -49,7 +49,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
-use soulshale_net::VirtualConnection;
+use soulshale_net::{VirtualConnection, logged_addr};
 use soulshale_protocol::types::GameProfile;
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::mpsc;
@@ -109,6 +109,8 @@ pub struct BedrockConfig {
     /// Directory for a debug dump of every session's packets (default: `SOULSHALE_BEDROCK_DUMP`,
     /// unset = no dump).
     pub packet_dump: Option<std::path::PathBuf>,
+    /// `log-ips`: client addresses in the log.
+    pub log_ips: bool,
 }
 
 impl Default for BedrockConfig {
@@ -135,6 +137,7 @@ impl Default for BedrockConfig {
             identity_file: None,
             language: Arc::default(),
             packet_dump: dump::dir_from_env(),
+            log_ips: true,
         }
     }
 }
@@ -462,7 +465,7 @@ async fn listen(
             peers.insert(from, Peer::Net(tx));
             continue;
         }
-        let now = Instant::now();
+        let (now, shown) = (Instant::now(), logged_addr(from, shared.config.log_ips));
         cookies.rotate(now);
         let unanswered = matches!(
             kind,
@@ -494,7 +497,7 @@ async fn listen(
                     log_refusal(
                         now,
                         format_args!(
-                            "Bedrock client {from} uses RakNet protocol {protocol}, not {}",
+                            "Bedrock client {shown} uses RakNet protocol {protocol}, not {}",
                             raknet::PROTOCOL
                         ),
                     );
@@ -509,7 +512,7 @@ async fn listen(
                     continue;
                 };
                 if !cookies.check(from, cookie) {
-                    log::debug!("Bedrock handshake from {from} with a stale cookie");
+                    log::debug!("Bedrock handshake from {shown} with a stale cookie");
                     continue;
                 }
                 let mtu = mtu.clamp(raknet::MIN_MTU, raknet::MAX_MTU);
@@ -519,7 +522,7 @@ async fn listen(
                         log_refusal(
                             now,
                             format_args!(
-                                "Bedrock connection from {from} refused: {}",
+                                "Bedrock connection from {shown} refused: {}",
                                 if full {
                                     "too many connections"
                                 } else {

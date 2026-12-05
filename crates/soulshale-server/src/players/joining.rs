@@ -575,12 +575,11 @@ impl WorldPlayers {
                 {
                     entity.mark_data_dirty();
                 }
-                let parts = client.model_customisation;
-                global
-                    .players
-                    .update_info(Uuid(entity.as_ref().uuid()), |e| {
-                        e.model_customisation = parts;
-                    });
+                global.players.set_client_options(
+                    Uuid(entity.as_ref().uuid()),
+                    client.model_customisation,
+                    client.allows_listing,
+                );
                 player.client = client;
             }
             if state.respawn {
