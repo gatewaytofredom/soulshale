@@ -121,6 +121,10 @@ pub enum Ended {
     /// The server went to sleep (`performance.sleep`): it stopped like `/stop` after saving
     /// everything, and its listening socket is still open.
     Sleep(soulshale_net::SleepHandover),
+    /// The server stopped for a restart with `restart.keep-players`: the exit code if the
+    /// players cannot be handed over, and the package for the new process
+    /// ([`soulshale_net::handover::Package::exec`]).
+    KeepPlayers(u8, soulshale_net::handover::Package),
 }
 
 /// The state of `performance.sleep`.

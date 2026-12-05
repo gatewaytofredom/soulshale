@@ -28,6 +28,12 @@ version shows its section.
   place and change, container items, sign texts, explosions, fire, flowing water and lava,
   pistons and mobs, and keeps entries 30 days. On in every profile but `vanilla` and
   `technical` (`blocklog.enabled`).
+- Updates and restarts without kicking anyone: on Linux, `/soulshale restart` (`/soul restart`)
+  keeps the players connected (`restart.keep-players`, on by default). The server saves, starts
+  its program again in the same process (a new binary at the same path, or one placed next to
+  it as `<name>.new`) and hands it the connections; the players only see the world reload for a
+  moment. Plugins are disabled and loaded again as in a normal restart. Elsewhere the server
+  exits with `restart.exit-code` as before.
 
 ## 0.1.0-beta.11
 

@@ -202,9 +202,10 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
-| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
-| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart; `/stop` exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
+| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
+| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `keep-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. Environment: `SOULSHALE_RESTART__KEEP_PLAYERS`. |
 
 #### `[pregen]`
 

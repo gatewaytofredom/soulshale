@@ -2874,7 +2874,7 @@
     },
     {
       "name": "Restart: Exit Code",
-      "description": "Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
+      "description": "Exit code of a restart; `/stop` exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
       "env_variable": "SOULSHALE_RESTART__EXIT_CODE",
       "default_value": "",
       "user_viewable": true,
@@ -2884,7 +2884,7 @@
     },
     {
       "name": "Restart: Schedule",
-      "description": "Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
+      "description": "Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
       "env_variable": "SOULSHALE_RESTART__SCHEDULE",
       "default_value": "",
       "user_viewable": true,
@@ -2894,12 +2894,22 @@
     },
     {
       "name": "Restart: Countdown",
-      "description": "Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
+      "description": "Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
       "env_variable": "SOULSHALE_RESTART__COUNTDOWN",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:0,86400",
+      "field_type": "text"
+    },
+    {
+      "name": "Restart: Keep Players",
+      "description": "Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. default: the profile's value (paper profile: true). soulshale.toml: restart.keep-players.",
+      "env_variable": "SOULSHALE_RESTART__KEEP_PLAYERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
     },
     {

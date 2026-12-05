@@ -1721,6 +1721,7 @@ dependencies = [
  "serde_json",
  "soulshale-config",
  "soulshale-data",
+ "soulshale-net",
  "soulshale-plugin-host",
  "soulshale-server",
  "soulshale-storage",

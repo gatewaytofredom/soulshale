@@ -251,16 +251,16 @@ rules! {
         /// Restarts (`/soulshale restart`): a countdown, then the server saves and exits with
         /// `exit-code`, which a process manager (Docker, systemd, a panel) restarts.
         restart: RestartRules = "restart" {
-            /// Exit code of a restart. A plain stop exits with 0, so a process manager that
-            /// restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts
-            /// after this code but not after `/stop`.
+            /// Exit code of a restart; `/stop` exits with 0, so a process manager that restarts
+            /// only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this.
             exit_code: u8 = "exit-code", Setting, range = [0, 255], vanilla = 75;
-            /// Times of day (`HH:MM`, the server's local time) of automatic restarts, each with
-            /// a countdown of `countdown` seconds before it. Empty: none.
+            /// Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`.
             schedule: Vec<String> = "schedule", Setting, vanilla = Vec::new();
-            /// Seconds of the countdown of `/soulshale restart` without seconds and of the
-            /// scheduled restarts.
+            /// Seconds of the countdown of `/soulshale restart` without seconds and `schedule`.
             countdown: u32 = "countdown", Setting, range = [0, 86_400], vanilla = 60;
+            /// Players stay connected (Linux): the server saves and replaces itself with its
+            /// program (`<name>.new` next to it first), which takes them over. Else: `exit-code`.
+            keep_players: bool = "keep-players", Setting, vanilla = true;
         }
         /// Chunk pregeneration (`/soulshale pregen`).
         pregen: PregenRules = "pregen" {
