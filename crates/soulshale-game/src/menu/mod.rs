@@ -49,24 +49,75 @@ enum Remote {
 }
 
 impl Remote {
+    /// Whether the client view is `stack`; a client prediction needs
+    /// [`MenuState::predicted_matches`].
     fn matches(&self, stack: &ItemStack) -> bool {
         match self {
-            Remote::Placeholder => false,
+            Remote::Placeholder | Remote::Hashed(_) => false,
             Remote::Stack(s) => item::matches(s, stack),
-            Remote::Hashed(h) => match &h.item {
-                None => stack.is_empty(),
-                // Component hashes are not computed: a stack with components counts as
-                // changed and is sent again.
-                Some(h) => {
-                    !stack.is_empty()
-                        && h.count == stack.count
-                        && h.item == i32::from(stack.item)
-                        && h.added.is_empty()
-                        && h.removed.is_empty()
-                        && stack.patch().is_none()
-                }
-            },
         }
+    }
+}
+
+/// `HashedStack.matches`: a client prediction against a stack. Component values compare by
+/// their hash (`HashedPatchMap.matches`).
+fn hashed_matches(h: &HashedStack, stack: &ItemStack, hashes: &mut ComponentHashes) -> bool {
+    let Some(h) = &h.item else {
+        return stack.is_empty();
+    };
+    if stack.is_empty() || h.count != stack.count || h.item != i32::from(stack.item) {
+        return false;
+    }
+    let Some(patch) = stack.patch() else {
+        return h.added.is_empty() && h.removed.is_empty();
+    };
+    patch.added.len().saturating_add(patch.removed.len())
+        == h.added.len().saturating_add(h.removed.len())
+        && patch
+            .removed
+            .iter()
+            .all(|t| h.removed.contains(&i32::from(*t)))
+        && patch.added.iter().all(|(t, value)| {
+            h.added
+                .iter()
+                .find(|(ht, _)| *ht == i32::from(*t))
+                .is_some_and(|(_, expected)| hashes.get(*t, value) == Some(*expected))
+        })
+}
+
+/// Hashes of component values for comparing client predictions, kept like Vanilla's
+/// per-player cache (`ServerPlayer` hash generator, 256 entries): a value is hashed once, not
+/// per slot or tick.
+#[derive(Clone, Debug, Default)]
+struct ComponentHashes {
+    by_type: std::collections::HashMap<u16, std::collections::HashMap<Box<[u8]>, Option<i32>>>,
+    len: usize,
+}
+
+impl ComponentHashes {
+    const MAX: usize = 256;
+
+    /// The hash of a value; `None` for values without a persistent form.
+    fn get(&mut self, type_id: u16, value: &[u8]) -> Option<i32> {
+        if let Some(h) = self.by_type.get(&type_id).and_then(|m| m.get(value)) {
+            return *h;
+        }
+        let h = soulshale_protocol::components_nbt::hash(
+            type_id,
+            value,
+            &soulshale_protocol::item::InstalledRegistries,
+        )
+        .ok();
+        if self.len >= Self::MAX {
+            self.by_type.clear();
+            self.len = 0;
+        }
+        self.by_type
+            .entry(type_id)
+            .or_default()
+            .insert(value.into(), h);
+        self.len = self.len.saturating_add(1);
+        h
     }
 }
 
@@ -91,6 +142,7 @@ pub struct MenuState {
     pub creative: bool,
     /// Bundle sounds of the last clicks, for the players around.
     pub sounds: Vec<crate::bundle::Sound>,
+    hashes: ComponentHashes,
 }
 
 impl MenuState {
@@ -109,7 +161,21 @@ impl MenuState {
             suppress_remote: false,
             creative: false,
             sounds: Vec::new(),
+            hashes: ComponentHashes::default(),
         }
+    }
+
+    /// Whether the client's prediction for `slot` matches `stack`; a match becomes the
+    /// client's known stack (`RemoteSlot.Synchronized.matches`).
+    fn predicted_matches(&mut self, slot: usize, stack: &ItemStack) -> bool {
+        let Some(Remote::Hashed(h)) = self.remote.get(slot) else {
+            return false;
+        };
+        let matched = hashed_matches(h, stack, &mut self.hashes);
+        if matched && let Some(r) = self.remote.get_mut(slot) {
+            *r = Remote::Stack(stack.clone());
+        }
+        matched
     }
 
     /// The client's state id (`getStateId`).
@@ -1130,11 +1196,13 @@ pub fn broadcast_changes<S: MenuSlots + ?Sized>(s: &mut S, sink: &dyn PacketSink
         return;
     }
     for i in 0..s.slot_count() {
-        let differs = s
-            .state_ref()
-            .remote
-            .get(i)
-            .is_none_or(|r| !r.matches(s.item(i)));
+        let differs = match s.state_ref().remote.get(i) {
+            Some(Remote::Hashed(_)) => {
+                let current = s.item(i).clone();
+                !s.state().predicted_matches(i, &current)
+            }
+            r => r.is_none_or(|r| !r.matches(s.item(i))),
+        };
         if differs {
             let current = s.item(i).clone();
             let st = s.state();
@@ -1151,7 +1219,17 @@ pub fn broadcast_changes<S: MenuSlots + ?Sized>(s: &mut S, sink: &dyn PacketSink
         }
     }
     let st = s.state();
-    if !st.remote_carried.matches(&st.carried) {
+    let carried_matches = match &st.remote_carried {
+        Remote::Hashed(h) => {
+            let matched = hashed_matches(h, &st.carried, &mut st.hashes);
+            if matched {
+                st.remote_carried = Remote::Stack(st.carried.clone());
+            }
+            matched
+        }
+        r => r.matches(&st.carried),
+    };
+    if !carried_matches {
         st.remote_carried = Remote::Stack(st.carried.clone());
         sink.send(&SetCursorItem {
             item: st.carried.clone(),
