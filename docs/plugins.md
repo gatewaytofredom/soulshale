@@ -147,10 +147,6 @@ native plugin (`plugins/bukkit/`) that hosts a Java virtual machine. Put the jar
    The log shows each download's size and, for long ones, its progress every few seconds.
 3. The layer loads with the other plugins and loads the jars.
 
-Before moving a Paper or Spigot server, `soulshale check` in its folder shows which of its
-plugins are expected to work on the layer, without changing anything (see
-[Moving from Paper or Spigot](migration.md#check-before-you-switch)).
-
 An installed layer that is older than the release pinned for this Soulshale version is
 replaced by that release at startup, the same way (archive checked by SHA-256; the Java runtime
 in `plugins/bukkit/runtime/`, the layer's `config.toml`, downloaded libraries and the plugins'

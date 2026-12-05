@@ -19,8 +19,6 @@ soulshale-storage.workspace = true
 ctrlc.workspace = true
 flate2.workspace = true
 log.workspace = true
-serde_json.workspace = true
-zip.workspace = true
 # The console line editor (prompt, history, log lines above the input line).
 rustyline = { version = "19", default-features = false }
 
