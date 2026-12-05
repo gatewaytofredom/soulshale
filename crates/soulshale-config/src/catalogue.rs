@@ -58,7 +58,8 @@ rules! {
             /// `--cpus`, Pterodactyl's CPU limit) and the CPU affinity.
             cpu: f64 = "cpu", Setting, range = [0.0, 1024.0], restart = true, vanilla = 0.0;
             /// Memory in MiB the server should stay far below; caches are sized from it. 0 =
-            /// detect: the cgroup memory limit (`memory.max`), none without a container.
+            /// detect: the cgroup memory limit (`memory.max`); without one none, on weak
+            /// hardware the free physical memory (`performance.hardware`).
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
         }
         /// Weak hardware: at startup the server measures the speed of one core (a short
@@ -71,8 +72,11 @@ rules! {
         /// `network.compression-level` 2, the activation ranges to three quarters,
         /// `performance.mobs.path-nodes-per-tick` at most 20000, `storage.autosave.tick-budget`
         /// 250, `pregen.max-chunks-in-flight` 16, and it turns the overload regulator on
-        /// (`performance.overload` `tick-millis` 45, `memory-percent` 85). The startup log
-        /// names the class and every change. Normal and strong hardware keep the profile.
+        /// (`performance.overload` `tick-millis` 45, `memory-percent` 85, `min-view-distance`
+        /// 4). Without a memory limit (`performance.budget.memory`, cgroup) weak hardware takes
+        /// the free physical memory at startup, less an eighth of the machine, as the limit.
+        /// The startup log names the class and every change. Normal and strong hardware keep
+        /// the profile.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.

@@ -684,7 +684,7 @@
     },
     {
       "name": "Performance: Budget › Memory",
-      "description": "Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`), none without a container. Range: 0 to 16777216. Empty: the profile's value (paper profile: 0). soulshale.toml: performance.budget.memory.",
+      "description": "Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`); without one none, on weak hardware the free physical memory (`performance.hardware`). Range: 0 to 16777216. Empty: the profile's value (paper profile: 0). soulshale.toml: performance.budget.memory.",
       "env_variable": "SOULSHALE_PERFORMANCE__BUDGET__MEMORY",
       "default_value": "",
       "user_viewable": true,

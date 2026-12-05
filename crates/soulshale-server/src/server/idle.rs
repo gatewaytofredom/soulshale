@@ -99,11 +99,15 @@ impl Server {
         self.global.templates.trim();
         self.global.systems.release_advancements();
         self.compute.release_memory();
+        let keep_generators = self.budget.keeps_rebuildable();
         for id in self.loaded_worlds() {
-            self.run_in_world(id, Box::new(ServerWorld::release_memory));
+            self.run_in_world(
+                id,
+                Box::new(move |w: &mut ServerWorld| w.release_memory(keep_generators)),
+            );
         }
         self.memory_settle_ticks = EMPTY_RELEASE_SETTLE_TICKS;
-        self.generators_released = true;
+        self.generators_released = !keep_generators;
     }
 }
 
