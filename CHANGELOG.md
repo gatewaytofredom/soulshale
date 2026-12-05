@@ -7,6 +7,13 @@ version shows its section.
 
 ### Server and plugins
 
+- A vanished player (`/soulshale vanish`) gives itself away nowhere in the world any more, in
+  every game mode: mobs ignore it, it triggers no pressure plates, tripwires, sculk or turtle
+  eggs, does not count for sleeping, pushes and picks up nothing, projectiles pass through it,
+  it opens containers silently, and its sounds, death and advancement messages reach only
+  players who see vanished players. `@a`, `@p` and the other selectors of players who do not
+  see it skip it.
+
 - Built-in lag finder: `/soulshale lag` (also `/soul lag`) measures for a few seconds which
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports

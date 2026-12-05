@@ -745,12 +745,10 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, s: Sensor) {
     crate::mob::brain::sensor::living_in(t, &area, &mut list);
     let mut found = None;
     for &id in &list {
-        let creative = t.ents.player(id).is_some_and(|p| {
-            matches!(
-                p.game_mode,
-                soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
-            )
-        });
+        let creative = t
+            .ents
+            .player(id)
+            .is_some_and(crate::player::PlayerData::unseen_or_creative);
         if creative || !super::breeze::can_attack_kind(t, id) {
             continue;
         }

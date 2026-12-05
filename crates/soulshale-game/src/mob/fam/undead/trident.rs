@@ -113,10 +113,9 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         Some(o) => t.ents.store.get(o).map(|oe| {
             // `isAcceptibleReturnOwner`: alive, and no spectator.
             let alive = t.ents.mob(o).is_some_and(crate::mob::MobData::is_alive)
-                || t.ents.player(o).is_some_and(|p| {
-                    !p.survival.is_dead_or_dying()
-                        && p.game_mode != soulshale_config::GameMode::Spectator
-                });
+                || t.ents
+                    .player(o)
+                    .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen());
             let eye_height = crate::mob::missile::eye_height(t.ents, o);
             let eye = Vec3::new(oe.pos().x, oe.pos().y + eye_height, oe.pos().z);
             let player = t.ents.player(o).is_some();

@@ -10,7 +10,6 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
-use soulshale_config::GameMode;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
@@ -119,9 +118,7 @@ pub(crate) fn register_goals(m: &mut MobData) {
 
 /// `EntitySelector.NO_SPECTATORS` for players.
 fn non_spectator_player(t: &Tick<'_, '_>, id: EntityId) -> bool {
-    t.ents
-        .player(id)
-        .is_some_and(|p| p.game_mode != GameMode::Spectator)
+    t.ents.player(id).is_some_and(|p| !p.unseen())
 }
 
 /// `Salmon.finalizeSpawn`: the size from the salmon's own random (weighted: small 30, medium
@@ -362,8 +359,7 @@ fn scary(t: &Tick<'_, '_>, id: EntityId) -> bool {
         return false;
     }
     if let Some(p) = t.ents.player(id) {
-        return !matches!(p.game_mode, GameMode::Creative | GameMode::Spectator)
-            && !p.survival.is_dead_or_dying();
+        return !p.unseen_or_creative() && !p.survival.is_dead_or_dying();
     }
     let Some(m) = t.ents.mob(id) else {
         return false;

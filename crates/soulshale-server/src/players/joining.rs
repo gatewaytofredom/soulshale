@@ -361,7 +361,7 @@ impl WorldPlayers {
         let lead_holders: FxHashSet<EntityId> = level.entities.leashes.values().copied().collect();
         let spectators: FxHashSet<EntityId> = players
             .iter()
-            .filter(|(_, p)| p.game_mode == GameMode::Spectator)
+            .filter(|(_, p)| p.unseen())
             .map(|(id, _)| id)
             .collect();
         let mut swings: Vec<(EntityId, (Hand, Swing))> = Vec::new();
@@ -411,6 +411,7 @@ impl WorldPlayers {
                 .filter(|r| r.dimension == dimension_name)
                 .map(|r| r.pos);
             actor.leads_mobs = lead_holders.contains(&id);
+            actor.vanished = player.vanished();
             let op = actor.permission_level > 0;
             let protected = |pos: BlockPos| protection.protects(pos, op);
             let (aabb, dims) = (entity.aabb(), entity.dims());

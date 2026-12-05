@@ -987,6 +987,7 @@ impl Connection {
                         spectator: play.actor.game_mode == soulshale_config::GameMode::Spectator,
                         infinite,
                         disconnected: false,
+                        vanished: play.actor.vanished,
                     };
                     if let Some(level) = play.level.level_mut() {
                         crate::menu::container::close(play.inventory, level, who, play.drops, None);

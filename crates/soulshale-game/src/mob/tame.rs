@@ -128,7 +128,7 @@ fn unable_to_move_to_owner(t: &Tick<'_, '_>, owner: EntityId) -> bool {
         || t.ents.leashes.contains_key(&t.id)
         || t.ents
             .player(owner)
-            .is_some_and(|p| p.game_mode == GameMode::Spectator)
+            .is_some_and(crate::player::PlayerData::unseen)
 }
 
 /// `FollowOwnerGoal.canUse`.
