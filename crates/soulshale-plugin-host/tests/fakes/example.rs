@@ -576,6 +576,20 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::players::PlayTimes> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn position(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+        ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::players::PlayerPosition> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
+        fn positions(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: &mut dyn FnMut(&soulshale_abi::v2::players::PlayerPosition),
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
     }
     impl v2::NetworkGlobal for FakeServer {
         fn send_connection(&self, _: &v2::Caller<'_>, _: u64, _: &[u8], _: u32) -> v2::Result<()> {
