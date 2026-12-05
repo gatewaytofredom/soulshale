@@ -79,6 +79,11 @@ pub(crate) fn inject(tree: &mut CommandTree, root: usize, world: bool, lobby: bo
             .filter_map(|d| push(tree, literal(d, Vec::new())))
             .collect();
         subs.extend(push(tree, literal("difficulty", levels)));
+        let answers: Vec<i32> = ["confirm", "cancel"]
+            .iter()
+            .filter_map(|a| push(tree, literal(a, Vec::new())))
+            .collect();
+        subs.extend(push(tree, literal("delete", answers)));
         top.extend(push(tree, literal("world", subs)));
     }
     if lobby && !exists(tree, root, "lobby") {

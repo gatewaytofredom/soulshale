@@ -1,6 +1,8 @@
 //! The worlds and their invites on disk: `<folder>/worlds.json`, written whole (temporary file
-//! and rename) after every change.
+//! and rename) after every change. It also keeps when each player created or deleted a world
+//! within the last hour (`max-changes-per-hour`), so a restart does not reset the limit.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -41,11 +43,16 @@ pub(crate) struct World {
     pub(crate) invited: Vec<Friend>,
 }
 
+/// Unix seconds of each player's world creations and deletions.
+pub(crate) type Changes = HashMap<Uuid, Vec<u64>>;
+
 /// Reads the file; a missing file is an empty list.
-pub(crate) fn load(path: &Path) -> Result<Vec<World>, String> {
+pub(crate) fn load(path: &Path) -> Result<(Vec<World>, Changes), String> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((Vec::new(), Changes::new()));
+        }
         Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
     let root: Value =
@@ -55,7 +62,19 @@ pub(crate) fn load(path: &Path) -> Result<Vec<World>, String> {
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default();
-    Ok(worlds.iter().filter_map(world).collect())
+    let changes = root
+        .get("changes")
+        .and_then(Value::as_object)
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| {
+                    let times = v.as_array()?.iter().filter_map(Value::as_u64).collect();
+                    Some((Uuid::parse(k)?, times))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok((worlds.iter().filter_map(world).collect(), changes))
 }
 
 fn world(v: &Value) -> Option<World> {
@@ -94,7 +113,7 @@ fn world(v: &Value) -> Option<World> {
 }
 
 /// Writes the file.
-pub(crate) fn save(path: &Path, worlds: &[World]) -> Result<(), String> {
+pub(crate) fn save(path: &Path, worlds: &[World], changes: &Changes) -> Result<(), String> {
     let list: Vec<Value> = worlds
         .iter()
         .map(|w| {
@@ -112,7 +131,12 @@ pub(crate) fn save(path: &Path, worlds: &[World]) -> Result<(), String> {
             })
         })
         .collect();
-    let text = json!({ "version": 1, "worlds": list }).to_string();
+    let changes: serde_json::Map<String, Value> = changes
+        .iter()
+        .filter(|(_, t)| !t.is_empty())
+        .map(|(id, t)| (id.simple(), json!(t)))
+        .collect();
+    let text = json!({ "version": 1, "worlds": list, "changes": changes }).to_string();
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
     std::fs::write(&tmp, text)
         .and_then(|()| std::fs::rename(&tmp, path))
@@ -121,7 +145,7 @@ pub(crate) fn save(path: &Path, worlds: &[World]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Friend, World};
+    use super::{Changes, Friend, World};
     use soulshale_protocol::types::Uuid;
 
     #[test]
@@ -129,7 +153,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("soulshale-worlds-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("worlds.json");
-        assert_eq!(super::load(&path).unwrap(), Vec::new());
+        assert_eq!(super::load(&path).unwrap(), (Vec::new(), Changes::new()));
         let worlds = vec![World {
             owner: Uuid(7),
             owner_name: "Owner".to_owned(),
@@ -148,8 +172,9 @@ mod tests {
                 },
             ],
         }];
-        super::save(&path, &worlds).unwrap();
-        assert_eq!(super::load(&path).unwrap(), worlds);
+        let changes = Changes::from([(Uuid(7), vec![10, 20])]);
+        super::save(&path, &worlds, &changes).unwrap();
+        assert_eq!(super::load(&path).unwrap(), (worlds, changes));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

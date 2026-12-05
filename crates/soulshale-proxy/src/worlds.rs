@@ -8,11 +8,13 @@
 //! Nothing here runs without `enabled = true`.
 
 mod command;
+mod delete;
+mod limit;
 mod store;
 mod text;
 pub(crate) mod tree;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -52,6 +54,12 @@ struct Runtime {
 struct Book {
     worlds: Vec<World>,
     runtime: HashMap<Uuid, Runtime>,
+    /// When each player created or deleted a world within the last hour (Unix seconds).
+    changes: store::Changes,
+    /// Owners who typed `/world delete` and when.
+    confirm: HashMap<Uuid, Instant>,
+    /// Owners whose world is being deleted.
+    deleting: HashSet<Uuid>,
     dirty: bool,
     last_save: Instant,
     last_retention: Option<Instant>,
@@ -101,7 +109,7 @@ impl Worlds {
         std::fs::create_dir_all(&folder)
             .map_err(|e| format!("cannot create {}: {e}", folder.display()))?;
         let file = folder.join("worlds.json");
-        let worlds = store::load(&file)?;
+        let (worlds, changes) = store::load(&file)?;
         log::info!(
             "Personal worlds: {} in {}, {} may run at once",
             worlds.len(),
@@ -116,6 +124,9 @@ impl Worlds {
             state: Mutex::new(Book {
                 worlds,
                 runtime: HashMap::new(),
+                changes,
+                confirm: HashMap::new(),
+                deleting: HashSet::new(),
                 dirty: false,
                 last_save: Instant::now(),
                 last_retention: None,
@@ -155,7 +166,12 @@ impl Worlds {
     fn save(&self, state: &mut Book) {
         state.dirty = false;
         state.last_save = Instant::now();
-        if let Err(e) = store::save(&self.file, &state.worlds) {
+        let now = now_secs();
+        state.changes.retain(|_, times| {
+            limit::prune(times, now);
+            !times.is_empty()
+        });
+        if let Err(e) = store::save(&self.file, &state.worlds, &state.changes) {
             log::warn!("Cannot save the worlds: {e}");
         }
     }
@@ -184,6 +200,9 @@ impl Worlds {
     pub(crate) fn target(&self, name: &str) -> Option<Result<Target, String>> {
         let owner = owner_of(name)?;
         let mut state = self.lock();
+        if state.deleting.contains(&owner) {
+            return Some(Err("This world is being deleted.".to_owned()));
+        }
         let used: Vec<u16> = state.worlds.iter().filter_map(|w| w.port).collect();
         let slots = self.settings().slots();
         let world = state.worlds.iter_mut().find(|w| w.owner == owner)?;

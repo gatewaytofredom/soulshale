@@ -26,14 +26,55 @@ pub(super) fn reply(c: Component) -> Outcome {
     Outcome::Reply(Box::new(c))
 }
 
+/// An error line: red, names yellow.
+pub(super) fn bad(parts: &[&str]) -> Component {
+    line(parts, NamedColor::Red, NamedColor::Yellow)
+}
+
+/// A success line: green, names yellow.
+pub(super) fn good(parts: &[&str]) -> Component {
+    line(parts, NamedColor::Green, NamedColor::Yellow)
+}
+
 /// An error: red, names yellow.
 pub(super) fn err(parts: &[&str]) -> Outcome {
-    reply(line(parts, NamedColor::Red, NamedColor::Yellow))
+    reply(bad(parts))
 }
 
 /// A success: green, names yellow.
 pub(super) fn ok(parts: &[&str]) -> Outcome {
-    reply(line(parts, NamedColor::Green, NamedColor::Yellow))
+    reply(good(parts))
+}
+
+/// The question `/world delete` asks, with `[Confirm]` and `[Cancel]`.
+pub(super) fn delete_question(seconds: u64) -> Component {
+    let button = |label: &str, color: NamedColor, command: &str, what: &str| {
+        named(format!("[{label}]"), color)
+            .click(ClickEvent::RunCommand(command.to_owned()))
+            .hover(HoverEvent::ShowText(named(what, NamedColor::Gray)))
+    };
+    named(
+        "Delete your world for good? Its Overworld, Nether and End are gone forever, \
+         players on it go to the lobby and your invited friends lose access.\n",
+        NamedColor::Red,
+    )
+    .append(button(
+        "Confirm",
+        NamedColor::Red,
+        "/world delete confirm",
+        "Delete your world now",
+    ))
+    .append(Component::text(" "))
+    .append(button(
+        "Cancel",
+        NamedColor::Gray,
+        "/world delete cancel",
+        "Keep your world",
+    ))
+    .append(named(
+        format!(" (within {seconds} seconds)"),
+        NamedColor::DarkGray,
+    ))
 }
 
 /// A note: grey, names yellow (messages to other players, hints).
@@ -64,13 +105,14 @@ pub(super) fn header(title: &str) -> Component {
 }
 
 /// The `/world help` lines: command, argument, description.
-const HELP: [(&str, &str, &str); 7] = [
+const HELP: [(&str, &str, &str); 8] = [
     ("/world", "", "go to your world"),
     ("/world invite", "<player>", "let a friend in"),
     ("/world uninvite", "<player>", "take an invite back"),
     ("/world join", "<player>", "join a friend's world"),
     ("/world list", "", "your world and friends"),
     ("/world difficulty", "<difficulty>", "change it"),
+    ("/world delete", "", "delete your world for good"),
     ("/lobby", "", "back to the lobby"),
 ];
 
