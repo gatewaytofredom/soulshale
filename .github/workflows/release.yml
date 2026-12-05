@@ -9,7 +9,9 @@ name: Release
 # every platform also gets its bare binary next to its archive) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
 # A tag also gets build provenance attestations of every release file and a keyless Sigstore
-# signature of SHA256SUMS (SHA256SUMS.sigstore.json) and of the Docker image.
+# signature of SHA256SUMS (SHA256SUMS.sigstore.json) and of the Docker image. Next to the
+# per-platform files, soulshale-<version>-mc<mc>-all-platforms.zip holds the binaries of every
+# platform (Windows signed) in one download (scripts/release/all-platforms.sh).
 on:
   push:
     tags: ["v*"]
@@ -412,7 +414,8 @@ jobs:
     # Also when sign was skipped (no tag); never when it failed.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 7-Zip's strongest Deflate takes a few minutes for the all-platforms zip.
+    timeout-minutes: 20
     permissions:
       contents: write
       # Build provenance attestations and the keyless signature of SHA256SUMS.
@@ -425,6 +428,18 @@ jobs:
           pattern: soulshale-*
           path: dist
           merge-multiple: true
+      # One zip with every platform's binaries, from the archives above (Windows signed on a tag).
+      - name: All platforms in one zip
+        run: |
+          scripts/release/all-platforms.sh dist
+          ls -l dist
+      # A dry run publishes nothing: the zip as a workflow artifact to look at.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.ref_type != 'tag'
+        with:
+          name: all-platforms-zip
+          path: dist/*-all-platforms.zip
+          if-no-files-found: error
       - name: Checksums and notes
         env:
           VERSION: ${{ needs.meta.outputs.version }}
@@ -449,7 +464,7 @@ jobs:
             else
               signature="\`soulshale.exe\` code signature follows shortly (publisher: Open Source Developer Hannes Thöne); until then Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: `gh attestation verify <file> --repo ${REPO}`). $signature"
+            echo "Download the archive for your system, unpack it and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). All systems in one file: \`${NAME}-all-platforms.zip\` (one folder per system with its programs, README.txt for all). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: `gh attestation verify <file> --repo ${REPO}`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

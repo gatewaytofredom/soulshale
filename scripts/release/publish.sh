@@ -92,7 +92,8 @@ name="soulshale-${VERSION}-mc${MC}"
 assets="$(gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name')"
 for f in "$name-linux-x86_64" "$name-windows-x86_64.exe" "$name-macos-aarch64" \
     "$name-linux-x86_64.tar.gz" "$name-linux-aarch64.tar.gz" "$name-windows-x86_64.zip" \
-    "$name-macos-aarch64.tar.gz" "$name-macos-x86_64.tar.gz" SHA256SUMS; do
+    "$name-macos-aarch64.tar.gz" "$name-macos-x86_64.tar.gz" "$name-all-platforms.zip" \
+    SHA256SUMS; do
     grep -qx "$f" <<<"$assets" || fail "release $TAG lacks $f"
 done
 echo "release $TAG has all files"
