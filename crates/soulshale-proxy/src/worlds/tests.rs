@@ -89,6 +89,15 @@ async fn create_invite_ports_and_retention() {
     );
     let left: Vec<Uuid> = worlds.lock().worlds.iter().map(|w| w.owner).collect();
     assert_eq!(left, [Uuid(3)]);
+    // The folders are deleted and `worlds.json` written on blocking threads: wait for both.
+    for _ in 0..500 {
+        if worlds.lock().deleting.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(worlds.lock().deleting.is_empty());
+    worlds.flush();
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
