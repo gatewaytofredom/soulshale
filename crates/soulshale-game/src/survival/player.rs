@@ -1714,7 +1714,7 @@ fn actually_hurt(
         let entry = CombatEntry {
             source,
             damage: remaining,
-            fall_location: fall_location(s),
+            fall_location: combat::fall_location(s),
             // `(float)this.mob.fallDistance`.
             fall_distance: s.fall_distance as f32,
             names,
@@ -2005,15 +2005,6 @@ fn apply_item_blocking(
         }
     }
     (blocked, (!emptied).then_some(blocks.block_sound))
-}
-
-/// `FallLocation.getCurrentFallLocation`.
-pub fn fall_location(s: &Survival) -> Option<FallLocation> {
-    match s.last_climbable {
-        Some(location) => Some(location),
-        None if s.fluids.in_water() => Some(FallLocation::Water),
-        None => None,
-    }
 }
 
 /// How long a player remembers the player that hurt it last (`lastHurtByPlayerMemoryTime`).
@@ -2476,10 +2467,8 @@ pub fn base_tick_after_portal(
             s.fall_distance *= 0.5;
         }
     }
-    if let Some(amount) = env
-        .void_damage
-        .damage_at(entity.as_ref().pos().y, env.min_y)
-    {
+    let y = entity.as_ref().pos().y;
+    if let Some(amount) = env.void_damage.damage_at(y, env.min_y) {
         // `LivingEntity.onBelowWorld`.
         let source = DamageSource::of(env.types.out_of_world);
         hurt(entity, player, env, source, amount);

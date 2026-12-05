@@ -372,6 +372,15 @@ pub fn damage_after_magic_absorb(damage: f32, total_magic_armor: f32) -> f32 {
     damage * (1.0 - real_armor / 25.0)
 }
 
+/// `FallLocation.getCurrentFallLocation`.
+pub fn fall_location(s: &super::player::Survival) -> Option<FallLocation> {
+    match s.last_climbable {
+        Some(location) => Some(location),
+        None if s.fluids.in_water() => Some(FallLocation::Water),
+        None => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

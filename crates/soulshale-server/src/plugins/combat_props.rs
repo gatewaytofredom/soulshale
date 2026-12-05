@@ -425,7 +425,7 @@ pub(super) fn act_text(
             let ents = w.0.entities();
             any_entity(ents, entity).and_then(|id| {
                 let fall = if let Some(p) = ents.player(id) {
-                    soulshale_game::survival::player::fall_location(&p.survival)
+                    soulshale_game::survival::combat::fall_location(&p.survival)
                 } else {
                     let m = ents.mob(id).ok_or(status::INVALID_ARGUMENT)?;
                     m.fluids.in_water().then_some(FallLocation::Water)
