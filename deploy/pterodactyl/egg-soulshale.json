@@ -2843,6 +2843,46 @@
       "field_type": "text"
     },
     {
+      "name": "Tunnel: Enabled",
+      "description": "Connect to the relay (`/soulshale tunnel on|off`). default: the profile's value (paper profile: false). soulshale.toml: tunnel.enabled.",
+      "env_variable": "SOULSHALE_TUNNEL__ENABLED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Tunnel: Relay",
+      "description": "The relay's tunnel port (`host:port`): the default public relay, or your own (see the `soulshale-relay` project). Empty: the profile's value (paper profile: tunnel.soulshale.org:25580). soulshale.toml: tunnel.relay.",
+      "env_variable": "SOULSHALE_TUNNEL__RELAY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Tunnel: Name",
+      "description": "Own tunnel name (`/soulshale tunnel name <name>`): players join `<name>.<relay domain>`. Empty = the name the relay derives from the key. Empty: the profile's value (paper profile: ). soulshale.toml: tunnel.name.",
+      "env_variable": "SOULSHALE_TUNNEL__NAME",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Tunnel: Relay Fingerprint",
+      "description": "SHA-256 fingerprint of the relay's certificate (hex), for a relay with a self-signed certificate. Empty = the certificate must be publicly trusted. Empty: the profile's value (paper profile: ). soulshale.toml: tunnel.relay-fingerprint.",
+      "env_variable": "SOULSHALE_TUNNEL__RELAY_FINGERPRINT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
       "name": "Writing: Book Page Max Bytes",
       "description": "Most bytes (UTF-8) of one page a player saves in a writable book; a longer page refuses the whole edit. Applies to every world. Range: 0 to 1048576. Empty: the profile's value (paper profile: 2560). soulshale.toml: writing.book-page-max-bytes.",
       "env_variable": "SOULSHALE_WRITING__BOOK_PAGE_MAX_BYTES",

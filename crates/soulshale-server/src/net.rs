@@ -500,7 +500,7 @@ impl NetState {
         } else {
             None
         };
-        Ok(NetState {
+        let mut state = NetState {
             network,
             arrivals,
             status,
@@ -509,7 +509,9 @@ impl NetState {
             random: u64::from_le_bytes(soulshale_net::rand_bytes()) | 1,
             bedrock,
             tunnel: None,
-        })
+        };
+        crate::tunnel::apply(&mut state, config, dir);
+        Ok(state)
     }
 
     /// Stops the Bedrock frontend and the network.

@@ -66,6 +66,18 @@ pub(super) fn chat_settings(
 }
 
 impl super::Server {
+    /// Starts, restarts or stops the tunnel to match `tunnel.*` (#673).
+    pub(super) fn apply_tunnel(&mut self) {
+        if let Some(net) = &mut self.net {
+            crate::tunnel::apply(net, &self.config, &self.dir);
+        }
+    }
+
+    /// The tunnel, while it is on.
+    pub(crate) fn tunnel(&self) -> Option<&soulshale_net::tunnel::Tunnel> {
+        self.net.as_ref()?.tunnel.as_ref()
+    }
+
     /// The server folder (configuration files and worlds).
     pub(crate) fn dir(&self) -> &std::path::Path {
         &self.dir
