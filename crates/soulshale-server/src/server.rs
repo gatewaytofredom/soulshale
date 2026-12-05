@@ -359,8 +359,12 @@ impl ServerBuilder {
         }
         phases.lap("config");
 
-        // Plugins load first: they register commands, events and slot providers.
-        let plugins = crate::plugins::load(&dir, &config, &self.vanilla_pack);
+        // Plugins load first: they register commands, events and slot providers. The Vanilla
+        // data pack (downloaded and unpacked on the first start) is prepared meanwhile, once
+        // the Bukkit layer and its Java runtime are installed.
+        let (plugins, vanilla) = crate::plugins::load(&dir, &config, &self.vanilla_pack, || {
+            crate::net::VanillaRoot::start(&self.vanilla_pack, &dir)
+        });
         phases.lap("plugins");
         let parallel = config.server.tick.parallel_dimensions;
         // One worker per core at a lower OS priority: the tick threads take a core whenever they
@@ -422,7 +426,7 @@ impl ServerBuilder {
             &config,
             &dir,
             &level_dir,
-            &self.vanilla_pack,
+            (&self.vanilla_pack, vanilla),
             &player_store,
             &mut phases,
         )?;

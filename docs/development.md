@@ -449,7 +449,10 @@ image and `cargo xtask docker` generate it themselves; CI's dependency job runs 
 new dependency without an allowed, readable licence fails there.
 
 The binaries hold everything but Mojang's data: the first start downloads the pinned server jar
-into `cache/` (internet access needed once, no Java).
+into `cache/` (internet access needed once, no Java). Only the part with the data (the inner
+server jar, a third of the jar) is downloaded and unpacked while it arrives; it is checked against
+its pinned SHA-256 before the server uses it. This runs while the plugins load, and the log shows
+the download's progress.
 
 ### Signing the Windows build
 
