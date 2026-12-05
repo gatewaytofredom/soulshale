@@ -349,7 +349,6 @@
 "clippy::single_match_else" = 1
 
 [lints."crates/soulshale-config/src/catalogue.rs"]
-"clippy::assert_is_empty" = 1
 "clippy::doc_markdown" = 5
 
 [lints."crates/soulshale-config/src/lib.rs"]
