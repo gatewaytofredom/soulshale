@@ -152,6 +152,19 @@ decl! {
             /// thread, not on an owner: handlers may wait (a database, a lookup) and touch no
             /// world. Cancellable: the player is refused with `message_out`, for good.
             PLAYER_PRE_LOGIN = 0x134,
+            /// Since 2.13. A player's voice chat connection is up: the built-in voice chat
+            /// (`voice.enabled`, Simple Voice Chat clients) authenticated it
+            /// ([`VoiceEvent`](crate::v2::events::VoiceEvent)). Runs on the voice thread, not on an
+            /// owner: touch no world, keep it short.
+            VOICE_CONNECTED = 0x135,
+            /// Since 2.13. A player's voice chat connection is gone: timeout, leave or quit
+            /// ([`VoiceEvent`](crate::v2::events::VoiceEvent)). Runs on the voice thread.
+            VOICE_DISCONNECTED = 0x136,
+            /// Since 2.13. A player speaks into the voice chat, per audio frame (about 50 a
+            /// second) ([`VoiceEvent`](crate::v2::events::VoiceEvent)); cancellable: the frame
+            /// is dropped (muting). Runs on the voice thread; only fired while a handler is
+            /// subscribed.
+            VOICE_SPEAK = 0x137,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::v2::events::EntityDamageEvent)); cancellable.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::v2::events::EntityDeathEvent)).
@@ -627,9 +640,10 @@ decl! {
             /// handler returns. Without it such a call is dropped.
             NESTED = 2,
             /// Since 2.10. For a `serialized` plugin: the handler of an event that runs on no
-            /// owner ([`event::PLAYER_PRE_LOGIN`]) runs without the plugin's lock, at the same
-            /// time as its other calls; it and what it touches must be thread-safe. No effect
-            /// on other kinds.
+            /// owner ([`event::PLAYER_PRE_LOGIN`]; since 2.13 also [`event::VOICE_CONNECTED`],
+            /// [`event::VOICE_DISCONNECTED`] and [`event::VOICE_SPEAK`]) runs without the
+            /// plugin's lock, at the same time as its other calls; it and what it touches must
+            /// be thread-safe. No effect on other kinds.
             CONCURRENT = 4,
         }
     }
