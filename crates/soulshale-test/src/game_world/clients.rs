@@ -413,10 +413,12 @@ impl GameWorld {
                 };
                 player.connection.play.tick(&mut play, &NoSink);
             }
-            // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1).
+            // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
+            // the player's server-side travel took it (like `WorldPlayers::tick_connections`).
             if player.game_mode != soulshale_config::GameMode::Spectator {
                 let Entities { store, items, .. } = &mut self.level.entities;
-                let reach = aabb.inflate(1.0, 0.5, 1.0);
+                let step = player.survival.server_step;
+                let reach = aabb.offset(step.x, step.y, step.z).inflate(1.0, 0.5, 1.0);
                 let mut near = Vec::new();
                 store.for_each_non_player_in(&reach, |e| near.push(e));
                 let infinite = player.game_mode == soulshale_config::GameMode::Creative;
