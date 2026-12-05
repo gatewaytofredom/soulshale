@@ -151,6 +151,12 @@ impl ServerWorld {
                 }
                 let entity = self.level.entities.store.get(id)?;
                 let (pos, (width, height)) = (entity.pos(), size(&entity.aabb()));
+                let mut entry = portal::entry_portal(&self.level, entry, pos, width, height);
+                // `LivingEntity.getRelativePortalPosition`: a living entity arrives in the
+                // middle of the exit portal's depth (`resetForwardDirectionOfRelativePortalPosition`).
+                if soulshale_game::block::plate::is_living(entity.kind()) {
+                    entry.offset.z = 0.0;
+                }
                 let types = &global.dimensions;
                 let (from, to) = (types.facts(self.id)?, types.facts(target)?);
                 // `DimensionType.getTeleportationScale`.
@@ -159,7 +165,7 @@ impl ServerWorld {
                     scaled: Vec3::new(pos.x * scale, pos.y, pos.z * scale),
                     approx: BlockPos::new(0, 0, 0),
                     to_nether: target == NETHER,
-                    entry: portal::entry_portal(&self.level, entry, pos, width, height),
+                    entry,
                 };
                 Some((target, route))
             }

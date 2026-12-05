@@ -315,8 +315,8 @@ fn unstuck_if_possible(level: &mut Level, id: EntityId) {
 
 /// `CollisionGetter.findFreePosition`: the point of `allowed` nearest to `preferred` where a
 /// box of `size` centred there touches no block collision box (each grown by half the size).
-fn find_free_position(
-    level: &Level,
+pub fn find_free_position(
+    level: &dyn crate::mob::physics::Blocks,
     allowed: &Aabb,
     preferred: Vec3,
     size: [f64; 3],
