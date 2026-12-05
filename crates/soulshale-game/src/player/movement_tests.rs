@@ -202,7 +202,7 @@ fn moves_worked_out_ahead_handle_like_serial_ones() {
     // The wall turns the last move back: a teleport goes out.
     let world = World::default();
     world.wall.set(true);
-    assert!(!handle(&world, &packets(), None).2.is_empty());
+    assert_ne!(handle(&world, &packets(), None).2.len(), 0);
 }
 
 /// A block change between working out ahead and handling: the moves collide anew with

@@ -4,11 +4,11 @@
 
 # Source files longer than 1500 lines: they may not grow.
 [lines]
-"crates/soulshale-game/src/survival/player.rs" = 4631
+"crates/soulshale-game/src/survival/player.rs" = 4504
 "crates/soulshale-server/src/mobs.rs" = 2293
 "crates/soulshale-server/src/server.rs" = 3082
 "crates/soulshale-server/src/world.rs" = 1881
-"crates/soulshale-world/src/chunks/mod.rs" = 4036
+"crates/soulshale-world/src/chunks/mod.rs" = 3997
 "crates/soulshale-worldgen/src/generator.rs" = 1597
 
 [lints."crates/soulshale-base/src/aabb.rs"]
@@ -1567,7 +1567,6 @@
 "clippy::wildcard_imports" = 1
 
 [lints."crates/soulshale-game/src/player/movement.rs"]
-"clippy::assert_is_empty" = 1
 "clippy::float_cmp" = 1
 "clippy::similar_names" = 1
 "clippy::single_match_else" = 1
@@ -1680,8 +1679,7 @@
 
 [lints."crates/soulshale-game/src/survival/player.rs"]
 "clippy::doc_markdown" = 1
-"clippy::float_cmp" = 7
-"clippy::many_single_char_names" = 1
+"clippy::float_cmp" = 6
 "clippy::option_option" = 1
 "clippy::return_self_not_must_use" = 1
 "clippy::similar_names" = 2

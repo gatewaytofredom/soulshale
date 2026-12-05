@@ -1817,7 +1817,10 @@ pub fn player_entity_action(
     player: EntityId,
     action: EntityAction,
 ) {
-    entity_action(level, ents, env, cx, network_ids, player, action);
+    // A queued item use acts on the hotbar slot selected when its packet came.
+    using::with_selected(ents, player, action.held_slot(), |ents| {
+        entity_action(level, ents, env, cx, network_ids, player, action);
+    });
     soulshale_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
 }
 
@@ -1963,16 +1966,14 @@ fn entity_action(
         EntityAction::UseItem {
             hand,
             known_movement,
-            slot,
+            ..
         } => {
             if usable {
                 // The item sees the known movement of its packet's time (thrown projectiles).
                 let known = ents.player_mut(player).map(|p| {
                     std::mem::replace(&mut p.connection.movement.known_movement, known_movement)
                 });
-                using::with_selected(ents, player, hand, slot, |ents| {
-                    item_use::use_item(level, ents, env, cx, network_ids, player, hand);
-                });
+                item_use::use_item(level, ents, env, cx, network_ids, player, hand);
                 if let (Some(k), Some(p)) = (known, ents.player_mut(player)) {
                     p.connection.movement.known_movement = k;
                 }
@@ -1984,30 +1985,26 @@ fn entity_action(
             face,
             location,
             op,
-            slot,
+            ..
         } => {
             if usable {
-                using::with_selected(ents, player, hand, slot, |ents| {
-                    item_use::use_item_on(
-                        level,
-                        ents,
-                        env,
-                        network_ids,
-                        player,
-                        hand,
-                        pos,
-                        face,
-                        location,
-                        op,
-                    );
-                });
+                item_use::use_item_on(
+                    level,
+                    ents,
+                    env,
+                    network_ids,
+                    player,
+                    hand,
+                    pos,
+                    face,
+                    location,
+                    op,
+                );
             }
         }
-        EntityAction::StartUsing(hand, slot) => {
+        EntityAction::StartUsing(hand, _) => {
             if usable {
-                using::with_selected(ents, player, hand, slot, |ents| {
-                    using::start(ents, env, network_ids, player, hand);
-                });
+                using::start(ents, env, network_ids, player, hand);
             }
         }
         EntityAction::BindToFence(pos) => {

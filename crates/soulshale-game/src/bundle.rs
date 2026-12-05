@@ -58,13 +58,9 @@ impl Fraction {
 
     /// `self + sign * o`.
     fn combine(self, o: Fraction, sign: i128) -> Fraction {
-        let (a, b, c, d) = (
-            i128::from(self.num),
-            i128::from(self.den),
-            i128::from(o.num),
-            i128::from(o.den),
-        );
-        Fraction::reduced(a * d + sign * c * b, b * d)
+        let (num, den) = (i128::from(self.num), i128::from(self.den));
+        let (o_num, o_den) = (i128::from(o.num), i128::from(o.den));
+        Fraction::reduced(num * o_den + sign * o_num * den, den * o_den)
     }
 
     fn mul(self, n: i64) -> Fraction {

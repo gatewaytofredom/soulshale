@@ -140,6 +140,18 @@ pub enum EntityAction {
     StopUsing { main_hand_only: bool },
 }
 
+impl EntityAction {
+    /// The hand and the hotbar slot selected when a queued item use was sent.
+    pub fn held_slot(&self) -> Option<(Hand, usize)> {
+        match *self {
+            EntityAction::UseItem { hand, slot, .. }
+            | EntityAction::UseItemOn { hand, slot, .. }
+            | EntityAction::StartUsing(hand, slot) => Some((hand, slot)),
+            _ => None,
+        }
+    }
+}
+
 /// What a player sends to steer its vehicle.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct VehicleInput {
