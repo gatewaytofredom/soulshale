@@ -27,6 +27,12 @@ version shows its section.
 - `/version` thanks the community that helped build Soulshale.
 - One download for every platform: a zip with the server binaries of all platforms.
 
+### Performance and memory
+
+- The Linux x86-64 builds (release archives and Docker image) use the jemalloc allocator instead
+  of mimalloc: about 15-35 MiB less memory with players online at the same or better tick and
+  chunk generation speed. Its options can be changed with `_RJEM_MALLOC_CONF`.
+
 ### Gameplay
 
 - Players no longer fall into the void or end up inside the terrain when they fly (elytra,
