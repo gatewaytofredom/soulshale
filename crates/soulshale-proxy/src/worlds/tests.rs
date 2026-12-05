@@ -10,11 +10,31 @@ use soulshale_protocol::types::Uuid;
 use super::{Me, Outcome, Worlds, server_name};
 use crate::config::{ProxyConfig, Worlds as Settings};
 
+/// Two adjacent ports nothing listens on, chosen once per test process: a fixed range can be
+/// taken by another process on the machine (it lies in the ephemeral range).
+fn free_ports() -> (u16, u16) {
+    static PORTS: std::sync::OnceLock<(u16, u16)> = std::sync::OnceLock::new();
+    *PORTS.get_or_init(|| {
+        loop {
+            let any = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let first = any.local_addr().unwrap().port();
+            if let Some(second) = first.checked_add(1)
+                && std::net::TcpListener::bind(("127.0.0.1", second)).is_ok()
+            {
+                return (first, second);
+            }
+        }
+    })
+}
+
 fn settings(dir: &std::path::Path) -> Settings {
-    let text = "enabled = true\nmax-changes-per-hour = 5\nports = \"40000-40001\"\nmax-running = 5\n\
-                delete-after-days = 1\ntemplate = \"template\"\n\
-                [worlds.on-demand]\nstart = { command = \"./run\", output = \"log.txt\" }\n\
-                stop = { input = \"stop\" }\n";
+    let (first, second) = free_ports();
+    let text = format!(
+        "enabled = true\nmax-changes-per-hour = 5\nports = \"{first}-{second}\"\nmax-running = 5\n\
+         delete-after-days = 1\ntemplate = \"template\"\n\
+         [worlds.on-demand]\nstart = {{ command = \"./run\", output = \"log.txt\" }}\n\
+         stop = {{ input = \"stop\" }}\n"
+    );
     let config = ProxyConfig::parse(&format!("try = []\n[worlds]\n{text}")).unwrap();
     std::fs::create_dir_all(dir.join("template")).unwrap();
     std::fs::write(dir.join("template/server.properties"), "x=1\n").unwrap();
