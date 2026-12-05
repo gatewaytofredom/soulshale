@@ -7,6 +7,16 @@ version shows its section.
 
 ### Server and plugins
 
+- Backups store only what changed: every backup is still a complete snapshot, but files that did
+  not change since an earlier backup, such as most region files, are stored once
+  (`backup.format = "incremental"`, the new default; `"zip"` keeps one archive per backup).
+  Rotation (`backup.keep`) deletes only data no remaining backup needs.
+- `/soulshale backup restore <backup>` restores a backup at the next start after a
+  confirmation, keeping the current worlds as a backup first; `soulshale backup restore` does
+  it from the command line, in place or into a new folder. `/soulshale backup export` and
+  `soulshale backup export` write a backup as one zip archive.
+- Backups can be copied to S3-compatible storage (AWS S3, MinIO, Backblaze B2, Cloudflare R2) in
+  the background after each backup (`backup.remote`).
 - Built-in lag finder: `/soulshale lag` (also `/soul lag`) measures for a few seconds which
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports

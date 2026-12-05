@@ -5,8 +5,8 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AntiXrayMode, AutoOr, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass, PluginRuntime,
-    RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
+    AntiXrayMode, AutoOr, BackupFormat, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass,
+    PluginRuntime, RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
 
@@ -191,21 +191,52 @@ rules! {
             min_chunks_per_tick: u32 = "min-chunks-per-tick", Performance, range = [1, 1024],
                 vanilla = 16;
         }
-        /// Automatic backups: zip archives of the world, made in the background from a fresh
-        /// save while the server runs. Vanilla has none.
+        /// Automatic backups of the world, made in the background from a fresh save while the
+        /// server runs. Vanilla has none.
         backup: BackupRules = "backup" {
             /// Minutes between backups; disabled makes none. The first one is made one interval
             /// after the start.
             interval: DisabledOr<u32> = "interval", Setting, range = [1, 525_600],
                 vanilla = DisabledOr::Disabled;
-            /// Backups kept; older ones are deleted after a new one is complete. 0 keeps all.
+            /// Unnamed backups kept; older ones are deleted after a new one is complete, and
+            /// with them the stored files no remaining backup needs. Named backups are never
+            /// deleted. 0 keeps all.
             keep: u32 = "keep", Setting, range = [0, 10_000], vanilla = 10;
-            /// Folder of the archives, relative to the server folder.
+            /// Folder of the backups, relative to the server folder.
             directory: String = "directory", Setting, vanilla = "backups".to_owned();
-            /// Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without
-            /// compression. Region files are compressed already, so higher levels gain little.
+            /// `"incremental"`: every backup is a complete snapshot, but a file that did not
+            /// change since an earlier backup (most region files) is stored only once, and
+            /// only changed files are read; `/soulshale backup export` writes one as a zip.
+            /// `"zip"`: one self-contained zip archive per backup with every file.
+            format: BackupFormat = "format", Setting, vanilla = BackupFormat::Incremental;
+            /// Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental
+            /// backups, deflate for zip archives; 0 stores without compression. Region files are
+            /// compressed already, so higher levels gain little.
             compression_level: u8 = "compression-level", Performance, range = [0, 9],
                 vanilla = 1;
+        }
+        /// Copies of the backups on S3-compatible storage (AWS S3, `MinIO`, Backblaze B2,
+        /// Cloudflare R2), uploaded in the background after each backup. What the rotation
+        /// (`backup.keep`) deletes is deleted there too; enable versioning or object lock on the
+        /// bucket to keep deleted backups. Off while `endpoint` is empty.
+        backup_remote: BackupRemoteRules = "backup.remote" {
+            /// URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`,
+            /// `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000`
+            /// (`MinIO`). Empty: no upload.
+            endpoint: String = "endpoint", Setting, vanilla = String::new();
+            /// Bucket of the backups.
+            bucket: String = "bucket", Setting, vanilla = String::new();
+            /// Put in front of every file name in the bucket, e.g. `"survival/"`.
+            prefix: String = "prefix", Setting, vanilla = String::new();
+            /// Region the requests are signed for (`auto` for Cloudflare R2).
+            region: String = "region", Setting, vanilla = "us-east-1".to_owned();
+            /// Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses
+            /// `<bucket>.<endpoint host>`.
+            path_style: bool = "path-style", Setting, vanilla = true;
+            /// Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`.
+            access_key: String = "access-key", Setting, secret = true, vanilla = String::new();
+            /// Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`.
+            secret_key: String = "secret-key", Setting, secret = true, vanilla = String::new();
         }
         /// Maintenance mode (`/soulshale maintenance`): only players with
         /// `soulshale.command.maintenance.bypass` (operators of level 3 by default) may join.

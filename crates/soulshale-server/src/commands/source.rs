@@ -241,6 +241,7 @@ impl soulshale_command::Source for CommandSource {
             suggest::WHITELISTED => access.whitelisted_names(),
             suggest::PLUGINS => super::plugins_cmd::names(&self.global),
             suggest::PLUGIN_FILES => super::plugin_manager::files(&self.global),
+            suggest::SOULSHALE_BACKUPS => super::backup_cmd::names(&self.global),
             suggest::SOULSHALE_SECONDS | suggest::SOULSHALE_RADIUS | suggest::SOULSHALE_REPLAY => {
                 super::soulshale_help::suggestions(provider)
             }

@@ -155,6 +155,9 @@ pub(crate) struct BackupResult {
     pub(crate) took: Duration,
 }
 
+/// An upload of the backups: when it ended and what it did, or why it failed.
+pub(crate) type UploadResult = (SystemTime, Result<String, String>);
+
 /// Told the result of a backup.
 pub(crate) type BackupWaiter = Box<dyn FnOnce(&BackupResult) + Send>;
 
@@ -162,6 +165,8 @@ pub(crate) type BackupWaiter = Box<dyn FnOnce(&BackupResult) + Send>;
 #[derive(Default)]
 pub(crate) struct Backups {
     state: Mutex<BackupState>,
+    /// Set when the server stops: a running upload ends after its current request.
+    pub(crate) stop: AtomicBool,
 }
 
 #[derive(Default)]
@@ -169,6 +174,12 @@ struct BackupState {
     running_since: Option<SystemTime>,
     last: Option<BackupResult>,
     waiters: Vec<BackupWaiter>,
+    /// When the running upload to `backup.remote` started.
+    uploading_since: Option<SystemTime>,
+    /// The last upload.
+    last_upload: Option<UploadResult>,
+    /// The backup folder and the level name, for the suggestions of backup names.
+    location: Option<(PathBuf, String)>,
 }
 
 impl std::fmt::Debug for Backups {
@@ -187,6 +198,39 @@ impl Backups {
     /// Adds a waiter for the running or next backup's result.
     pub(crate) fn wait(&self, waiter: BackupWaiter) {
         lock(&self.state).waiters.push(waiter);
+    }
+
+    /// The running upload's start and the last upload.
+    pub(crate) fn upload_status(&self) -> (Option<SystemTime>, Option<UploadResult>) {
+        let state = lock(&self.state);
+        (state.uploading_since, state.last_upload.clone())
+    }
+
+    /// An upload started (`Ok(None)`) or ended.
+    pub(crate) fn upload(&self, result: Option<Result<String, String>>) {
+        let mut state = lock(&self.state);
+        match result {
+            None => state.uploading_since = Some(SystemTime::now()),
+            Some(result) => {
+                state.uploading_since = None;
+                state.last_upload = Some((SystemTime::now(), result));
+            }
+        }
+    }
+
+    /// The backup folder and level name.
+    pub(crate) fn location(&self) -> Option<(PathBuf, String)> {
+        lock(&self.state).location.clone()
+    }
+
+    /// Sets the backup folder and level name.
+    pub(crate) fn set_location(&self, dir: PathBuf, name: String) {
+        lock(&self.state).location = Some((dir, name));
+    }
+
+    /// Ends a running upload after its current request (the server stops).
+    pub(crate) fn stop_upload(&self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 
     /// A backup started.

@@ -6,6 +6,7 @@
 
 mod admin_cmd;
 mod advancement_cmd;
+mod backup_cmd;
 mod bans;
 mod blocks_cmd;
 mod border_cmd;

@@ -1718,6 +1718,7 @@ dependencies = [
  "log",
  "mimalloc",
  "rustyline",
+ "serde_json",
  "soulshale-config",
  "soulshale-data",
  "soulshale-plugin-host",
@@ -1725,6 +1726,7 @@ dependencies = [
  "soulshale-storage",
  "tikv-jemalloc-sys",
  "tikv-jemallocator",
+ "zip",
 ]
 
 [[package]]
@@ -2111,11 +2113,13 @@ dependencies = [
  "log",
  "lz4_flex",
  "serde_json",
+ "sha2",
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-data",
  "soulshale-nbt",
  "twox-hash",
+ "ureq",
  "zip",
  "zstd",
 ]

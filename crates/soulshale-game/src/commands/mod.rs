@@ -113,6 +113,8 @@ pub mod suggest {
     pub const SOULSHALE_SECONDS: &str = "soulshale.seconds";
     /// Common radii in blocks (`/soulshale pregen <world> <radius>`).
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
+    /// The backups of the server (`/soulshale backup restore|export`).
+    pub const SOULSHALE_BACKUPS: &str = "soulshale.backups";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
     /// Keys of `soulshale.toml` (`/soulshale config get|reset`).
@@ -626,6 +628,14 @@ pub enum SoulshaleOp {
     BackupNow,
     /// `soulshale backup list`.
     BackupList,
+    /// `soulshale backup restore [<backup>]`: what a restore would do, or the scheduled one.
+    BackupRestore,
+    /// `soulshale backup restore <backup> confirm`: restores at the next start.
+    BackupRestoreConfirm,
+    /// `soulshale backup restore cancel`.
+    BackupRestoreCancel,
+    /// `soulshale backup export <backup>`: an incremental backup as one zip archive.
+    BackupExport,
     /// `soulshale save [status]`: what the worlds still have to write.
     SaveStatus,
     /// `soulshale players [<page>]`.

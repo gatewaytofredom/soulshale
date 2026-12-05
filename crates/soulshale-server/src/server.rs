@@ -432,7 +432,7 @@ impl ServerBuilder {
 
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
-        let session_lock = lock_world(&level_dir)?;
+        let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, e))?;
         let player_store = PlayerDataStore::new(&level_dir).with_writer(writer.clone());
@@ -945,7 +945,7 @@ impl ServerBuilder {
             io,
             _session_lock: session_lock,
         };
-        server.next_backup = server.backup_due_after();
+        server.init_backups();
         server.ticks_until_autosave = server.autosave_interval();
         let _ = server.global.handle.set(server.handle());
         if let Some(net) = &server.net {
@@ -2659,6 +2659,7 @@ impl Server {
             && !backup.is_finished()
         {
             log::info!("Waiting for the running backup to finish");
+            self.global.operator.backups.stop_upload();
             let _ = backup.join();
         }
         if let Some(net) = self.net.take() {
@@ -2999,7 +3000,7 @@ impl Server {
 }
 
 #[path = "server/backup.rs"]
-mod backup;
+pub(crate) mod backup;
 #[path = "server/idle.rs"]
 mod idle;
 pub use idle::Ended;
