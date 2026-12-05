@@ -202,6 +202,10 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     }
     match (prop, entities.decor(id)) {
         (p::TICKS_LIVED, Some(d)) => Ok(f64::from(d.tick_count)),
+        (p::TICKS_LIVED, None) => entities
+            .primed_tnt(id)
+            .map(|t| f64::from(t.tick_count))
+            .ok_or(status::INVALID_ARGUMENT),
         _ => Err(status::INVALID_ARGUMENT),
     }
 }

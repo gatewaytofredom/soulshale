@@ -1175,6 +1175,7 @@ fn create_entity_in(
             fall_distance: crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0),
             stuck: soulshale_base::Vec3::ZERO,
             used_portal: false,
+            tick_count: 0,
         };
         ents.spawn_primed_tnt(new, data)
     };

@@ -661,6 +661,20 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         if let Some(thrower) = item.thrower {
             out.insert("Thrower", uuid_tag(thrower));
         }
+    } else if let Some(tnt) = entities.primed_tnt(id) {
+        // `PrimedTnt.addAdditionalSaveData`.
+        out.insert("fuse", Tag::Short(tnt.fuse as i16));
+        out.insert("fall_distance", Tag::Double(tnt.fall_distance));
+        out.insert(
+            "block_state",
+            crate::level::block_entity::write_state_codec(tnt.state),
+        );
+        if tnt.explosion_power.to_bits() != 4.0_f32.to_bits() {
+            out.insert("explosion_power", Tag::Float(tnt.explosion_power));
+        }
+        if let Some(owner) = tnt.owner.and_then(|o| entities.store.get(o)) {
+            out.insert("owner", uuid_tag(owner.uuid()));
+        }
     }
     Some(out)
 }
