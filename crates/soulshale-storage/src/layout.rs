@@ -34,6 +34,9 @@ impl WorldLayout {
             }
             (WorldLayout::Spigot, "minecraft:the_nether") => "_nether".to_owned(),
             (WorldLayout::Spigot, "minecraft:the_end") => "_the_end".to_owned(),
+            (WorldLayout::Spigot, other) if !crate::valid_dimension_key(other) => {
+                format!("_invalid_{}", crate::hex_key(other))
+            }
             (WorldLayout::Spigot, other) => {
                 let (namespace, path) = other.split_once(':').unwrap_or(("minecraft", other));
                 format!("_{namespace}_{path}")

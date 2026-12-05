@@ -172,6 +172,11 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
   record goes to `<dimension>/unreadable/` before the chunk is generated again, a damaged
   own-format region file is kept as `<file>.damaged-<time>`, and a damaged `level.dat`, player,
   statistics, advancements or saved data file as `<file>.corrupted-<hash>`.
+- **Oversized records:** a chunk, entity or player record above 100 MiB uncompressed is not
+  written (it could not be read back); the last saved version stays on disk, the chunk stays in
+  memory and the server logs an error at every attempt.
+- **Symbolic links** inside a world folder are refused at start, like in Vanilla: saves would
+  write through them to places outside the world. The world folder itself may be a link.
 
 ## Backups
 
