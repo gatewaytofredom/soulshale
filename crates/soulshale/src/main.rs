@@ -3,6 +3,7 @@
 mod alloc;
 mod check;
 mod cpu;
+mod handover;
 mod health;
 mod license;
 mod logfile;
@@ -133,6 +134,9 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     // `soulshale-gnu`. In this order the process that logs is the one that decided.
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
+    // SAFETY: the process has one thread yet (the logger starts below).
+    let handed = unsafe { soulshale_net::handover::Package::inherited() };
+    let program = handover::program();
     #[cfg(unix)]
     let woken = sleep::woken();
     logger::init();
@@ -163,6 +167,14 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
         );
     }
 
+    let mut handed = match handed {
+        Some(Ok(package)) => Some(package),
+        Some(Err(e)) => {
+            log::error!("The players of the previous server process are lost: {e}");
+            None
+        }
+        None => None,
+    };
     let early_console = terminal::read_early();
     // Ctrl-C and SIGTERM are handled from the start on: during the start they stop the server
     // as soon as it can save, like Vanilla's shutdown hook.
@@ -187,6 +199,9 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                 builder.memory_release(alloc::release_memory);
                 #[cfg(any(alloc = "jemalloc", alloc = "mimalloc"))]
                 builder.thread_memory_release(alloc::release_thread_memory);
+                if let Some(package) = handed.take() {
+                    builder.adopt(package);
+                }
                 match builder.start() {
                     Ok(server) => break server,
                     Err(e @ StartError::Eula(_)) => {
@@ -207,6 +222,11 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             Some(server.run_or_sleep())
         });
     let exit_code = match server_thread.map(|thread| thread.join()) {
+        Ok(Ok(Some(Ended::KeepPlayers(code, package)))) => {
+            terminal::finish();
+            handover::exec(package, program.as_deref());
+            Some(code)
+        }
         Ok(Ok(Some(Ended::Exit(code)))) => Some(code),
         #[cfg(unix)]
         Ok(Ok(Some(Ended::Sleep(handover)))) if !signals.stop_requested() => {

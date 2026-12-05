@@ -174,7 +174,7 @@ fn is_scared_by(t: &Tick<'_, '_>, id: EntityId) -> bool {
         return true;
     }
     if let Some(p) = t.ents.player(id) {
-        if p.game_mode == soulshale_config::GameMode::Spectator {
+        if p.unseen() {
             return false;
         }
         let sprinting = e

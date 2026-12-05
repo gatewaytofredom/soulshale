@@ -10,6 +10,10 @@ use crate::rule::{
 };
 use crate::rules;
 
+mod defaults;
+
+use defaults::{anti_xray_hidden_blocks, anti_xray_replacement_blocks};
+
 rules! {
     /// Rules and settings of server scope.
     pub struct ServerRules {
@@ -62,19 +66,11 @@ rules! {
             /// hardware the free physical memory (`performance.hardware`).
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
         }
-        /// Weak hardware: at startup the server measures the speed of one core (a short
-        /// calibration of about 10 to 40 ms, cached in `cache/hardware.toml` and measured again
-        /// when the CPU, the cores or the limits change) and combines it with the cores, the
-        /// CPU quota, the steal time and the memory. On weak hardware (a Raspberry Pi, a small
-        /// VPS, one core, less than 1.5 GiB) it changes the defaults the operator did not set
-        /// in `soulshale.toml` or an environment variable, without capping anything while the
-        /// server has headroom: `network.compression-level` 2, and it turns the overload
-        /// regulator on (`performance.overload` `tick-millis` 45, `memory-percent` 85,
-        /// `min-view-distance` 4), which sheds load only while ticks are slow or memory is
-        /// short. Without a memory limit (`performance.budget.memory`, cgroup) weak hardware
-        /// takes the free physical memory at startup, less an eighth of the machine, as the
-        /// limit. The startup log names the class and every change. Normal and strong hardware
-        /// keep the profile.
+        /// Weak hardware: a startup calibration of one core (cached in `cache/hardware.toml`),
+        /// the cores, CPU quota, steal time and memory give the class. On weak hardware unset
+        /// defaults change without capping anything: `network.compression-level` 2 and the
+        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4);
+        /// without a memory limit the free physical memory less an eighth is the limit.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.
@@ -84,6 +80,14 @@ rules! {
             /// skip the measurement.
             class: HardwareClass = "class", Setting, restart = true,
                 vanilla = HardwareClass::Auto;
+            /// Fixed savings for small machines (a Raspberry Pi, a small hosting plan), whatever
+            /// the load and the hardware class: caps the defaults the operator did not set to
+            /// view distance 8, simulation distance 6, `performance.chunks.max-jobs` 16,
+            /// `packet-recompression` 0, `performance.mobs.path-nodes-per-tick` 20000,
+            /// `storage.autosave.tick-budget` 250, `pregen.max-chunks-in-flight` 16 and the
+            /// activation ranges to three quarters. Lower tick times and memory, but chunks and
+            /// mobs no longer use spare capacity. `false` changes nothing.
+            fixed_savings: bool = "fixed-savings", Performance, restart = true, vanilla = false;
         }
         /// Memory of an empty server.
         memory: MemoryRules = "performance.memory" {
@@ -251,24 +255,31 @@ rules! {
         /// Restarts (`/soulshale restart`): a countdown, then the server saves and exits with
         /// `exit-code`, which a process manager (Docker, systemd, a panel) restarts.
         restart: RestartRules = "restart" {
-            /// Exit code of a restart. A plain stop exits with 0, so a process manager that
-            /// restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts
-            /// after this code but not after `/stop`.
+            /// Exit code of a restart; `/stop` exits with 0, so a process manager that restarts
+            /// only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this.
             exit_code: u8 = "exit-code", Setting, range = [0, 255], vanilla = 75;
-            /// Times of day (`HH:MM`, the server's local time) of automatic restarts, each with
-            /// a countdown of `countdown` seconds before it. Empty: none.
+            /// Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`.
             schedule: Vec<String> = "schedule", Setting, vanilla = Vec::new();
-            /// Seconds of the countdown of `/soulshale restart` without seconds and of the
-            /// scheduled restarts.
+            /// Seconds of the countdown of `/soulshale restart` without seconds and `schedule`.
             countdown: u32 = "countdown", Setting, range = [0, 86_400], vanilla = 60;
+            /// Players stay connected (Linux): the server saves and replaces itself with its
+            /// program (`<name>.new` next to it first), which takes them over. Else: `exit-code`.
+            keep_players: bool = "keep-players", Setting, vanilla = true;
         }
         /// Chunk pregeneration (`/soulshale pregen`).
         pregen: PregenRules = "pregen" {
             /// Chunks one world generates at once for a pregeneration. More finish sooner but
             /// hold more memory; new chunks wait while a tick takes more than 80 % of its time,
-            /// so players never lag for it.
-            max_chunks_in_flight: u32 = "max-chunks-in-flight", Performance,
-                range = [1, 1024], vanilla = 64;
+            /// so players never lag for it. `auto`: 16 per CPU core, at least 64.
+            max_chunks_in_flight: AutoOr<u32> = "max-chunks-in-flight", Performance,
+                range = [1, 1024], vanilla = AutoOr::Auto;
+            /// Pregenerates the overworld around its spawn while no player is online, up to
+            /// `idle-radius`; it pauses as soon as someone joins. Off by default: every
+            /// generated chunk takes disk space.
+            idle: bool = "idle", Setting, vanilla = false;
+            /// Radius in blocks of the circle around the overworld spawn that `idle`
+            /// pregenerates.
+            idle_radius: u32 = "idle-radius", Setting, range = [16, 30_000_000], vanilla = 3000;
         }
         /// The block log (`/soulshale inspect`, `/soulshale blocklog lookup`, `/soulshale
         /// rollback` and `restore`): who changed which block when, so that griefing can be
@@ -1446,54 +1457,6 @@ rules! {
             hide_item_meta: bool = "hide-item-meta", Limit, vanilla = false;
         }
     }
-}
-
-/// Default of `anticheat.anti-xray.hidden-blocks`: ores, raw ore blocks and blocks that mark
-/// dungeons, mineshafts and strongholds, in all three dimensions.
-fn anti_xray_hidden_blocks() -> Vec<String> {
-    [
-        "coal_ore",
-        "deepslate_coal_ore",
-        "copper_ore",
-        "deepslate_copper_ore",
-        "raw_copper_block",
-        "iron_ore",
-        "deepslate_iron_ore",
-        "raw_iron_block",
-        "gold_ore",
-        "deepslate_gold_ore",
-        "redstone_ore",
-        "deepslate_redstone_ore",
-        "lapis_ore",
-        "deepslate_lapis_ore",
-        "diamond_ore",
-        "deepslate_diamond_ore",
-        "emerald_ore",
-        "deepslate_emerald_ore",
-        "nether_gold_ore",
-        "nether_quartz_ore",
-        "ancient_debris",
-        "mossy_cobblestone",
-        "obsidian",
-        "clay",
-        "chest",
-        "ender_chest",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
-}
-
-/// Default of `anticheat.anti-xray.replacement-blocks`: the common blocks around hidden ones.
-fn anti_xray_replacement_blocks() -> Vec<String> {
-    [
-        "stone",
-        "deepslate",
-        "oak_planks",
-        "netherrack",
-        "end_stone",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
 }
 
 #[cfg(test)]

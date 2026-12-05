@@ -126,6 +126,7 @@ These apply to the whole server.
 |---|---|---|---|---|---|---|---|---|---|
 | `auto-adapt` | performance | yes | `false` | `false` | `true` | `true` | `true` | `true` | Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical` profiles) keeps the profile's values; the log then only names the class. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__AUTO_ADAPT`. |
 | `class` | setting | yes | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | The hardware class: "auto" measures it at startup; "weak", "normal" or "strong" skip the measurement. Values: `"auto"`, `"weak"`, `"normal"`, `"strong"`. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__CLASS`. |
+| `fixed-savings` | performance | yes | `false` | `false` | `false` | `false` | `false` | `false` | Fixed savings for small machines (a Raspberry Pi, a small hosting plan), whatever the load and the hardware class: caps the defaults the operator did not set to view distance 8, simulation distance 6, `performance.chunks.max-jobs` 16, `packet-recompression` 0, `performance.mobs.path-nodes-per-tick` 20000, `storage.autosave.tick-budget` 250, `pregen.max-chunks-in-flight` 16 and the activation ranges to three quarters. Lower tick times and memory, but chunks and mobs no longer use spare capacity. `false` changes nothing. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__FIXED_SAVINGS`. |
 
 #### `[performance.memory]`
 
@@ -202,15 +203,18 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
-| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
-| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart; `/stop` exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
+| `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
+| `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `keep-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. Environment: `SOULSHALE_RESTART__KEEP_PLAYERS`. |
 
 #### `[pregen]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
-| `max-chunks-in-flight` | performance |  | `64` | `64` | `64` | `64` | `64` | `64` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Integer from 1 to 1024. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
+| `max-chunks-in-flight` | performance |  | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. `auto`: 16 per CPU core, at least 64. Integer from 1 to 1024. Also accepts `"auto"`. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
+| `idle` | setting |  | `false` | `false` | `false` | `false` | `false` | `false` | Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. Environment: `SOULSHALE_PREGEN__IDLE`. |
+| `idle-radius` | setting |  | `3000` | `3000` | `3000` | `3000` | `3000` | `3000` | Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Integer from 16 to 30000000. Environment: `SOULSHALE_PREGEN__IDLE_RADIUS`. |
 
 #### `[blocklog]`
 

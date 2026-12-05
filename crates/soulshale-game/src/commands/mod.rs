@@ -646,13 +646,17 @@ pub enum SoulshaleOp {
     Ping,
     /// `soulshale worlds`.
     Worlds,
-    /// `soulshale pregen <world> (<radius>|border) [<center>]`.
+    /// `soulshale pregen start [<world>] [center <x> <z> | spawn] [radius <radius>
+    /// [blocks|chunks]] [shape square|circle]`, `... start [<world>] worldborder`: shows what
+    /// it would cost and asks for `confirm`.
     PregenStart,
+    /// `soulshale pregen confirm`: starts what `start` showed.
+    PregenConfirm,
     /// `soulshale pregen status`.
     PregenStatus,
     /// `soulshale pregen pause [<world>]`.
     PregenPause,
-    /// `soulshale pregen resume [<world>]`.
+    /// `soulshale pregen continue [<world>]` (also `resume`).
     PregenResume,
     /// `soulshale pregen cancel [<world>]`.
     PregenCancel,

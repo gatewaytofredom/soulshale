@@ -10,6 +10,7 @@ kept with the code:
 | [Soulshale commands](commands.md) | `/soulshale` (`/soul`): version, status, TPS, tick times, profiler, chunks, entities, memory, config reload and player debug, with their permission nodes. |
 | [Moving from Paper or Spigot](migration.md) | What the first start in a Paper, Spigot or Bukkit server folder takes over: settings, worlds and plugins. |
 | [Proxy](proxy.md) | `soulshale-proxy` servers and starting them on demand when a player joins (command, Docker, HTTP). |
+| [Updating without downtime](updating.md) | Restarting and updating the server while the players stay connected (`restart.keep-players`). |
 | [Worlds](worlds.md) | World formats, folder layouts, conversion and export, saving and backups. |
 | [Plugin development](plugins.md) | Writing native plugins with the Rust SDK, `plugin.toml`, threads, the API and ABI versioning. |
 | [Architecture](architecture/README.md) | Crates, principles, threads and the way of a chunk; details on the server, configuration and world access. |

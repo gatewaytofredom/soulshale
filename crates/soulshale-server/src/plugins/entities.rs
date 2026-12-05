@@ -616,9 +616,6 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
-        if !base.is_finite() {
-            return Err(Error::invalid("the base is not finite"));
-        }
         let name = keys::require(attribute)?;
         entity_props::set_attribute_base(self, entity.to_u128(), name, base).map_err(err)
     }

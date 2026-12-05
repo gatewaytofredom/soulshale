@@ -463,9 +463,8 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
     if let Some(m) = ents.mob(id) {
         return !m.is_dead_or_dying() && m.kind != crate::mob::Kind::ArmorStand;
     }
-    ents.player(id).is_some_and(|p| {
-        !p.survival.is_dead_or_dying() && p.game_mode != soulshale_config::GameMode::Spectator
-    })
+    ents.player(id)
+        .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen())
 }
 
 /// `ThrownLingeringPotion.onHitAsPotion`: a cloud of radius 3 that shrinks to nothing in 600

@@ -580,7 +580,7 @@ fn pickable(
 ) -> bool {
     use soulshale_data::entity::ids;
     if let Some(p) = level.entities.player(id) {
-        return p.game_mode != GameMode::Spectator && !p.survival.is_dead_or_dying();
+        return !p.unseen() && !p.survival.is_dead_or_dying();
     }
     if let Some(m) = level.entities.mob(id) {
         return m.is_alive();

@@ -48,7 +48,7 @@ impl WorldPlayers {
         let mut players = std::mem::take(&mut level.entities.players);
         let spectators: FxHashSet<EntityId> = players
             .iter()
-            .filter(|(_, p)| p.game_mode == GameMode::Spectator)
+            .filter(|(_, p)| p.unseen())
             .map(|(id, _)| id)
             .collect();
         let mut taken: Vec<(EntityId, EntityId, i32)> = Vec::new();
@@ -66,7 +66,7 @@ impl WorldPlayers {
             let Some(entity) = level.entities.store.get(id) else {
                 continue;
             };
-            let actor = actor_of(
+            let mut actor = actor_of(
                 &entity,
                 player.game_mode,
                 &player.survival,
@@ -74,6 +74,7 @@ impl WorldPlayers {
                 global,
                 &level.chunks,
             );
+            actor.vanished = player.vanished();
             let aabb = entity.aabb();
             let network_id = entity.network_id().0;
             let uuid = entity.uuid();
@@ -141,7 +142,8 @@ impl WorldPlayers {
                 }
                 None => own.inflate(1.0, 0.5, 1.0),
             };
-            if player.game_mode != GameMode::Spectator && player.survival.health > 0.0 {
+            // A vanished player picks nothing up (items, arrows, orbs), as vanish plugins do.
+            if !player.unseen() && player.survival.health > 0.0 {
                 let store = &level.entities.store;
                 let mut near = Vec::new();
                 store.for_each_non_player_in(&reach, |e| {
@@ -215,7 +217,7 @@ impl WorldPlayers {
                 }
             }
             // The rest of `touch`: one random experience orb of those the box touches.
-            if player.game_mode != GameMode::Spectator && player.survival.health > 0.0 {
+            if !player.unseen() && player.survival.health > 0.0 {
                 touch_orb(
                     level,
                     id,
@@ -269,6 +271,7 @@ impl WorldPlayers {
                         spectator: player.game_mode == GameMode::Spectator,
                         infinite: player.game_mode == GameMode::Creative,
                         disconnected: false,
+                        vanished: player.vanished(),
                     };
                     let mut drops = Vec::new();
                     menus::close(

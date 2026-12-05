@@ -248,7 +248,7 @@ impl ServerWorld {
                     .drain(..)
                     .map(|(event, pos, affected)| (id, event, pos, affected)),
             );
-            actions.extend(p.survival.world_actions.drain(..).map(|a| (id, a)));
+            actions.extend(p.take_world_actions().map(|a| (id, a)));
         }
         // The players' contact with blocks: trampled farmland, redstone ore stepped on.
         for (id, action) in actions {

@@ -312,13 +312,14 @@ impl ServerGlobal for Services {
                 "the world is being pregenerated already",
             ));
         }
-        let spec = pregen::Spec {
+        let spec = pregen::Spec::new(
             world,
-            center: (center_x, center_z),
-            radius,
-            resume: (0, 0),
-            paused: false,
-        };
+            pregen::Area {
+                center: (center_x, center_z),
+                radius,
+                shape: pregen::Shape::Square,
+            },
+        );
         on_server(&global, move |server| {
             let _ = pregen::start(server, spec, None);
         })

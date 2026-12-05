@@ -499,6 +499,19 @@ impl PlayerList {
     /// A system message to the players whose name passes `to` (`broadcastSystemToTeam`,
     /// `broadcastSystemToAllExceptTeam`), encoded once.
     pub fn broadcast_system_to(&self, content: Component, to: impl Fn(&str) -> bool) {
+        self.broadcast_system_about(content, &[], to);
+    }
+
+    /// [`PlayerList::broadcast_system_to`] of a message about the players `about` (a death
+    /// message's victim and killer, an advancement's player): while one of them is vanished,
+    /// only the players that see vanished players and those of `about` get it.
+    pub fn broadcast_system_about(
+        &self,
+        content: Component,
+        about: &[u128],
+        to: impl Fn(&str) -> bool,
+    ) {
+        let hidden = about.iter().any(|&uuid| self.is_vanished(uuid));
         let shared = SharedPacket::of(&SystemChat {
             content,
             overlay: false,
@@ -507,6 +520,7 @@ impl PlayerList {
             .lock()
             .iter()
             .filter(|p| to(&p.name))
+            .filter(|p| !hidden || p.sees_vanished || about.contains(&p.uuid.0))
             .map(|p| (Arc::clone(&p.sink), Arc::clone(&p.inbox)))
             .collect();
         for (sink, inbox) in receivers {

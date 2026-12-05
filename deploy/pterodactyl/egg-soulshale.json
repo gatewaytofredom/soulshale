@@ -713,6 +713,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Hardware › Fixed Savings",
+      "description": "Fixed savings for small machines (a Raspberry Pi, a small hosting plan), whatever the load and the hardware class: caps the defaults the operator did not set to view distance 8, simulation distance 6, `performance.chunks.max-jobs` 16, `packet-recompression` 0, `performance.mobs.path-nodes-per-tick` 20000, `storage.autosave.tick-budget` 250, `pregen.max-chunks-in-flight` 16 and the activation ranges to three quarters. Lower tick times and memory, but chunks and mobs no longer use spare capacity. `false` changes nothing. default: the profile's value (paper profile: false). soulshale.toml: performance.hardware.fixed-savings.",
+      "env_variable": "SOULSHALE_PERFORMANCE__HARDWARE__FIXED_SAVINGS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Memory › Release When Empty",
       "description": "Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). What a join needs (the advancements, the spawn world's generator) is built again in the background right after the start's release and when a client pings the server list (then kept for 5 minutes after the last ping); the rest when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Range: 1 to 86400. Also accepts disabled. Empty: the profile's value (paper profile: 60). soulshale.toml: performance.memory.release-when-empty.",
       "env_variable": "SOULSHALE_PERFORMANCE__MEMORY__RELEASE_WHEN_EMPTY",
@@ -2874,7 +2884,7 @@
     },
     {
       "name": "Restart: Exit Code",
-      "description": "Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
+      "description": "Exit code of a restart; `/stop` exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this. Range: 0 to 255. Empty: the profile's value (paper profile: 75). soulshale.toml: restart.exit-code.",
       "env_variable": "SOULSHALE_RESTART__EXIT_CODE",
       "default_value": "",
       "user_viewable": true,
@@ -2884,7 +2894,7 @@
     },
     {
       "name": "Restart: Schedule",
-      "description": "Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
+      "description": "Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Empty: the profile's value (paper profile: []). soulshale.toml: restart.schedule.",
       "env_variable": "SOULSHALE_RESTART__SCHEDULE",
       "default_value": "",
       "user_viewable": true,
@@ -2894,7 +2904,7 @@
     },
     {
       "name": "Restart: Countdown",
-      "description": "Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
+      "description": "Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Range: 0 to 86400. Empty: the profile's value (paper profile: 60). soulshale.toml: restart.countdown.",
       "env_variable": "SOULSHALE_RESTART__COUNTDOWN",
       "default_value": "",
       "user_viewable": true,
@@ -2903,13 +2913,43 @@
       "field_type": "text"
     },
     {
+      "name": "Restart: Keep Players",
+      "description": "Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. default: the profile's value (paper profile: true). soulshale.toml: restart.keep-players.",
+      "env_variable": "SOULSHALE_RESTART__KEEP_PLAYERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Pregen: Max Chunks In Flight",
-      "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Range: 1 to 1024. Empty: the profile's value (paper profile: 64). soulshale.toml: pregen.max-chunks-in-flight.",
+      "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. `auto`: 16 per CPU core, at least 64. Range: 1 to 1024. Also accepts auto. Empty: the profile's value (paper profile: auto). soulshale.toml: pregen.max-chunks-in-flight.",
       "env_variable": "SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
-      "rules": "nullable|integer|between:1,1024",
+      "rules": "nullable|string|regex:/^(?!auto[0-9])(auto)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Pregen: Idle",
+      "description": "Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. default: the profile's value (paper profile: false). soulshale.toml: pregen.idle.",
+      "env_variable": "SOULSHALE_PREGEN__IDLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Pregen: Idle Radius",
+      "description": "Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Range: 16 to 30000000. Empty: the profile's value (paper profile: 3000). soulshale.toml: pregen.idle-radius.",
+      "env_variable": "SOULSHALE_PREGEN__IDLE_RADIUS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:16,30000000",
       "field_type": "text"
     },
     {

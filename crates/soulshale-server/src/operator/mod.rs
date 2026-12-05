@@ -275,10 +275,12 @@ pub(crate) fn backup_finished(
     }
 }
 
-/// Runs once per tick on the server: the restart countdown, the block log's settings, and
-/// every five minutes the progress of running pregenerations to their file.
+/// Runs once per tick on the server: the restart countdown, the block log's settings, the
+/// progress reports of running pregenerations, and every five minutes their progress to their
+/// file.
 pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     restart::tick(server, tick);
+    pregen::report(server.global(), tick);
     crate::blocklog::server_tick(server, tick);
     if tick.is_multiple_of(6000) {
         let operator = &server.global().operator;

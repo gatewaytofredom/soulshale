@@ -179,12 +179,15 @@ jobs:
           path: bin/*
           if-no-files-found: error
 
-  # Packs each platform's binaries into its archive and bare binary (scripts/release/package.sh).
+  # Packs each platform's binaries into its archive and bare binary (scripts/release/package.sh):
+  # .tar.xz for Linux and macOS (one dictionary over all binaries of the archive), .zip for
+  # Windows.
   package:
     name: Package ${{ matrix.os }}-${{ matrix.arch }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # xz -9e and 7-Zip's strongest Deflate take one to two minutes per archive.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -221,6 +224,29 @@ jobs:
           name: soulshale-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # The size of every release binary against its [release] entry in size-baseline.toml
+  # (`cargo xtask size --binary`, #677). Only warns: a release is never held up by it. After a
+  # deliberate growth, record the binaries of a dry run with `--update`.
+  size:
+    name: Binary sizes
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: rustup toolchain install --profile minimal
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: bin-*
+          path: bin
+      - name: Sizes
+        run: |
+          for dir in bin/bin-*; do
+            # bin-<os>-<arch>-<file>: os and arch hold no dash.
+            IFS=- read -r os arch file <<< "${dir#bin/bin-}"
+            cargo xtask size --binary "$dir/$file" --key "$os-$arch/$file" --warn
+          done
 
   # The Docker Hub image (linux/amd64, linux/arm64) from the Linux binaries of `build`
   # (Dockerfile, BINARY=prebuilt), checked like docker.yml's dry run. Pushed on a tag when the
@@ -489,7 +515,7 @@ jobs:
             else
               signature="\`soulshale.exe\` is not code-signed in this release; Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). All systems in one file: \`${NAME}-all-platforms.zip\` (one folder per system with its programs, README.txt for all). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux need the archive (it holds \`soulshale-gnu\`). All systems in one file: \`${NAME}-all-platforms.zip\` (one folder per system with its programs, README.txt for all). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

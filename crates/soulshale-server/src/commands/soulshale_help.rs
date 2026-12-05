@@ -150,13 +150,15 @@ const SUBS: [Sub; 30] = [
     ),
     sub(
         "pregen",
-        "<world> <radius>",
+        "[<action>]",
         &[
-            "<world> <radius> [<center>]",
-            "<world> border [<center>]",
+            "start [<world>] [center <x> <z>|spawn] [radius <n> [blocks|chunks]] \
+             [shape square|circle]",
+            "start [<world>] worldborder",
+            "confirm",
             "status",
             "pause [<world>]",
-            "resume [<world>]",
+            "continue [<world>]",
             "cancel [<world>]",
         ],
         "Generate chunks",
