@@ -464,7 +464,7 @@ artifact, so SHA256SUMS and the release are made from it and the notes say
 "`soulshale.exe` is code-signed (publisher: ...)".
 
 - Without the secrets (forks, or before they are set) the job only notes that, and the release
-  is published unsigned with the "code signature follows shortly" sentence, as before.
+  is published unsigned; its notes say that `soulshale.exe` is not code-signed.
 - With the secrets, any failure (login rejected, no certificate, signing or verification
   failed) fails the job and nothing is published: re-run the failed jobs of the workflow run
   (Actions, the run, "Re-run failed jobs"). A rejected login is retried with a code of a later
@@ -502,41 +502,12 @@ Setting it up, once:
 The next release tag is then signed; check the job "Sign the Windows build" and Properties >
 Digital Signatures of the downloaded `soulshale.exe`.
 
-#### Signing by hand
+#### No signing after publishing
 
-If the automatic signing cannot be used (secrets not set, SimplySign login changed), the
-release goes out unsigned and the owner signs it later on a Windows PC with
-`scripts/release/sign-windows.ps1`. The README.txt in the archives is worded for both states.
-For the tag it downloads the Windows zip archives, the bare Windows executables and SHA256SUMS
-(and checks them), signs `soulshale.exe` like the workflow does, packs the archive again with the
-same layout, puts the signed `soulshale.exe` in place of the bare executable, updates SHA256SUMS
-and replaces them on the release (`gh release upload --clobber`), then replaces the
-"signature follows shortly" sentence of the release notes with "`soulshale.exe` is code-signed
-(publisher: ...)" (`gh release edit --notes-file`). Archives already signed are skipped and the
-notes are still fixed, so it can run again; `-DryRun` does everything but the upload and the
-notes edit and prints what it would change. Linux and macOS archives and the Docker images are
-not touched, nor is the all-platforms zip (it keeps the unsigned `soulshale.exe`). The provenance attestations and `SHA256SUMS.sigstore.json` of the release then no
-longer match the replaced files: signing in the workflow keeps them valid.
-
-Once per PC: install SimplySign Desktop, the GitHub CLI (`winget install GitHub.cli`, then `gh
-auth login`) and the Windows SDK signing tools (`winget install Microsoft.WindowsSDK.10.0.26100`,
-or "Windows SDK Signing Tools for Desktop Apps" in the Visual Studio Installer). Per release:
-
-1. Wait until the release workflow of the tag has finished.
-2. Start SimplySign Desktop and log in (token code from the SimplySign mobile app).
-3. In PowerShell in a checkout of the repository (current `main`):
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\release\sign-windows.ps1 -Tag 'v0.1.0-beta.1+mc26.3' -CertificateSubject '<name in the certificate>' -DryRun
-   powershell -ExecutionPolicy Bypass -File scripts\release\sign-windows.ps1 -Tag 'v0.1.0-beta.1+mc26.3' -CertificateSubject '<name in the certificate>'
-   ```
-
-   `-Thumbprint <sha1>` selects the certificate instead of `-CertificateSubject` when several
-   match. Every failed prerequisite (gh missing or logged out, signtool not found, SimplySign
-   Desktop not running, certificate not in the store) stops the script with the fix.
-4. Check the release: the Windows zip, the Windows `.exe` and SHA256SUMS are new, the notes say `soulshale.exe` is
-   code-signed, and `soulshale.exe` shows a valid signature under Properties > Digital
-   Signatures.
+Signing happens only in the release workflow, before the release, SHA256SUMS, the provenance
+attestations and the Sigstore signature are made; files of a published release are never
+replaced. If the automatic signing cannot be used (secrets not set, SimplySign login changed),
+fix it and release the next version signed.
 
 ## CI
 

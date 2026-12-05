@@ -753,6 +753,46 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Structure Searches › Treasure Maps",
+      "description": "Exploration maps of loot tables and cartographers search their structure; `false` skips the search and the maps stay as when no structure is found. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.structure-searches.treasure-maps.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TREASURE_MAPS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Trade Maps Find Discovered",
+      "description": "Cartographer maps may lead to structures other maps already lead to, so the search ends at the nearest one instead of searching on (Paper's `find-already-discovered.villager-trade`). Applies to every world. default: the profile's value (paper profile: false). soulshale.toml: performance.structure-searches.trade-maps-find-discovered.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TRADE_MAPS_FIND_DISCOVERED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Loot Maps Find Discovered",
+      "description": "The same for maps of loot tables; \"vanilla\" follows the table's `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`). Applies to every world. Also accepts vanilla. default: the profile's value (paper profile: vanilla). soulshale.toml: performance.structure-searches.loot-maps-find-discovered.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__LOOT_MAPS_FIND_DISCOVERED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Dolphin Treasure Search",
+      "description": "Dolphins fed with fish search the nearest treasure structure; `false` skips it. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.structure-searches.dolphin-treasure-search.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__DOLPHIN_TREASURE_SEARCH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Distances › View Distance",
       "description": "View distance in chunks; \"vanilla\" uses `view-distance` of server.properties. Applies to every world. Range: 2 to 32. Also accepts vanilla. Empty: the profile's value (paper profile: vanilla). soulshale.toml: performance.distances.view-distance.",
       "env_variable": "SOULSHALE_PERFORMANCE__DISTANCES__VIEW_DISTANCE",
@@ -1634,7 +1674,7 @@
     },
     {
       "name": "Performance: Overload › Load Rate Divisor",
-      "description": "Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`, when limited) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). soulshale.toml: performance.overload.load-rate-divisor.",
+      "description": "Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`; when it is disabled, of 100 chunks per second) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). soulshale.toml: performance.overload.load-rate-divisor.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__LOAD_RATE_DIVISOR",
       "default_value": "",
       "user_viewable": true,
@@ -2376,6 +2416,26 @@
       "name": "Anticheat: Digging › Fast Break Check",
       "description": "Validates \"stop digging\" against the server's own break progress: the time since the player started digging, the tool, Haste and Mining Fatigue, being in water and on the ground. Vanilla breaks a block whose progress falls short on the next tick once the player has been online for a while (it takes the start tick as the time spent), so a client that starts and at once stops digging breaks any block. On, a stop with too little progress waits for the progress to complete like a legit dig with latency and is rejected (the block is sent again, nothing drops) when it does not complete within the dig time seen so far plus one second. Instant mining, creative and normal digging with lag are not affected. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.digging.fast-break-check.",
       "env_variable": "SOULSHALE_ANTICHEAT__DIGGING__FAST_BREAK_CHECK",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Anticheat: Interaction › Immobile Check",
+      "description": "Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. Vanilla handles them, so a client that does not respawn can still act. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.interaction.immobile-check.",
+      "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__IMMOBILE_CHECK",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Anticheat: Interaction › Throttle",
+      "description": "Ignores more than four item uses (placing blocks included) within 30 ms and disconnects a player that drops items more than 20 times in one tick, like Paper. Vanilla accepts as many as the per-tick packet limit lets through. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.interaction.throttle.",
+      "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__THROTTLE",
       "default_value": "default",
       "user_viewable": true,
       "user_editable": true,

@@ -287,7 +287,7 @@ impl ServerGlobal for Services {
 
     fn start_backup(&self, _caller: &Caller<'_>) -> Result<()> {
         on_server(&*self.live()?, |server| {
-            server.start_backup();
+            server.start_backup(None);
         })
     }
 

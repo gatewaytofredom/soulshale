@@ -346,6 +346,7 @@ impl WorldPlayers {
             allow_flight: global.allow_flight,
             may_fly: false,
             chunks: None,
+            sleeping: false,
         };
         let protection = self.spawn_protection(global, level);
         let dimension_name = self.level.dimension.clone();
@@ -366,6 +367,8 @@ impl WorldPlayers {
         let mut swings: Vec<(EntityId, (Hand, Swing))> = Vec::new();
         for (row, (id, player)) in players.iter_mut().enumerate() {
             player.connection.play.fast_break_check = rules.digging.fast_break_check;
+            player.connection.guard.immobile_check = rules.interaction.immobile_check;
+            player.connection.guard.throttle = rules.interaction.throttle;
             let Some(entity) = level.entities.store.get(id) else {
                 continue;
             };
@@ -451,6 +454,7 @@ impl WorldPlayers {
                         dims,
                         ahead: ahead.then(|| self.moves_ahead.get(row)).flatten(),
                         may_fly,
+                        sleeping: player.survival.sleeping_pos.is_some(),
                         ..ctx
                     },
                     chat,
@@ -718,6 +722,7 @@ impl WorldPlayers {
                         no_physics: player.game_mode == GameMode::Spectator,
                         dims: entity.dims(),
                         blocks: Some(level),
+                        sleeping: player.survival.sleeping_pos.is_some(),
                         ..ctx
                     };
                     player

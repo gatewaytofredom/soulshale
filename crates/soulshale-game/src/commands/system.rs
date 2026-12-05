@@ -346,6 +346,12 @@ fn page() -> Builder<CommandId> {
     )
 }
 
+/// The `name` of a backup: greedy, so that every text reaches the command's check of the name.
+fn backup_name() -> Builder<CommandId> {
+    argument("name", ArgumentType::String(StringKind::GreedyPhrase))
+        .executes(CommandId::Soulshale(SoulshaleOp::BackupNow))
+}
+
 fn one_player() -> ArgumentType {
     ArgumentType::Entity {
         single: true,
@@ -409,9 +415,10 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
     ))
     .then(guarded(
         SoulshaleOp::BackupStatus,
-        status("backup", SoulshaleOp::BackupStatus)
+        status("backup", SoulshaleOp::BackupNow)
+            .then(backup_name())
             .then(status("status", SoulshaleOp::BackupStatus))
-            .then(status("now", SoulshaleOp::BackupNow))
+            .then(status("now", SoulshaleOp::BackupNow).then(backup_name()))
             .then(
                 status("list", SoulshaleOp::BackupList)
                     .then(page().executes(run(SoulshaleOp::BackupList))),

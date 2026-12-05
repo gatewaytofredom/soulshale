@@ -169,6 +169,16 @@ impl RuleInfo {
         }
     }
 
+    /// An error about a value of this rule as it may appear in a log: without the value for a
+    /// secret rule (the messages name the value they reject).
+    pub fn redact_error(&self, error: String) -> String {
+        if self.secret {
+            "the value (<redacted>) is not valid for this rule".to_owned()
+        } else {
+            error
+        }
+    }
+
     /// Checks a value against the rule's range.
     pub fn check_range(&self, value: Option<f64>) -> Result<(), String> {
         match (self.range, value) {
@@ -832,12 +842,27 @@ macro_rules! rules {
 
         $(
             $(#[doc = $gdoc])*
-            #[derive(Clone, Debug, PartialEq)]
+            #[derive(Clone, PartialEq)]
             $vis struct $gty {
                 $(
                     $(#[doc = $doc])*
                     pub $field: $ty,
                 )*
+            }
+
+            /// The values of secret rules show as `<redacted>`.
+            impl ::core::fmt::Debug for $gty {
+                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                    let mut s = f.debug_struct(stringify!($gty));
+                    $(
+                        if $crate::__rules_pick!($($secret)? ; false) {
+                            s.field(stringify!($field), &"<redacted>");
+                        } else {
+                            s.field(stringify!($field), &self.$field);
+                        }
+                    )*
+                    s.finish()
+                }
             }
         )*
 
@@ -897,8 +922,11 @@ macro_rules! rules {
                 let mut index = 0;
                 $($(
                     if key == Self::RULES[index].key {
-                        let parsed: $ty = $crate::RuleValue::from_toml(value)?;
-                        Self::RULES[index].check_range($crate::RuleValue::numeric(&parsed))?;
+                        let rule = &Self::RULES[index];
+                        let parsed: $ty = $crate::RuleValue::from_toml(value)
+                            .map_err(|e| rule.redact_error(e))?;
+                        rule.check_range($crate::RuleValue::numeric(&parsed))
+                            .map_err(|e| rule.redact_error(e))?;
                         self.$group.$field = parsed;
                         return Ok(true);
                     }

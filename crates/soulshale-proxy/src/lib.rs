@@ -182,6 +182,9 @@ impl Shared {
         if !new.online_mode && old.online_mode {
             log::warn!("The proxy runs in offline mode: player identities are not verified");
         }
+        for warning in new.permission_warnings() {
+            log::warn!("{warning}");
+        }
         match self.config.write() {
             Ok(mut c) => *c = Arc::new(new),
             Err(e) => *e.into_inner() = Arc::new(new),
@@ -428,6 +431,9 @@ impl Proxy {
         let keys = Some(KeyPair::generate().map_err(std::io::Error::other)?);
         if !config.online_mode {
             log::warn!("The proxy runs in offline mode: player identities are not verified");
+        }
+        for warning in config.permission_warnings() {
+            log::warn!("{warning}");
         }
         let mut inherited = handover::Inherited::take();
         let system = ondemand::System::default();

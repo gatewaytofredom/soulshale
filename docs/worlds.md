@@ -183,4 +183,6 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
 `backup.interval` (minutes, off by default) makes zip archives of the world in
 `backup.directory` while the server runs: the server saves, then a background thread copies the
 files, so ticks never wait. Region files are copied while no chunk is written into them, so
-every chunk in an archive is complete. `backup.keep` limits the number of archives.
+every chunk in an archive is complete. `backup.keep` limits the number of archives; the oldest
+are deleted first. `/soulshale backup [<name>]` makes one at once; an archive with a name is
+never deleted by `backup.keep`.

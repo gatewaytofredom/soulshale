@@ -730,6 +730,16 @@ impl Digging {
             ..Digging::default()
         }
     }
+
+    /// A new `ServerPlayerGameMode` (a respawned player): no dig in progress or delayed.
+    pub fn reset_game_mode(&mut self) {
+        *self = Digging {
+            fast_break_check: self.fast_break_check,
+            ack_up_to: self.ack_up_to,
+            drop_spam: self.drop_spam,
+            ..Digging::new()
+        };
+    }
 }
 
 /// `ANY_BLOCK_USE` after a use that consumed the click, with the stack now in the hand.

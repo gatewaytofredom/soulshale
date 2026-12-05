@@ -24,20 +24,69 @@ pub struct BackupSettings {
     pub compression_level: u8,
 }
 
-/// Writes `<directory>/<name>-<UTC date and time>.zip` with the folders `sources` (each under
-/// its own folder name), then deletes the oldest archives of `name` beyond `keep`. Returns the
-/// archive.
+/// The longest label of a named backup.
+pub const MAX_LABEL: usize = 48;
+
+/// Length of the time stamp `YYYY-MM-DD_HH-MM-SS` in an archive name.
+const STAMP_LEN: usize = 19;
+
+/// Whether `label` may name a backup: 1 to [`MAX_LABEL`] ASCII letters, digits, `-` and `_`.
+#[must_use]
+pub fn valid_label(label: &str) -> bool {
+    (1..=MAX_LABEL).contains(&label.len())
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The time stamp and label of the archive `file` of `name`
+/// (`<name>-<stamp>[-<label>].zip`); `None` for other files.
+#[must_use]
+pub fn archive_parts<'a>(file: &'a str, name: &str) -> Option<(&'a str, Option<&'a str>)> {
+    let rest = file.strip_prefix(name)?.strip_prefix('-')?;
+    let rest = rest
+        .strip_suffix(".zip")
+        .or_else(|| rest.strip_suffix(".ZIP"))?;
+    let stamp = rest.get(..STAMP_LEN)?;
+    let stamp_ok = stamp.bytes().enumerate().all(|(i, b)| match i {
+        4 | 7 | 13 | 16 => b == b'-',
+        10 => b == b'_',
+        _ => b.is_ascii_digit(),
+    });
+    if !stamp_ok {
+        return None;
+    }
+    match &rest[STAMP_LEN..] {
+        "" => Some((stamp, None)),
+        tail => tail
+            .strip_prefix('-')
+            .filter(|l| valid_label(l))
+            .map(|l| (stamp, Some(l))),
+    }
+}
+
+/// Writes `<directory>/<name>-<UTC date and time>[-<label>].zip` with the folders `sources`
+/// (each under its own folder name), then deletes the oldest unnamed archives of `name` beyond
+/// `keep`; named archives (with a label) are never deleted. Returns the archive.
 pub fn create_backup(
     name: &str,
+    label: Option<&str>,
     sources: &[PathBuf],
     settings: &BackupSettings,
 ) -> io::Result<PathBuf> {
+    if label.is_some_and(|l| !valid_label(l)) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid backup name",
+        ));
+    }
     fs::create_dir_all(&settings.directory)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let (y, mo, d, h, mi, s) = utc(now);
-    let file_name = format!("{name}-{y:04}-{mo:02}-{d:02}_{h:02}-{mi:02}-{s:02}.zip");
+    let label = label.map(|l| format!("-{l}")).unwrap_or_default();
+    let file_name = format!("{name}-{y:04}-{mo:02}-{d:02}_{h:02}-{mi:02}-{s:02}{label}.zip");
     let path = settings.directory.join(&file_name);
     let tmp = settings.directory.join(format!("{file_name}.tmp"));
     let skip = fs::canonicalize(&settings.directory).ok();
@@ -169,19 +218,20 @@ fn archive<W: Write + io::Seek>(
     io::copy(&mut file, zip).map(drop)
 }
 
-/// Deletes the oldest archives `<name>-*.zip` in `dir` so that `keep` remain (0: none).
+/// Deletes the oldest unnamed archives `<name>-<stamp>.zip` in `dir` so that `keep` remain (0:
+/// all remain).
 fn prune(dir: &Path, name: &str, keep: u32) -> io::Result<()> {
     if keep == 0 {
         return Ok(());
     }
-    let prefix = format!("{name}-");
     let mut archives: Vec<PathBuf> = fs::read_dir(dir)?
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".zip"))
+                .and_then(|n| archive_parts(n, name))
+                .is_some_and(|(_, label)| label.is_none())
         })
         .collect();
     archives.sort();
@@ -234,6 +284,24 @@ mod tests {
     }
 
     #[test]
+    fn archive_names() {
+        assert_eq!(
+            archive_parts("world-2026-12-05_15-00-00.zip", "world"),
+            Some(("2026-12-05_15-00-00", None))
+        );
+        assert_eq!(
+            archive_parts("world-2026-12-05_15-00-00-a_b-c.zip", "world"),
+            Some(("2026-12-05_15-00-00", Some("a_b-c")))
+        );
+        assert_eq!(archive_parts("world-2026-12-05_15-00-00.zip", "wor"), None);
+        assert_eq!(archive_parts("world_nether-2026-12-05.zip", "world"), None);
+        assert!(!valid_label(""));
+        assert!(!valid_label("a b"));
+        assert!(!valid_label(&"a".repeat(MAX_LABEL + 1)));
+        assert!(valid_label("Before_Update-2"));
+    }
+
+    #[test]
     fn backup_archives_the_world_and_prunes() {
         let root = std::env::temp_dir().join(format!("soulshale-backup-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -262,7 +330,13 @@ mod tests {
             )
             .unwrap();
         }
-        let archive = create_backup("world", std::slice::from_ref(&world), &settings).unwrap();
+        // Named archives never count against `keep`.
+        let kept = settings
+            .directory
+            .join("world-1999-01-01_00-00-00-keep_me.zip");
+        fs::write(&kept, b"").unwrap();
+        let archive =
+            create_backup("world", None, std::slice::from_ref(&world), &settings).unwrap();
         let mut zip = zip::ZipArchive::new(File::open(&archive).unwrap()).unwrap();
         let mut names: Vec<_> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
         names.sort();
@@ -283,8 +357,16 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
-        assert_eq!(left.len(), 2, "{left:?}");
+        assert_eq!(left.len(), 3, "{left:?}");
         assert!(left.contains(&archive.file_name().unwrap().to_owned()));
+        assert!(kept.exists());
+        let second = create_backup("world", Some("before-update"), &[world], &settings).unwrap();
+        let file = second.file_name().unwrap().to_str().unwrap();
+        assert_eq!(
+            archive_parts(file, "world").unwrap().1,
+            Some("before-update")
+        );
+        assert!(create_backup("world", Some("../x"), &[], &settings).is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 }

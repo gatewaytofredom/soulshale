@@ -104,8 +104,8 @@ lobby = "127.0.0.1:25565"
 [forced-hosts]
 # "lobby.example.com" = ["lobby"]
 
-# Who may use the proxy's commands: "*" = everybody, otherwise player names or UUIDs. The
-# console may use all of them. Defaults: server, glist, world and lobby for everybody, send
+# Who may use the proxy's commands: "*" = everybody, otherwise player UUIDs (names work too but
+# can pass to another player; the proxy warns about them). The console may use all of them. Defaults: server, glist, world and lobby for everybody, send
 # (move players), alert (message to everybody) and proxy (reload, info) for nobody.
 [permissions]
 server = ["*"]
@@ -681,9 +681,15 @@ impl ProxyConfig {
                 ));
             }
             let list = strings(list, &format!("permissions.{command}"))?;
+            // UUIDs in one form (any of the two Vanilla writes), names in lower case.
             permissions.insert(
                 command,
-                list.iter().map(|s| s.to_ascii_lowercase()).collect(),
+                list.iter()
+                    .map(|s| {
+                        soulshale_protocol::types::Uuid::parse(s)
+                            .map_or_else(|| s.to_ascii_lowercase(), |u| u.to_string())
+                    })
+                    .collect(),
             );
         }
         let mut l = table(&mut t, "limits")?;
@@ -867,6 +873,29 @@ impl ProxyConfig {
         }
         config.dir = Some(dir.to_path_buf());
         Ok(config)
+    }
+
+    /// Warnings for permissions given by player name: a name can pass to another player, and
+    /// without online mode anybody can join with it.
+    pub fn permission_warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (command, list) in &self.permissions {
+            for entry in list {
+                if entry == "*" || soulshale_protocol::types::Uuid::parse(entry).is_some() {
+                    continue;
+                }
+                out.push(format!(
+                    "permissions.{command} names the player {entry:?}: a name can pass to \
+                     another player{}; list the UUID instead",
+                    if self.online_mode {
+                        ""
+                    } else {
+                        " and in offline mode anybody can join with it"
+                    }
+                ));
+            }
+        }
+        out
     }
 
     /// Whether `name`/`uuid` may use `command`.
