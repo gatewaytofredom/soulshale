@@ -38,8 +38,9 @@ impl Server {
     }
 
     /// Saves everything and archives the world on a background thread once the saves are
-    /// written (`backup.*`), after `SERVER_BACKUP_START`; whether it started.
-    pub(crate) fn start_backup(&mut self) -> bool {
+    /// written (`backup.*`), after `SERVER_BACKUP_START`; whether it started. A `label` names the
+    /// archive and keeps it out of the `backup.keep` rotation.
+    pub(crate) fn start_backup(&mut self, label: Option<String>) -> bool {
         if self.backup_running() {
             log::warn!("Skipping a backup: the previous one is still running");
             return false;
@@ -89,9 +90,13 @@ impl Server {
                 writer.flush();
                 log::info!("Backing up level '{level_name}'");
                 let started = Instant::now();
-                let archive =
-                    soulshale_storage::backup::create_backup(&level_name, &sources, &settings)
-                        .map_err(|e| e.to_string());
+                let archive = soulshale_storage::backup::create_backup(
+                    &level_name,
+                    label.as_deref(),
+                    &sources,
+                    &settings,
+                )
+                .map_err(|e| e.to_string());
                 match &archive {
                     Ok(path) => log::info!(
                         "Backup saved to {} ({:.1}s)",

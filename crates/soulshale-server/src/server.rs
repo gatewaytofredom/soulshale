@@ -1769,7 +1769,7 @@ impl Server {
         if self.config.server.backup.interval.get().is_some() && Instant::now() >= self.next_backup
         {
             self.next_backup = self.backup_due_after();
-            self.start_backup();
+            self.start_backup(None);
         }
         crate::operator::tick(self, self.tick_count);
     }

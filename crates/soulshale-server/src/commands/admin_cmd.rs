@@ -43,7 +43,8 @@ pub(crate) fn run(
         SoulshaleOp::Restart | SoulshaleOp::RestartCancel => {
             restart_cmd(op, parsed, source, global)
         }
-        SoulshaleOp::BackupStatus | SoulshaleOp::BackupNow | SoulshaleOp::BackupList => {
+        SoulshaleOp::BackupNow => backup_now(parsed, source, global),
+        SoulshaleOp::BackupStatus | SoulshaleOp::BackupList => {
             backup_cmd(op, page(parsed), source, global)
         }
         SoulshaleOp::PregenStart
@@ -551,7 +552,71 @@ fn age_text(at: SystemTime) -> String {
     format!("{} ago", restart::duration_text(secs))
 }
 
-/// `soulshale backup [status | now | list [<page>]]`.
+/// `soulshale backup [now] [<name>]`: a backup at once; a named one is kept out of the
+/// `backup.keep` rotation.
+fn backup_now(
+    parsed: &Parsed<CommandId>,
+    source: &CommandSource,
+    global: &Global,
+) -> Result<i32, CommandError> {
+    let label = parsed
+        .args
+        .string("name")
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty());
+    if let Some(label) = &label
+        && !soulshale_storage::backup::valid_label(label)
+    {
+        let rule = t(
+            "backup.name",
+            "A backup name has 1 to %s letters, digits, - and _",
+            vec![plain(soulshale_storage::backup::MAX_LABEL.to_string())],
+        );
+        return Err(CommandError::new(
+            "%s",
+            vec![soulshale_command::Arg::Component(Box::new(rule))],
+        ));
+    }
+    on_server(global, source, move |server, source| {
+        if label.is_some() && server.backup_running() {
+            let line = t(
+                "backup.busy",
+                "A backup is running; start the named one when it is written",
+                vec![],
+            );
+            reply(source, style::error(line));
+            return;
+        }
+        let waiter = source.clone();
+        server
+            .global()
+            .operator
+            .backups
+            .wait(Box::new(move |result| backup_result(&waiter, result)));
+        let line = if server.backup_running() {
+            style::text(t(
+                "backup.running",
+                "A backup is running; you are told when it is written",
+                vec![],
+            ))
+        } else if server.start_backup(label) {
+            style::success(t(
+                "backup.started",
+                "Backup started; you are told when it is written",
+                vec![],
+            ))
+        } else {
+            style::error(t(
+                "backup.prevented",
+                "A plugin prevented the backup",
+                vec![],
+            ))
+        };
+        reply(source, line);
+    })
+}
+
+/// `soulshale backup status | list [<page>]`.
 fn backup_cmd(
     op: SoulshaleOp,
     page: usize,
@@ -559,34 +624,6 @@ fn backup_cmd(
     global: &Global,
 ) -> Result<i32, CommandError> {
     match op {
-        SoulshaleOp::BackupNow => on_server(global, source, |server, source| {
-            let waiter = source.clone();
-            server
-                .global()
-                .operator
-                .backups
-                .wait(Box::new(move |result| backup_result(&waiter, result)));
-            let line = if server.backup_running() {
-                style::text(t(
-                    "backup.running",
-                    "A backup is running; you are told when it is written",
-                    vec![],
-                ))
-            } else if server.start_backup() {
-                style::success(t(
-                    "backup.started",
-                    "Backup started; you are told when it is written",
-                    vec![],
-                ))
-            } else {
-                style::error(t(
-                    "backup.prevented",
-                    "A plugin prevented the backup",
-                    vec![],
-                ))
-            };
-            reply(source, line);
-        }),
         SoulshaleOp::BackupList => on_server(global, source, move |server, source| {
             let rules = &server.config().server.backup;
             let dir = server.global().operator.dir().join(&rules.directory);
@@ -649,8 +686,8 @@ fn backup_cmd(
                 source,
                 style::button(
                     Component::text("Back up now"),
-                    Component::text("/soulshale backup now"),
-                    ClickEvent::SuggestCommand("/soulshale backup now".to_owned()),
+                    Component::text("/soulshale backup [<name>]"),
+                    ClickEvent::SuggestCommand("/soulshale backup ".to_owned()),
                 )
                 .append(Component::text(" "))
                 .append(style::button(
@@ -684,7 +721,6 @@ fn backup_result(source: &CommandSource, result: &crate::operator::BackupResult)
 
 /// The archives of `name` in `dir`, newest first, the page `page`.
 fn backup_list(source: &CommandSource, dir: &std::path::Path, name: &str, page: usize) {
-    let prefix = format!("{name}-");
     let mut archives: Vec<(String, u64, Option<SystemTime>)> = std::fs::read_dir(dir)
         .map(|entries| {
             entries
@@ -692,11 +728,8 @@ fn backup_list(source: &CommandSource, dir: &std::path::Path, name: &str, page: 
                 .filter_map(|e| {
                     let file = e.file_name().to_string_lossy().into_owned();
                     let meta = e.metadata().ok()?;
-                    (file.starts_with(&prefix)
-                        && std::path::Path::new(&file)
-                            .extension()
-                            .is_some_and(|e| e.eq_ignore_ascii_case("zip")))
-                    .then(|| (file, meta.len(), meta.modified().ok()))
+                    soulshale_storage::backup::archive_parts(&file, name)?;
+                    Some((file, meta.len(), meta.modified().ok()))
                 })
                 .collect()
         })
@@ -730,16 +763,22 @@ fn backup_list(source: &CommandSource, dir: &std::path::Path, name: &str, page: 
     }
     for (file_name, size, modified) in entries {
         let age = modified.map(age_text).unwrap_or_default();
-        // `world-2026-12-04_22-00-00.zip` shows as its time.
-        let stamp = file_name
-            .strip_prefix(&prefix)
-            .and_then(|f| f.strip_suffix(".zip"))
-            .unwrap_or(file_name);
+        // `world-2026-12-04_22-00-00[-<name>].zip` shows as its time and name; named ones
+        // are not deleted by `backup.keep`.
+        let (stamp, label) = soulshale_storage::backup::archive_parts(file_name, name)
+            .unwrap_or((file_name.as_str(), None));
+        let mut entry = style::name(stamp);
+        if let Some(label) = label {
+            entry = entry.append(Component::text(" ")).append(style::hover(
+                style::value(format!("[{label}]")),
+                Component::text("Named: kept, not deleted by backup.keep"),
+            ));
+        }
         let path = dir.join(file_name).display().to_string();
         reply(
             source,
             style::item(
-                style::name(stamp)
+                entry
                     .append(style::separator())
                     .append(style::value(crate::diagnostics::bytes(*size)))
                     .append(style::separator())
