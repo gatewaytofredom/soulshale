@@ -315,6 +315,10 @@ pub fn start_riding(
         return false;
     }
     let is_player = ents.player(passenger).is_some();
+    let first = is_player
+        && ents
+            .riding
+            .player_goes_first(vehicle, |p| ents.player(p).is_some());
     if let Some(mut e) = ents.store.get_mut(passenger) {
         e.set_pose(Pose::Standing);
         e.set_flags(EntityFlags::PASSENGER, true);
@@ -326,7 +330,7 @@ pub fn start_riding(
         let first = ents.riding.passengers_of(vehicle).is_empty();
         crate::mob::fam::mount::ghast::add_passenger(ents, env, vehicle, first);
     }
-    ents.riding.add(passenger, vehicle, is_player);
+    ents.riding.add(passenger, vehicle, first);
     // `AbstractHorse.addPassenger`: the passenger looks where the horse looked at the start
     // of its last tick (`absSnapRotationTo(getViewYRot(0), getViewXRot(0))`).
     let horse_view = ents
@@ -1454,13 +1458,13 @@ pub fn boost(
     true
 }
 
-/// `player_command` `START_RIDING_JUMP`: the jump of a mount the player rides
-/// (`PlayerRideableJumping.handleStartJump`).
+/// `player_command` `START_RIDING_JUMP`: the jump of a mount the player steers
+/// (`getControlledVehicle`, `PlayerRideableJumping.handleStartJump`).
 pub fn riding_jump(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, strength: i32) {
     let Some(vehicle) = ents.vehicle_of(player) else {
         return;
     };
-    if strength > 0 {
+    if strength > 0 && controls(ents, player, vehicle) {
         crate::mob::fam::rider_jump(ents, env, vehicle, strength);
     }
 }

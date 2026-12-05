@@ -1567,7 +1567,6 @@
 "clippy::wildcard_imports" = 1
 
 [lints."crates/soulshale-game/src/player/movement.rs"]
-"clippy::assert_is_empty" = 1
 "clippy::float_cmp" = 1
 "clippy::similar_names" = 1
 "clippy::single_match_else" = 1

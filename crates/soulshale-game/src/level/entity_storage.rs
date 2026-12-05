@@ -525,7 +525,11 @@ impl Level {
             self.discard_loaded(&loaded);
             return;
         };
-        self.entities.riding.add(player, vehicle, true);
+        let first = self
+            .entities
+            .riding
+            .player_goes_first(vehicle, |p| self.entities.player(p).is_some());
+        self.entities.riding.add(player, vehicle, first);
         if let Some(mut e) = self.entities.store.get_mut(player) {
             e.set_flags(EntityFlags::PASSENGER, true);
         }

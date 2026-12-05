@@ -159,13 +159,21 @@ pub(super) fn travel_motion(
     }
     let flags = entity.as_ref().flags();
     let flying = player.survival.flying;
-    if flags.contains(EntityFlags::FALL_FLYING) && !flying {
-        // The glide follows the look the server sees only through the client's moves.
-        entity.set_velocity(player.connection.movement.known_movement);
-        return;
-    }
     let gravity = player_gravity(entity, player);
     let fluids = player.survival.fluids;
+    if flags.contains(EntityFlags::FALL_FLYING)
+        && !flying
+        && !climbing
+        && !fluids.in_water()
+        && !fluids.in_lava()
+    {
+        // `travelFallFlying`: the server glides on its own motion and the look the client
+        // sent, never on the client's reported moves.
+        let rot = entity.as_ref().rot();
+        let m = crate::elytra::fall_flying_movement(v, rot.x_rot, rot.y_rot, gravity);
+        entity.set_velocity(m);
+        return;
+    }
     let on_ground = flags.contains(EntityFlags::ON_GROUND);
     // A move into a block above or below stops the vertical motion
     // (`updateEntityMovementAfterFallOn`); the ground the client reports does too.

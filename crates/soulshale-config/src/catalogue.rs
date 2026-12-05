@@ -1291,6 +1291,19 @@ rules! {
             fast_break_check: bool = "fast-break-check", Fix, vanilla = false, paper = true,
                 spigot = true, performance = true;
         }
+        /// Server-side checks of what players do with blocks, items, entities and menus.
+        interaction: InteractionRules = "anticheat.interaction" {
+            /// Ignores digging, placing, using items, interacting with entities, dropping and
+            /// menu clicks of a dead player on the death screen or a sleeping player, like
+            /// Paper. Vanilla handles them, so a client that does not respawn can still act.
+            immobile_check: bool = "immobile-check", Fix, vanilla = false, paper = true,
+                spigot = true, performance = true;
+            /// Ignores more than four item uses (placing blocks included) within 30 ms and
+            /// disconnects a player that drops items more than 20 times in one tick, like
+            /// Paper. Vanilla accepts as many as the per-tick packet limit lets through.
+            throttle: bool = "throttle", Fix, vanilla = false, paper = true, spigot = true,
+                performance = true;
+        }
         /// Anti-Xray: ores and other hidden blocks that touch no transparent block are kept from
         /// clients, so x-ray clients and texture packs cannot find them. Chunk packets stay
         /// shared by every player of the world; blocks around a changed block are sent with

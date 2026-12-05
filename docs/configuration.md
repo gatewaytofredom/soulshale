@@ -579,6 +579,13 @@ view-distance = 8
 |---|---|---|---|---|---|---|---|---|---|
 | `fast-break-check` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Validates "stop digging" against the server's own break progress: the time since the player started digging, the tool, Haste and Mining Fatigue, being in water and on the ground. Vanilla breaks a block whose progress falls short on the next tick once the player has been online for a while (it takes the start tick as the time spent), so a client that starts and at once stops digging breaks any block. On, a stop with too little progress waits for the progress to complete like a legit dig with latency and is rejected (the block is sent again, nothing drops) when it does not complete within the dig time seen so far plus one second. Instant mining, creative and normal digging with lag are not affected. Environment: `SOULSHALE_ANTICHEAT__DIGGING__FAST_BREAK_CHECK`. |
 
+#### `[anticheat.interaction]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `immobile-check` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. Vanilla handles them, so a client that does not respawn can still act. Environment: `SOULSHALE_ANTICHEAT__INTERACTION__IMMOBILE_CHECK`. |
+| `throttle` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Ignores more than four item uses (placing blocks included) within 30 ms and disconnects a player that drops items more than 20 times in one tick, like Paper. Vanilla accepts as many as the per-tick packet limit lets through. Environment: `SOULSHALE_ANTICHEAT__INTERACTION__THROTTLE`. |
+
 #### `[anticheat.anti-xray]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
