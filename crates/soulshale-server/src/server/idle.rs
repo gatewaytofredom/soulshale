@@ -187,9 +187,9 @@ impl Sleep {
 
 /// `seconds` for the log: "30 min", "2 h", "90 s".
 fn duration(seconds: u32) -> String {
-    if seconds % 3600 == 0 {
+    if seconds.is_multiple_of(3600) {
         format!("{} h", seconds / 3600)
-    } else if seconds % 60 == 0 {
+    } else if seconds.is_multiple_of(60) {
         format!("{} min", seconds / 60)
     } else {
         format!("{seconds} s")
