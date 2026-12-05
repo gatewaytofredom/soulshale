@@ -76,6 +76,11 @@ bungee-plugin-channel = true
 # whose portals send players to their own world (portals.proxy-command in its soulshale.toml).
 # The player's permission for the command still applies. Empty: such requests are ignored.
 server-commands = []
+# Proxy admins: player names or UUIDs (names count only with online-mode). They may join every
+# personal world without an invite and follow players (/world follow <player>), are operators
+# on the Soulshale servers behind the proxy while they play there (never written to ops.json),
+# and their /soulshale vanish holds on every server. Empty: nobody.
+admins = []
 # Accept players that a server sent here with a transfer packet.
 accepts-transfers = false
 # Servers tried in this order on join and as fallback when a server is lost.
@@ -240,6 +245,8 @@ pub struct ProxyConfig {
     pub server_commands: Vec<String>,
     /// Accept transferred players. Default false.
     pub accepts_transfers: bool,
+    /// Proxy admins: names or UUIDs, lower case (`admins`). Default none.
+    pub admins: Vec<String>,
     /// Folder the configuration was loaded from (for reloads).
     pub dir: Option<PathBuf>,
     /// Compression threshold towards clients (-1 = off). Default 256.
@@ -490,6 +497,7 @@ impl Default for ProxyConfig {
             bungee_channel: true,
             server_commands: Vec::new(),
             accepts_transfers: false,
+            admins: Vec::new(),
             dir: None,
             compression_threshold: 256,
             compression_level: 4,
@@ -691,6 +699,13 @@ impl ProxyConfig {
             None => Vec::new(),
             Some(v) => strings(v, "server-commands")?,
         };
+        let admins = match t.remove("admins") {
+            None => Vec::new(),
+            Some(v) => strings(v, "admins")?,
+        };
+        if admins.iter().any(|a| a.trim().is_empty() || a == "*") {
+            return Err("admins lists player names or UUIDs (no \"*\")".to_owned());
+        }
         let (servers, on_demand) = servers(&mut t)?;
         let mut forced_hosts = BTreeMap::new();
         for (host, list) in table(&mut t, "forced-hosts")? {
@@ -786,6 +801,7 @@ impl ProxyConfig {
             bungeeguard_token: None,
             bungee_channel: boolean(&mut t, "bungee-plugin-channel", true)?,
             server_commands,
+            admins: admins.iter().map(|a| a.to_ascii_lowercase()).collect(),
             accepts_transfers: boolean(&mut t, "accepts-transfers", false)?,
             dir: None,
             compression_threshold: i32::try_from(int(
@@ -908,6 +924,15 @@ impl ProxyConfig {
             }
         }
         out
+    }
+
+    /// Whether the player is a proxy admin (`admins`); names count only in online mode.
+    pub fn is_admin(&self, name: &str, uuid: &str) -> bool {
+        self.admins.iter().any(|a| {
+            a.eq_ignore_ascii_case(uuid)
+                || a.eq_ignore_ascii_case(&uuid.replace('-', ""))
+                || (self.online_mode && a.eq_ignore_ascii_case(name))
+        })
     }
 
     /// Whether `name`/`uuid` may use `command`.

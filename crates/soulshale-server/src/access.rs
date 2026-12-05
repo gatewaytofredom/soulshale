@@ -181,6 +181,9 @@ struct Lists {
     users: Vec<CachedUser>,
     /// Files that could not be read: never overwritten, so nothing in them is lost.
     unreadable: Vec<&'static str>,
+    /// Admins of the Soulshale proxy in front (its signed standing at their last login):
+    /// operators of the highest level while they play, never written to `ops.json`.
+    proxy_admins: soulshale_base::hash::FxHashSet<u128>,
 }
 
 /// Operators and whitelist. Cold data behind a mutex; every change is written at once like
@@ -217,6 +220,7 @@ impl Access {
             ip_bans: read_list(dir, BANNED_IPS_FILE, parse_ip_ban, &mut unreadable),
             users,
             unreadable,
+            proxy_admins: soulshale_base::hash::FxHashSet::default(),
         };
         let idle_timeout = std::fs::read_to_string(dir.join(soulshale_config::PROPERTIES_FILE))
             .ok()
@@ -251,19 +255,38 @@ impl Access {
 
     /// The operator level of a player, if it is an operator.
     pub fn op_level(&self, uuid: u128) -> Option<u8> {
-        self.lock()
-            .ops
-            .iter()
-            .find(|o| o.uuid.0 == uuid)
-            .map(|o| o.level)
+        let lists = self.lock();
+        let op = lists.ops.iter().find(|o| o.uuid.0 == uuid).map(|o| o.level);
+        if lists.proxy_admins.contains(&uuid) {
+            return Some(4);
+        }
+        op
     }
 
     /// `canBypassPlayerLimit`.
     pub fn bypasses_player_limit(&self, uuid: u128) -> bool {
-        self.lock()
-            .ops
-            .iter()
-            .any(|o| o.uuid.0 == uuid && o.bypasses_player_limit)
+        let lists = self.lock();
+        lists.proxy_admins.contains(&uuid)
+            || lists
+                .ops
+                .iter()
+                .any(|o| o.uuid.0 == uuid && o.bypasses_player_limit)
+    }
+
+    /// Whether the proxy in front vouched for the player as one of its admins at its login.
+    pub fn is_proxy_admin(&self, uuid: u128) -> bool {
+        self.lock().proxy_admins.contains(&uuid)
+    }
+
+    /// Records what the proxy vouched for at a login: an admin is an operator of the highest
+    /// level until a login without it, in memory only.
+    pub fn set_proxy_admin(&self, uuid: u128, admin: bool) {
+        let mut lists = self.lock();
+        if admin {
+            lists.proxy_admins.insert(uuid);
+        } else {
+            lists.proxy_admins.remove(&uuid);
+        }
     }
 
     /// All operators.
@@ -421,6 +444,7 @@ impl Access {
     pub fn is_whitelisted(&self, uuid: u128) -> bool {
         let lists = self.lock();
         !lists.whitelist_enabled
+            || lists.proxy_admins.contains(&uuid)
             || lists.whitelist.iter().any(|w| w.uuid.0 == uuid)
             || lists.ops.iter().any(|o| o.uuid.0 == uuid)
     }

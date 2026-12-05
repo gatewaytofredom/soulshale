@@ -8,6 +8,8 @@ use crate::limits::{ByteBudget, ConnectionGuard, RateLimiter};
 use crate::outbound::{Out, Outbound};
 use crate::player::{Injected, Joined, Latency, LoginAnswer, LoginCheck};
 use crate::velocity;
+
+mod forwarded;
 use soulshale_protocol::Inbound;
 use soulshale_protocol::frame::FrameDecoder;
 use soulshale_protocol::packets::common::{ClientInfo, ResourcePackAction};
@@ -125,6 +127,8 @@ pub(crate) struct Conn {
     bytes: Option<ByteBudget>,
     keepalive: KeepAlive,
     vouched: Option<GameProfile>,
+    /// What a Soulshale proxy in front vouched for about the player (with the secret).
+    standing: Option<velocity::Standing>,
     guard: Option<ConnectionGuard>,
     /// An in-process client that takes all chunks at once (Vanilla's `memoryConnection`).
     memory: bool,
@@ -297,6 +301,7 @@ impl Conn {
                 login_mark: None,
             },
             vouched,
+            standing: None,
             guard,
             memory: false,
             adapter: None,
@@ -888,13 +893,14 @@ impl Conn {
                 name: hello.name,
                 properties: f.properties,
             }
-        } else if let Some((profile, link)) = self.forwarded(&hello.name).await? {
+        } else if let Some(f) = self.forwarded(&hello.name).await? {
             // A trusted Soulshale proxy relays frames unchanged if they are compressed for its
             // client: use its threshold.
-            if let Some(t) = link {
+            if let Some(t) = f.link {
                 threshold = t;
             }
-            profile
+            self.standing = f.standing;
+            f.profile
         } else if let Some(keys) = shared.keys.as_ref() {
             let challenge: [u8; 4] = rand_bytes();
             self.out.send(&login::EncryptionRequest {
@@ -969,6 +975,7 @@ impl Conn {
             address: self.addr,
             is_virtual: self.vouched.is_some(),
             memory: self.memory,
+            proxy: self.standing,
             connection: Arc::downgrade(&self.details),
             answer,
         };
@@ -993,65 +1000,6 @@ impl Conn {
                 "multiplayer.disconnect.generic",
                 vec![],
             ))),
-        }
-    }
-
-    /// Velocity modern forwarding: asks the proxy for the player's identity, and offers the
-    /// trusted link in the same round trip. `None` when forwarding is off, or for a direct
-    /// connection where those are allowed; otherwise the profile and, if the proxy accepted
-    /// the link, its compression threshold.
-    async fn forwarded(&mut self, name: &str) -> Result<Option<(GameProfile, Option<i32>)>> {
-        let Some(secret) = self.shared.config.forwarding_secret.clone() else {
-            return Ok(None);
-        };
-        let transaction_id = i32::from_be_bytes(rand_bytes()) & (i32::MAX >> 1);
-        let link_id = transaction_id.wrapping_add(1);
-        let link_request = velocity::link_request(rand_bytes());
-        self.out.send(&login::CustomQuery {
-            transaction_id,
-            channel: Identifier::new(velocity::CHANNEL)?,
-            payload: RawBytes(vec![velocity::MAX_VERSION]),
-        });
-        self.out.send(&login::CustomQuery {
-            transaction_id: link_id,
-            channel: Identifier::new(velocity::LINK_CHANNEL)?,
-            payload: RawBytes(link_request.clone()),
-        });
-        let mut answers = [None, None];
-        for (slot, id) in answers.iter_mut().zip([transaction_id, link_id]) {
-            let answer = match self.recv(ServerboundLogin::decode).await? {
-                ServerboundLogin::CustomQueryAnswer(answer) => answer,
-                other => return Err(unexpected_login(&other, "expected forwarding answer")),
-            };
-            if answer.transaction_id != id {
-                return Err(Error::Invalid("forwarding transaction").into());
-            }
-            *slot = answer.payload;
-        }
-        let [forwarding, link] = answers;
-        let Some(payload) = forwarding else {
-            // A Vanilla client does not understand the request.
-            return if self.shared.config.allow_direct_connections {
-                Ok(None)
-            } else {
-                Err(kick(Component::text(
-                    "This server only accepts connections through its proxy.",
-                )))
-            };
-        };
-        match velocity::decode(&secret, &payload.0) {
-            Ok(f) if f.profile.name == name && is_valid_player_name(&f.profile.name) => {
-                // A proxy: its players share its address, so it is exempt from the per-IP
-                // limits from now on.
-                self.shared.limiter.trust(self.addr.ip());
-                self.addr = SocketAddr::new(f.address, self.addr.port());
-                let link = link.and_then(|a| velocity::link_verify(&secret, &link_request, &a.0));
-                Ok(Some((f.profile, link)))
-            }
-            Ok(_) | Err(_) => {
-                log::warn!("{}: invalid forwarding data", self.shown());
-                Err(kick(Component::text("Unable to verify player details.")))
-            }
         }
     }
 

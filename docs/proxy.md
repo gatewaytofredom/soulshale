@@ -175,6 +175,7 @@ Commands (permissions `world` and `lobby`, everybody by default):
 | `/world list` | Your world (running or sleeping, difficulty, invited players) and the worlds you may join |
 | `/world difficulty <peaceful\|easy\|normal\|hard>` | Change your world's difficulty: at once if it runs (console command `difficulty`), and for every later start |
 | `/world delete` | Delete your world for good, after a confirmation: a click on `[Confirm]` (`/world delete confirm`) within 30 seconds. Players on it go to the lobby, the world server is stopped, then its folder (Overworld, Nether and End) and its invites are removed. `[Cancel]` (`/world delete cancel`) keeps it |
+| `/world follow <player>` | Admins only (see [Admins and network-wide vanish](#admins-and-network-wide-vanish)): go to the player's server and watch as a spectator at their place |
 | `/lobby` | Back to the lobby |
 
 Worlds are not servers of `[servers]`: `/server`, `glist` and the BungeeCord channel do not list
@@ -210,6 +211,44 @@ on first use. A player who stays in the portal or arrives standing in it is sent
 leaving it once, like Vanilla's portal cooldown. The player's permission for the command still
 applies; requests for commands not in `server-commands` are ignored. More portals are simply
 more portal blocks in the map.
+
+## Admins and network-wide vanish
+
+`admins` names the proxy's admins (player names or UUIDs; names count only with
+`online-mode = true`). It is empty by default, and then nothing of this applies.
+
+```toml
+admins = ["069a79f4-44e9-4726-a5be-fca90e38aaf5"]
+```
+
+An admin
+
+- joins every personal world without an invite (`/world join <owner>`; the suggestions list
+  every owner), and follows any player with `/world follow <player>`: the proxy takes the admin
+  to the player's server (the lobby or a world, started if it sleeps) and puts them there as a
+  spectator at the player's place;
+- is an operator of the highest level on every Soulshale server behind the proxy while playing
+  there, without an entry in that server's `ops.json` (the admin's game mode and commands
+  work in other players' worlds too); it also passes the whitelist and the player limit;
+- vanishes on every server at once: `/soulshale vanish` on any Soulshale server behind the
+  proxy, or `vanish <player> [on|off]` in the proxy's console (also typed as
+  `soulshale vanish ...`), which works while the admin is offline, so they can join unseen.
+
+A vanished admin is vanished on each server from the moment of arrival, so it joins and leaves
+without a message and is missing from the tab lists, the entity views of players who may not
+see vanished players, and the server's player count and sample. The proxy leaves it out too: in
+its server list count and sample, `glist` (the console still shows it, marked), `/server`, the
+BungeeCord `PlayerCount` and `PlayerList`, query and `/world invite` suggestions. A world it
+visits is not marked as used for `delete-after-days`. As a spectator, mobs ignore the admin and
+it does not count for sleeping. `/soulshale vanish` again, or `vanish <player> off`, shows it on
+every server. The proxy keeps the vanished admins in `vanished.txt` next to `proxy.toml`.
+
+Servers learn this at each login from a signed answer of the proxy (login plugin channel
+`soulshale:proxy_player`, HMAC with the forwarding secret over a fresh nonce), so only the
+proxy can make a player an admin there. Changes during play travel on the plugin channel
+`soulshale:proxy_vanish`, which the proxy never passes on from clients and servers accept only
+from players the proxy vouched for as admins. Other backends (Paper) ignore both; an admin is
+not vanished or an operator there.
 
 ## Upgrades without disconnects
 

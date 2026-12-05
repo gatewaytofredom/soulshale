@@ -7,6 +7,9 @@ version shows its section.
 
 ### Server and plugins
 
+- A vanished player can no longer be found by players who do not see it: it is missing from
+  `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
+  the locator bar.
 - `/soulshale config` views and changes every setting of `soulshale.toml` in game and in the
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
@@ -47,6 +50,12 @@ version shows its section.
   (off by default), with a warning before the limit is reached.
 - `soulshale-proxy` upgrades without disconnecting players (`proxy upgrade`).
 - `/world` and `/lobby` have a full command tree with tab completion and coloured answers.
+- Proxy admins (`admins` in `proxy.toml`, off by default): they join every personal world
+  without an invite, follow any player with `/world follow <player>` as an unseen spectator,
+  are operators on the Soulshale servers behind the proxy while they play there (not saved in
+  `ops.json`), and their `/soulshale vanish` holds on every server, also set from the proxy
+  console with `vanish <player>` while they are offline. Vanished admins are left out of the
+  proxy's server list, `glist` and player lists too.
 
 ## 0.1.0-beta.10
 

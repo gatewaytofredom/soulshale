@@ -30,6 +30,8 @@ use crate::{Control, Shared, admin, bungee, ondemand, worlds};
 
 mod limit;
 
+mod world;
+
 // Serverbound ids the proxy looks at.
 const C_CFG_FINISH: i32 = cfg::serverbound::FinishConfiguration::ID;
 const C_CFG_INFO: i32 = cfg::serverbound::ClientInformation::ID;
@@ -169,6 +171,8 @@ struct Session {
     /// The server the previous proxy process moved the player back to: no lobby message there
     /// on this join.
     resumed: Option<Arc<str>>,
+    /// An admin's `/world follow`: the server and the player to go to once it is joined.
+    follow: Option<(Arc<str>, String)>,
 }
 
 /// Runs the session to its end.
@@ -210,6 +214,7 @@ pub(crate) async fn run(
                 .and_then(|t| i32::try_from(t).ok())
                 .unwrap_or(-1)
         }),
+        standing: Arc::default(),
     });
     let now = Instant::now();
     let legacy_reset = client_tx
@@ -250,6 +255,7 @@ pub(crate) async fn run(
         ack_since: now,
         greet: None,
         resumed: resume,
+        follow: None,
     };
     let end = session.drive().await.err().unwrap_or(End::Closed);
     if matches!(end, End::Transferred) {
@@ -552,8 +558,13 @@ impl Session {
                     self.brand.extend_from_slice(brand);
                 }
             }
-            // Answers on this channel come from the proxy only (backends trust them).
-            Ok(c) if c.as_str() == bungee::CHANNEL => return Ok(()),
+            // Answers on these channels come from the proxy only (backends trust them).
+            Ok(c)
+                if c.as_str() == bungee::CHANNEL
+                    || c.as_str() == soulshale_net::PROXY_VANISH_CHANNEL =>
+            {
+                return Ok(());
+            }
             Ok(c) if c.as_str() == "minecraft:register" => {
                 let data = r.take_rest();
                 if self.channels.len().saturating_add(data.len()) < MAX_CHANNELS {
@@ -691,6 +702,11 @@ impl Session {
                         let line = String::from_utf8_lossy(pr.take_rest()).into_owned();
                         self.server_command(&line)?;
                     }
+                    Ok(c) if c.as_str() == soulshale_net::PROXY_VANISH_CHANNEL => {
+                        if let [state] = pr.take_rest() {
+                            self.vanished_here(*state != 0)?;
+                        }
+                    }
                     _ => self.client_tx.body(&self.scratch)?,
                 }
             }
@@ -736,6 +752,11 @@ impl Session {
                     self.client_tx.send(&commands)?;
                     if self.greet.take().is_some() {
                         self.greet_lobby()?;
+                    }
+                    let here = self.backend.as_ref().map(|b| Arc::clone(&b.name));
+                    if let Some((_, who)) = self.follow.take_if(|(s, _)| Some(&*s) == here.as_ref())
+                    {
+                        self.follow_now(&who)?;
                     }
                 }
                 Err(_) => self.client_tx.body(&self.scratch)?,
@@ -838,7 +859,8 @@ impl Session {
         if self.shared.worlds.is_some() {
             let world = config.permitted("world", name, &uuid);
             let lobby = config.permitted("lobby", name, &uuid);
-            worlds::tree::inject(tree, root, world, lobby);
+            let admin = self.shared.is_admin(self.player.profile.id, name);
+            worlds::tree::inject(tree, root, world, lobby, admin);
         }
     }
 
@@ -956,6 +978,17 @@ impl Session {
                 })?;
                 Err(End::Transferred)
             }
+            Control::Vanish(on) => {
+                if self.phase == Phase::Play
+                    && let Some(b) = self.backend.as_mut()
+                {
+                    b.tx.send(&play::serverbound::CustomPayload {
+                        channel: Identifier::new(soulshale_net::PROXY_VANISH_CHANNEL)?,
+                        data: RawBytes(vec![u8::from(on)]),
+                    })?;
+                }
+                self.vanish_note(on)
+            }
             Control::Payload(data) => {
                 if self.phase == Phase::Play
                     && let Some(b) = self.backend.as_mut()
@@ -996,7 +1029,7 @@ impl Session {
         let current = self.backend.as_ref().map(|b| Arc::clone(&b.name));
         let mut counts = vec![0usize; config.servers.len()];
         if let Ok(players) = self.shared.players.lock() {
-            for p in players.values() {
+            for p in players.values().filter(|p| !p.vanished) {
                 let Some(server) = p.server.as_deref() else {
                     continue;
                 };
@@ -1065,7 +1098,8 @@ impl Session {
             "world" if self.may(command) => match (&self.shared.worlds, world_arg) {
                 (Some(w), Some(sub)) => {
                     let profile = &self.player.profile;
-                    worlds::tree::names(w, &self.shared, profile.id, &profile.name, sub)
+                    let admin = self.shared.is_admin(profile.id, &profile.name);
+                    worlds::tree::names(w, &self.shared, (profile.id, &profile.name), sub, admin)
                 }
                 _ => return Ok(false),
             },
@@ -1124,51 +1158,6 @@ impl Session {
         Ok(())
     }
 
-    /// `/world` and `/lobby` (`world` false).
-    fn world_command(&mut self, world: bool, args: &[&str]) -> Result<(), End> {
-        let Some(worlds) = self.shared.worlds.clone() else {
-            return Ok(());
-        };
-        if self.shared.handover.busy() {
-            // The new proxy process owns the worlds now.
-            return self.message(
-                "The server is being updated: reconnect to use this command.".to_owned(),
-                NamedColor::Gray,
-            );
-        }
-        let player = Arc::clone(&self.player);
-        let server = self.backend.as_ref().map(|b| Arc::clone(&b.name));
-        let me = worlds::Me {
-            id: player.profile.id,
-            name: &player.profile.name,
-            server: server.as_deref(),
-        };
-        match worlds::command(&self.shared, &worlds, me, world, args) {
-            worlds::Outcome::Reply(line) => self.chat(*line),
-            worlds::Outcome::Go(target, notice) => {
-                if self.pending.is_some() || self.phase != Phase::Play {
-                    return self.message(
-                        "You are already connecting to a server.".to_owned(),
-                        NamedColor::Red,
-                    );
-                }
-                if world {
-                    self.message("Taking you to the world...".to_owned(), NamedColor::Gray)?;
-                }
-                if let Some(notice) = notice {
-                    self.chat(*notice)?;
-                }
-                if !self.start(target, Kind::Switch) {
-                    return self.message(
-                        "That world cannot be reached right now.".to_owned(),
-                        NamedColor::Red,
-                    );
-                }
-                Ok(())
-            }
-        }
-    }
-
     /// After the transfer packet: the server sees the player leave now, and the client closes
     /// the connection itself once it reconnects to the new proxy process.
     async fn transferred(&mut self) {
@@ -1223,10 +1212,20 @@ impl Session {
     /// Starts connecting to `name`; `false` if it is no longer configured.
     fn start(&mut self, name: Arc<str>, kind: Kind) -> bool {
         let config = self.shared.config();
+        let profile = &self.player.profile;
+        let standing = self.shared.standing(profile.id, &profile.name);
+        self.player
+            .standing
+            .store(standing.bits(), std::sync::atomic::Ordering::Relaxed);
         let mut world = None;
         let (address, on_demand) = match config.servers.get(&*name) {
             Some(address) => (address.clone(), config.on_demand.get(&*name).cloned()),
-            None => match self.shared.worlds.as_ref().and_then(|w| w.target(&name)) {
+            None => match self
+                .shared
+                .worlds
+                .as_ref()
+                .and_then(|w| w.target(&name, !standing.vanished))
+            {
                 Some(Ok(target)) => {
                     world = self.shared.worlds.clone().map(|w| (w, target.owner));
                     (target.address, Some(target.settings))
