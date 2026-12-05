@@ -204,7 +204,7 @@ machine's own noise.
 
 ## Docker image
 
-`Dockerfile` builds a static (musl, mimalloc) binary on an empty base for linux/amd64 and
+`Dockerfile` builds a static (musl) binary on an empty base for linux/amd64 and
 linux/arm64. `cargo xtask docker [--push]` cross-compiles both binaries here (fast, sccache) and
 builds the image on `$DOCKER_HOST`, the local engine, or else the test server over SSH (dev
 containers cannot run an engine); `--push` pushes `$SOULSHALE_IMAGE` (`<registry>/<name>`,
@@ -213,7 +213,7 @@ the short commit hash (needs `PRIVATE_DOCKER_REPO_KEY`). Plain
 `docker build .` builds the binary inside the image instead.
 
 Plugins: the static binaries cannot load libraries, so the image and the Linux release archives
-also ship `soulshale-gnu` (zigbuild `<arch>-unknown-linux-gnu.2.28`, feature `mimalloc`: the same allocator), and the
+also ship `soulshale-gnu` (zigbuild `<arch>-unknown-linux-gnu.2.28`, feature `release-allocator`: the same allocator), and the
 image the glibc files it and a Java runtime load (from `debian:bookworm-slim`, copied without
 running anything). The static binary starts it in its place only when `plugins/` holds plugins
 (`crates/soulshale/src/runtime.rs`, `plugins.runtime`).
@@ -221,9 +221,14 @@ running anything). The static binary starts it in its place only when `plugins/`
 Linux x86_64 (image and release archive) ships two builds: `soulshale` for every x86-64 CPU and
 `soulshale-x86-64-v3` (AVX2/BMI2/FMA, bit-identical, fewer instructions). The baseline binary
 starts the v3 build in its place when the CPU supports it (`crates/soulshale/src/cpu.rs`) and the
-log says which one runs (`CPU build: ...`); `SOULSHALE_CPU=baseline` keeps the baseline. The mimalloc
-builds commit arena memory only on use and return freed pages after 10 ms (`MIMALLOC_ARENA_EAGER_COMMIT=0`,
-`MIMALLOC_PURGE_DELAY=10` as built-in defaults, `crates/soulshale/src/main.rs`; the variables
+log says which one runs (`CPU build: ...`); `SOULSHALE_CPU=baseline` keeps the baseline. The static
+builds and `soulshale-gnu` bring their own allocator (`crates/soulshale/src/alloc.rs`): jemalloc
+on x86-64 (a background thread returns freed pages after 1 s, `background_thread:true,
+dirty_decay_ms:1000,muzzy_decay_ms:0` as built-in options, which `_RJEM_MALLOC_CONF` overrides;
+#591: 15-35 MiB less RSS with players than mimalloc at the same speed), mimalloc on aarch64
+(jemalloc fixes its page size at build time and would not start on 16/64 KiB page kernels).
+The mimalloc builds commit arena memory only on use and return freed pages after 10 ms
+(`MIMALLOC_ARENA_EAGER_COMMIT=0`, `MIMALLOC_PURGE_DELAY=10` as built-in defaults; the variables
 still override them), and give blocks of 128-512 KiB pages of their own, which go back to the
 system once freed, for lower RSS (#164, #313, #412).
 
