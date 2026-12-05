@@ -1,6 +1,8 @@
-//! `performance.memory.release-when-empty`: what an empty server frees, and when.
+//! `performance.memory.release-when-empty`: what an empty server frees, and when; and
+//! `performance.sleep`: when a paused empty server goes to sleep.
 
 use super::Server;
+use crate::global::Global;
 use crate::world::ServerWorld;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -108,6 +110,115 @@ impl Server {
         }
         self.memory_settle_ticks = EMPTY_RELEASE_SETTLE_TICKS;
         self.generators_released = !keep_generators;
+    }
+}
+
+/// How [`Server::run_or_sleep`] ended.
+#[derive(Debug)]
+pub enum Ended {
+    /// The server stopped; the process exit code (0, or `restart.exit-code`, 1 after a crash).
+    Exit(u8),
+    /// The server went to sleep (`performance.sleep`): it stopped like `/stop` after saving
+    /// everything, and its listening socket is still open.
+    Sleep(soulshale_net::SleepHandover),
+}
+
+/// The state of `performance.sleep`.
+#[derive(Debug)]
+pub(super) struct Sleep {
+    /// The embedder can sleep (`ServerBuilder::sleep`) and the server listens.
+    supported: bool,
+    /// Ticks empty after which the paused server sleeps; `None` never.
+    after: Option<u64>,
+    /// Taken when the server decided to sleep.
+    pub(super) handover: Option<soulshale_net::SleepHandover>,
+}
+
+impl Sleep {
+    pub(super) fn new(supported: bool) -> Self {
+        Self {
+            supported,
+            after: None,
+            handover: None,
+        }
+    }
+
+    /// Reads `performance.sleep.after` once the plugins are loaded; says why a server that has
+    /// it set never sleeps.
+    pub(super) fn prepare(&mut self, config: &soulshale_config::Config, global: &Global) {
+        let Some(seconds) = config.server.sleep.after.get() else {
+            return;
+        };
+        let p = &config.properties;
+        let plugins = global.plugins.plugins();
+        let blocker = if !cfg!(unix) {
+            Some("sleep mode needs Linux or another Unix system".to_owned())
+        } else if !self.supported {
+            Some("this server is embedded or does not listen".to_owned())
+        } else if p.pause_when_empty_seconds <= 0 {
+            // An unpaused empty server ticks on (Vanilla): sleeping would stop its game time.
+            Some("pause-when-empty-seconds is 0, so the empty server keeps ticking".to_owned())
+        } else if p.enable_rcon || p.enable_query {
+            Some("RCON or Query is on".to_owned())
+        } else if config.server.bedrock.enabled {
+            Some("the Bedrock frontend is on".to_owned())
+        } else if !plugins.is_empty() && !config.server.sleep.with_plugins {
+            Some(format!(
+                "plugins are loaded ({}); performance.sleep.with-plugins lets it sleep with them",
+                plugins.join(", ")
+            ))
+        } else {
+            None
+        };
+        if let Some(why) = blocker {
+            log::info!("performance.sleep.after is set, but the server does not sleep: {why}");
+        } else {
+            self.after = Some(u64::from(seconds) * 20);
+        }
+    }
+}
+
+impl Server {
+    /// `performance.sleep.after`: a paused server (empty for `pause_ticks` and more) that was
+    /// empty long enough stops like `/stop` and keeps its listener for the sleep.
+    pub(super) fn sleep_when_paused(&mut self, pause_ticks: u64) {
+        let Some(after) = self.sleep.after else {
+            return;
+        };
+        // Checked once a second from the due tick on: a running backup or pregeneration job
+        // holds the sleep back until it ended.
+        if self.empty_ticks < pause_ticks.max(after) || !self.empty_ticks.is_multiple_of(20) {
+            return;
+        }
+        if self
+            .backup
+            .as_ref()
+            .is_some_and(|backup| !backup.is_finished())
+            || self
+                .global
+                .operator
+                .pregen
+                .list()
+                .iter()
+                .any(|job| !job.paused.load(Ordering::Relaxed))
+        {
+            return;
+        }
+        let handover = match self.net.as_ref().map(|net| net.network.sleep_handover()) {
+            Some(Ok(handover)) => handover,
+            Some(Err(e)) => {
+                log::warn!("Cannot go to sleep: {e}");
+                self.sleep.after = None;
+                return;
+            }
+            None => return,
+        };
+        log::info!(
+            "Server empty for {} seconds, going to sleep until a player joins",
+            self.empty_ticks / 20
+        );
+        self.sleep.handover = Some(handover);
+        self.running = false;
     }
 }
 

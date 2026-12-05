@@ -7,6 +7,8 @@ mod license;
 mod logfile;
 mod logger;
 mod runtime;
+#[cfg(unix)]
+mod sleep;
 mod terminal;
 
 use std::path::PathBuf;
@@ -14,7 +16,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use soulshale_server::{ServerBuilder, ServerHandle, StartError};
+use soulshale_server::{Ended, ServerBuilder, ServerHandle, StartError};
 
 const USAGE: &str = "\
 Usage: soulshale [command] [options]
@@ -56,6 +58,11 @@ Environment:
                           (e.g. SOULSHALE_SERVER_PORT, SOULSHALE_MOTD)";
 
 fn main() -> ExitCode {
+    // The sleeping listener of `performance.sleep` touches nothing else.
+    #[cfg(unix)]
+    if let Some(code) = sleep::sleeping() {
+        return code;
+    }
     soulshale_config::adopt_legacy_env();
     let mut args = std::env::args().skip(1);
     let command = args.next();
@@ -109,6 +116,8 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     // `soulshale-gnu`. In this order the process that logs is the one that decided.
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
+    #[cfg(unix)]
+    let woken = sleep::woken();
     logger::init();
     // An invalid configuration is reported by the server start; the file stays on then.
     if soulshale_config::Config::peek(&dir)
@@ -119,6 +128,11 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
     license::write_missing(&dir);
     runtime.log();
+    #[cfg(unix)]
+    let mut inherited = woken.map(|(inherited, why)| {
+        log::info!("Waking up from sleep: {why}");
+        inherited
+    });
     match baseline {
         Some(why) => log::info!("CPU build: {} ({why})", cpu::level()),
         None => log::info!("CPU build: {}", cpu::level()),
@@ -146,6 +160,13 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             let server = loop {
                 let mut builder = ServerBuilder::new(dir.clone());
                 builder.version(version());
+                #[cfg(unix)]
+                {
+                    builder.sleep(true);
+                    if let Some(inherited) = inherited.take() {
+                        builder.inherit(inherited);
+                    }
+                }
                 builder.memory_release(alloc::release_memory);
                 #[cfg(any(alloc = "jemalloc", alloc = "mimalloc"))]
                 builder.thread_memory_release(alloc::release_thread_memory);
@@ -166,10 +187,18 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             let handle = server.handle();
             signals.running(&handle);
             terminal::spawn_console(handle, early_console);
-            Some(server.run())
+            Some(server.run_or_sleep())
         });
     let exit_code = match server_thread.map(|thread| thread.join()) {
-        Ok(Ok(code)) => code,
+        Ok(Ok(Some(Ended::Exit(code)))) => Some(code),
+        #[cfg(unix)]
+        Ok(Ok(Some(Ended::Sleep(handover)))) if !signals.stop_requested() => {
+            terminal::finish();
+            log::logger().flush();
+            return sleep::enter(handover);
+        }
+        Ok(Ok(Some(Ended::Sleep(_)))) => Some(0),
+        Ok(Ok(None)) => None,
         Ok(Err(_)) => {
             log::error!("The server thread crashed");
             None
@@ -214,6 +243,8 @@ impl Signals {
     fn signal(&self) {
         let handle = self.handle.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(handle) = handle.as_ref() {
+            // A server going to sleep stops instead.
+            self.requested.store(true, Ordering::SeqCst);
             handle.stop();
         } else if self.requested.swap(true, Ordering::SeqCst) {
             log::warn!("Stopping without saving");
