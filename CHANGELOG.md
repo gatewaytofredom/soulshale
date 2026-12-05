@@ -3,6 +3,17 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Server and plugins
+
+- Updates and restarts without kicking anyone: on Linux, `/soulshale restart` (`/soul restart`)
+  keeps the players connected (`restart.keep-players`, on by default). The server saves, starts
+  its program again in the same process (a new binary at the same path, or one placed next to
+  it as `<name>.new`) and hands it the connections; the players only see the world reload for a
+  moment. Plugins are disabled and loaded again as in a normal restart. Elsewhere the server
+  exits with `restart.exit-code` as before.
+
 ## 0.1.0-beta.11
 
 ### Server and plugins

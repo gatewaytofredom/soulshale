@@ -1,6 +1,7 @@
 //! The Soulshale server binary: a thin CLI over `soulshale-server`.
 
 mod cpu;
+mod handover;
 mod health;
 mod license;
 mod logfile;
@@ -239,6 +240,9 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     // `soulshale-gnu`. In this order the process that logs is the one that decided.
     let baseline = cpu::dispatch();
     let runtime = runtime::dispatch(&dir, &version());
+    // SAFETY: the process has one thread yet (the logger starts below).
+    let inherited = unsafe { soulshale_net::handover::Package::inherited() };
+    let program = handover::program();
     logger::init();
     // An invalid configuration is reported by the server start; the file stays on then.
     if soulshale_config::Config::peek(&dir)
@@ -262,6 +266,14 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
         );
     }
 
+    let mut inherited = match inherited {
+        Some(Ok(package)) => Some(package),
+        Some(Err(e)) => {
+            log::error!("The players of the previous server process are lost: {e}");
+            None
+        }
+        None => None,
+    };
     let early_console = terminal::read_early();
     // Ctrl-C and SIGTERM are handled from the start on: during the start they stop the server
     // as soon as it can save, like Vanilla's shutdown hook.
@@ -279,6 +291,9 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                 builder.memory_release(release_memory);
                 #[cfg(any(target_env = "musl", feature = "mimalloc"))]
                 builder.thread_memory_release(release_thread_memory);
+                if let Some(package) = inherited.take() {
+                    builder.inherit(package);
+                }
                 match builder.start() {
                     Ok(server) => break server,
                     Err(e @ StartError::Eula(_)) => {
@@ -296,10 +311,17 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             let handle = server.handle();
             signals.running(&handle);
             terminal::spawn_console(handle, early_console);
-            Some(server.run())
+            Some(server.run_handover())
         });
     let exit_code = match server_thread.map(|thread| thread.join()) {
-        Ok(Ok(code)) => code,
+        Ok(Ok(Some((code, package)))) => {
+            if let Some(package) = package {
+                terminal::finish();
+                handover::exec(package, program.as_deref());
+            }
+            Some(code)
+        }
+        Ok(Ok(None)) => None,
         Ok(Err(_)) => {
             log::error!("The server thread crashed");
             None

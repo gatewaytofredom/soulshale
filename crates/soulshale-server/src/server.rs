@@ -209,6 +209,8 @@ pub struct ServerBuilder {
     wrap_generator: Option<GeneratorWrap>,
     memory_release: Option<fn()>,
     thread_memory_release: Option<fn()>,
+    /// The players and listening socket of the process this one replaced.
+    inherited: Option<soulshale_net::handover::Package>,
 }
 
 /// A wrapper around the provider that fills the `chunk-generator` slot.
@@ -238,6 +240,7 @@ impl ServerBuilder {
             wrap_generator: None,
             memory_release: None,
             thread_memory_release: None,
+            inherited: None,
             version: format!(
                 "Soulshale {} (Minecraft {})",
                 env!("CARGO_PKG_VERSION"),
@@ -271,6 +274,13 @@ impl ServerBuilder {
     /// Where the Vanilla data pack comes from (default: downloaded once into `cache/`).
     pub fn vanilla_pack(&mut self, pack: VanillaPack) -> &mut Self {
         self.vanilla_pack = pack;
+        self
+    }
+
+    /// The listening socket and players a previous server process handed over
+    /// ([`soulshale_net::handover::Package::inherited`]).
+    pub fn inherit(&mut self, package: soulshale_net::handover::Package) -> &mut Self {
+        self.inherited = Some(package);
         self
     }
 
@@ -843,6 +853,7 @@ impl ServerBuilder {
                 let budget = Arc::clone(&budget);
                 soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
             }),
+            self.inherited,
         )?;
         let _ = global.connections.set(net.network.connections());
         if budget.thread_release().is_some() {
@@ -1192,7 +1203,13 @@ impl Server {
 
     /// Runs the tick loop until the server is stopped, then shuts down. Returns the process's
     /// exit code: 0, or `restart.exit-code` after `/soulshale restart`, 1 after a crash.
-    pub fn run(mut self) -> u8 {
+    pub fn run(self) -> u8 {
+        self.run_handover().0
+    }
+
+    /// [`Server::run`], and the players to hand to a new server process after a restart with
+    /// `restart.keep-players` ([`soulshale_net::handover::Package::exec`]).
+    pub fn run_handover(mut self) -> (u8, Option<soulshale_net::handover::Package>) {
         let clock = self.global.clock;
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
@@ -1219,8 +1236,8 @@ impl Server {
         } else {
             self.global.operator.restart.exit_code()
         };
-        self.shutdown();
-        code
+        let package = self.shutdown_keeping(!crashed);
+        (code, package)
     }
 
     /// The ticks of [`Server::run`] until the server stops.
@@ -2542,7 +2559,14 @@ impl Server {
     }
 
     /// Vanilla's `stopServer`: save everything with flush, stop the threads, release the world.
-    fn shutdown(mut self) {
+    #[cfg(test)]
+    fn shutdown(self) {
+        let _ = self.shutdown_keeping(false);
+    }
+
+    /// [`Server::shutdown`]; a restart with `restart.keep-players` (with `may_keep`: not after
+    /// a crash) detaches the players' connections instead of kicking them and returns them.
+    fn shutdown_keeping(mut self, may_keep: bool) -> Option<soulshale_net::handover::Package> {
         // Saving may take long; the watchdog must not kill the process now.
         self.watch.progress.store(0, Ordering::Relaxed);
         log::info!("Stopping server");
@@ -2554,6 +2578,20 @@ impl Server {
                 vec![],
             )
         });
+        let package = (may_keep && self.global.operator.restart.keeps_players())
+            .then(|| {
+                self.net
+                    .as_ref()
+                    .map(|n| n.network.hand_over(message.clone()))
+            })
+            .flatten();
+        if let Some(package) = &package {
+            log::info!(
+                "Handing {} players to the new server process",
+                package.players()
+            );
+        }
+        // Handed-over and kicked by the network alike; Bedrock players still get the message.
         for player in self.global.players.snapshot() {
             player.sink.kick(message.clone());
         }
@@ -2617,6 +2655,7 @@ impl Server {
         if let Some(watchdog) = self.watchdog.take() {
             watchdog.stop();
         }
+        package
     }
 }
 

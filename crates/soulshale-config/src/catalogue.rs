@@ -212,6 +212,12 @@ rules! {
             /// Seconds of the countdown of `/soulshale restart` without seconds and of the
             /// scheduled restarts.
             countdown: u32 = "countdown", Setting, range = [0, 86_400], vanilla = 60;
+            /// Players stay connected across the restart (Linux): the server saves, then
+            /// replaces itself with the server program (a new binary at the same path, or one
+            /// placed next to it as `<name>.new`), which takes over the connections and sends
+            /// the players through a short reload of the world. Elsewhere, and after a crash,
+            /// the server exits with `exit-code`.
+            keep_players: bool = "keep-players", Setting, vanilla = true;
         }
         /// Chunk pregeneration (`/soulshale pregen`).
         pregen: PregenRules = "pregen" {

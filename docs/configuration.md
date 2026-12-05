@@ -185,6 +185,7 @@ These apply to the whole server.
 | `exit-code` | setting |  | `75` | `75` | `75` | `75` | `75` | `75` | Exit code of a restart. A plain stop exits with 0, so a process manager that restarts only on failure (`Restart=on-failure`, Docker `on-failure`) restarts after this code but not after `/stop`. Integer from 0 to 255. Environment: `SOULSHALE_RESTART__EXIT_CODE`. |
 | `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, the server's local time) of automatic restarts, each with a countdown of `countdown` seconds before it. Empty: none. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
 | `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and of the scheduled restarts. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
+| `keep-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Players stay connected across the restart (Linux): the server saves, then replaces itself with the server program (a new binary at the same path, or one placed next to it as `<name>.new`), which takes over the connections and sends the players through a short reload of the world. Elsewhere, and after a crash, the server exits with `exit-code`. Environment: `SOULSHALE_RESTART__KEEP_PLAYERS`. |
 
 #### `[pregen]`
 

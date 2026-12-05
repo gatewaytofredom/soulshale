@@ -364,6 +364,7 @@ impl NetState {
         tap: Arc<soulshale_protocol::tap::PacketTap>,
         io_threads: usize,
         on_idle: Option<soulshale_net::IdleHook>,
+        inherited: Option<soulshale_net::handover::Package>,
     ) -> Result<NetState, StartError> {
         let p = &config.properties;
         let ip: std::net::IpAddr = if p.server_ip.is_empty() {
@@ -457,8 +458,10 @@ impl NetState {
             enforces_secure_chat,
             ..StatusInfo::default()
         };
-        let (network, arrivals) = Network::start(net, status.clone(), configuration, None)
-            .map_err(|e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)))?;
+        let (network, arrivals) =
+            Network::start_with(net, status.clone(), configuration, None, inherited).map_err(
+                |e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)),
+            )?;
         let bedrock = if config.server.bedrock.enabled {
             Some(start_bedrock(config, &network, ip, listen, language)?)
         } else {

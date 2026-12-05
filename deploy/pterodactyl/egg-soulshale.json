@@ -2793,6 +2793,16 @@
       "field_type": "text"
     },
     {
+      "name": "Restart: Keep Players",
+      "description": "Players stay connected across the restart (Linux): the server saves, then replaces itself with the server program (a new binary at the same path, or one placed next to it as `<name>.new`), which takes over the connections and sends the players through a short reload of the world. Elsewhere, and after a crash, the server exits with `exit-code`. default: the profile's value (paper profile: true). soulshale.toml: restart.keep-players.",
+      "env_variable": "SOULSHALE_RESTART__KEEP_PLAYERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Pregen: Max Chunks In Flight",
       "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Range: 1 to 1024. Empty: the profile's value (paper profile: 64). soulshale.toml: pregen.max-chunks-in-flight.",
       "env_variable": "SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT",
