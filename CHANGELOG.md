@@ -35,12 +35,13 @@ version shows its section.
 - The Linux x86-64 builds (release archives and Docker image) use the jemalloc allocator instead
   of mimalloc: about 15-35 MiB less memory with players online at the same or better tick and
   chunk generation speed. Its options can be changed with `_RJEM_MALLOC_CONF`.
-- Sleep mode for empty servers (Linux and other Unix systems, off by default):
-  `performance.sleep.after` lets a paused empty server save everything and shrink to a small
-  listener of a few MiB in the same process. It still answers the server list, and the first
-  player who joins (or a console command) wakes it in about a second; the login simply waits.
-  RCON, Query, the Bedrock frontend and plugins keep the server awake
-  (`performance.sleep.with-plugins` lets it sleep with plugins).
+- Sleep mode for empty servers (Linux and other Unix systems, on by default): after 30 minutes
+  without players (`performance.sleep.after`, `"disabled"` turns it off) a paused empty server
+  saves everything and shrinks to a small listener of a few MiB in the same process. It still
+  answers the server list, and the first player who joins (or a console command) wakes it in
+  about a second; the login simply waits. RCON, Query, the Bedrock frontend and plugins keep the
+  server awake (`performance.sleep.with-plugins` lets it sleep with plugins). The startup log
+  says whether and when the server sleeps, or why not.
 
 ### Gameplay
 
