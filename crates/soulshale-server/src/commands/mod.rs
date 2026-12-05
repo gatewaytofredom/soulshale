@@ -136,6 +136,43 @@ impl<'a> Env<'a> {
         self.others.get_mut(world.index())?.as_deref_mut()
     }
 
+    /// A target's level and entity, when its world is this one or at hand (`clear`, `give` and
+    /// the other player commands reach every dimension at once, like Vanilla).
+    pub(crate) fn target_level(
+        &mut self,
+        target: &select::Target,
+    ) -> Option<(
+        &mut soulshale_game::level::Level,
+        soulshale_world::entity::EntityId,
+    )> {
+        if let Some(id) = target.entity {
+            return Some((&mut *self.level, id));
+        }
+        let level = self.others.get_mut(target.world.index())?.as_deref_mut()?;
+        let id = select::find_uuid(&level.entities, target.uuid)?;
+        Some((level, id))
+    }
+
+    /// Runs `f` on `target` as seen from its own world: there with its `entity` set when that
+    /// is another world at hand, else here.
+    pub(crate) fn at_target<R>(
+        &mut self,
+        target: &select::Target,
+        f: impl FnOnce(&mut Env<'a>, &select::Target) -> R,
+    ) -> R {
+        if target.entity.is_none()
+            && target.world != self.world
+            && let Some(id) = self
+                .level_ref(target.world)
+                .and_then(|level| select::find_uuid(&level.entities, target.uuid))
+        {
+            let mut local = target.clone();
+            local.entity = Some(id);
+            return self.at(target.world, |env| f(env, &local));
+        }
+        f(self, target)
+    }
+
     /// [`Self::level_of`] for reading.
     pub(crate) fn level_ref(&self, world: WorldId) -> Option<&soulshale_game::level::Level> {
         if world == self.world {

@@ -111,6 +111,15 @@ pub fn adopt_layout(
             )
         })?;
         report.push(format!("moved {} to {}", from.display(), to.display()));
+        // The folders the move left empty (`world_nether/dimensions/minecraft/`, ...) go too:
+        // left behind they look like a second copy of the dimension.
+        let mut parent = from.parent();
+        while let Some(dir) = parent.filter(|d| d.starts_with(server_dir) && *d != server_dir) {
+            if fs::remove_dir(dir).is_err() {
+                break;
+            }
+            parent = dir.parent();
+        }
     }
     Ok(report)
 }

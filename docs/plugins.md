@@ -17,7 +17,7 @@ Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spig
 | [Items and inventories](plugins-items.md) | Item stacks, components, persistent data, inventories and menus. |
 | [Worlds, blocks and entities](plugins-worlds.md) | Blocks, boxes of blocks, chunks, entities, AI, extra worlds. |
 | [Scheduler](plugins-scheduler.md) | Tasks on owners, periodic and background tasks. |
-| [Packets](plugins-packets.md) | Packet listeners, sending packets, transactions, anti-cheat checks. |
+| [Packets](plugins-packets.md) | Packet listeners, sending packets, plugin channels, services off the tick (voice, web), transactions, anti-cheat checks. |
 | [Providers and services](plugins-providers.md) | Chunk generators, populators, the permission provider, services between plugins. |
 | [C plugins](plugins-c.md) | Writing a plugin in C (or any language with a C interface). |
 | [Migrating from 1.x](plugins-migrating.md) | What changed for plugins of the 1.x API. |
@@ -42,7 +42,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.12+mc26.3" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.13+mc26.3" }
 ```
 
 `src/lib.rs`:

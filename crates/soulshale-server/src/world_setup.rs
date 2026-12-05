@@ -211,6 +211,18 @@ impl WorldGen {
             return world_gen.bake(packs).with_own_seeds(level_dir);
         }
         let seed = parse_seed(&properties.level_seed).unwrap_or_else(random_seed);
+        // An existing world that lost its settings: say so, Vanilla stays silent (#713).
+        if level_dir.join("dimensions").is_dir() || level_dir.join("region").is_dir() {
+            log::warn!(
+                "{} is missing, but the world has saved chunks: it gets new world generation \
+                 settings with seed {seed}, and new chunks will not match the existing terrain. \
+                 Restore the file from a backup, or stop the server, delete it again and set \
+                 level-seed in server.properties to the world's old seed.",
+                level_dir
+                    .join("data/minecraft/world_gen_settings.dat")
+                    .display()
+            );
+        }
         let preset = match properties.level_type.trim().to_lowercase().as_str() {
             "" | "default" | "minecraft:default" => "minecraft:normal".to_owned(),
             name if name.contains(':') => name.to_owned(),

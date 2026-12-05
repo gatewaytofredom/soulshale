@@ -212,7 +212,9 @@ fn list_lines(entries: &[PluginEntry], managed: bool, page: usize) -> Vec<Compon
         )));
     }
     for entry in shown {
-        let state = if entry.enabled {
+        let state = if entry.enabled && !entry.reason.is_empty() {
+            style::error(t("failing", "enabled, failing", vec![]))
+        } else if entry.enabled {
             style::success(t("enabled", "enabled", vec![]))
         } else {
             style::error(t("disabled", "disabled", vec![]))
@@ -227,7 +229,11 @@ fn list_lines(entries: &[PluginEntry], managed: bool, page: usize) -> Vec<Compon
             hover.push_str(&entry.authors.join(", "));
         }
         if !entry.reason.is_empty() {
-            hover.push_str("\nDisabled: ");
+            hover.push_str(if entry.enabled {
+                "\nFailed: "
+            } else {
+                "\nDisabled: "
+            });
             hover.push_str(&entry.reason);
         }
         lines.push(

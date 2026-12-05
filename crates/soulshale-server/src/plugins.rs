@@ -40,7 +40,7 @@ mod bukkit_setup;
 mod chunk_batch;
 mod chunk_requests;
 mod chunk_state;
-mod chunks;
+pub(crate) mod chunks;
 mod client_events;
 mod combat_props;
 mod commands;
