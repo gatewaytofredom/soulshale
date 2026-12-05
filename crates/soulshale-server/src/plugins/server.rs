@@ -341,6 +341,19 @@ impl ServerGlobal for Services {
             crate::operator::vanish::set(server.global(), uuid, vanished);
         })
     }
+
+    fn tick_times(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&i64)) -> Result<()> {
+        let samples = *self
+            .live()?
+            .tick_times
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .samples();
+        for nanos in samples {
+            out(&i64::try_from(nanos).unwrap_or(i64::MAX));
+        }
+        Ok(())
+    }
 }
 
 /// Runs `task` on the global owner with the next tick.
