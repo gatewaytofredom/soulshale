@@ -42,8 +42,8 @@ fn types() -> DamageTypes {
     ])
 }
 
-struct World {
-    level: Level,
+pub(crate) struct World {
+    pub(crate) level: Level,
     types: DamageTypes,
     facts: BlockFacts,
     rules: GameRules,
@@ -53,7 +53,7 @@ struct World {
 }
 
 impl World {
-    fn new() -> World {
+    pub(crate) fn new() -> World {
         World {
             level: flat_level(),
             types: types(),
@@ -117,7 +117,7 @@ impl World {
         )
     }
 
-    fn tick_mob(&mut self, id: EntityId) {
+    pub(crate) fn tick_mob(&mut self, id: EntityId) {
         self.with(|level, ents, env, cx| crate::mob::tick(level, ents, env, cx, id));
         for d in std::mem::take(&mut self.cx.discarded) {
             self.level.entities.despawn(d);
@@ -489,4 +489,23 @@ fn kill_removes_the_fight_dragon_at_once_and_ends_the_fight() {
     }
     assert!(fight.dragon_killed && fight.previously_killed);
     assert!(!fight.bar().is_visible());
+}
+
+#[test]
+fn perched_wing_push_is_not_sent_to_the_player() {
+    use soulshale_world::entity::EntityFlags;
+    let mut w = World::new();
+    let dragon = w.spawn_dragon(Vec3::new(0.5, -60.0, 0.5), Phase::Hover);
+    // Under the first wing (`x + 4.5`), away from the head and the neck.
+    let player = crate::block::spawner_tests::add_player(
+        &mut w.level,
+        Vec3::new(5.0, -60.0, 0.5),
+        soulshale_config::GameMode::Survival,
+    );
+    w.tick_mob(dragon);
+    let e = w.level.entities.store.get(player).unwrap();
+    // `Entity.push`: the velocity changes and only the viewers get it (`needsSync`).
+    assert!(e.velocity().x > 0.0, "{:?}", e.velocity());
+    assert!(e.flags().contains(EntityFlags::HAS_IMPULSE));
+    assert!(!e.flags().contains(EntityFlags::HURT_MARKED));
 }
