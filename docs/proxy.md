@@ -124,6 +124,12 @@ max-worlds = 1000
 delete-after-days = 0
 # Friends an owner may invite. Default 20.
 max-invites = 20
+# Worlds a player may create and delete within an hour, both counted together; re-creating a
+# world after /world delete counts as a creation. From the third change within the hour the
+# player is told how many are left, and when none are, for how many minutes they have to wait.
+# The changes are kept in worlds.json, so a restart or proxy upgrade does not reset them.
+# 0 = no limit. Default 0.
+max-changes-per-hour = 0
 # Server /lobby sends players to. Empty = the first server of try. Default empty.
 lobby = ""
 # Chat lines (& colour codes) shown each time a player arrives on the lobby. Empty = none.
@@ -165,6 +171,7 @@ Commands (permissions `world` and `lobby`, everybody by default):
 | `/world join <player>` | Join the world of a player who invited you |
 | `/world list` | Your world (running or sleeping, difficulty, invited players) and the worlds you may join |
 | `/world difficulty <peaceful\|easy\|normal\|hard>` | Change your world's difficulty: at once if it runs (console command `difficulty`), and for every later start |
+| `/world delete` | Delete your world for good, after a confirmation: a click on `[Confirm]` (`/world delete confirm`) within 30 seconds. Players on it go to the lobby, the world server is stopped, then its folder (Overworld, Nether and End) and its invites are removed. `[Cancel]` (`/world delete cancel`) keeps it |
 | `/lobby` | Back to the lobby |
 
 Worlds are not servers of `[servers]`: `/server`, `glist` and the BungeeCord channel do not list

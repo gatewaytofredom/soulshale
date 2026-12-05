@@ -11,7 +11,7 @@ use super::{Me, Outcome, Worlds, server_name};
 use crate::config::{ProxyConfig, Worlds as Settings};
 
 fn settings(dir: &std::path::Path) -> Settings {
-    let text = "enabled = true\nports = \"40000-40001\"\nmax-running = 5\n\
+    let text = "enabled = true\nmax-changes-per-hour = 5\nports = \"40000-40001\"\nmax-running = 5\n\
                 delete-after-days = 1\ntemplate = \"template\"\n\
                 [worlds.on-demand]\nstart = { command = \"./run\", output = \"log.txt\" }\n\
                 stop = { input = \"stop\" }\n";
@@ -37,7 +37,7 @@ async fn create_invite_ports_and_retention() {
     let worlds = Arc::new(Worlds::open(&settings(&dir), &dir).unwrap());
     // Three worlds, but only two ports.
     for (id, name) in [(1, "One"), (2, "Two"), (3, "Three")] {
-        assert!(matches!(worlds.home(me(id, name)), Outcome::Go(_)));
+        assert!(matches!(worlds.home(me(id, name)), Outcome::Go(..)));
     }
     assert!(
         dir.join("worlds")
@@ -52,7 +52,7 @@ async fn create_invite_ports_and_retention() {
     assert!(worlds.target("world-nobody").is_none());
     // Invites: by name, then bound to the UUID that used it.
     let shared_less =
-        |w: &Worlds, who: Me<'_>, owner: &str| matches!(w.join(who, owner), Outcome::Go(_));
+        |w: &Worlds, who: Me<'_>, owner: &str| matches!(w.join(who, owner), Outcome::Go(..));
     assert!(!shared_less(&worlds, me(4, "Friend"), "one"));
     {
         let mut state = worlds.lock();
@@ -85,5 +85,89 @@ async fn create_invite_ports_and_retention() {
     );
     let left: Vec<Uuid> = worlds.lock().worlds.iter().map(|w| w.owner).collect();
     assert_eq!(left, [Uuid(3)]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn limit_and_warnings() {
+    use super::limit::{HOUR, Notice, record, wait};
+    let mut times = Vec::new();
+    let notes: Vec<Option<Notice>> = (0..5).map(|i| record(&mut times, 5, 100 + i)).collect();
+    assert_eq!(
+        notes,
+        [
+            None,
+            None,
+            Some(Notice::Left(2)),
+            Some(Notice::Left(1)),
+            Some(Notice::Wait(60))
+        ]
+    );
+    // The sixth waits until the first is an hour old.
+    assert_eq!(wait(&mut times, 5, 100 + 30 * 60), Some(30));
+    assert_eq!(wait(&mut times, 5, 100 + HOUR - 1), Some(1));
+    assert_eq!(wait(&mut times, 5, 100 + HOUR), None);
+    // Off: nothing is counted.
+    let mut off = Vec::new();
+    assert_eq!(record(&mut off, 0, 1), None);
+    assert_eq!(off, Vec::<u64>::new());
+    assert_eq!(wait(&mut vec![1, 2, 3], 0, 4), None);
+    // A limit below three warns at its last change.
+    assert_eq!(record(&mut Vec::new(), 1, 1), Some(Notice::Wait(60)));
+}
+
+#[tokio::test]
+async fn delete_confirmation_and_limit() {
+    let dir = std::env::temp_dir().join(format!("soulshale-worlds-d-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let worlds = Arc::new(Worlds::open(&settings(&dir), &dir).unwrap());
+    let owner = me(1, "One");
+    let now = Instant::now();
+    assert!(matches!(worlds.ask_delete(owner, now), Outcome::Reply(_)));
+    assert!(
+        worlds.lock().confirm.is_empty(),
+        "no world, nothing to confirm"
+    );
+    assert!(matches!(worlds.home(owner), Outcome::Go(_, None)));
+    // Without asking, and after the confirmation expired, nothing is deleted.
+    assert!(worlds.begin_delete(owner, now).is_err());
+    worlds.ask_delete(owner, now);
+    let late = now + super::delete::CONFIRM_FOR + Duration::from_secs(1);
+    assert!(worlds.begin_delete(owner, late).is_err());
+    assert!(worlds.lock().deleting.is_empty());
+    // Confirmed in time: the world is blocked while it is deleted; the second change.
+    worlds.ask_delete(owner, now);
+    assert!(matches!(
+        worlds.begin_delete(owner, now + Duration::from_secs(29)),
+        Ok(None)
+    ));
+    assert!(worlds.lock().deleting.contains(&Uuid(1)));
+    assert!(worlds.target(&server_name(Uuid(1))).unwrap().is_err());
+    assert!(matches!(worlds.home(owner), Outcome::Reply(_)));
+    // Done: re-creating counts as the third change and warns.
+    {
+        let mut state = worlds.lock();
+        state.deleting.clear();
+        state.worlds.clear();
+    }
+    assert!(matches!(worlds.home(owner), Outcome::Go(_, Some(_))));
+    // Five changes, then the limit refuses and survives a restart.
+    {
+        let mut state = worlds.lock();
+        let secs = super::now_secs();
+        state
+            .changes
+            .get_mut(&Uuid(1))
+            .unwrap()
+            .extend([secs, secs]);
+        worlds.save(&mut state);
+    }
+    let reopened = Worlds::open(&settings(&dir), &dir).unwrap();
+    assert!(matches!(reopened.ask_delete(owner, now), Outcome::Reply(_)));
+    assert!(
+        reopened.lock().confirm.is_empty(),
+        "the limit refuses first"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }

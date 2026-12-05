@@ -1,6 +1,7 @@
 //! `/world` and `/lobby`.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use soulshale_protocol::text::{ClickEvent, Color, Component, HoverEvent, NamedColor};
 
@@ -16,8 +17,8 @@ use crate::{Control, Shared};
 pub(crate) enum Outcome {
     /// A chat line.
     Reply(Box<Component>),
-    /// Connect to this server (a world or the lobby).
-    Go(Arc<str>),
+    /// Connect to this server (a world or the lobby), with a note to show first.
+    Go(Arc<str>, Option<Box<Component>>),
 }
 
 /// Who runs the command.
@@ -33,8 +34,8 @@ pub(super) const DIFFICULTIES: [&str; 4] = ["peaceful", "easy", "normal", "hard"
 
 /// Runs `/lobby` (`world` false) or `/world <args>`.
 pub(crate) fn run(
-    shared: &Shared,
-    worlds: &Worlds,
+    shared: &Arc<Shared>,
+    worlds: &Arc<Worlds>,
     me: Me<'_>,
     world: bool,
     args: &[&str],
@@ -42,7 +43,7 @@ pub(crate) fn run(
     if !world {
         return match worlds.lobby(shared) {
             Some(l) if me.server == Some(l.as_str()) => err(&["You are already in the lobby."]),
-            Some(l) => Outcome::Go(Arc::from(l.as_str())),
+            Some(l) => Outcome::Go(Arc::from(l.as_str()), None),
             None => err(&["There is no lobby."]),
         };
     }
@@ -53,6 +54,9 @@ pub(crate) fn run(
         ["uninvite", friend] => worlds.uninvite(shared, me, friend),
         ["list"] => worlds.list(shared, me),
         ["difficulty", level] => worlds.difficulty(shared, me, level),
+        ["delete"] => worlds.ask_delete(me, Instant::now()),
+        ["delete", "confirm"] => worlds.confirm_delete(shared, me, Instant::now()),
+        ["delete", "cancel"] => worlds.cancel_delete(me),
         _ => text::help(),
     }
 }
@@ -73,15 +77,21 @@ impl Worlds {
             return err(&["You are already in your world."]);
         }
         let mut state = self.lock();
+        if state.deleting.contains(&me.id) {
+            return err(&["Your world is being deleted. Please try again in a moment."]);
+        }
         if let Some(w) = state.worlds.iter_mut().find(|w| w.owner == me.id) {
             if w.owner_name != me.name {
                 me.name.clone_into(&mut w.owner_name);
                 self.save(&mut state);
             }
-            return Outcome::Go(Arc::from(name));
+            return Outcome::Go(Arc::from(name), None);
         }
         if state.worlds.len() >= self.settings().max_worlds {
             return err(&["No more worlds can be created right now."]);
+        }
+        if let Err(refused) = self.may_change(&mut state, me.id) {
+            return refused;
         }
         let dir = self.world_dir(me.id);
         if !dir.exists() {
@@ -106,16 +116,19 @@ impl Worlds {
             port: None,
             invited: Vec::new(),
         });
+        let notice = self.changed(&mut state, me.id);
         self.save(&mut state);
         log::info!("Created the world of {}", me.name);
-        Outcome::Go(Arc::from(name))
+        Outcome::Go(Arc::from(name), notice.map(Box::new))
     }
 
     /// `/world join <owner>`.
     pub(super) fn join(&self, me: Me<'_>, owner: &str) -> Outcome {
         let mut state = self.lock();
-        let Some(world) = state
-            .worlds
+        let super::Book {
+            worlds, deleting, ..
+        } = &mut *state;
+        let Some(world) = worlds
             .iter_mut()
             .find(|w| w.owner_name.eq_ignore_ascii_case(owner))
         else {
@@ -124,6 +137,9 @@ impl Worlds {
         let name = server_name(world.owner);
         if me.server == Some(name.as_str()) {
             return err(&["You are already in this world."]);
+        }
+        if deleting.contains(&world.owner) {
+            return err(&["This world is being deleted."]);
         }
         if world.owner != me.id {
             let Some(friend) = world.invited.iter_mut().find(|f| f.is(me.id, me.name)) else {
@@ -135,7 +151,7 @@ impl Worlds {
                 self.save(&mut state);
             }
         }
-        Outcome::Go(Arc::from(name))
+        Outcome::Go(Arc::from(name), None)
     }
 
     /// `/world invite <name>`.
@@ -328,7 +344,7 @@ impl Worlds {
     }
 }
 
-fn no_world() -> Outcome {
+pub(super) fn no_world() -> Outcome {
     err(&["You have no world yet: create it with ", "/world", "."])
 }
 

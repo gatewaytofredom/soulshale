@@ -1084,7 +1084,7 @@ impl Session {
         };
         match worlds::command(&self.shared, &worlds, me, world, args) {
             worlds::Outcome::Reply(line) => self.chat(*line),
-            worlds::Outcome::Go(target) => {
+            worlds::Outcome::Go(target, notice) => {
                 if self.pending.is_some() || self.phase != Phase::Play {
                     return self.message(
                         "You are already connecting to a server.".to_owned(),
@@ -1093,6 +1093,9 @@ impl Session {
                 }
                 if world {
                     self.message("Taking you to the world...".to_owned(), NamedColor::Gray)?;
+                }
+                if let Some(notice) = notice {
+                    self.chat(*notice)?;
                 }
                 if !self.start(target, Kind::Switch) {
                     return self.message(

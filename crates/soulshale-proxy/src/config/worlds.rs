@@ -29,6 +29,9 @@ pub struct Worlds {
     pub delete_after: Duration,
     /// Friends a world owner may invite. Default 20.
     pub max_invites: usize,
+    /// Worlds a player may create and delete within an hour together (zero = no limit).
+    /// Default no limit.
+    pub max_changes_per_hour: usize,
     /// Server `/lobby` sends to (empty = the first of `try`). Default empty.
     pub lobby: String,
     /// Chat lines for players who arrive on the lobby (empty = none).
@@ -49,6 +52,7 @@ impl Default for Worlds {
             max_worlds: 1000,
             delete_after: Duration::ZERO,
             max_invites: 20,
+            max_changes_per_hour: 0,
             lobby: String::new(),
             lobby_message: String::new(),
             on_demand: std::sync::Arc::new(OnDemand {
@@ -96,6 +100,7 @@ impl Worlds {
                 u64::try_from(days).unwrap_or(0).saturating_mul(86_400),
             ),
             max_invites: super::usize_of(int(&mut t, "max-invites", 20, 0, 1000)?),
+            max_changes_per_hour: super::usize_of(int(&mut t, "max-changes-per-hour", 0, 0, 1000)?),
             lobby: string(&mut t, "lobby", "")?,
             lobby_message: string(&mut t, "lobby-message", "")?,
             on_demand: on_demand.map_or(d.on_demand, std::sync::Arc::new),
@@ -131,11 +136,12 @@ mod tests {
         assert!(!w.enabled);
         let w = parse(
             "enabled = true\nports = \"30000-30004\"\nmax-running = 9\ndelete-after-days = 2\n\
-             [on-demand]\nstart = { command = \"./run\" }\nstop = { input = \"stop\" }\n",
+             max-changes-per-hour = 5\n[on-demand]\nstart = { command = \"./run\" }\nstop = { input = \"stop\" }\n",
         )
         .unwrap();
         assert_eq!(w.slots(), 5);
         assert_eq!(w.delete_after.as_secs(), 172_800);
+        assert_eq!(w.max_changes_per_hour, 5);
         assert_eq!(w.on_demand.stop_after_idle.as_secs(), 300);
         for bad in [
             "enabled = true",

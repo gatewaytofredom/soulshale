@@ -26,6 +26,12 @@ version shows its section.
   sent. The setting `movement.unsent-chunk-check` is on in every profile but `vanilla` and
   `technical`.
 
+### Proxy
+
+- Personal worlds: owners delete their world with `/world delete` after a confirmation, and
+  `[worlds] max-changes-per-hour` limits how often a player may create and delete worlds
+  (off by default), with a warning before the limit is reached.
+
 ## 0.1.0-beta.10
 
 Minecraft Java Edition 26.3.
