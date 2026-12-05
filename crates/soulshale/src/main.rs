@@ -1,7 +1,6 @@
 //! The Soulshale server binary: a thin CLI over `soulshale-server`.
 
 mod alloc;
-mod check;
 mod cpu;
 mod handover;
 mod health;
@@ -25,9 +24,6 @@ Usage: soulshale [command] [options]
 
 Commands:
   run              Start the server (default)
-  check [<path>]   Check which plugins of a Paper, Spigot or Bukkit server folder are
-                   expected to work on Soulshale, and what the first start would take
-                   over; changes nothing (default: the current folder)
   health           Send a status ping to the local server; exit code 0 if it answers
   convert          Convert the world into another format while the server is stopped
   export <target>  Write a copy of the world in another format into <target>
@@ -47,11 +43,8 @@ Commands:
   license          Print the licence (LICENSE) and notices (NOTICE); with --third-party
                    the licences of the third-party software in the program
 
-Options of run, check, health, convert, export, backup and upgrade-world:
+Options of run, health, convert, export, backup and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
-
-Options of check:
-  --json         The result as JSON
 
 Options of convert:
   --to <format>  soulshale or anvil (default: storage.world-format of soulshale.toml).
@@ -84,7 +77,6 @@ fn main() -> ExitCode {
     let command = args.next();
     match command.as_deref() {
         None | Some("run") => run(args),
-        Some("check") => check::run(args, USAGE),
         Some("health") => health::run(args, USAGE),
         Some("convert") => convert(args),
         Some("export") => export(args),
