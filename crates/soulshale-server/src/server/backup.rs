@@ -183,13 +183,11 @@ impl Server {
             .set_location(settings.directory.clone(), level_name.clone());
         let mut sources: Vec<PathBuf> = Vec::new();
         for world in self.global.dimensions.worlds() {
+            let key = self.global.dimensions.name_or_overworld(world);
             let dir = match self.global.dimensions.folder(world) {
-                Some(folder) => self.dir.join(folder),
-                None => self.layout.world_dir(
-                    &self.dir,
-                    &level_name,
-                    self.global.dimensions.name_or_overworld(world),
-                ),
+                Some(folder) => crate::worlds::plugin_key_dir(&self.dir.join(&level_name), key)
+                    .unwrap_or_else(|| self.dir.join(folder)),
+                None => self.layout.world_dir(&self.dir, &level_name, key),
             };
             // A world Paper created lies inside the default world's folder.
             if !sources.iter().any(|s| dir.starts_with(s)) {

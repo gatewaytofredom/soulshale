@@ -266,12 +266,21 @@ impl Services {
             return Ok(u32::from(world.0));
         }
         let folder = crate::worlds::world_folder(&self.dir, &self.level_name, &spec.name, &key);
-        let saved = crate::worlds::saved_world(&folder.path, &key, spec.environment)
-            .map_err(|_| status::INVALID_ARGUMENT)?;
+        let saved =
+            crate::worlds::saved_world(&folder.path, &key, spec.environment).map_err(|e| {
+                log::warn!("Cannot load the world {}: {e}", spec.name);
+                status::INVALID_ARGUMENT
+            })?;
         let kind = match &saved {
             Some(saved) => saved.kind.clone(),
             None if !create => return Err(status::NOT_FOUND),
-            None => spec.environment.kind().to_owned(),
+            None => spec
+                .kind(global.packs.loaded().map(|p| &**p))
+                .map_err(|e| {
+                    log::warn!("Cannot create world {}: {e}", spec.name);
+                    status::INVALID_ARGUMENT
+                })?
+                .to_owned(),
         };
         let seed = saved.as_ref().map_or(0, |s| s.world_gen.seed);
         let world = global

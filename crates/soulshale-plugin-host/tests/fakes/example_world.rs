@@ -43,6 +43,7 @@ impl v2::WorldsGlobal for FakeServer {
             folder: Str::new("world"),
             min_y: -64,
             height: 384,
+            dimension_type: Str::new("minecraft:overworld"),
         });
         Ok(())
     }

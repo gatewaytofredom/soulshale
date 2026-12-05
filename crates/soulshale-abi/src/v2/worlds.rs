@@ -182,7 +182,10 @@ decl! {
             /// Size of this record in bytes.
             pub size: u32,
             /// Its name and folder (letters, digits, `_`, `-`, `.`); the dimension key is
-            /// `minecraft:<name in lower case>`.
+            /// `minecraft:<name in lower case>`. Since 2.7 also a namespaced key of another
+            /// namespace (`iris:name`, a Bukkit `WorldCreator` key): the dimension key itself, a
+            /// dimension of the default world (`<level>/dimensions/<namespace>/<path>/`), as
+            /// Paper keeps such worlds.
             pub name: Str,
             /// One of [`environment`] (not `CUSTOM`).
             pub environment: u32,
@@ -194,6 +197,10 @@ decl! {
             pub seed: i64,
             /// Flags from [`world_create_flag`].
             pub flags: u32,
+            /// Since 2.7. The dimension type of a new world, a data pack's key (e.g. one of a
+            /// world generator plugin, which needs its own heights); empty for the type of
+            /// `environment`. A world created before keeps its type.
+            pub dimension_type: Str,
         }
         /// What `info` tells about a world.
         pub struct WorldInfo {
@@ -215,6 +222,8 @@ decl! {
             pub min_y: i32,
             /// Height in blocks.
             pub height: u32,
+            /// Since 2.7. Its dimension type key, e.g. `minecraft:overworld`.
+            pub dimension_type: Str,
         }
         /// A world's weather as `level.dat` keeps it: times in ticks, 0 when not set (Vanilla
         /// then rolls a new one).
@@ -411,7 +420,7 @@ output_by_pointer!(
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 6), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 7), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
