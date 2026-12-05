@@ -10,6 +10,10 @@ use crate::rule::{
 };
 use crate::rules;
 
+mod defaults;
+
+use defaults::{anti_xray_hidden_blocks, anti_xray_replacement_blocks};
+
 rules! {
     /// Rules and settings of server scope.
     pub struct ServerRules {
@@ -1453,54 +1457,6 @@ rules! {
             hide_item_meta: bool = "hide-item-meta", Limit, vanilla = false;
         }
     }
-}
-
-/// Default of `anticheat.anti-xray.hidden-blocks`: ores, raw ore blocks and blocks that mark
-/// dungeons, mineshafts and strongholds, in all three dimensions.
-fn anti_xray_hidden_blocks() -> Vec<String> {
-    [
-        "coal_ore",
-        "deepslate_coal_ore",
-        "copper_ore",
-        "deepslate_copper_ore",
-        "raw_copper_block",
-        "iron_ore",
-        "deepslate_iron_ore",
-        "raw_iron_block",
-        "gold_ore",
-        "deepslate_gold_ore",
-        "redstone_ore",
-        "deepslate_redstone_ore",
-        "lapis_ore",
-        "deepslate_lapis_ore",
-        "diamond_ore",
-        "deepslate_diamond_ore",
-        "emerald_ore",
-        "deepslate_emerald_ore",
-        "nether_gold_ore",
-        "nether_quartz_ore",
-        "ancient_debris",
-        "mossy_cobblestone",
-        "obsidian",
-        "clay",
-        "chest",
-        "ender_chest",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
-}
-
-/// Default of `anticheat.anti-xray.replacement-blocks`: the common blocks around hidden ones.
-fn anti_xray_replacement_blocks() -> Vec<String> {
-    [
-        "stone",
-        "deepslate",
-        "oak_planks",
-        "netherrack",
-        "end_stone",
-    ]
-    .map(|id| format!("minecraft:{id}"))
-    .to_vec()
 }
 
 #[cfg(test)]
