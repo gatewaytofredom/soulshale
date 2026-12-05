@@ -37,8 +37,17 @@ pub(super) fn access_set(
     let access = &global.access;
     let reason = (!reason.is_empty()).then(|| reason.to_owned());
     let changed = match (list, add) {
-        (access_list::OPERATOR, true) => access.op(player, name),
-        (access_list::OPERATOR, false) => access.deop(player),
+        (access_list::OPERATOR, op) => {
+            let changed = if op {
+                access.op(player, name)
+            } else {
+                access.deop(player)
+            };
+            if changed {
+                crate::commands::permissions_changed(global, player);
+            }
+            changed
+        }
         (access_list::WHITELIST, true) => access.whitelist_add(player, name),
         (access_list::WHITELIST, false) => access.whitelist_remove(player),
         (access_list::BAN, true) => {
