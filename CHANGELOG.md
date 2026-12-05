@@ -3,7 +3,7 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## Unreleased
+## 0.1.0-beta.12
 
 ### Server and plugins
 
@@ -54,6 +54,38 @@ version shows its section.
   spare: it only lowers the packet compression level and turns on the overload regulator, which
   sheds load while ticks are slow and gives it back afterwards. The fixed caps are now a setting
   for small machines: `performance.hardware.fixed-savings = true` (off by default).
+- Paper and Spigot plugins: the Bukkit layer 0.1.21. Plugins receive many more of the events
+  Paper fires (item pickups, statistics, landing, pose changes, attack cooldown resets,
+  projectile launches, block drops, login checks, the old synchronous chat events and closing
+  the own inventory), almost every remaining Paper API method is implemented, many methods
+  return the same values as on Paper, entities that are gone or read from another thread no
+  longer throw errors, and the player inventory has the body and saddle slots. Iris works:
+  `iris create` is faster than on Paper and no longer hangs the server.
+- A sleeping server: an empty, paused server sleeps after 30 minutes without players and uses
+  almost no memory or CPU; the first player to join wakes it within about a second
+  (`performance.sleep`; plugins keep it awake unless `with-plugins` is set).
+- Install with one line on Linux: `scripts/install.sh` downloads and checks the release,
+  installs it to `/opt/soulshale` with a system user and a systemd service; run it again to
+  update.
+- The server answers the server list right after a start with a new world, before the spawn
+  is ready, and starts faster with plugins.
+
+### Performance and memory
+
+- New chunks generate faster, most of all on ARM (about 6 % on a Raspberry Pi Zero 2 W),
+  with the same terrain as Vanilla.
+- Less memory with one player (Linux) thanks to a tuned memory allocator.
+- Many spread-out players cost less: `performance.spawning.skip-out-of-reach` skips spawn
+  attempts players can never reach (on in the `paper`, `performance` and `crowd` profiles).
+- Creating a world through a plugin stops the other worlds for a much shorter time.
+
+### Gameplay
+
+- Getting off a boat, horse or donkey puts the player where Vanilla does, and players arriving
+  through a Nether portal stand in its middle.
+- Tamed wolves show their full health at once, Endermen spawn in the End again as in Vanilla,
+  the Ender Dragon no longer pushes players away while it sits, and Endermen get angry only
+  after being looked at for a moment, with the eye height of a sneaking player.
 
 ### Downloads
 

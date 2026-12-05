@@ -4,9 +4,9 @@
 # `vanillite-bukkit-...`, from before the rename). A target without a line gets a log
 # line that says how to build and install the layer by hand.
 # Written by scripts/release/pin-bukkit-layer.sh <version> (checks the release's attestation).
-version 0.1.20
-76dc35842ed9678873bfe2a9c9e7e0e2100bb3facc28af64eab1c538c42032eb  soulshale-bukkit-0.1.20-aarch64-apple-darwin.tar.gz
-c43c755255426bbfe83bcf9ac669b93e62c246e1e04aafafbfe45138496082f2  soulshale-bukkit-0.1.20-aarch64-unknown-linux-gnu.tar.gz
-213ba1e8cf0010ea67262f7df57a245e4dd563f82446e637cb3e5270dc9a2890  soulshale-bukkit-0.1.20-x86_64-apple-darwin.tar.gz
-9de1e8040d753f5ac1a5be6af9e6243d5b682188d3821f9b7533992744a20a08  soulshale-bukkit-0.1.20-x86_64-pc-windows-msvc.tar.gz
-508c8bdb2bc227ea8b46196288d6bcd15aba5cb43c6c3f05f4e9f24e8c32666d  soulshale-bukkit-0.1.20-x86_64-unknown-linux-gnu.tar.gz
+version 0.1.21
+0ee0bc4d599864bfd3b6477594d82e06932d7852ab0d2d93e0876c7a4eab1570  soulshale-bukkit-0.1.21-aarch64-apple-darwin.tar.gz
+d51e421e1cdabcaad2d8d47e81eda289f8091245f3fe62a583a85c225778dfe6  soulshale-bukkit-0.1.21-aarch64-unknown-linux-gnu.tar.gz
+9d085fcef83a748aacb4cbf40b016010e94a6bf937c333428ff202cea4a804c9  soulshale-bukkit-0.1.21-x86_64-apple-darwin.tar.gz
+c1fb835b50c3fc396299f0564d26edd0f9756441e8419bb2285e9bda75041e9b  soulshale-bukkit-0.1.21-x86_64-pc-windows-msvc.tar.gz
+d27121b6ff0a86612a7b2633d01c77daafa1a896134191f46d613250ec404961  soulshale-bukkit-0.1.21-x86_64-unknown-linux-gnu.tar.gz
