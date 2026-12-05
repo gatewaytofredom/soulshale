@@ -15,7 +15,7 @@
 //! the features). An instance without steps costs what it did before.
 //!
 //! A generator that fails stops only its world's generation ([`ChunkGenerator::failed`]); the
-//! server keeps running.
+//! server keeps running and lists it in [`PluginHost::generator_failures`] (#714).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
@@ -29,7 +29,7 @@ use soulshale_chunk::slots::{
 };
 use soulshale_data::block::BlockState;
 
-use crate::{Plugin, PluginHost};
+use crate::{Inner, Plugin, PluginHost};
 
 /// Reads a plugin's generator table: a table of this ABI whole, one from before ABI 1.17 up to
 /// its size (the later functions unset). `None` for null or a table too small.
@@ -69,6 +69,7 @@ pub(crate) unsafe fn read_table(
 
 /// The provider of a plugin, with the built-in provider for the worlds it leaves alone.
 pub struct PluginGeneratorProvider {
+    host: Arc<Inner>,
     plugin: Arc<Plugin>,
     table: abi::ChunkGeneratorProvider,
     fallback: Box<dyn ChunkGeneratorProvider>,
@@ -105,6 +106,7 @@ impl PluginHost {
         Some((
             plugin.id().to_owned(),
             PluginGeneratorProvider {
+                host: Arc::clone(&self.inner),
                 plugin,
                 table,
                 fallback: built_in(),
@@ -116,6 +118,7 @@ impl PluginHost {
 /// A named generator of a plugin (`register_generator`), chosen per world with
 /// `generator = "plugin:<name>[:<id>]"`.
 pub struct NamedGenerator {
+    host: Arc<Inner>,
     plugin: Arc<Plugin>,
     table: abi::ChunkGeneratorProvider,
 }
@@ -143,6 +146,7 @@ impl PluginHost {
             .unwrap_or_else(PoisonError::into_inner);
         let (_, local, table) = named.iter().find(|(n, _, _)| n == name)?;
         Some(NamedGenerator {
+            host: Arc::clone(&self.inner),
             plugin: self.inner.plugin(*local)?,
             table: *table,
         })
@@ -190,7 +194,11 @@ impl NamedGenerator {
             ));
         }
         log::info!("Plugin {} generates {}", self.plugin.id(), world.dimension);
-        PluginGenerator::create(&self.plugin, self.table, instance, world, built_in)
+        let owner = Owner {
+            host: Arc::clone(&self.host),
+            generator_id: id.to_owned(),
+        };
+        PluginGenerator::create(owner, &self.plugin, self.table, instance, world, built_in)
     }
 }
 
@@ -241,7 +249,18 @@ impl ChunkGeneratorProvider for PluginGeneratorProvider {
             return self.fallback.create(world);
         }
         log::info!("Plugin {} generates {}", self.plugin.id(), world.dimension);
-        PluginGenerator::create(&self.plugin, self.table, instance, world, &*self.fallback)
+        let owner = Owner {
+            host: Arc::clone(&self.host),
+            generator_id: String::new(),
+        };
+        PluginGenerator::create(
+            owner,
+            &self.plugin,
+            self.table,
+            instance,
+            world,
+            &*self.fallback,
+        )
     }
 }
 
@@ -264,8 +283,55 @@ struct Steps {
     plugin: u32,
 }
 
+/// Where a generator reports that it failed.
+struct Owner {
+    host: Arc<Inner>,
+    /// The id the world chose it with (`<generator>:<id>`), empty for a plugin's default
+    /// provider: a hosting plugin's generator names the hosted plugin first (`Iris:...`).
+    generator_id: String,
+}
+
+/// A plugin world generator that failed (#710): its world generates no new chunks until the
+/// next start (or until the world is loaded anew); saved chunks still load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeneratorFailure {
+    /// The plugin as `/plugins` lists it: the hosted plugin the generator id names
+    /// (`Iris` of `bukkit:Iris:...`), else the native plugin's name.
+    pub plugin: String,
+    /// The id of the native plugin that registered the generator.
+    pub host: String,
+    /// The world's dimension (`minecraft:overworld`).
+    pub world: String,
+    /// What failed and how (`a terrain step: it panicked`).
+    pub what: String,
+}
+
+impl GeneratorFailure {
+    /// The reason `/plugins` shows in the plugin's hover.
+    pub fn reason(&self) -> String {
+        format!(
+            "its world generator failed in {} ({}); that world generates no new chunks until \
+             the next start",
+            self.world, self.what
+        )
+    }
+}
+
+impl PluginHost {
+    /// The plugin world generators that failed and whose worlds are still loaded, in the
+    /// order they failed.
+    pub fn generator_failures(&self) -> Vec<GeneratorFailure> {
+        self.inner
+            .generator_failures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
 /// The generator of one world, created by a plugin.
 struct PluginGenerator {
+    owner: Owner,
     plugin: Arc<Plugin>,
     table: abi::ChunkGeneratorProvider,
     instance: crate::SendPtr,
@@ -299,6 +365,7 @@ impl PluginGenerator {
     /// The adapter of a created instance; asks it for its steps and creates the world's
     /// built-in generator when it has built-in parts.
     fn create(
+        owner: Owner,
         plugin: &Arc<Plugin>,
         table: abi::ChunkGeneratorProvider,
         instance: *mut std::ffi::c_void,
@@ -306,6 +373,7 @@ impl PluginGenerator {
         built_in: &dyn ChunkGeneratorProvider,
     ) -> Result<Arc<dyn ChunkGenerator>, String> {
         let mut generator = PluginGenerator {
+            owner,
             plugin: Arc::clone(plugin),
             table,
             instance: crate::SendPtr(instance),
@@ -374,18 +442,53 @@ impl PluginGenerator {
         if self.broken.swap(true, Ordering::AcqRel) {
             return;
         }
+        let how = if s == status::PANICKED {
+            "it panicked"
+        } else {
+            "it returned an error"
+        };
         log::error!(
-            "The chunk generator of plugin {} failed in world {} ({what}: {}): the world \
+            "The chunk generator of plugin {} failed in world {} ({what}: {how}): the world \
              generates no new chunks until the next start (the plugin's log above says why); \
              saved chunks still load and the other worlds go on",
             self.plugin.id(),
             self.world.dimension,
-            if s == status::PANICKED {
-                "it panicked"
-            } else {
-                "it returned an error"
-            }
         );
+        let failure = GeneratorFailure {
+            plugin: self.blamed(),
+            host: self.plugin.id().to_owned(),
+            world: self.world.dimension.clone(),
+            what: format!("{what}: {how}"),
+        };
+        self.owner
+            .host
+            .generator_failures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(failure);
+    }
+
+    /// The plugin `/plugins` shows for this generator: the hosted plugin of the native one
+    /// whose name starts the generator id, else the native plugin.
+    fn blamed(&self) -> String {
+        let first = self.owner.generator_id.split(':').next().unwrap_or("");
+        if !first.is_empty() {
+            let hosted = self
+                .owner
+                .host
+                .hosted
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            let named = hosted
+                .iter()
+                .filter(|(h, _)| *h == self.plugin.local)
+                .flat_map(|(_, entries)| entries)
+                .find(|e| e.name.eq_ignore_ascii_case(first));
+            if let Some(entry) = named {
+                return entry.name.clone();
+            }
+        }
+        self.plugin.manifest.name.clone()
     }
 
     /// Calls the plugin's `generate` (`step` `None`) or `run_step` on `records`; `false` when
@@ -697,6 +800,16 @@ impl ChunkGenerator for PluginGenerator {
 
 impl Drop for PluginGenerator {
     fn drop(&mut self) {
+        if *self.broken.get_mut() {
+            // The world is gone: a new generator of it starts without the failure.
+            let world = &self.world.dimension;
+            self.owner
+                .host
+                .generator_failures
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|f| f.world != *world);
+        }
         let table = &self.table;
         self.plugin.call_provider(|| {
             // SAFETY: the instance comes from `create` and is destroyed once.

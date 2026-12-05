@@ -383,6 +383,35 @@ impl PluginHost {
         );
     }
 
+    /// Chunks of a world were handed to storage with changed blocks this tick
+    /// (`CHUNKS_SAVED`, ABI 2 only), each packed as `ChunkPos.toLong`.
+    pub fn chunks_saved(&self, world: &mut dyn crate::v2::World, chunks: &[i64]) {
+        let kind = abi::host_slot::CHUNKS_SAVED;
+        if chunks.is_empty() || !self.wants(kind) {
+            return;
+        }
+        let index = world.handle().index;
+        self.inner.fire_kind(
+            kind,
+            Some(world),
+            false,
+            &mut Both(
+                |_: &mut bool, _: bus::Handlers<'_>| {},
+                |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
+                    record!(
+                        h,
+                        c,
+                        e2::event::CHUNKS_SAVED,
+                        e2::ChunksSavedEvent {
+                            world: conv.world(index),
+                            chunks: abi::v2::Items::new(chunks),
+                        }
+                    );
+                },
+            ),
+        );
+    }
+
     /// An entity is about to take `amount` damage. Returns the damage to apply, `None` when a
     /// plugin cancelled it.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]

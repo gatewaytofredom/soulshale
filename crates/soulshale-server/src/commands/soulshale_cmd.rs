@@ -551,7 +551,34 @@ fn status(
         "/soulshale plugins",
         Component::text("Click to list them"),
     ));
+    lines.extend(generator_failures(global));
     lines
+}
+
+/// The failed plugin world generators of `status` (#714).
+fn generator_failures(global: &Global) -> Vec<Component> {
+    global
+        .plugins
+        .generator_failures()
+        .into_iter()
+        .map(|f| {
+            style::hover(
+                style::error(t(
+                    "status.generator_failed",
+                    "World generator of %s failed in %s: no new chunks there until a restart",
+                    vec![
+                        arg(style::name(f.plugin.clone())),
+                        arg(style::name(f.world.clone())),
+                    ],
+                )),
+                Component::text(format!(
+                    "{}\nSaved chunks still load; the other worlds are not affected.\n\
+                     Check the plugin's errors in the server log or update it, then restart.",
+                    f.what
+                )),
+            )
+        })
+        .collect()
 }
 
 /// The memory limit, or `no limit`.

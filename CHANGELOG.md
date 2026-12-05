@@ -3,6 +3,31 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.13
+
+### Server and plugins
+
+- Paper and Spigot plugins: the Bukkit layer 0.1.22. Iris worlds keep their own seed after a
+  restart, Iris finds the Spigot and Paper settings it looks for, WorldGuard no longer fails on
+  lightning, joins, teleports and game mode changes no longer stop every world for a moment,
+  and plugins loaded while the server runs answer their commands at once.
+- A failing world generator of a plugin no longer stops the server: only that world generates
+  no new chunks until the next start, nothing half-generated is saved, its saved chunks still
+  load and the other worlds go on. Operators get a message in game, the plugin shows red in
+  `/plugins`, and players in that world get a short notice.
+- Multiverse and other plugins get the Nether's and the End's own spawn instead of the
+  overworld's.
+- Faster start with Paper and Spigot plugins in small containers: the layer's class cache is
+  now written with much less free memory (about 2.5 s faster with nine common plugins in a
+  1.5 GiB container); with very little memory a partial cache is written.
+- Every `/soulshale plugins` command answers: `load`, `enable`, `disable` and `reload` confirm
+  what they start and report the result with the plugin's version, and `load` without a file
+  lists the jars to pick. `/soulshale` commands that answer later now answer over RCON too.
+- Deleting `soulshale.toml` no longer makes Soulshale treat its own folder as a Spigot server:
+  it writes the default file, and the Nether and the End stay where they are.
+- Windows: `/soulshale config set` and `/soulshale tunnel on` can change `soulshale.toml`
+  again (they failed with "access denied").
+
 ## 0.1.0-beta.12
 
 ### Server and plugins

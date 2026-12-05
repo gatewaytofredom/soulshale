@@ -21,6 +21,22 @@ impl Chunks {
         )
     }
 
+    /// Reports the chunks handed to storage with changed blocks (`on`): those since the last
+    /// call; `None` on the first call and while it is off. Off it costs nothing.
+    pub fn track_saved(&mut self, on: bool) -> Option<Vec<ChunkPos>> {
+        match (&mut self.saved, on) {
+            (Some(saved), true) => Some(std::mem::take(saved)),
+            (None, true) => {
+                self.saved = Some(Vec::new());
+                None
+            }
+            (_, false) => {
+                self.saved = None;
+                None
+            }
+        }
+    }
+
     /// Encodes snapshots on the pool in jobs of about 1 ms; each job submits its records.
     pub(super) fn save_chunks(&mut self, chunks: &[Snapshot], round: bool) {
         if chunks.is_empty() {
@@ -28,6 +44,9 @@ impl Chunks {
         }
         // Snapshots of one chunk may be encoded in any order: they share what was submitted.
         let mut submitted = Vec::with_capacity(chunks.len());
+        if let Some(saved) = &mut self.saved {
+            saved.extend(chunks.iter().filter(|s| s.blocks).map(|s| s.chunk.pos));
+        }
         for snapshot in chunks {
             let shared = self
                 .encoding

@@ -290,5 +290,10 @@ mod tests {
             super::host_kind(v2::LIGHTNING_STRIKE),
             host_slot::LIGHTNING_STRIKE
         );
+        assert_eq!(super::host_kind(v2::CHUNKS_SAVED), host_slot::CHUNKS_SAVED);
+        assert_eq!(
+            super::to_v1(v2::CHUNKS_SAVED),
+            Some(host_slot::CHUNKS_SAVED)
+        );
     }
 }

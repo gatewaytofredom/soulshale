@@ -51,7 +51,7 @@ pub use events::{
     GameEvent, InteractTarget, LoginOutcome, NewText, PlaceFacts, PlayerDeath, TextDecision,
 };
 pub use generator::PluginPopulator;
-pub use generator::{NamedGenerator, PluginGeneratorProvider};
+pub use generator::{GeneratorFailure, NamedGenerator, PluginGeneratorProvider};
 pub use goals::PluginGoal;
 pub use loader::{Manifest, Threading};
 pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, manager_op};
@@ -219,7 +219,8 @@ pub struct PluginEntry {
     pub website: String,
     /// Whether it is enabled.
     pub enabled: bool,
-    /// Why it is disabled when the server knows (a failed load, a crash); else empty.
+    /// Why it is disabled when the server knows (a failed load, a crash), or, while it is
+    /// enabled, what of it failed (its world generator); else empty.
     pub reason: String,
 }
 
@@ -481,6 +482,8 @@ pub(crate) struct Inner {
     pub(crate) generator: Mutex<Option<(u32, abi::ChunkGeneratorProvider)>>,
     /// Named generators (`register_generator`): name, plugin, provider.
     pub(crate) named_generators: Mutex<Vec<(String, u32, abi::ChunkGeneratorProvider)>>,
+    /// Generators that failed while their worlds are loaded (#714).
+    pub(crate) generator_failures: Mutex<Vec<generator::GeneratorFailure>>,
     /// Chunk populators in registration order.
     pub(crate) populators: Mutex<Vec<(u32, abi::ChunkPopulatorProvider)>>,
     pub(crate) tasks: scheduler::Tasks,
@@ -598,6 +601,7 @@ impl PluginHost {
             channels: RwLock::new(Vec::new()),
             generator: Mutex::new(None),
             named_generators: Mutex::new(Vec::new()),
+            generator_failures: Mutex::new(Vec::new()),
             populators: Mutex::new(Vec::new()),
             tasks: scheduler::Tasks::default(),
             server: OnceLock::new(),
@@ -821,8 +825,21 @@ impl PluginHost {
 
     /// Every plugin for `/plugins`, `/version` and Query: the native plugins in load order
     /// (disabled ones too), then the plugins they host, as reported. A hosted plugin counts as
-    /// disabled while its host is.
+    /// disabled while its host is. A plugin whose world generator failed carries the reason.
     pub fn list(&self) -> Vec<PluginEntry> {
+        let mut list = self.entries();
+        for failure in self.generator_failures() {
+            if let Some(entry) = list
+                .iter_mut()
+                .find(|e| e.name == failure.plugin && e.reason.is_empty())
+            {
+                entry.reason = failure.reason();
+            }
+        }
+        list
+    }
+
+    fn entries(&self) -> Vec<PluginEntry> {
         let plugins = self
             .inner
             .plugins

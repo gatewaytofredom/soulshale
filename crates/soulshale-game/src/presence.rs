@@ -15,6 +15,10 @@ use soulshale_base::Vec3;
 pub struct RemotePlayer {
     /// `getEyePosition()`.
     pub eye: Vec3,
+    /// `position()` (feet).
+    pub pos: Vec3,
+    /// `getYRot()` and `getXRot()` in degrees.
+    pub rot: (f32, f32),
     /// `isAlive()`.
     pub alive: bool,
     /// `isSpectator()`.
@@ -43,6 +47,11 @@ impl Presence {
             s.tick = tick;
         }
         s.now = Some(player);
+    }
+
+    /// The player as its world published it last.
+    pub fn latest(&self) -> Option<RemotePlayer> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).now
     }
 
     /// The player as published before server tick `tick`.
@@ -95,11 +104,14 @@ pub fn publish(entities: &crate::entities::Entities, tick: u64) {
             continue;
         };
         let pos = e.pos();
+        let rot = e.rot();
         let eye = crate::player::player_eye_height(entities, id);
         p.connection.presence.publish(
             tick,
             RemotePlayer {
                 eye: Vec3::new(pos.x, pos.y + eye, pos.z),
+                pos,
+                rot: (rot.y_rot, rot.x_rot),
                 alive: !p.survival.is_dead_or_dying(),
                 spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             },
@@ -118,6 +130,8 @@ mod tests {
         let p = Presence::default();
         let at = |x: f64| RemotePlayer {
             eye: Vec3::new(x, 0.0, 0.0),
+            pos: Vec3::new(x, 0.0, 0.0),
+            rot: (0.0, 0.0),
             alive: true,
             spectator: false,
         };
@@ -126,5 +140,6 @@ mod tests {
         p.publish(5, at(5.0));
         assert_eq!(p.read(5), Some(at(4.0)));
         assert_eq!(p.read(6), Some(at(5.0)));
+        assert_eq!(p.latest(), Some(at(5.0)));
     }
 }

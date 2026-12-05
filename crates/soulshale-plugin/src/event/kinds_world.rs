@@ -1134,6 +1134,18 @@ impl EventKind for WorldPregenFinish {
     type Event<'a> = PregenEvent<'a>;
 }
 
+///  Since 2.12. Chunks of a world were handed to storage with changed blocks
+///  (`ChunksSavedEvent`): autosave, `/save-all`,
+///  unloading; batched, once per tick for the chunks since the last. For maps and
+///  indexes that follow the world's changes. Runs on the world's owner.
+#[derive(Debug)]
+pub enum ChunksSaved {}
+
+impl EventKind for ChunksSaved {
+    const KIND: u32 = abi::events::event::CHUNKS_SAVED;
+    type Event<'a> = ChunksSavedEvent<'a>;
+}
+
 ///  Since 2.7. A raid is about to start (`RaidEvent`); cancellable.
 #[derive(Debug)]
 pub enum RaidTrigger {}
