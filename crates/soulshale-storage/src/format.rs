@@ -378,11 +378,18 @@ fn read_marker(level_dir: &Path) -> io::Result<Option<Marker>> {
 
 /// Writes the marker of this data version with the older data versions records may have.
 fn write_marker(level_dir: &Path, older: &[i32]) -> io::Result<()> {
-    let mut text = format!("format = \"vwr\"\nversion = 1\ndata-version = {DATA_VERSION}\n");
-    if !older.is_empty() {
+    write_marker_of(level_dir, DATA_VERSION, older)
+}
+
+/// Writes the marker of `data_version` with the older data versions records may have.
+fn write_marker_of(level_dir: &Path, data_version: i32, older: &[i32]) -> io::Result<()> {
+    let older = if older.is_empty() {
+        String::new()
+    } else {
         let list: Vec<String> = older.iter().map(i32::to_string).collect();
-        text.push_str(&format!("older-data-versions = \"{}\"\n", list.join(",")));
-    }
+        format!("older-data-versions = \"{}\"\n", list.join(","))
+    };
+    let text = format!("format = \"vwr\"\nversion = 1\ndata-version = {data_version}\n{older}");
     files::write_atomic(&marker_path(level_dir), text.as_bytes(), false)
 }
 
@@ -418,11 +425,66 @@ pub fn detect(level_dir: &Path, dimension_dirs: &[PathBuf]) -> io::Result<Option
         }
         return Ok(Some(WorldFormat::Soulshale));
     }
+    if let Some(version) = lost_marker(level_dir, dimension_dirs)? {
+        return Ok(Some(version));
+    }
     let anvil = level_dir.join("level.dat").exists()
         || dimension_dirs
             .iter()
             .any(|dir| count_files(dir, WorldFormat::Anvil) > 0);
     Ok(anvil.then_some(WorldFormat::Anvil))
+}
+
+/// An own-format world whose `soulshale/format` marker was deleted (with or without its
+/// folder): its `.vwr` files and no `.mca` file, and no conversion under way. Taken for
+/// Anvil it would be generated anew over its own files, so the marker is written again, with
+/// the newest id table that is left (else this version's) and a warning.
+fn lost_marker(level_dir: &Path, dimension_dirs: &[PathBuf]) -> io::Result<Option<WorldFormat>> {
+    let own = dimension_dirs
+        .iter()
+        .any(|dir| count_files(dir, WorldFormat::Soulshale) > 0);
+    let anvil = dimension_dirs
+        .iter()
+        .any(|dir| count_files(dir, WorldFormat::Anvil) > 0);
+    if !own || anvil || journal_path(level_dir).exists() {
+        return Ok(None);
+    }
+    let tables: Vec<i32> = fs::read_dir(level_dir.join("soulshale"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            name.strip_prefix("ids-")?
+                .strip_suffix(".txt.zst")?
+                .parse::<i32>()
+                .ok()
+        })
+        .filter(|&v| v <= DATA_VERSION)
+        .collect();
+    match tables.iter().max() {
+        Some(&newest) if newest != DATA_VERSION => {
+            let mut older = tables.clone();
+            older.retain(|&v| v != newest);
+            older.sort_unstable();
+            write_marker_of(level_dir, newest, &older)?;
+        }
+        _ => mark_own_format(level_dir)?,
+    }
+    log::warn!(
+        "{} is missing, but the world's chunks are in the own format (.vwr files): wrote it \
+         again{}. Do not delete the folder {}.",
+        marker_path(level_dir).display(),
+        if tables.is_empty() {
+            format!(
+                ", assuming the chunks were saved by this version (data version {DATA_VERSION})"
+            )
+        } else {
+            String::new()
+        },
+        level_dir.join("soulshale").display()
+    );
+    Ok(Some(WorldFormat::Soulshale))
 }
 
 /// Region files of `format` in a dimension folder.
