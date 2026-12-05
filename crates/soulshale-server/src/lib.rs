@@ -51,6 +51,7 @@ mod survival;
 mod systems;
 mod test_bot;
 mod tick_rate;
+mod tunnel;
 mod watchdog;
 mod waypoints;
 mod world;

@@ -2034,6 +2034,7 @@ impl Server {
             self.run_in_world(world, Box::new(move |w| w.set_rules(rules, max_chained)));
         }
         self.config = new;
+        self.apply_tunnel();
         log::info!("Reloaded {SOULSHALE_FILE}");
         Ok(report)
     }

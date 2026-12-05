@@ -23,6 +23,7 @@ pub mod rcon;
 mod sent_log;
 pub mod services;
 mod status;
+pub mod tunnel;
 mod urgent;
 pub mod velocity;
 
@@ -216,6 +217,33 @@ impl VirtualOpener {
             to_server,
             from_server,
         }
+    }
+}
+
+/// Hands TCP connections that did not come through the listener (the tunnel, #673) to the
+/// server like accepted ones: the same limits per address, the same pipeline. Cheap to clone.
+#[derive(Clone)]
+pub struct StreamAcceptor {
+    runtime: tokio::runtime::Handle,
+    shared: Arc<Shared>,
+}
+
+impl std::fmt::Debug for StreamAcceptor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamAcceptor").finish_non_exhaustive()
+    }
+}
+
+impl StreamAcceptor {
+    /// Serves `socket` as a connection of the player at `addr`.
+    pub fn accept(&self, socket: tokio::net::TcpStream, addr: SocketAddr) {
+        let _runtime = self.runtime.enter();
+        serve(socket, addr, &self.shared);
+    }
+
+    /// The network's runtime (the tunnel runs its tasks there).
+    pub fn runtime(&self) -> &tokio::runtime::Handle {
+        &self.runtime
     }
 }
 
@@ -468,6 +496,14 @@ impl Network {
     /// A handle that opens virtual connections from any thread while the network runs.
     pub fn virtual_opener(&self) -> VirtualOpener {
         VirtualOpener {
+            runtime: self.runtime.handle().clone(),
+            shared: Arc::clone(&self.shared),
+        }
+    }
+
+    /// A handle that hands connections arriving another way (the tunnel, #673) to the server.
+    pub fn stream_acceptor(&self) -> StreamAcceptor {
+        StreamAcceptor {
             runtime: self.runtime.handle().clone(),
             shared: Arc::clone(&self.shared),
         }

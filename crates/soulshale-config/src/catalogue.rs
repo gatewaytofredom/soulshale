@@ -698,6 +698,25 @@ rules! {
             /// Threads of the Bedrock frontend.
             threads: u16 = "threads", Performance, range = [1, 64], restart = true, vanilla = 2;
         }
+        /// Play with friends without port forwarding (`/soulshale tunnel`): the server connects
+        /// outward to a relay, and players join the address the relay gives it. Off costs
+        /// nothing. The server keeps its tunnel key in `tunnel.key`; the name stays the same
+        /// as long as the key does. With the tunnel on, the server does not sleep
+        /// (`performance.sleep`).
+        tunnel: TunnelRules = "tunnel" {
+            /// Connect to the relay (`/soulshale tunnel on|off`).
+            enabled: bool = "enabled", Setting, vanilla = false;
+            /// The relay's tunnel port (`host:port`): the default public relay, or your own
+            /// (see the `soulshale-relay` project).
+            relay: String = "relay", Setting,
+                vanilla = String::from("tunnel.soulshale.org:25580");
+            /// Own tunnel name (`/soulshale tunnel name <name>`): players join
+            /// `<name>.<relay domain>`. Empty = the name the relay derives from the key.
+            name: String = "name", Setting, vanilla = String::new();
+            /// SHA-256 fingerprint of the relay's certificate (hex), for a relay with a
+            /// self-signed certificate. Empty = the certificate must be publicly trusted.
+            relay_fingerprint: String = "relay-fingerprint", Security, vanilla = String::new();
+        }
         /// Chat. Spam thresholds are `chat-spam-threshold-seconds` and
         /// `command-spam-threshold-seconds` in `server.properties`.
         chat: ChatRules = "chat" {

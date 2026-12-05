@@ -678,6 +678,14 @@ pub enum SoulshaleOp {
     Rollback,
     /// `soulshale restore <filters>`.
     Restore,
+    /// `soulshale tunnel [status]`: the tunnel to the relay (#673).
+    Tunnel,
+    /// `soulshale tunnel on`.
+    TunnelOn,
+    /// `soulshale tunnel off`.
+    TunnelOff,
+    /// `soulshale tunnel name [<name>]`: an own tunnel name, or the default one.
+    TunnelName,
 }
 
 impl SoulshaleOp {
@@ -696,7 +704,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 30] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 31] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -876,6 +884,12 @@ impl SoulshaleOp {
             "restore",
             "soulshale.command.restore",
             level::ADMINS,
+        ),
+        (
+            SoulshaleOp::Tunnel,
+            "tunnel",
+            "soulshale.command.tunnel",
+            level::OWNERS,
         ),
     ];
 }

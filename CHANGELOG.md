@@ -27,6 +27,11 @@ version shows its section.
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
   there, every ranking has pages, and nothing is measured while it is not running.
+- Play with friends without port forwarding: `/soulshale tunnel on` connects the server to the
+  default public relay, and friends join the address `/soulshale tunnel` shows (a click copies
+  it). The address stays the same, `/soulshale tunnel name <name>` picks an own one, and
+  `tunnel.relay` points the server at an own relay. Players keep their real addresses for bans
+  and the whitelist; off, nothing runs.
 - A built-in block log to undo griefing, like CoreProtect but without a plugin or database:
   `/soulshale inspect` shows who changed a block and when, `/soulshale blocklog lookup` searches
   by player, time, radius, action and block, and `/soulshale rollback` and `restore` undo and
