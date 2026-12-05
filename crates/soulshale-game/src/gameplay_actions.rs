@@ -6,8 +6,8 @@
 
 use soulshale_abi::v2::events::event as v2;
 pub use soulshale_abi::v2::events::{
-    effect_action, effect_cause, escape_reason, gameplay_action as action, knockback_cause,
-    power_cause, remove_cause, unleash_reason,
+    effect_action, effect_cause, escape_reason, gameplay_action as action, hanging_cause,
+    knockback_cause, power_cause, remove_cause, unleash_reason,
 };
 use soulshale_base::{BlockPos, Vec3};
 
@@ -223,6 +223,39 @@ pub fn fire(
     let hooks = entities.hooks_for(kind_of(action))?;
     let a = build(Action::of(entities, action, id)?);
     Some(a.fire(&*hooks, HookWorld::entities(entities)))
+}
+
+/// Bukkit's `HangingPlaceEvent` (`HANGING_PLACE`, face 6: `SELF`) of the leash knot `knot` a
+/// player just tied to the fence at `pos`: whether it stays; a cancelled one goes again.
+pub fn knot_placed(
+    ents: &mut crate::entities::Entities,
+    knot: soulshale_world::entity::EntityId,
+    player: soulshale_world::entity::EntityId,
+    pos: BlockPos,
+) -> bool {
+    let placed = allowed(ents, action::HANGING_PLACE, knot, |a| {
+        a.other_of(ents, Some(player)).pos(pos).cause(6)
+    });
+    if !placed {
+        ents.despawn(knot);
+    }
+    placed
+}
+
+/// Who places an entity with an item and where: the subject of `HANGING_PLACE` and
+/// `ENTITY_PLACE` ([`crate::level::Level::place_event`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Placing<'a> {
+    /// The player (`None` for none).
+    pub player: Option<soulshale_world::entity::EntityId>,
+    /// The block clicked.
+    pub against: BlockPos,
+    /// Its face.
+    pub face: soulshale_base::Direction,
+    /// The hand (`players::hand`).
+    pub hand: u32,
+    /// The item placed.
+    pub item: &'a ItemStack,
 }
 
 /// A status effect change for [`effect_change`].

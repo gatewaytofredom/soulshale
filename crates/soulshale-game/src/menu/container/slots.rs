@@ -10,6 +10,24 @@ use crate::item::{self, ItemStack};
 use crate::level::BlockEntity;
 use soulshale_data::item::ids as items;
 
+impl crate::hooks::LentMenu for ContainerView<'_> {
+    fn inventory(&self) -> &crate::inventory::PlayerInventory {
+        self.inv
+    }
+
+    fn inventory_mut(&mut self) -> &mut crate::inventory::PlayerInventory {
+        self.inv
+    }
+
+    fn slots(&self) -> &dyn MenuSlots {
+        self
+    }
+
+    fn slots_mut(&mut self) -> &mut dyn MenuSlots {
+        self
+    }
+}
+
 impl MenuSlots for ContainerView<'_> {
     fn state(&mut self) -> &mut MenuState {
         &mut self.menu.state

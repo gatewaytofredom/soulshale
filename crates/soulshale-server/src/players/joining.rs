@@ -466,24 +466,39 @@ impl WorldPlayers {
                             Swing::Use,
                         ));
                     }
-                    // Bukkit's `PlayerDropItemEvent`: cancelled, the stack goes back into the
-                    // inventory (what no longer fits still falls).
+                    // Bukkit's `PlayerDropItemEvent` with the item entity before it joins the
+                    // world: cancelled, the stack goes back into the inventory (what no longer
+                    // fits still falls).
                     if drop.thrown
                         && !drop.stack.is_empty()
-                        && soulshale_game::player::player_event(
+                        && soulshale_game::hooks::GameHooks::wants(
                             &hooks,
-                            soulshale_game::player::world::PlayLevel::hook_world(&level),
                             soulshale_abi::event::PLAYER_DROP_ITEM,
-                            actor.uuid,
-                            |e| e.item = soulshale_game::hooks::item_snbt(&drop.stack),
                         )
-                        .is_some_and(|e| e.cancelled)
                     {
-                        let selected = player.inventory.selected;
-                        player.inventory.add(Some(selected), &mut drop.stack, false);
-                        player.inventory.add(None, &mut drop.stack, false);
-                        if drop.stack.is_empty() {
-                            continue;
+                        let (item, count) = (drop.stack.item, drop.stack.count);
+                        match soulshale_game::player::play::throw_item_event(
+                            level.level,
+                            &hooks,
+                            &player.inventory,
+                            &actor,
+                            std::mem::take(&mut drop.stack),
+                            &mut player.survival.own_random,
+                        ) {
+                            Ok(()) => {
+                                player.stats.award(Stat::of(StatType::Dropped, item), count);
+                                player.stats.award(custom::DROP, 1);
+                                continue;
+                            }
+                            Err(mut back) => {
+                                let selected = player.inventory.selected;
+                                player.inventory.add(Some(selected), &mut back, false);
+                                player.inventory.add(None, &mut back, false);
+                                if back.is_empty() {
+                                    continue;
+                                }
+                                drop.stack = back;
+                            }
                         }
                     }
                     // `ServerPlayer.drop` of a stack thrown from the hand.

@@ -13,7 +13,7 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_game::block::container::ContainerRef;
 use soulshale_game::commands::ItemOp;
 use soulshale_game::entities::Entities;
-use soulshale_game::inventory::OFFHAND;
+use soulshale_game::inventory::{OFFHAND, PlayerInventory};
 use soulshale_game::item::{self, EquipmentSlot, ItemStack};
 use soulshale_protocol::text::{Arg, Component};
 use soulshale_world::entity::EntityId;
@@ -65,11 +65,15 @@ pub(crate) fn entity_slot(entities: &Entities, id: EntityId, index: i32) -> Opti
             _ => return None,
         }));
     }
-    let player = entities.player(id)?;
+    player_slot(&entities.player(id)?.inventory, index)
+}
+
+/// The slot `index` of a player's inventory, if it has it.
+pub(crate) fn player_slot(inventory: &PlayerInventory, index: i32) -> Option<EntitySlot> {
     let at = |base: i32| usize::try_from(index.saturating_sub(base)).ok();
     Some(match index {
         0..=35 => EntitySlot::Inventory(at(0)?),
-        98 => EntitySlot::Inventory(player.inventory.selected),
+        98 => EntitySlot::Inventory(inventory.selected),
         99 => EntitySlot::Inventory(OFFHAND),
         100..=103 => EntitySlot::Inventory(at(100)?.saturating_add(36)),
         200..=226 => EntitySlot::EnderChest(at(200)?),
@@ -83,12 +87,15 @@ pub(crate) fn entity_slot(entities: &Entities, id: EntityId, index: i32) -> Opti
 pub(crate) fn slot_get(entities: &Entities, id: EntityId, slot: EntitySlot) -> ItemStack {
     let stack = match slot {
         EntitySlot::ItemEntity => entities.item(id).map(|i| &i.stack),
-        EntitySlot::Inventory(i) => entities.player(id).map(|p| p.inventory.get(i)),
-        EntitySlot::EnderChest(i) => entities
-            .player(id)
-            .and_then(|p| p.inventory.ender_chest.get(i)),
-        EntitySlot::Cursor => entities.player(id).map(|p| &p.inventory.menu.carried),
-        EntitySlot::Craft(i) => entities.player(id).and_then(|p| p.inventory.craft.get(i)),
+        EntitySlot::Inventory(_)
+        | EntitySlot::EnderChest(_)
+        | EntitySlot::Cursor
+        | EntitySlot::Craft(_) => {
+            return entities
+                .player(id)
+                .map(|p| player_slot_get(&p.inventory, slot))
+                .unwrap_or_default();
+        }
         EntitySlot::Equipment(e) => entities.mob(id).map(|m| m.equipment.get(e)),
         EntitySlot::Frame => soulshale_game::decoration::hanging::held_item(entities, id),
         EntitySlot::MobInventory(i) => entities
@@ -138,10 +145,33 @@ pub(crate) fn slot_set(
             true
         });
     }
-    let Some(player) = entities.player_mut(id) else {
-        return false;
+    entities
+        .player_mut(id)
+        .is_some_and(|p| player_slot_set(&mut p.inventory, slot, stack))
+}
+
+/// The stack in a slot of a player's inventory ([`player_slot`]).
+pub(crate) fn player_slot_get(inventory: &PlayerInventory, slot: EntitySlot) -> ItemStack {
+    let stack = match slot {
+        EntitySlot::Inventory(i) => Some(inventory.get(i)),
+        EntitySlot::EnderChest(i) => inventory.ender_chest.get(i),
+        EntitySlot::Cursor => Some(&inventory.menu.carried),
+        EntitySlot::Craft(i) => inventory.craft.get(i),
+        EntitySlot::ItemEntity
+        | EntitySlot::Equipment(_)
+        | EntitySlot::Frame
+        | EntitySlot::MobInventory(_) => None,
     };
-    let inventory = &mut player.inventory;
+    stack.cloned().unwrap_or_default()
+}
+
+/// `SlotAccess.set` of a player's inventory slot: armour slots below the head take only their
+/// own armour.
+pub(crate) fn player_slot_set(
+    inventory: &mut PlayerInventory,
+    slot: EntitySlot,
+    stack: ItemStack,
+) -> bool {
     let target = match slot {
         EntitySlot::Inventory(i @ 36..=38) => {
             let wanted = match i {

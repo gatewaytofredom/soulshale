@@ -1,4 +1,4 @@
-abi 2.9
+abi 2.10
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -53,6 +53,7 @@ const event::PLAYER_CONNECTION_CLOSE: u32 = 304
 const event::PLAYER_SPAWN_LOCATION: u32 = 305
 const event::SERVER_COMMAND: u32 = 306
 const event::UNKNOWN_COMMAND: u32 = 307
+const event::PLAYER_PRE_LOGIN: u32 = 308
 const event::ENTITY_DAMAGE: u32 = 513
 const event::ENTITY_DEATH: u32 = 514
 const event::ENTITY_SPAWN: u32 = 515
@@ -222,6 +223,7 @@ const event::PLAYER_VANISH: u32 = 2566
 const event::FIRST_CUSTOM: u32 = 65536
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
 const subscribe_flag::NESTED: u32 = 2
+const subscribe_flag::CONCURRENT: u32 = 4
 const bucket_action::EMPTY: u32 = 0
 const bucket_action::FILL: u32 = 1
 const login_reason::ALLOWED: u32 = 0
@@ -389,6 +391,18 @@ const gameplay_action::ENDERMAN_ESCAPE: u32 = 25
 const gameplay_action::CREEPER_IGNITE: u32 = 26
 const gameplay_action::EGG_HATCH: u32 = 27
 const gameplay_action::PLAYER_JUMP: u32 = 28
+const gameplay_action::HANGING_PLACE: u32 = 29
+const gameplay_action::HANGING_BREAK: u32 = 30
+const gameplay_action::ENTITY_PLACE: u32 = 31
+const gameplay_action::ARMOR_STAND_MANIPULATE: u32 = 32
+const gameplay_action::BUCKET_ENTITY: u32 = 33
+const gameplay_action::OPEN_SIGN: u32 = 34
+const gameplay_action::LINGERING_SPLASH: u32 = 35
+const hanging_cause::DEFAULT: u32 = 0
+const hanging_cause::ENTITY: u32 = 1
+const hanging_cause::EXPLOSION: u32 = 2
+const hanging_cause::OBSTRUCTION: u32 = 3
+const hanging_cause::PHYSICS: u32 = 4
 const power_cause::LIGHTNING: u32 = 0
 const power_cause::SET_ON: u32 = 1
 const power_cause::SET_OFF: u32 = 2
@@ -563,11 +577,12 @@ struct InteractEntityEvent size=88 align=8
   hand: u32 @48
   item: ItemStack @56
   point: Vec3 @64
-struct PlayerItemEvent size=48 align=8
+struct PlayerItemEvent size=64 align=8
   header: EventHeader @0
   player: Uuid @16
   item: ItemStack @32
   hand: u32 @40
+  entity: Uuid @48
 struct PlayerToggleEvent size=40 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -616,12 +631,15 @@ struct FishEvent size=88 align=8
   hand: u32 @72
   experience: i32 @76
   item: ItemStack @80
-struct PlayerBlockEvent size=56 align=8
+struct PlayerBlockEvent size=80 align=8
   header: EventHeader @0
   world: WorldHandle @12
   player: Uuid @24
   pos: BlockPos @40
   state: BlockState @52
+  against: BlockPos @56
+  hand: u32 @68
+  item: ItemStack @72
 struct PlayerDeathEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12

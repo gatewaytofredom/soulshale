@@ -183,6 +183,37 @@ impl Level {
         ok
     }
 
+    /// `HANGING_PLACE` or `ENTITY_PLACE` (`action`) of the entity `id` just made from an item
+    /// (Bukkit's `HangingPlaceEvent`, `EntityPlaceEvent`), before its spawn event: a cancelled
+    /// one is removed again. Whether it stays.
+    pub fn place_event(
+        &mut self,
+        action: u32,
+        id: EntityId,
+        placing: &crate::gameplay_actions::Placing<'_>,
+    ) -> bool {
+        let Some(hooks) = self
+            .entities
+            .hooks_for(crate::gameplay_actions::kind_of(action))
+        else {
+            return true;
+        };
+        let Some(a) = crate::gameplay_actions::Action::of(&self.entities, action, id) else {
+            return true;
+        };
+        let fired = a
+            .other_of(&self.entities, placing.player)
+            .pos(placing.against)
+            .cause(placing.face as u32)
+            .value(i64::from(placing.hand))
+            .item(placing.item)
+            .fire(&*hooks, crate::hooks::HookWorld::of(self));
+        if fired.cancelled {
+            self.entities.despawn(id);
+        }
+        !fired.cancelled
+    }
+
     /// The spawn event of an entity just added to this level's entities
     /// ([`crate::entities::Entities::spawned`]); plugins read the whole level. A cancelled spawn
     /// removes the entity again. Returns whether it stays. Without listeners one branch.

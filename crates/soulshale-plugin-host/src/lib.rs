@@ -44,7 +44,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 use soulshale_abi::{self as abi, Status, status};
 
 pub use commands::{Arg, ArgValue, SUGGEST_PREFIX, Sender};
-pub use events::{GameEvent, InteractTarget, LoginOutcome, NewText, PlayerDeath, TextDecision};
+pub use events::{
+    GameEvent, InteractTarget, LoginOutcome, NewText, PlaceFacts, PlayerDeath, TextDecision,
+};
 pub use generator::PluginPopulator;
 pub use generator::{NamedGenerator, PluginGeneratorProvider};
 pub use goals::PluginGoal;
@@ -314,11 +316,17 @@ impl Plugin {
 
     /// [`Plugin::call`] of an event handler of `kind`; it may nest into a call of the plugin
     /// running on this thread when subscribed with [`abi::subscribe_flag::NESTED`].
-    pub(crate) fn call_event(&self, kind: u32, nested: bool, f: impl FnOnce() -> Status) -> Status {
+    pub(crate) fn call_event(
+        &self,
+        kind: u32,
+        nested: bool,
+        locked: bool,
+        f: impl FnOnce() -> Status,
+    ) -> Status {
         if !self.enabled.load(Ordering::Acquire) {
             return status::DISABLED;
         }
-        self.enter("an event handler", Some((kind, nested)), true, f)
+        self.enter("an event handler", Some((kind, nested)), locked, f)
     }
 
     /// [`Plugin::call`] of one of its commands: it may nest into a call of the plugin running on
@@ -1058,6 +1066,14 @@ impl PluginHost {
     pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
         self.inner.tick.store(tick, Ordering::Release);
         self.inner.tasks.run_global(&self.inner, tick, worlds);
+    }
+
+    /// How many tasks due at once the calling thread has put on world queues so far: a value
+    /// that changed while a player's packet was handled means a plugin deferred a change to
+    /// the end of the packets, so the player's next packets wait for it (as on Paper, where
+    /// the change was made at once).
+    pub fn same_tick_world_tasks(&self) -> u64 {
+        scheduler::same_tick_world_tasks()
     }
 
     /// Runs the tasks due on a world (call once per world tick, with the world borrowed).

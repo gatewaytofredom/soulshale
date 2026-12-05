@@ -560,6 +560,7 @@ fn dismount_to(
         let world = crate::hooks::HookWorld {
             level,
             entities: Some(ents),
+            player: None,
         };
         let Some(place) = crate::player::movement::teleport_event(
             Some(hooks),

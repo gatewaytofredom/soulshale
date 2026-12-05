@@ -387,7 +387,8 @@ impl Connection {
                 self.inbound.take(budget, &mut taken).is_err()
             }
         };
-        for inbound in taken.drain(..) {
+        let mut packets = taken.drain(..);
+        while let Some(inbound) = packets.next() {
             if let Some(recorded) = &mut self.recorded {
                 recorded.push(inbound.packet.clone());
             }
@@ -396,10 +397,19 @@ impl Connection {
             play.actor.x_rot = state.body.x_rot;
             play.actor.on_ground = state.body.on_ground;
             play.actor.sneaking = state.shift_key_down;
+            let deferred = play.hooks.deferred_writes();
             if let Err(Kick(reason)) = self.handle(inbound.packet, state, ctx, chat, play) {
                 return Handled::Kick(reason);
             }
+            // A plugin deferred a change in this packet's events (it could not write while
+            // the packets are handled): the next packets wait for it until the next tick, so
+            // they do not act on what it changed (a cancelled click paid twice).
+            if !disconnected && play.hooks.deferred_writes() != deferred {
+                self.inbound.put_back(packets.by_ref());
+                break;
+            }
         }
+        drop(packets);
         self.taken = taken;
         self.client_loaded_event(play);
         if disconnected {
@@ -632,7 +642,7 @@ impl Connection {
                     if p.0.shift != state.shift_key_down {
                         super::player_event(
                             play.hooks,
-                            play.level.hook_world(),
+                            play.hook_world(),
                             soulshale_abi::event::PLAYER_TOGGLE_SNEAK,
                             play.actor.uuid,
                             |e| e.flags = u32::from(p.0.shift),
@@ -711,7 +721,7 @@ impl Connection {
                             if sprinting != state.sprinting {
                                 super::player_event(
                                     play.hooks,
-                                    play.level.hook_world(),
+                                    play.hook_world(),
                                     soulshale_abi::event::PLAYER_TOGGLE_SPRINT,
                                     play.actor.uuid,
                                     |e| e.flags = u32::from(sprinting),
@@ -854,7 +864,7 @@ impl Connection {
                 // swing.
                 let swing = !play.hooks.wants(soulshale_abi::event::PLAYER_INTERACT)
                     || play.hooks.player_interact(
-                        play.level.hook_world(),
+                        play.hook_world(),
                         play.actor.uuid,
                         soulshale_abi::interact::LEFT_CLICK_AIR,
                         soulshale_abi::hand::MAIN,
@@ -876,7 +886,7 @@ impl Connection {
                     let old = play.inventory.selected;
                     let cancelled = super::player_event(
                         play.hooks,
-                        play.level.hook_world(),
+                        play.hook_world(),
                         soulshale_abi::event::PLAYER_ITEM_HELD,
                         play.actor.uuid,
                         |e| {
@@ -1020,7 +1030,7 @@ impl Connection {
                 let cancelled = flying != state.flying
                     && super::player_event(
                         play.hooks,
-                        play.level.hook_world(),
+                        play.hook_world(),
                         soulshale_abi::event::PLAYER_TOGGLE_FLIGHT,
                         play.actor.uuid,
                         |e| e.flags = u32::from(flying),
@@ -1089,7 +1099,7 @@ impl Connection {
             ServerboundPlay::ResourcePack(p) => {
                 super::player_event(
                     play.hooks,
-                    play.level.hook_world(),
+                    play.hook_world(),
                     soulshale_abi::event::PLAYER_RESOURCE_PACK,
                     play.actor.uuid,
                     |e| {

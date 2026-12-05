@@ -456,29 +456,30 @@ impl PluginHost {
         pos: [i32; 3],
         state: &str,
     ) -> bool {
-        !self.block_event(kind, None, world, player, pos, state)
+        !self.block_event(kind, None, world, player, pos, state, None)
     }
 
-    /// A player is about to break (`place == false`) or place a block. Returns `false` when a
+    /// A player is about to break (`placed` `None`) or place a block. Returns `false` when a
     /// plugin cancelled it.
     pub fn block_change(
         &self,
         access: Option<&mut dyn crate::v2::World>,
-        place: bool,
+        placed: Option<&PlaceFacts<'_>>,
         world: u32,
         player: u128,
         pos: [i32; 3],
         state: &str,
     ) -> bool {
-        let kind = if place {
+        let kind = if placed.is_some() {
             abi::event::BLOCK_PLACE
         } else {
             abi::event::BLOCK_BREAK
         };
-        !self.block_event(kind, access, world, player, pos, state)
+        !self.block_event(kind, access, world, player, pos, state, placed)
     }
 
     /// Fires a [`abi::BlockEvent`]; whether it ended cancelled.
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn block_event(
         &self,
         kind: u32,
@@ -487,6 +488,7 @@ impl PluginHost {
         player: u128,
         pos: [i32; 3],
         state: &str,
+        placed: Option<&PlaceFacts<'_>>,
     ) -> bool {
         if !self.wants(kind) {
             return false;
@@ -520,6 +522,9 @@ impl PluginHost {
                             player: id(player),
                             pos: block_pos(pos),
                             state: conv.state(state),
+                            against: block_pos(placed.map_or(pos, |p| p.against)),
+                            hand: placed.map_or(0, |p| p.hand),
+                            item: conv.item(placed.map_or("", |p| p.item)),
                         }
                     );
                 },
@@ -529,6 +534,17 @@ impl PluginHost {
 }
 
 use crate::v2::events::convert::Conv;
+
+/// How a player places a block (`BLOCK_PLACE`).
+#[derive(Clone, Copy, Debug)]
+pub struct PlaceFacts<'a> {
+    /// The block it is placed against.
+    pub against: [i32; 3],
+    /// The hand (0 main, 1 off).
+    pub hand: u32,
+    /// The item placed as SNBT.
+    pub item: &'a str,
+}
 
 /// A text a handler put in place of the server's.
 #[derive(Clone, Debug, PartialEq, Eq)]

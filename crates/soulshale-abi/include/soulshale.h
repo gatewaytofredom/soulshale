@@ -1640,6 +1640,11 @@ struct SsPlayerItemEvent {
      * One of `hand` (consuming).
      */
     uint32_t hand;
+    /**
+     * Since 2.10. `PLAYER_DROP_ITEM`: the item entity, made but not yet in the world
+     * (Bukkit's `getItemDrop`); cancelled, it goes again.
+     */
+    SsUuid entity;
 };
 
 /**
@@ -1878,6 +1883,18 @@ struct SsPlayerBlockEvent {
      * The state broken, the one to be placed, the bed's.
      */
     SsBlockState state;
+    /**
+     * Since 2.10. `BLOCK_PLACE`: the block it is placed against.
+     */
+    SsBlockPos against;
+    /**
+     * Since 2.10. `BLOCK_PLACE`: the hand, one of `hand`.
+     */
+    uint32_t hand;
+    /**
+     * Since 2.10. `BLOCK_PLACE`: the item placed (before it is used up).
+     */
+    SsItemStack item;
 };
 
 /**
@@ -9035,7 +9052,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 9
+#define SS_EVENTS_MINOR 10
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -11283,6 +11300,7 @@ struct SsMaps {
 #define SS_EVENT_PLAYER_SPAWN_LOCATION 305u
 #define SS_EVENT_SERVER_COMMAND 306u
 #define SS_EVENT_UNKNOWN_COMMAND 307u
+#define SS_EVENT_PLAYER_PRE_LOGIN 308u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -11456,6 +11474,7 @@ struct SsMaps {
  */
 #define SS_SUBSCRIBE_FLAG_IGNORE_CANCELLED 1u
 #define SS_SUBSCRIBE_FLAG_NESTED 2u
+#define SS_SUBSCRIBE_FLAG_CONCURRENT 4u
 
 /**
  * What a player does with a bucket (`BucketEvent::action`). Since 2.3.
@@ -11703,6 +11722,23 @@ struct SsMaps {
 #define SS_GAMEPLAY_ACTION_CREEPER_IGNITE 26u
 #define SS_GAMEPLAY_ACTION_EGG_HATCH 27u
 #define SS_GAMEPLAY_ACTION_PLAYER_JUMP 28u
+#define SS_GAMEPLAY_ACTION_HANGING_PLACE 29u
+#define SS_GAMEPLAY_ACTION_HANGING_BREAK 30u
+#define SS_GAMEPLAY_ACTION_ENTITY_PLACE 31u
+#define SS_GAMEPLAY_ACTION_ARMOR_STAND_MANIPULATE 32u
+#define SS_GAMEPLAY_ACTION_BUCKET_ENTITY 33u
+#define SS_GAMEPLAY_ACTION_OPEN_SIGN 34u
+#define SS_GAMEPLAY_ACTION_LINGERING_SPLASH 35u
+
+/**
+ * Since 2.10. Why a hanging entity breaks (`gameplay_action::HANGING_BREAK`),
+ * Bukkit's `HangingBreakEvent.RemoveCause`.
+ */
+#define SS_HANGING_CAUSE_DEFAULT 0u
+#define SS_HANGING_CAUSE_ENTITY 1u
+#define SS_HANGING_CAUSE_EXPLOSION 2u
+#define SS_HANGING_CAUSE_OBSTRUCTION 3u
+#define SS_HANGING_CAUSE_PHYSICS 4u
 
 /**
  * Since 2.4. Why a creeper is charged (`gameplay_action::CREEPER_POWER`).

@@ -143,7 +143,18 @@ fn player(e: &mut GameEvent<'_>, text: &TextSlot, c: &mut bool, conv: &mut Conv,
                 e.cause
             };
             let item = conv.item(e.item);
-            record!(h, c, kind, e2::PlayerItemEvent { player, item, hand });
+            let entity = u(e.other);
+            record!(
+                h,
+                c,
+                kind,
+                e2::PlayerItemEvent {
+                    player,
+                    item,
+                    hand,
+                    entity
+                }
+            );
         }
         k::PLAYER_TOGGLE_SNEAK | k::PLAYER_TOGGLE_SPRINT | k::PLAYER_TOGGLE_FLIGHT => {
             let kind = crate::events::kinds::to_v2(e.kind).unwrap_or_default();
@@ -643,7 +654,10 @@ fn block(e: &mut GameEvent<'_>, text: &TextSlot, c: &mut bool, conv: &mut Conv, 
                     world,
                     player: u(e.player),
                     pos: at,
-                    state
+                    state,
+                    against: at,
+                    hand: 0,
+                    item: soulshale_abi::v2::item_stack::EMPTY
                 }
             );
         }

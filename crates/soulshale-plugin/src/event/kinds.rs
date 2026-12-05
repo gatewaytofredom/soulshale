@@ -514,6 +514,19 @@ impl EventKind for UnknownCommand {
     type Event<'a> = UnknownCommandEvent<'a>;
 }
 
+///  Since 2.10. A player who authenticated is about to log in, before the server's
+///  own checks (Bukkit's `AsyncPlayerPreLoginEvent`;
+///  `LoginEvent`, `reason` `ALLOWED`). Runs on a login
+///  thread, not on an owner: handlers may wait (a database, a lookup) and touch no
+///  world. Cancellable: the player is refused with `message_out`, for good.
+#[derive(Debug)]
+pub enum PlayerPreLogin {}
+
+impl EventKind for PlayerPreLogin {
+    const KIND: u32 = abi::events::event::PLAYER_PRE_LOGIN;
+    type Event<'a> = LoginEvent<'a>;
+}
+
 ///  An entity is about to take damage (`EntityDamageEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityDamage {}

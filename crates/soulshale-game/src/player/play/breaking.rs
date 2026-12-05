@@ -151,7 +151,7 @@ impl Digging {
                 // the block as it is and corrects the client.
                 if ctx.hooks.wants(soulshale_abi::event::PLAYER_INTERACT)
                     && !ctx.hooks.player_interact(
-                        ctx.level.hook_world(),
+                        ctx.hook_world(),
                         ctx.actor.uuid,
                         soulshale_abi::interact::LEFT_CLICK_BLOCK,
                         hand_index(Hand::MainHand),
@@ -293,7 +293,7 @@ impl Digging {
         }
         if !ctx
             .hooks
-            .block_break(ctx.level.hook_world(), ctx.actor.uuid, pos, state)
+            .block_break(ctx.hook_world(), ctx.actor.uuid, pos, state)
         {
             block_update(sink, ctx.level, pos);
             return false;
