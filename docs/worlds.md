@@ -178,6 +178,36 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
 - **Symbolic links** inside a world folder are refused at start, like in Vanilla: saves would
   write through them to places outside the world. The world folder itself may be a link.
 
+## Pregenerating chunks
+
+Generating terrain is the most expensive work of a server: a world whose area is generated
+ahead of time loads it from disk when players explore, which is much faster.
+`/soulshale pregen start` generates every chunk of a square or circle around a center (or the
+whole world border), and `/soulshale pregen confirm` starts it after showing how many chunks it
+covers and how much disk space they take (see [Commands](commands.md)):
+
+```text
+/soulshale pregen start minecraft:overworld spawn radius 5000 shape circle
+/soulshale pregen confirm
+/soulshale pregen status
+```
+
+- The chunks are generated exactly as when players walk there (the same generator, structures,
+  light), saved and unloaded again, so memory use stays flat however large the area is.
+- Chunks that exist are skipped from the region index without loading them; a stopped
+  pregeneration (`pause`, `cancel`, a restart) costs nothing to start again. In Anvil worlds
+  every stored chunk counts as generated, since their index keeps no generation status.
+- It uses the spare capacity of the server at full speed and admits no new chunks while ticks
+  get slow, so players online do not lag. Its progress survives restarts.
+- Every generated chunk takes disk space: about 5 KiB in the overworld in the default format,
+  about twice that in Anvil. A circle with a radius of 5000 blocks is about 300,000 chunks,
+  1.5 GiB (3 GiB in Anvil).
+- `pregen.idle` (off by default) pregenerates a circle of `pregen.idle-radius` blocks (3000)
+  around the overworld spawn while nobody is online and pauses as soon as someone joins. Once
+  done (or cancelled) it does not run again until the radius changes; turning it off stops it.
+- Plugins that pregenerate (Chunky through the Paper layer, native plugins through the plugin
+  API) keep working as before.
+
 ## Backups
 
 `backup.interval` (minutes, off by default) makes zip archives of the world in

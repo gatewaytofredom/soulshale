@@ -217,9 +217,16 @@ rules! {
         pregen: PregenRules = "pregen" {
             /// Chunks one world generates at once for a pregeneration. More finish sooner but
             /// hold more memory; new chunks wait while a tick takes more than 80 % of its time,
-            /// so players never lag for it.
-            max_chunks_in_flight: u32 = "max-chunks-in-flight", Performance,
-                range = [1, 1024], vanilla = 64;
+            /// so players never lag for it. `auto`: 16 per CPU core, at least 64.
+            max_chunks_in_flight: AutoOr<u32> = "max-chunks-in-flight", Performance,
+                range = [1, 1024], vanilla = AutoOr::Auto;
+            /// Pregenerates the overworld around its spawn while no player is online, up to
+            /// `idle-radius`; it pauses as soon as someone joins. Off by default: every
+            /// generated chunk takes disk space.
+            idle: bool = "idle", Setting, vanilla = false;
+            /// Radius in blocks of the circle around the overworld spawn that `idle`
+            /// pregenerates.
+            idle_radius: u32 = "idle-radius", Setting, range = [16, 30_000_000], vanilla = 3000;
         }
         /// The watchdog that detects a hanging server. The hard limit is `max-tick-time` in
         /// `server.properties`.

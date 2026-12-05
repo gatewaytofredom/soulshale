@@ -10,6 +10,13 @@ version shows its section.
 - A vanished player can no longer be found by players who do not see it: it is missing from
   `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
   the locator bar.
+- `/soulshale pregen start` pregenerates the chunks of a square or circle around a position,
+  the spawn or the whole world border, with the radius in blocks or chunks. It shows the chunks
+  and the disk space they will take before `/soulshale pregen confirm` starts it, skips chunks
+  that exist without loading them, and reports chunks per second, time left and disk space used
+  to its starter and the console; `status` has buttons to pause, continue and cancel. Memory
+  stays flat and players do not lag. `pregen.idle` (off by default) pregenerates around the
+  spawn while nobody is online.
 - `/soulshale config` views and changes every setting of `soulshale.toml` in game and in the
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
