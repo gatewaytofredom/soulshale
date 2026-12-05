@@ -358,7 +358,7 @@ impl NetState {
         config: &Config,
         dir: &Path,
         configuration: ConfigurationData,
-        listen: bool,
+        (listen, inherited): (bool, Option<soulshale_net::Inherited>),
         enforces_secure_chat: bool,
         language: Arc<soulshale_protocol::text::Language>,
         tap: Arc<soulshale_protocol::tap::PacketTap>,
@@ -457,8 +457,10 @@ impl NetState {
             enforces_secure_chat,
             ..StatusInfo::default()
         };
-        let (network, arrivals) = Network::start(net, status.clone(), configuration, None)
-            .map_err(|e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)))?;
+        let (network, arrivals) =
+            Network::start_inherited(net, status.clone(), configuration, None, inherited).map_err(
+                |e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)),
+            )?;
         let bedrock = if config.server.bedrock.enabled {
             Some(start_bedrock(config, &network, ip, listen, language)?)
         } else {

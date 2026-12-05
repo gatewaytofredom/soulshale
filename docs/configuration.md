@@ -133,6 +133,13 @@ These apply to the whole server.
 |---|---|---|---|---|---|---|---|---|---|
 | `release-when-empty` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds without players after which the server frees what it can build again: the tables of the world generators, structure templates and caches (the first time 2 seconds after the start if nobody joined). What a join needs (the advancements, the spawn world's generator) is built again in the background right after the start's release and when a client pings the server list (then kept for 5 minutes after the last ping); the rest when a player logs in (new chunks then start a moment later, chunks from disk do not wait). In-game behaviour does not change; disabled keeps everything in memory. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__MEMORY__RELEASE_WHEN_EMPTY`. |
 
+#### `[performance.sleep]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `after` | setting | yes | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | Seconds without players after which the server sleeps; disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__SLEEP__AFTER`. |
+| `with-plugins` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Sleeps with plugins loaded too: for them a sleep is a stop and the wake a start (they are disabled and enabled again, as in a restart). Plugins that must run while nobody is online (web maps, chat bridges, timed tasks) stop meanwhile. Environment: `SOULSHALE_PERFORMANCE__SLEEP__WITH_PLUGINS`. |
+
 #### `[performance.autosave]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

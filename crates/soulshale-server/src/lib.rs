@@ -69,10 +69,12 @@ pub use net::VanillaPack;
 pub use player_list::{PlayerEntry, PlayerList, Uuid};
 pub use players::player_actor;
 pub use scoreboard::{convert_team, entity_team, swap_scoreboard, team_push};
-pub use server::{GlobalTask, Server, ServerBuilder, ServerHandle, StartError, VANILLA_DIMENSIONS};
+pub use server::{
+    Ended, GlobalTask, Server, ServerBuilder, ServerHandle, StartError, VANILLA_DIMENSIONS,
+};
 pub use session_recording::bedrock_players;
 pub use slot::{Origin, Slot, SlotError};
-pub use soulshale_net::{VirtualConnection, VirtualOpener};
+pub use soulshale_net::{Inherited, SleepHandover, VirtualConnection, VirtualOpener};
 pub use tick_rate::TickRateManager;
 pub use watchdog::{Heartbeat, WatchState, Watchdog};
 pub use world::{ServerWorld, TickContext, WorldId, WorldTask};
