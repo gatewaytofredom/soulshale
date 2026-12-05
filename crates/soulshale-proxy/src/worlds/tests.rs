@@ -39,6 +39,10 @@ async fn create_invite_ports_and_retention() {
     for (id, name) in [(1, "One"), (2, "Two"), (3, "Three")] {
         assert!(matches!(worlds.home(me(id, name)), Outcome::Go(..)));
     }
+    // The folder is made by the first connection, from the template.
+    assert!(!dir.join("worlds").join(Uuid(1).simple()).exists());
+    Arc::clone(&worlds).prepare(Uuid(1)).await.unwrap();
+    assert!(!worlds.lock().making.contains_key(&Uuid(1)));
     assert!(
         dir.join("worlds")
             .join(Uuid(1).simple())
@@ -161,8 +165,8 @@ async fn delete_confirmation_and_limit() {
             .get_mut(&Uuid(1))
             .unwrap()
             .extend([secs, secs]);
-        worlds.save(&mut state);
     }
+    worlds.flush();
     let reopened = Worlds::open(&settings(&dir), &dir).unwrap();
     assert!(matches!(reopened.ask_delete(owner, now), Outcome::Reply(_)));
     assert!(
@@ -170,4 +174,38 @@ async fn delete_confirmation_and_limit() {
         "the limit refuses first"
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn old_name_invites_are_bound_on_load() {
+    use super::store::{Friend, World, bind_names, known_id};
+    let world = |owner: u128, name: &str, invited: Vec<Friend>| World {
+        owner: Uuid(owner),
+        owner_name: name.to_owned(),
+        created: 0,
+        last_used: 0,
+        difficulty: String::new(),
+        port: None,
+        invited,
+    };
+    let by_name = |name: &str| Friend {
+        name: name.to_owned(),
+        uuid: None,
+    };
+    let mut worlds = vec![
+        world(
+            1,
+            "One",
+            vec![by_name("two"), by_name("Nobody"), by_name("Twice")],
+        ),
+        world(2, "Two", Vec::new()),
+        world(3, "Twice", Vec::new()),
+        world(4, "twice", Vec::new()),
+    ];
+    assert_eq!(known_id(&worlds, "TWO"), Some(Uuid(2)));
+    assert_eq!(known_id(&worlds, "twice"), None, "two players had the name");
+    assert_eq!(bind_names(&mut worlds), 1);
+    let invited = &worlds.first().unwrap().invited;
+    assert_eq!(invited.first().unwrap().uuid, Some(Uuid(2)));
+    assert!(invited.iter().skip(1).all(|f| f.uuid.is_none()));
 }
