@@ -1155,3 +1155,75 @@ fn click_handler_writes_before_the_click() {
     );
     assert!(inv.get(0).is_empty());
 }
+
+/// A client that counts the packets it gets.
+#[derive(Default)]
+struct CountSink(std::sync::atomic::AtomicUsize);
+
+impl crate::player::PacketSink for CountSink {
+    fn send_body(&self, _: Vec<u8>) -> bool {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+    fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+    fn close(&self) {}
+    fn is_closed(&self) -> bool {
+        false
+    }
+    fn latency_ms(&self) -> u32 {
+        0
+    }
+}
+
+/// L-21: a client prediction whose component hashes (Vanilla's `HashOps`, values recorded from
+/// Vanilla 26.3) match the stack is taken over without sending the slot again; a wrong hash
+/// sends it.
+#[test]
+fn predicted_stacks_with_components_compare_by_hash() {
+    use soulshale_protocol::components::ids::{CUSTOM_NAME, DAMAGE};
+    use soulshale_protocol::packets::play::serverbound::{HashedItem, HashedStack};
+    let mut name = Vec::new();
+    soulshale_nbt::write::write_network(&soulshale_nbt::Tag::String("plain".into()), &mut name)
+        .expect("text");
+    let mut sword = stack("diamond_sword", 1);
+    let mut patch = soulshale_protocol::item::ComponentPatch::default();
+    patch.set(DAMAGE, vec![5].into());
+    patch.set(CUSTOM_NAME, name.into());
+    sword.patch = Some(Box::new(patch));
+    let predicted = |damage_hash: i32| HashedStack {
+        item: Some(HashedItem {
+            item: i32::from(sword.item),
+            count: 1,
+            added: vec![
+                (i32::from(CUSTOM_NAME), 1_718_800_843),
+                (i32::from(DAMAGE), damage_hash),
+            ],
+            removed: Vec::new(),
+        }),
+    };
+    let mut inv = PlayerInventory::default();
+    inv.items[9] = sword.clone();
+    super::send_all(&mut inv, &NullSink);
+    let empty = HashedStack { item: None };
+
+    super::receive_predictions(
+        super::MenuSlots::state(&mut inv),
+        &[(9, predicted(645_064_431))],
+        &empty,
+    );
+    let sink = CountSink::default();
+    super::broadcast_changes(&mut inv, &sink);
+    assert_eq!(sink.0.into_inner(), 0, "matching hashes resend nothing");
+
+    super::receive_predictions(
+        super::MenuSlots::state(&mut inv),
+        &[(9, predicted(1))],
+        &empty,
+    );
+    let sink = CountSink::default();
+    super::broadcast_changes(&mut inv, &sink);
+    assert_eq!(sink.0.into_inner(), 1, "a wrong hash resends the slot");
+}

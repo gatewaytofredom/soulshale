@@ -54,18 +54,37 @@ pub(crate) fn run(
         SoulshaleOp::PluginsDisable => (manager_op::DISABLE, name("plugin").unwrap_or_default()),
         _ => (manager_op::LOAD, name("file").unwrap_or_default()),
     };
-    global
-        .plugins
-        .manage(code, &target, &source.plugin_sender())
-        .map_err(|e| {
-            err(
-                "unavailable",
-                "The plugins cannot be managed now: %s",
-                vec![Arg::String(e)],
-            )
-        })?;
+    if code == manager_op::DISABLE {
+        global
+            .plugins
+            .manage(code, &target, &source.plugin_sender())
+            .map_err(|e| err("unavailable", UNAVAILABLE, vec![Arg::String(e)]))?;
+        return Ok(1);
+    }
+    // What loads jars from disk checks `plugins.bukkit.pins` first, with the server's settings.
+    let handle = global
+        .handle
+        .get()
+        .ok_or_else(|| err("not_running", "The server is not running", vec![]))?;
+    let source = source.clone();
+    handle.run_global(move |server: &mut Server| {
+        let managed = server.hosted_jars_pinned().and_then(|()| {
+            source
+                .global
+                .plugins
+                .manage(code, &target, &source.plugin_sender())
+        });
+        if let Err(e) = managed {
+            source.send_failure(
+                &source.global,
+                t("unavailable", UNAVAILABLE, vec![Arg::String(e)]),
+            );
+        }
+    });
     Ok(1)
 }
+
+const UNAVAILABLE: &str = "The plugins cannot be managed now: %s";
 
 /// Plugins per page of the list.
 const PER_PAGE: usize = 10;

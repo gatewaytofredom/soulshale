@@ -124,6 +124,7 @@ impl GameWorld {
             allow_flight: true,
             may_fly: false,
             chunks: None,
+            sleeping: false,
         };
         let ids: Vec<EntityId> = self.clients.iter().map(|c| c.id).collect();
         let mut players = std::mem::take(&mut self.level.entities.players);
@@ -203,6 +204,7 @@ impl GameWorld {
                         ),
                         no_physics: player.game_mode == GameMode::Spectator,
                         dims,
+                        sleeping: player.survival.sleeping_pos.is_some(),
                         ..ctx
                     },
                     ChatContext {

@@ -9,6 +9,12 @@ use soulshale_protocol::packets::play::serverbound as psb;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
+/// Plain bytes a client may send before its login beyond the largest batch (the network
+/// settings request and the handshake).
+const PRE_LOGIN_EXTRA: usize = 64 << 10;
+/// Shortest time between two whole-inventory resends.
+const RESYNC_INTERVAL: Duration = Duration::from_millis(50);
+
 impl Session {
     pub(crate) fn datagram(&mut self, from: SocketAddr, data: &[u8], now: Instant) {
         if self.closing.is_some() || self.done {
@@ -27,12 +33,27 @@ impl Session {
                 return;
             }
         };
+        if let Link::Net(_) = self.link
+            && !self.udp_peer
+        {
+            // The player's address is where the game traffic comes from, not the signaling
+            // connection (which a proxy can make for it).
+            self.udp_peer = true;
+            if from != self.peer {
+                log::debug!("Bedrock NetherNet peer {} plays from {from}", self.peer);
+                self.peer = from;
+            }
+        }
         for game in received.game {
             let mut packets = std::mem::take(&mut self.scratch);
             packets.clear();
-            if let Err(e) = self.codec.decode(game, &mut packets) {
-                self.kick(&format!("Bad packet: {e}"));
-                return;
+            let budget = self.inflate_budget(now);
+            match self.codec.decode(game, &mut packets, budget) {
+                Ok(size) => self.inflated.1 = self.inflated.1.saturating_add(size),
+                Err(e) => {
+                    self.kick(&format!("Bad packet: {e}"));
+                    return;
+                }
             }
             for packet in packets.drain(..) {
                 if !self.count_packet(now) {
@@ -51,16 +72,54 @@ impl Session {
                     self.kick(&format!("Bad packet {pid}: {e}"));
                     return;
                 }
-                if self.closing.is_some() {
+                if self.closing.is_some() || self.done {
                     return;
                 }
             }
             self.scratch = packets;
         }
+        self.resync_inventory(now);
         // After the packets that came with it (the client's last complaint among them).
         if received.disconnected {
             self.close_silently("the client disconnected");
         }
+    }
+
+    /// Plain bytes the client may still send: [`BedrockConfig::max_batch_size`] per second,
+    /// before the login is done once for the whole login (a pre-login flood of small batches
+    /// that inflate to the limit is cut off at once).
+    ///
+    /// [`BedrockConfig::max_batch_size`]: crate::BedrockConfig::max_batch_size
+    fn inflate_budget(&mut self, now: Instant) -> usize {
+        let config = &self.shared.config;
+        let pre_login = matches!(
+            self.phase,
+            Phase::NetworkSettings | Phase::Login | Phase::Handshake
+        );
+        if !pre_login && now.saturating_duration_since(self.inflated.0) >= Duration::from_secs(1) {
+            self.inflated = (now, 0);
+        }
+        let allowance = if pre_login {
+            config.max_batch_size.saturating_add(PRE_LOGIN_EXTRA)
+        } else {
+            config.max_batch_size
+        };
+        allowance.saturating_sub(self.inflated.1)
+    }
+
+    /// Sends the whole inventory after refused item stack requests, at most once per
+    /// [`RESYNC_INTERVAL`] (the next tick sends one that had to wait).
+    pub(super) fn resync_inventory(&mut self, now: Instant) {
+        if !self.inventory_resync
+            || self
+                .last_resync
+                .is_some_and(|t| now.saturating_duration_since(t) < RESYNC_INTERVAL)
+        {
+            return;
+        }
+        self.inventory_resync = false;
+        self.last_resync = Some(now);
+        self.send_inventory();
     }
 
     fn count_packet(&mut self, now: Instant) -> bool {
@@ -155,9 +214,6 @@ impl Session {
                         id::ITEM_STACK_RESPONSE,
                         &bp::item_stack_response(&[resp], self.version),
                     );
-                    if std::mem::take(&mut self.inventory_resync) {
-                        self.send_inventory();
-                    }
                 }
                 self.flush_swing(input.has(input::MISSED_SWING));
                 self.combat_tick();

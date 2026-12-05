@@ -62,7 +62,10 @@ What happens:
 - **Several players at once.** All of them wait for the same start; the server is started once.
 - **Timeout or failed start.** If the server does not answer within `start-timeout`, or the
   start command fails, the player goes to the next server of the try order like after any
-  failed connection, or is disconnected with the reason when there is none.
+  failed connection, or is disconnected with the reason when there is none. A process the
+  start command launched that still runs is ended (and killed after `stop-timeout`), so a late
+  server never holds a port that goes to another server. After a failed start the next one waits
+  5 seconds, doubled after every further failure up to 5 minutes; joins meanwhile get the reason.
 - **Server list.** A stopped server is never started (nor asked) for the server list: the proxy
   answers itself, with `offline-motd` as text if it is set.
 - **Idle stop.** Once nobody has been on the server for `stop-after-idle` seconds, the proxy runs
@@ -128,8 +131,8 @@ max-invites = 20
 # world after /world delete counts as a creation. From the third change within the hour the
 # player is told how many are left, and when none are, for how many minutes they have to wait.
 # The changes are kept in worlds.json, so a restart or proxy upgrade does not reset them.
-# 0 = no limit. Default 0.
-max-changes-per-hour = 0
+# 0 = no limit. Default 10.
+max-changes-per-hour = 10
 # Server /lobby sends players to. Empty = the first server of try. Default empty.
 lobby = ""
 # Chat lines (& colour codes) shown each time a player arrives on the lobby. Empty = none.
@@ -175,8 +178,13 @@ Commands (permissions `world` and `lobby`, everybody by default):
 | `/lobby` | Back to the lobby |
 
 Worlds are not servers of `[servers]`: `/server`, `glist` and the BungeeCord channel do not list
-or reach them. An invite is stored by name and bound to the player's UUID the first time they
-use it. `proxy reload` applies changes of `[worlds]` except `enabled` and `folder`, which need a
+or reach them. An invite belongs to the player's UUID: that of the online player, of a player
+known by that name from earlier invites or worlds, or in offline mode the one the name stands
+for. Only an invite for a name nobody has used here yet waits for the first player who joins with
+it (the owner is told so); older invites by name are bound this way when the proxy starts.
+Players on a world who are not (or no longer) invited are sent to the lobby within seconds. A new
+world's folder is copied from the template when it first starts; a deleted world's folder is
+removed only after its server process has ended. `proxy reload` applies changes of `[worlds]` except `enabled` and `folder`, which need a
 restart or `proxy upgrade`.
 
 ### Portals that run proxy commands

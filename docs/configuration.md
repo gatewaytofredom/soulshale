@@ -118,7 +118,7 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `cpu` | setting | yes | `0.0` | `0.0` | `0.0` | `0.0` | `0.0` | `0.0` | CPU cores the server may use. 0 = detect: the cgroup CPU quota (`cpu.max`, Docker `--cpus`, Pterodactyl's CPU limit) and the CPU affinity. Number from 0 to 1024. Environment: `SOULSHALE_PERFORMANCE__BUDGET__CPU`. |
-| `memory` | setting | yes | `0` | `0` | `0` | `0` | `0` | `0` | Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`), none without a container. Integer from 0 to 16777216. Environment: `SOULSHALE_PERFORMANCE__BUDGET__MEMORY`. |
+| `memory` | setting | yes | `0` | `0` | `0` | `0` | `0` | `0` | Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`); without one none, on weak hardware the free physical memory (`performance.hardware`). Integer from 0 to 16777216. Environment: `SOULSHALE_PERFORMANCE__BUDGET__MEMORY`. |
 
 #### `[performance.hardware]`
 
@@ -300,7 +300,7 @@ These apply to the whole server.
 | `enabled` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | Load the plugins in `plugins/`. Environment: `SOULSHALE_PLUGINS__ENABLED`. |
 | `skip-crashed` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | A crash inside a plugin's code (a fatal signal or a watchdog kill) is recorded in `plugins/.crashed`. The server always starts again and loads the plugin again; only when it crashed the server at the last two runs in a row within ten minutes (a crash loop) one start goes without it, shown red in `/plugins`. `true` starts without a plugin after its first crash instead, until its library changes or `plugins/.crashed` is deleted. Environment: `SOULSHALE_PLUGINS__SKIP_CRASHED`. |
 | `development` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Development: the console command `soulshale plugin reload <id>` loads a new build of a plugin at runtime and moves its state. Old builds stay in memory. Not for production servers. Environment: `SOULSHALE_PLUGINS__DEVELOPMENT`. |
-| `pins` | security | yes | `""` | `""` | `""` | `""` | `""` | `""` | Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. A plugin whose library has another hash is refused. Environment: `SOULSHALE_PLUGINS__PINS`. |
+| `pins` | security | yes | `""` | `""` | `""` | `""` | `""` | `""` | Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin package loads. Set: only listed plugins load, each only with its pinned hash (also at a development reload); others are refused and named in the log. Environment: `SOULSHALE_PLUGINS__PINS`. |
 | `runtime` | setting | yes | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | Which build loads the plugins. The Linux release archives and the Docker image run a static build, which cannot load libraries, and ship `soulshale-gnu` (built from the same commit against glibc) next to it: `"auto"` starts `soulshale-gnu` in its place when `plugins/` holds plugins (packages or Paper/Spigot jars), `"gnu"` always, `"static"` never (plugins are then not loaded). Other builds load plugins themselves and ignore this. Values: `"auto"`, `"gnu"`, `"static"`. Environment: `SOULSHALE_PLUGINS__RUNTIME`. |
 
 #### `[plugins.bukkit]`
@@ -361,6 +361,15 @@ view-distance = 8
 | `book-page-max-bytes` | security |  | `0` | `0` | `2560` | `2560` | `2560` | `2560` | Most bytes (UTF-8) of one page a player saves in a writable book; a longer page refuses the whole edit. Integer from 0 to 1048576. Environment: `SOULSHALE_WRITING__BOOK_PAGE_MAX_BYTES`. |
 | `book-max-bytes` | security |  | `0` | `0` | `102400` | `102400` | `102400` | `102400` | Most bytes (UTF-8) of all pages of a book a player saves or signs; more refuses the edit. Integer from 0 to 16777216. Environment: `SOULSHALE_WRITING__BOOK_MAX_BYTES`. |
 | `sign-line-max-length` | security |  | `0` | `0` | `80` | `80` | `80` | `80` | Most characters of one sign line a player writes; longer lines are cut. Integer from 0 to 384. Environment: `SOULSHALE_WRITING__SIGN_LINE_MAX_LENGTH`. |
+
+#### `[performance.structure-searches]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `treasure-maps` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Exploration maps of loot tables and cartographers search their structure; `false` skips the search and the maps stay as when no structure is found. Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TREASURE_MAPS`. |
+| `trade-maps-find-discovered` | performance |  | `false` | `false` | `false` | `false` | `false` | `false` | Cartographer maps may lead to structures other maps already lead to, so the search ends at the nearest one instead of searching on (Paper's `find-already-discovered.villager-trade`). Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TRADE_MAPS_FIND_DISCOVERED`. |
+| `loot-maps-find-discovered` | performance |  | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | The same for maps of loot tables; "vanilla" follows the table's `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`). Also accepts `"vanilla"`. Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__LOOT_MAPS_FIND_DISCOVERED`. |
+| `dolphin-treasure-search` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Dolphins fed with fish search the nearest treasure structure; `false` skips it. Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__DOLPHIN_TREASURE_SEARCH`. |
 
 #### `[performance.distances]`
 
@@ -549,7 +558,7 @@ view-distance = 8
 | `tick-millis` | performance |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `45` | `45` | Smoothed world tick time in milliseconds above which the regulator sheds load. Integer from 1 to 1000. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__TICK_MILLIS`. |
 | `recover-percent` | performance |  | `70` | `70` | `70` | `70` | `70` | `70` | Share of `tick-millis` in percent below which the regulator gives load back. Integer from 10 to 95. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__RECOVER_PERCENT`. |
 | `step-seconds` | performance |  | `5` | `5` | `5` | `5` | `5` | `5` | Seconds between two levels of the regulator. Integer from 1 to 600. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__STEP_SECONDS`. |
-| `load-rate-divisor` | performance |  | `2` | `2` | `2` | `2` | `2` | `2` | Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`, when limited) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__LOAD_RATE_DIVISOR`. |
+| `load-rate-divisor` | performance |  | `2` | `2` | `2` | `2` | `2` | `2` | Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`; when it is disabled, of 100 chunks per second) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__LOAD_RATE_DIVISOR`. |
 | `spawn-interval-scale` | performance |  | `4` | `4` | `4` | `4` | `4` | `4` | Factor on the natural spawn intervals under overload; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__SPAWN_INTERVAL_SCALE`. |
 | `pause-wake-ups` | performance |  | `true` | `true` | `true` | `true` | `true` | `true` | Under overload, inactive mobs are not woken up; false = no step. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__PAUSE_WAKE_UPS`. |
 | `path-budget-divisor` | performance |  | `2` | `2` | `2` | `2` | `2` | `2` | Divisor of the path finding budget under overload; 1 = no step. Integer from 1 to 100. Environment: `SOULSHALE_PERFORMANCE__OVERLOAD__PATH_BUDGET_DIVISOR`. |
@@ -569,6 +578,13 @@ view-distance = 8
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `fast-break-check` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Validates "stop digging" against the server's own break progress: the time since the player started digging, the tool, Haste and Mining Fatigue, being in water and on the ground. Vanilla breaks a block whose progress falls short on the next tick once the player has been online for a while (it takes the start tick as the time spent), so a client that starts and at once stops digging breaks any block. On, a stop with too little progress waits for the progress to complete like a legit dig with latency and is rejected (the block is sent again, nothing drops) when it does not complete within the dig time seen so far plus one second. Instant mining, creative and normal digging with lag are not affected. Environment: `SOULSHALE_ANTICHEAT__DIGGING__FAST_BREAK_CHECK`. |
+
+#### `[anticheat.interaction]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `immobile-check` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. Vanilla handles them, so a client that does not respawn can still act. Environment: `SOULSHALE_ANTICHEAT__INTERACTION__IMMOBILE_CHECK`. |
+| `throttle` | fix |  | `false` | `false` | `true` | `true` | `true` | `true` | Ignores more than four item uses (placing blocks included) within 30 ms and disconnects a player that drops items more than 20 times in one tick, like Paper. Vanilla accepts as many as the per-tick packet limit lets through. Environment: `SOULSHALE_ANTICHEAT__INTERACTION__THROTTLE`. |
 
 #### `[anticheat.anti-xray]`
 

@@ -329,6 +329,15 @@ impl Plugin {
         self.enter("an event handler", Some((kind, nested)), locked, f)
     }
 
+    /// [`Plugin::call`] of a pure query (the permission provider's check): it may nest into a
+    /// call of the plugin running on this thread.
+    pub(crate) fn call_query(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
+        if !self.enabled.load(Ordering::Acquire) {
+            return status::DISABLED;
+        }
+        self.enter(what, Some((u32::MAX, true)), true, f)
+    }
+
     /// [`Plugin::call`] of one of its commands: it may nest into a call of the plugin running on
     /// this thread, which ran the command line itself (`commands.run`, Paper's synchronous
     /// `dispatchCommand`, e.g. `execute as @a run <its command>`).
@@ -636,21 +645,21 @@ impl PluginHost {
                 Some(crash::Crashed::Skip {
                     persistent: true, ..
                 }) => {
-                    log::warn!(
+                    log::error!(
                         "Skipping plugin {id}: it crashed the server at the last run \
                          (plugins.skip-crashed = true). It is skipped until its library changes \
-                         or {} is deleted",
+                         or {} is deleted. {WITHOUT}",
                         file.display()
                     );
                     host.failed(&package, "crashed the server");
                     continue;
                 }
                 Some(crash::Crashed::Skip { .. }) => {
-                    log::warn!(
+                    log::error!(
                         "Skipping plugin {id} for this start: it crashed the server at the last \
                          two runs in a row. The server runs without it now; it loads again at \
                          the next start or when its library changes. Update or remove it if it \
-                         keeps crashing"
+                         keeps crashing. {WITHOUT}"
                     );
                     host.failed(&package, "crashed the server");
                     continue;
@@ -662,15 +671,9 @@ impl PluginHost {
                 ),
                 None => {}
             }
-            if let Some(pin) = pins.get(id.as_str())
-                && !pin.eq_ignore_ascii_case(&package.sha256)
-            {
-                log::error!(
-                    "Skipping plugin {id}: its SHA-256 {} does not match the pin {pin} \
-                     (plugins.pins)",
-                    package.sha256
-                );
-                host.failed(&package, "its SHA-256 does not match plugins.pins");
+            if let Some(refused) = pin_refusal(&pins, &id, &package.sha256) {
+                log::error!("Skipping plugin {id}: {refused}");
+                host.failed(&package, &refused);
                 continue;
             }
             if let Err(e) = host.load_package(&package) {
@@ -936,13 +939,10 @@ impl PluginHost {
             .into_iter()
             .find(|p| p.manifest.id == id)
             .ok_or_else(|| format!("the package of {id} is gone"))?;
-        if let Some(pin) = parse_pins(&self.inner.settings.pins).get(id)
-            && !pin.eq_ignore_ascii_case(&package.sha256)
+        if let Some(refused) =
+            pin_refusal(&parse_pins(&self.inner.settings.pins), id, &package.sha256)
         {
-            return Err(format!(
-                "its SHA-256 {} does not match the pin {pin} (plugins.pins)",
-                package.sha256
-            ));
+            return Err(refused);
         }
         let bytes = std::fs::read(&package.library)
             .map_err(|e| format!("{}: {e}", package.library.display()))?;
@@ -952,8 +952,7 @@ impl PluginHost {
                 package.library.display()
             ));
         }
-        let copies = self.inner.dir.join(".dev");
-        std::fs::create_dir_all(&copies).map_err(|e| e.to_string())?;
+        let copies = loader::private_dir(&self.inner.dir, ".dev")?;
         let n = self.inner.dev_copies.fetch_add(1, Ordering::Relaxed);
         let copy = copies.join(format!(
             "{id}-{}-{n}-{}",
@@ -1143,8 +1142,30 @@ impl Inner {
     }
 }
 
+/// The warning when a start goes without a crashed plugin.
+const WITHOUT: &str = "WARNING: what it provides is off while players can join: with the \
+                       Bukkit layer every Paper/Spigot plugin, including protection, permission \
+                       and login plugins. Stop the server if it must not run without them";
+
 fn canonical(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
+/// Why `plugins.pins` refuses package `id` with the library hash `sha256`: once pins are set,
+/// only listed packages with their pinned hash load.
+fn pin_refusal(pins: &HashMap<&str, &str>, id: &str, sha256: &str) -> Option<String> {
+    if pins.is_empty() {
+        return None;
+    }
+    match pins.get(id) {
+        Some(pin) if pin.eq_ignore_ascii_case(sha256) => None,
+        Some(pin) => Some(format!(
+            "its SHA-256 {sha256} does not match the pin {pin} (plugins.pins)"
+        )),
+        None => Some(format!(
+            "it is not listed in plugins.pins (SHA-256 {sha256}); only pinned plugins load"
+        )),
+    }
 }
 
 fn parse_pins(pins: &str) -> HashMap<&str, &str> {

@@ -1269,7 +1269,7 @@ impl ServerWorld {
             self.rule_simulation_distance,
             overload::Limited {
                 paths: self.rules.mobs.path_nodes_per_tick > 0,
-                loads: self.rules.chunks.max_load_rate.get().is_some(),
+                loads: true,
             },
         ) {
             self.apply_relief(&change, ctx.global);
@@ -1609,9 +1609,9 @@ impl ServerWorld {
         }
     }
 
-    /// Frees what this world can build again (`performance.memory.release-when-empty`).
-    pub(crate) fn release_memory(&mut self) {
-        self.level.chunks.release_memory();
+    /// Frees what this world can build again (`release-when-empty`), the generator unless kept.
+    pub(crate) fn release_memory(&mut self, keep_generator: bool) {
+        self.level.chunks.release_memory(keep_generator);
         self.packets.release_memory();
         let entities = &mut self.level.entities;
         entities.store.shrink_to_fit();
@@ -1625,7 +1625,7 @@ impl ServerWorld {
         entities.stuck_arrows.shrink_to_fit();
         self.tracker.release_memory();
         self.entity_updates.release_memory();
-        self.memory_released = true;
+        self.memory_released = !keep_generator;
     }
 
     /// Runs `then` once the running save round of this world is committed.

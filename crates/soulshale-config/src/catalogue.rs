@@ -58,7 +58,8 @@ rules! {
             /// `--cpus`, Pterodactyl's CPU limit) and the CPU affinity.
             cpu: f64 = "cpu", Setting, range = [0.0, 1024.0], restart = true, vanilla = 0.0;
             /// Memory in MiB the server should stay far below; caches are sized from it. 0 =
-            /// detect: the cgroup memory limit (`memory.max`), none without a container.
+            /// detect: the cgroup memory limit (`memory.max`); without one none, on weak
+            /// hardware the free physical memory (`performance.hardware`).
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
         }
         /// Weak hardware: at startup the server measures the speed of one core (a short
@@ -71,8 +72,11 @@ rules! {
         /// `network.compression-level` 2, the activation ranges to three quarters,
         /// `performance.mobs.path-nodes-per-tick` at most 20000, `storage.autosave.tick-budget`
         /// 250, `pregen.max-chunks-in-flight` 16, and it turns the overload regulator on
-        /// (`performance.overload` `tick-millis` 45, `memory-percent` 85). The startup log
-        /// names the class and every change. Normal and strong hardware keep the profile.
+        /// (`performance.overload` `tick-millis` 45, `memory-percent` 85, `min-view-distance`
+        /// 4). Without a memory limit (`performance.budget.memory`, cgroup) weak hardware takes
+        /// the free physical memory at startup, less an eighth of the machine, as the limit.
+        /// The startup log names the class and every change. Normal and strong hardware keep
+        /// the profile.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.
@@ -515,8 +519,9 @@ rules! {
             /// build of a plugin at runtime and moves its state. Old builds stay in memory.
             /// Not for production servers.
             development: bool = "development", Setting, restart = true, vanilla = false;
-            /// Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. A plugin whose
-            /// library has another hash is refused.
+            /// Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin
+            /// package loads. Set: only listed plugins load, each only with its pinned hash
+            /// (also at a development reload); others are refused and named in the log.
             pins: String = "pins", Security, restart = true, vanilla = String::new();
             /// Which build loads the plugins. The Linux release archives and the Docker image
             /// run a static build, which cannot load libraries, and ship `soulshale-gnu` (built
@@ -639,6 +644,23 @@ rules! {
             /// Most characters of one sign line a player writes; longer lines are cut.
             sign_line_max_length: u32 = "sign-line-max-length", Security, range = [0, 384],
                 vanilla = 0, paper = 80, spigot = 80;
+        }
+        /// Structure searches that run in the world tick, like Paper's treasure map switches.
+        structure_searches: StructureSearchRules = "performance.structure-searches" {
+            /// Exploration maps of loot tables and cartographers search their structure; `false`
+            /// skips the search and the maps stay as when no structure is found.
+            treasure_maps: bool = "treasure-maps", Setting, vanilla = true;
+            /// Cartographer maps may lead to structures other maps already lead to, so the
+            /// search ends at the nearest one instead of searching on (Paper's
+            /// `find-already-discovered.villager-trade`).
+            trade_maps_find_discovered: bool = "trade-maps-find-discovered", Performance,
+                vanilla = false;
+            /// The same for maps of loot tables; "vanilla" follows the table's
+            /// `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`).
+            loot_maps_find_discovered: VanillaOr<bool> = "loot-maps-find-discovered",
+                Performance, vanilla = VanillaOr::Vanilla;
+            /// Dolphins fed with fish search the nearest treasure structure; `false` skips it.
+            dolphin_treasure: bool = "dolphin-treasure-search", Setting, vanilla = true;
         }
         /// View and simulation distance of this world.
         distances: DistanceRules = "performance.distances" {
@@ -1215,9 +1237,9 @@ rules! {
                 vanilla = 70;
             /// Seconds between two levels of the regulator.
             step_seconds: u16 = "step-seconds", Performance, range = [1, 600], vanilla = 5;
-            /// Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`,
-            /// when limited) under overload, the first step: new chunks are loaded and
-            /// generated more slowly; 1 = no step.
+            /// Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`;
+            /// when it is disabled, of 100 chunks per second) under overload, the first step:
+            /// new chunks are loaded and generated more slowly; 1 = no step.
             load_rate_divisor: u16 = "load-rate-divisor", Performance, range = [1, 100],
                 vanilla = 2;
             /// Factor on the natural spawn intervals under overload; 1 = no step.
@@ -1268,6 +1290,19 @@ rules! {
             /// mining, creative and normal digging with lag are not affected.
             fast_break_check: bool = "fast-break-check", Fix, vanilla = false, paper = true,
                 spigot = true, performance = true;
+        }
+        /// Server-side checks of what players do with blocks, items, entities and menus.
+        interaction: InteractionRules = "anticheat.interaction" {
+            /// Ignores digging, placing, using items, interacting with entities, dropping and
+            /// menu clicks of a dead player on the death screen or a sleeping player, like
+            /// Paper. Vanilla handles them, so a client that does not respawn can still act.
+            immobile_check: bool = "immobile-check", Fix, vanilla = false, paper = true,
+                spigot = true, performance = true;
+            /// Ignores more than four item uses (placing blocks included) within 30 ms and
+            /// disconnects a player that drops items more than 20 times in one tick, like
+            /// Paper. Vanilla accepts as many as the per-tick packet limit lets through.
+            throttle: bool = "throttle", Fix, vanilla = false, paper = true, spigot = true,
+                performance = true;
         }
         /// Anti-Xray: ores and other hidden blocks that touch no transparent block are kept from
         /// clients, so x-ray clients and texture packs cannot find them. Chunk packets stay

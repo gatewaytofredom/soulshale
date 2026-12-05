@@ -13,17 +13,40 @@ use soulshale_chunk::slots::{ChunkGenerator, ChunkStatus, Neighbours, ProtoChunk
 /// what it had and moves on to full instead of waiting for ever, also after every restart.
 pub(super) fn run(pos: ChunkPos, status: ChunkStatus, step: impl FnOnce()) {
     if let Err(payload) = catch_unwind(AssertUnwindSafe(step)) {
-        let message = payload
-            .downcast_ref::<&str>()
-            .map(|s| (*s).to_owned())
-            .or_else(|| payload.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "unknown panic".to_owned());
+        let message = message(payload.as_ref());
         log::error!(
             "Step {status:?} of chunk {}, {} failed; the chunk goes on without it: {message}",
             pos.x,
             pos.z
         );
     }
+}
+
+fn message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_owned())
+}
+
+/// Decodes a stored record of chunk `pos`: a panic becomes an error, so the load completes
+/// (as an unreadable record) instead of staying open for ever.
+pub(super) fn decode<T>(
+    pos: ChunkPos,
+    decode: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    catch_unwind(AssertUnwindSafe(decode)).unwrap_or_else(|payload| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "decoding chunk {}, {} failed: {}",
+                pos.x,
+                pos.z,
+                message(payload.as_ref())
+            ),
+        ))
+    })
 }
 
 /// [`run`] of the generator's step `status` for the job of chunk `pos`.

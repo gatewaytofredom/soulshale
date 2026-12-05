@@ -295,6 +295,7 @@ impl StructureTemplateManager {
         if path
             .split('/')
             .any(|p| p.is_empty() || p == "." || p == "..")
+            || !portable(namespace)
         {
             return None;
         }

@@ -3,6 +3,7 @@
 # (`<sha256>  soulshale-bukkit-<version>-<target>.tar.gz`; releases up to 0.1.8 name them
 # `vanillite-bukkit-...`, from before the rename). A target without a line gets a log
 # line that says how to build and install the layer by hand.
+# Written by scripts/release/pin-bukkit-layer.sh <version> (checks the release's attestation).
 version 0.1.20
 76dc35842ed9678873bfe2a9c9e7e0e2100bb3facc28af64eab1c538c42032eb  soulshale-bukkit-0.1.20-aarch64-apple-darwin.tar.gz
 c43c755255426bbfe83bcf9ac669b93e62c246e1e04aafafbfe45138496082f2  soulshale-bukkit-0.1.20-aarch64-unknown-linux-gnu.tar.gz

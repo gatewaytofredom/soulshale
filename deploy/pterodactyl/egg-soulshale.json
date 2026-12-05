@@ -684,7 +684,7 @@
     },
     {
       "name": "Performance: Budget › Memory",
-      "description": "Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`), none without a container. Range: 0 to 16777216. Empty: the profile's value (paper profile: 0). soulshale.toml: performance.budget.memory.",
+      "description": "Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`); without one none, on weak hardware the free physical memory (`performance.hardware`). Range: 0 to 16777216. Empty: the profile's value (paper profile: 0). soulshale.toml: performance.budget.memory.",
       "env_variable": "SOULSHALE_PERFORMANCE__BUDGET__MEMORY",
       "default_value": "",
       "user_viewable": true,
@@ -750,6 +750,46 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|in:default,vanilla,alternate-current",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Treasure Maps",
+      "description": "Exploration maps of loot tables and cartographers search their structure; `false` skips the search and the maps stay as when no structure is found. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.structure-searches.treasure-maps.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TREASURE_MAPS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Trade Maps Find Discovered",
+      "description": "Cartographer maps may lead to structures other maps already lead to, so the search ends at the nearest one instead of searching on (Paper's `find-already-discovered.villager-trade`). Applies to every world. default: the profile's value (paper profile: false). soulshale.toml: performance.structure-searches.trade-maps-find-discovered.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TRADE_MAPS_FIND_DISCOVERED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Loot Maps Find Discovered",
+      "description": "The same for maps of loot tables; \"vanilla\" follows the table's `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`). Applies to every world. Also accepts vanilla. default: the profile's value (paper profile: vanilla). soulshale.toml: performance.structure-searches.loot-maps-find-discovered.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__LOOT_MAPS_FIND_DISCOVERED",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Structure Searches › Dolphin Treasure Search",
+      "description": "Dolphins fed with fish search the nearest treasure structure; `false` skips it. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.structure-searches.dolphin-treasure-search.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__DOLPHIN_TREASURE_SEARCH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
     },
     {
@@ -1634,7 +1674,7 @@
     },
     {
       "name": "Performance: Overload › Load Rate Divisor",
-      "description": "Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`, when limited) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). soulshale.toml: performance.overload.load-rate-divisor.",
+      "description": "Divisor of the players' chunk load rate (`performance.chunks.player-max-load-rate`; when it is disabled, of 100 chunks per second) under overload, the first step: new chunks are loaded and generated more slowly; 1 = no step. Applies to every world. Range: 1 to 100. Empty: the profile's value (paper profile: 2). soulshale.toml: performance.overload.load-rate-divisor.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__LOAD_RATE_DIVISOR",
       "default_value": "",
       "user_viewable": true,
@@ -2373,6 +2413,26 @@
       "field_type": "text"
     },
     {
+      "name": "Anticheat: Interaction › Immobile Check",
+      "description": "Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. Vanilla handles them, so a client that does not respawn can still act. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.interaction.immobile-check.",
+      "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__IMMOBILE_CHECK",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Anticheat: Interaction › Throttle",
+      "description": "Ignores more than four item uses (placing blocks included) within 30 ms and disconnects a player that drops items more than 20 times in one tick, like Paper. Vanilla accepts as many as the per-tick packet limit lets through. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.interaction.throttle.",
+      "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__THROTTLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Anticheat: Anti X-Ray › Engine Mode",
       "description": "\"disabled\" sends the real blocks (Vanilla). \"hide\" sends hidden blocks as the dimension's base stone (deepslate below y 0, netherrack, end stone). \"obfuscate\" sends hidden and replacement blocks as random hidden blocks (bigger chunk packets). Applies to every world. default: the profile's value (paper profile: hide). soulshale.toml: anticheat.anti-xray.engine-mode.",
       "env_variable": "SOULSHALE_ANTICHEAT__ANTI_XRAY__ENGINE_MODE",
@@ -2594,7 +2654,7 @@
     },
     {
       "name": "Plugins: Pins",
-      "description": "Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. A plugin whose library has another hash is refused. Empty: the profile's value (paper profile: ). soulshale.toml: plugins.pins.",
+      "description": "Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin package loads. Set: only listed plugins load, each only with its pinned hash (also at a development reload); others are refused and named in the log. Empty: the profile's value (paper profile: ). soulshale.toml: plugins.pins.",
       "env_variable": "SOULSHALE_PLUGINS__PINS",
       "default_value": "",
       "user_viewable": true,

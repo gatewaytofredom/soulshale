@@ -9127,9 +9127,9 @@ struct SsCommands {
      * a command of the calling plugin the line runs (`execute as @a run <its command>`)
      * reaches it nested, with its own context. A command run from inside a running
      * command nests at most 16 deep, then `status::ERROR`. `status::WRONG_OWNER` when the context
-     * does not own `world` (e.g. the read-only view of an event while the world ticks;
-     * `Commands::run_console` queues instead); `status::NOT_FOUND` for a player or
-     * entity sender that is not in `world`.
+     * does not own `world` (e.g. the read-only view of an event while the world ticks:
+     * queue the line for the world's owner with the same sender, never as the console);
+     * `status::NOT_FOUND` for a player or entity sender that is not in `world`.
      */
     SsStatus (*run)(SsContext *ctx, SsWorldHandle world, const SsSender *sender, SsStr line, SsCommandResult *out);
 };

@@ -613,9 +613,9 @@ pub enum SoulshaleOp {
     Restart,
     /// `soulshale restart cancel`.
     RestartCancel,
-    /// `soulshale backup [status]`.
+    /// `soulshale backup status`.
     BackupStatus,
-    /// `soulshale backup now`.
+    /// `soulshale backup [now] [<name>]`.
     BackupNow,
     /// `soulshale backup list`.
     BackupList,

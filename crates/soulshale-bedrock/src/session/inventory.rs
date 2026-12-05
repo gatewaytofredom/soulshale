@@ -902,9 +902,6 @@ impl Session {
             id::ITEM_STACK_RESPONSE,
             &bp::item_stack_response(&responses, self.version),
         );
-        if std::mem::take(&mut self.inventory_resync) {
-            self.send_inventory();
-        }
         Ok(())
     }
 

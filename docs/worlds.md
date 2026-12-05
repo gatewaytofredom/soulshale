@@ -172,10 +172,17 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
   record goes to `<dimension>/unreadable/` before the chunk is generated again, a damaged
   own-format region file is kept as `<file>.damaged-<time>`, and a damaged `level.dat`, player,
   statistics, advancements or saved data file as `<file>.corrupted-<hash>`.
+- **Oversized records:** a chunk, entity or player record above 100 MiB uncompressed is not
+  written (it could not be read back); the last saved version stays on disk, the chunk stays in
+  memory and the server logs an error at every attempt.
+- **Symbolic links** inside a world folder are refused at start, like in Vanilla: saves would
+  write through them to places outside the world. The world folder itself may be a link.
 
 ## Backups
 
 `backup.interval` (minutes, off by default) makes zip archives of the world in
 `backup.directory` while the server runs: the server saves, then a background thread copies the
 files, so ticks never wait. Region files are copied while no chunk is written into them, so
-every chunk in an archive is complete. `backup.keep` limits the number of archives.
+every chunk in an archive is complete. `backup.keep` limits the number of archives; the oldest
+are deleted first. `/soulshale backup [<name>]` makes one at once; an archive with a name is
+never deleted by `backup.keep`.

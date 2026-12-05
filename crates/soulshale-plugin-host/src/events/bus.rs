@@ -351,28 +351,28 @@ impl Events {
                 }
             }
         }
-        for m in &self.mask {
-            m.store(0, Ordering::Relaxed);
-        }
-        for (i, _) in table
+        // The new mask is built aside and each word stored once: a reader never sees a kind
+        // that keeps subscribers cleared.
+        let mut mask = [0u64; (MASK_BITS / 64) as usize];
+        let kinds = table
             .kinds
             .iter()
             .enumerate()
-            .filter(|(_, l)| !l.is_empty())
-        {
-            if let Some(bit) = Slot::Kind(i).mask_bit() {
-                self.set_mask(bit);
-            }
-        }
-        for (i, _) in table
+            .map(|(i, l)| (Slot::Kind(i), l));
+        let custom = table
             .custom
             .iter()
             .enumerate()
-            .filter(|(_, l)| !l.is_empty())
-        {
-            if let Some(bit) = Slot::Custom(i).mask_bit() {
-                self.set_mask(bit);
+            .map(|(i, l)| (Slot::Custom(i), l));
+        for (slot, _) in kinds.chain(custom).filter(|(_, l)| !l.is_empty()) {
+            if let Some(bit) = slot.mask_bit()
+                && let Some(word) = mask.get_mut((bit / 64) as usize)
+            {
+                *word |= 1 << (bit % 64);
             }
+        }
+        for (m, word) in self.mask.iter().zip(mask) {
+            m.store(word, Ordering::Relaxed);
         }
         let old = self.table.swap(Arc::new(table));
         drop(writer);

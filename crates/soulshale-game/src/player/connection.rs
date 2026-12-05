@@ -33,7 +33,10 @@ use soulshale_base::BlockPos;
 use soulshale_protocol::packets::play::clientbound::SetHeldSlot;
 use soulshale_protocol::packets::play::serverbound::Hand;
 
+mod guard;
 mod handlers;
+
+pub use guard::InteractionGuard;
 
 /// The state of a player that its packets change. The caller copies it from the entity store
 /// and player data before handling packets and writes changed values back.
@@ -91,7 +94,12 @@ pub enum EntityAction {
     /// `use_item` (after the block handling): items used on air that need the entities
     /// (boats, carrot on a stick, shields, eating, throwing), with the player's known movement
     /// when the packet arrived (later moves of the tick change it).
-    UseItem { hand: Hand, known_movement: Vec3 },
+    /// `slot` is the hotbar slot selected then: the use acts on that stack.
+    UseItem {
+        hand: Hand,
+        known_movement: Vec3,
+        slot: usize,
+    },
     /// `use_item_on` with an item that acts on entities (spawn eggs, leads on fences).
     UseItemOn {
         hand: Hand,
@@ -101,12 +109,14 @@ pub enum EntityAction {
         location: Vec3,
         /// The player is an operator (`entity_data` of op-only entity types).
         op: bool,
+        /// The hotbar slot selected when the packet arrived.
+        slot: usize,
     },
     /// `FenceBlock.useWithoutItem`: the player's leashed mobs get tied to the fence.
     BindToFence(soulshale_base::BlockPos),
     /// `BlockItem.useOn` falling back to `Item.use`: the consumable in this hand is used
-    /// (`startUsingItem`).
-    StartUsing(Hand),
+    /// (`startUsingItem`), with the hotbar slot selected then.
+    StartUsing(Hand, usize),
     /// `player_action` `RELEASE_USE_ITEM`.
     ReleaseUseItem,
     /// `player_command` `OPEN_INVENTORY` while riding: the vehicle's inventory opens
@@ -128,6 +138,18 @@ pub enum EntityAction {
     /// `stopUsingItem` (a new hotbar slot while the main hand is in use: `main_hand_only`; a
     /// hand swap: any hand).
     StopUsing { main_hand_only: bool },
+}
+
+impl EntityAction {
+    /// The hand and the hotbar slot selected when a queued item use was sent.
+    pub fn held_slot(&self) -> Option<(Hand, usize)> {
+        match *self {
+            EntityAction::UseItem { hand, slot, .. }
+            | EntityAction::UseItemOn { hand, slot, .. }
+            | EntityAction::StartUsing(hand, slot) => Some((hand, slot)),
+            _ => None,
+        }
+    }
 }
 
 /// What a player sends to steer its vehicle.
@@ -286,6 +308,8 @@ pub struct Connection {
     pub vehicle: VehicleInput,
     /// Digging, placing and item handling.
     pub play: Digging,
+    /// The `anticheat.interaction` checks.
+    pub guard: InteractionGuard,
     /// A virtual connection (test bot, Bedrock player). These have no chat session, so their
     /// chat is accepted unsigned even when the server enforces secure chat.
     pub is_virtual: bool,
@@ -361,6 +385,7 @@ impl Connection {
             camera: None,
             vehicle: VehicleInput::default(),
             play: Digging::new(),
+            guard: InteractionGuard::default(),
             last_action: std::time::Instant::now(),
             is_virtual,
             recorded: None,
@@ -387,6 +412,7 @@ impl Connection {
                 self.inbound.take(budget, &mut taken).is_err()
             }
         };
+        self.guard.tick();
         let mut packets = taken.drain(..);
         while let Some(inbound) = packets.next() {
             if let Some(recorded) = &mut self.recorded {
@@ -435,6 +461,10 @@ impl Connection {
     ) {
         self.taken.clear();
         self.taken_ahead = Some(self.inbound.take(budget, &mut self.taken).is_err());
+        let ctx = MoveContext {
+            chunks: Some(&self.chunks),
+            ..ctx
+        };
         self.movement
             .collide_ahead(self.taken.iter().map(|i| &i.packet), body, ctx, out);
     }
@@ -448,6 +478,20 @@ impl Connection {
         play: &mut PlayContext<'_>,
     ) -> Result<(), Kick> {
         // `resetLastActionTime`: the packets that count as an action of the player.
+        match self.guard.check(&packet, play.actor.dead || ctx.sleeping) {
+            guard::Verdict::Handle => {}
+            guard::Verdict::Ignore => {
+                if let Some(sequence) = guard::sequence(&packet) {
+                    self.play.ack_up_to = self.play.ack_up_to.max(sequence);
+                }
+                return Ok(());
+            }
+            guard::Verdict::Kick => {
+                return Err(Kick(Box::new(Component::text(
+                    "You dropped your items too quickly (Hacking?)",
+                ))));
+            }
+        }
         let loaded = self.movement.has_client_loaded();
         let acts = match &packet {
             ServerboundPlay::PlayerInput(_)
@@ -815,7 +859,8 @@ impl Connection {
                     if let Some(hand) = self.play.start_using.take()
                         && self.entity_actions.len() < 16
                     {
-                        self.entity_actions.push(EntityAction::StartUsing(hand));
+                        self.entity_actions
+                            .push(EntityAction::StartUsing(hand, play.inventory.selected));
                     }
                     if entity_item && self.play.entity_item_use && self.entity_actions.len() < 16 {
                         let pos = soulshale_base::BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
@@ -829,6 +874,7 @@ impl Connection {
                                 f64::from(pos.z) + f64::from(p.cursor_z),
                             ),
                             op: play.actor.permission_level > 0,
+                            slot: play.inventory.selected,
                         });
                     }
                 }
@@ -855,6 +901,7 @@ impl Connection {
                         self.entity_actions.push(EntityAction::UseItem {
                             hand: p.hand,
                             known_movement: self.movement.known_movement,
+                            slot: play.inventory.selected,
                         });
                     }
                 }
@@ -900,8 +947,15 @@ impl Connection {
                             slot: i32::try_from(old).unwrap_or(0),
                         });
                     } else {
-                        // `handleSetCarriedItem`: another slot stops a main hand use.
-                        if slot != old && self.entity_actions.len() < 16 {
+                        // `handleSetCarriedItem`: another slot stops a main hand use; the stop
+                        // is never dropped (at most one past the bound).
+                        if slot != old
+                            && (self.entity_actions.len() < 16
+                                || !matches!(
+                                    self.entity_actions.last(),
+                                    Some(EntityAction::StopUsing { .. })
+                                ))
+                        {
                             self.entity_actions.push(EntityAction::StopUsing {
                                 main_hand_only: true,
                             });

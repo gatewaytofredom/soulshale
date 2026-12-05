@@ -61,11 +61,24 @@ impl Hardware {
     /// one line. Without the network (tests) the core score is not measured.
     /// Returns the budget of the limits the server runs under.
     pub(crate) fn setup(dir: &Path, config: &mut Config, measure: bool) -> (Arc<Budget>, Hardware) {
-        let limits = Limits::detect(config.server.budget.cpu, config.server.budget.memory);
+        let mut limits = Limits::detect(config.server.budget.cpu, config.server.budget.memory);
         let hardware = Hardware::detect(dir, &limits, config.server.hardware.class, measure);
+        let weak = hardware.class == HardwareClass::Weak;
+        if weak
+            && limits.memory.is_none()
+            && let Some(memory) = physical_budget()
+        {
+            // No limit is set (or the kernel does not enforce cgroup memory limits): the
+            // memory pressure rules and the caches follow what the machine has free.
+            limits.memory = Some(memory);
+            limits.memory_source = "free physical memory, weak hardware";
+        }
         let changes = hardware.adapt(config);
         hardware.log(config, &changes);
         let budget = Budget::new(limits, config.server.threads.compute_nice);
+        if weak {
+            budget.keep_rebuildable();
+        }
         (Arc::new(budget), hardware)
     }
 
@@ -195,6 +208,12 @@ fn weak_changes(view: i64, simulation: i64) -> Vec<(&'static str, Change)> {
         ("pregen.max-chunks-in-flight", or_cap(i64::MAX, 16)),
         ("performance.overload.tick-millis", or_set(45)),
         ("performance.overload.memory-percent", or_set(85)),
+        // Small memory: pressure may take the view distance further down (and back up when
+        // it eases).
+        (
+            "performance.overload.min-view-distance",
+            or_cap(i64::MAX, 4),
+        ),
     ];
     for key in [
         "performance.activation-range.animals",
@@ -325,6 +344,39 @@ fn total_memory() -> Option<u64> {
         .parse()
         .ok()?;
     Some(kib << 10)
+}
+
+/// The memory the server may fill without a limit: what is free on the machine now (with what
+/// the server already holds), less an eighth of the machine for the system's file cache (the
+/// program and the world files). `None` where `/proc/meminfo` is missing.
+fn physical_budget() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kib = |field: &str| -> Option<u64> {
+        info.lines()
+            .find_map(|l| l.strip_prefix(field))?
+            .trim()
+            .trim_end_matches("kB")
+            .trim()
+            .parse()
+            .ok()
+    };
+    let total = kib("MemTotal:")? << 10;
+    let available = kib("MemAvailable:")? << 10;
+    let own = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|l| l.strip_prefix("VmRSS:"))?
+                .trim()
+                .trim_end_matches("kB")
+                .trim()
+                .parse::<u64>()
+                .ok()
+        })
+        .map_or(0, |kib| kib << 10);
+    let budget = (available + own).min(total).saturating_sub(total / 8);
+    (budget > 0).then_some(budget)
 }
 
 /// The core score: the fastest of timed batches of a fixed workload like world generation

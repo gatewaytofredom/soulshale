@@ -297,15 +297,28 @@ impl Riding {
         self.passengers.get(&id).map_or(&[], Vec::as_slice)
     }
 
-    /// Adds `passenger` to `vehicle` (`addPassenger`); players come first.
-    pub fn add(&mut self, passenger: EntityId, vehicle: EntityId, is_player: bool) {
+    /// Adds `passenger` to `vehicle` (`addPassenger`), in front with `first` (a player while
+    /// the first passenger is no player, see [`Riding::player_goes_first`]).
+    pub fn add(&mut self, passenger: EntityId, vehicle: EntityId, first: bool) {
         self.vehicle.insert(passenger, vehicle);
         let list = self.passengers.entry(vehicle).or_default();
-        if is_player {
+        if first {
             list.insert(0, passenger);
         } else {
             list.push(passenger);
         }
+    }
+
+    /// `addPassenger` puts a player in front unless the first passenger is a player already.
+    pub fn player_goes_first(
+        &self,
+        vehicle: EntityId,
+        is_player: impl Fn(EntityId) -> bool,
+    ) -> bool {
+        !self
+            .passengers_of(vehicle)
+            .first()
+            .is_some_and(|&p| is_player(p))
     }
 
     /// Removes `passenger` from its vehicle (`removeVehicle`); returns the vehicle.
