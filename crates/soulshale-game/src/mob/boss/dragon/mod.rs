@@ -602,12 +602,7 @@ fn living_target(ents: &Entities, id: EntityId) -> bool {
     if let Some(m) = ents.mob(id) {
         return m.is_alive();
     }
-    ents.player(id).is_some_and(|p| {
-        !matches!(
-            p.game_mode,
-            soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
-        )
-    })
+    ents.player(id).is_some_and(|p| !p.unseen_or_creative())
 }
 
 /// `knockBack(entities)` of a wing.

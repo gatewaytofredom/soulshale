@@ -106,8 +106,8 @@ pub(super) fn slot_stack(w: &impl ReadWorld, holder: u128, slot: &str) -> Result
     Ok(items::slot_get(entities, id, slot))
 }
 
-/// `/item replace entity`: [`status::INVALID_ARGUMENT`] when the slot does not take the stack
-/// (armour of another kind).
+/// `setItemSlot`: any stack in any slot (armour slots too, unlike `/item`);
+/// [`status::INVALID_ARGUMENT`] when the entity has no such slot.
 pub(super) fn set_slot_stack(
     w: &mut PluginWorld<'_>,
     holder: u128,
@@ -117,7 +117,7 @@ pub(super) fn set_slot_stack(
     let id = entity(w.0.entities(), holder)?;
     let slot = entity_slot(w.0.entities(), id, slot)?;
     let entities = w.0.entities_mut();
-    if !items::slot_set(entities, id, slot, stack) {
+    if !items::slot_put(entities, id, slot, stack, false) {
         return Err(Error::invalid("the slot does not take the stack"));
     }
     items::sync_inventory(entities, id);
@@ -590,7 +590,7 @@ impl InventoriesWrite for LevelView<'_> {
             .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
         let inventory = lent.inventory_mut();
         let slot = lent_slot(inventory, slot)?;
-        if items::player_slot_set(inventory, slot, stack) {
+        if items::player_slot_set(inventory, slot, stack, false) {
             Ok(())
         } else {
             Err(Error::invalid("the slot does not take the stack"))

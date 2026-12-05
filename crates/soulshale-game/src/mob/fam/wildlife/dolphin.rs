@@ -323,7 +323,7 @@ fn swimming_player(t: &Tick<'_, '_>) -> Option<EntityId> {
         let (Some(e), Some(pd)) = (ents.store.get(id), ents.player(id)) else {
             return;
         };
-        if pd.game_mode == soulshale_config::GameMode::Spectator || pd.survival.is_dead_or_dying() {
+        if pd.unseen() || pd.survival.is_dead_or_dying() {
             return;
         }
         let d = e.pos().distance_to_sqr(p);

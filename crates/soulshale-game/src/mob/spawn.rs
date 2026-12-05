@@ -30,6 +30,7 @@ use crate::level::Level;
 use crate::level::tiles::TilePos;
 use crate::survival::rules::Difficulty;
 mod distance;
+mod reach;
 
 mod adding;
 mod natural;
@@ -123,6 +124,9 @@ pub struct SpawnLimits {
     pub caps: [i32; 7],
     /// Despawn distance of every category; `None` keeps each category's own.
     pub despawn_distance: Option<i32>,
+    /// `performance.spawning.skip-out-of-reach`: attempts that cannot reach a player are left
+    /// out ([`reach`]).
+    pub skip_out_of_reach: bool,
 }
 
 impl Default for SpawnLimits {
@@ -130,6 +134,7 @@ impl Default for SpawnLimits {
         SpawnLimits {
             caps: Category::ALL.map(Category::max_per_chunk),
             despawn_distance: None,
+            skip_out_of_reach: false,
         }
     }
 }
@@ -222,6 +227,8 @@ pub struct SpawnTable {
     /// Per category whether any structure overrides its spawns, worked out on first use (a
     /// table is not changed once spawning uses it).
     overridden: std::sync::OnceLock<[bool; 7]>,
+    /// Per category how far its attempts walk ([`SpawnTable::walk`]).
+    walk: std::sync::OnceLock<[i32; 7]>,
 }
 
 /// `StructureSpawnOverride`: the spawns inside a structure (its pieces or its whole box).
@@ -242,7 +249,30 @@ impl SpawnTable {
             biomes,
             structures,
             overridden: std::sync::OnceLock::new(),
+            walk: std::sync::OnceLock::new(),
         }
+    }
+
+    /// How far the attempts of `category` walk ([`reach::walk_of`]), over the biomes' lists,
+    /// the structures' overrides and the fortress enemies.
+    fn walk(&self, category: Category) -> i32 {
+        self.walk.get_or_init(|| {
+            Category::ALL.map(|c| {
+                let i = c.index();
+                let biomes = self.biomes.iter().flat_map(|b| &b.by_category[i]);
+                let structures = self
+                    .structures
+                    .values()
+                    .filter_map(|o| o[i].as_ref())
+                    .flat_map(|o| &o.spawns);
+                let fortress = if c == Category::Monster {
+                    natural::fortress_enemies()
+                } else {
+                    &[]
+                };
+                reach::walk_of(biomes.chain(structures).chain(fortress))
+            })
+        })[category.index()]
     }
 
     /// Whether any structure overrides the spawns of `category`.
@@ -496,6 +526,12 @@ pub struct Spawner {
     /// The chunks around the players and their flags ([`collect_spawning_chunks`]).
     candidates: Vec<ChunkPos>,
     flags: SpawnFlags,
+    /// The players by cell for `performance.spawning.skip-out-of-reach`, and the world
+    /// round's memo.
+    reach: reach::ReachIndex,
+    reach_memo: reach::ReachMemo,
+    /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
+    out_of_reach: Vec<u8>,
 }
 
 /// `canSpawnEntitiesInChunk` (ticking and inside the world border) of the chunks around the
@@ -567,6 +603,7 @@ impl SpawnFlags {
 struct TileSpawner {
     structures: super::structures::StructureIndex,
     close: CloseForSpawning,
+    reach: reach::ReachMemo,
 }
 
 /// A mob a spawn round finished: what `addFreshEntityWithPassengers` and `afterSpawn` need.

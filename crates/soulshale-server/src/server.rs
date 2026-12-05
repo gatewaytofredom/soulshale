@@ -213,6 +213,8 @@ pub struct ServerBuilder {
     sleep: bool,
     /// [`ServerBuilder::inherit`].
     inherited: Option<soulshale_net::Inherited>,
+    /// [`ServerBuilder::adopt`].
+    handed: Option<soulshale_net::handover::Package>,
 }
 
 /// A wrapper around the provider that fills the `chunk-generator` slot.
@@ -244,6 +246,7 @@ impl ServerBuilder {
             thread_memory_release: None,
             sleep: false,
             inherited: None,
+            handed: None,
             version: format!(
                 "Soulshale {} (Minecraft {})",
                 env!("CARGO_PKG_VERSION"),
@@ -292,6 +295,13 @@ impl ServerBuilder {
     /// Where the Vanilla data pack comes from (default: downloaded once into `cache/`).
     pub fn vanilla_pack(&mut self, pack: VanillaPack) -> &mut Self {
         self.vanilla_pack = pack;
+        self
+    }
+
+    /// The listening socket and players a previous server process handed over
+    /// ([`soulshale_net::handover::Package::inherited`]).
+    pub fn adopt(&mut self, package: soulshale_net::handover::Package) -> &mut Self {
+        self.handed = Some(package);
         self
     }
 
@@ -432,7 +442,7 @@ impl ServerBuilder {
 
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
-        let session_lock = lock_world(&level_dir)?;
+        let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, e))?;
         let player_store = PlayerDataStore::new(&level_dir).with_writer(writer.clone());
@@ -868,6 +878,7 @@ impl ServerBuilder {
                 let budget = Arc::clone(&budget);
                 soulshale_net::IdleHook(Arc::new(move || budget.release_thread_memory()))
             }),
+            self.handed,
         )?;
         let _ = global.connections.set(net.network.connections());
         if budget.thread_release().is_some() {
@@ -945,7 +956,7 @@ impl ServerBuilder {
             io,
             _session_lock: session_lock,
         };
-        server.next_backup = server.backup_due_after();
+        server.init_backups();
         server.ticks_until_autosave = server.autosave_interval();
         let _ = server.global.handle.set(server.handle());
         if let Some(net) = &server.net {
@@ -1222,13 +1233,14 @@ impl Server {
     /// exit code: 0, or `restart.exit-code` after `/soulshale restart`, 1 after a crash.
     pub fn run(self) -> u8 {
         match self.run_or_sleep() {
-            Ended::Exit(code) => code,
+            Ended::Exit(code) | Ended::KeepPlayers(code, _) => code,
             Ended::Sleep(_) => 0,
         }
     }
 
     /// [`Server::run`] that ends with [`Ended::Sleep`] when the server went to sleep
-    /// ([`ServerBuilder::sleep`]): it stopped like `/stop`, but the listener stays open.
+    /// ([`ServerBuilder::sleep`]): it stopped like `/stop`, but the listener stays open; and
+    /// with [`Ended::KeepPlayers`] after a restart with `restart.keep-players`.
     pub fn run_or_sleep(mut self) -> Ended {
         self.sleep.prepare(&self.config, &self.global);
         let clock = self.global.clock;
@@ -1258,10 +1270,11 @@ impl Server {
             self.global.operator.restart.exit_code()
         };
         let handover = self.sleep.handover.take().filter(|_| !crashed);
-        self.shutdown();
-        match handover {
-            Some(handover) => Ended::Sleep(handover),
-            None => Ended::Exit(code),
+        let package = self.shutdown_keeping(!crashed && handover.is_none());
+        match (handover, package) {
+            (Some(handover), _) => Ended::Sleep(handover),
+            (None, Some(package)) => Ended::KeepPlayers(code, package),
+            (None, None) => Ended::Exit(code),
         }
     }
 
@@ -1327,6 +1340,7 @@ impl Server {
         self.watch.progress.store(started, Ordering::Relaxed);
 
         self.count_empty_tick();
+        crate::operator::pregen::idle(self);
         self.release_memory_when_empty();
         if !self.warmed_up && self.tick_count + 1 >= START_RELEASE_TICKS {
             // After the start's release: what the first joins need comes back at once.
@@ -1995,6 +2009,7 @@ impl Server {
         };
         new.properties = self.config.properties.clone();
         self.hardware.adapt(&mut new);
+        crate::hardware::fixed_savings(&mut new, self.config.server.hardware.fixed_savings);
         let mut report = ReloadReport::default();
         changed_rules(&self.config.server, &new.server, None, &mut report);
         for dimension in self.global.dimensions.names() {
@@ -2591,84 +2606,6 @@ impl Server {
         log::info!("Unloaded world {name} ({key})");
         Ok(())
     }
-
-    /// Vanilla's `stopServer`: save everything with flush, stop the threads, release the world.
-    fn shutdown(mut self) {
-        // Saving may take long; the watchdog must not kill the process now.
-        self.watch.progress.store(0, Ordering::Relaxed);
-        log::info!("Stopping server");
-        self.global.operator.pregen.save(self.global.operator.dir());
-        self.global.plugins.disable_all();
-        let message = crate::operator::restart::kick_message(&self.global).unwrap_or_else(|| {
-            soulshale_protocol::text::Component::translatable(
-                "multiplayer.disconnect.server_shutdown",
-                vec![],
-            )
-        });
-        for player in self.global.players.snapshot() {
-            player.sink.kick(message.clone());
-        }
-        log::info!("Saving players");
-        log::info!("Saving worlds");
-        let level = &self.config.properties.level_name;
-        let mut unsaved = Vec::new();
-        match self.worlds {
-            Worlds::Sequential(mut worlds) => {
-                for world in worlds.iter_mut().flatten() {
-                    log::info!("Saving chunks for level '{level}'/{}", world.dimension());
-                    let global = &self.global;
-                    if panic::catch_unwind(AssertUnwindSafe(|| world.stop(global, true))).is_err() {
-                        unsaved.push(world.dimension().to_owned());
-                    }
-                }
-            }
-            Worlds::Parallel(threads) => {
-                for (index, thread) in threads.iter().enumerate() {
-                    let Some(thread) = thread else {
-                        continue;
-                    };
-                    let dimension = u16::try_from(index)
-                        .ok()
-                        .and_then(|i| self.global.dimensions.name(WorldId(i)))
-                        .unwrap_or("?");
-                    log::info!("Saving chunks for level '{level}'/{dimension}");
-                    let _ = thread.sender.send(WorldMsg::Stop { save: true });
-                }
-                for (index, thread) in threads.into_iter().enumerate() {
-                    if let Some(thread) = thread
-                        && thread.handle.join().is_err()
-                    {
-                        let name = u16::try_from(index)
-                            .ok()
-                            .and_then(|i| self.global.dimensions.name(WorldId(i)));
-                        unsaved.push(name.unwrap_or("?").to_owned());
-                    }
-                }
-            }
-        }
-        self.global.systems.save(&self.global.level.data);
-        self.global.level.save();
-        self.global.level.writer().flush();
-        self.io.shutdown();
-        if unsaved.is_empty() {
-            log::info!("All dimensions are saved");
-        } else {
-            log::error!("Not saved after a crash: {}", unsaved.join(", "));
-        }
-        if let Some(backup) = self.backup.take()
-            && !backup.is_finished()
-        {
-            log::info!("Waiting for the running backup to finish");
-            let _ = backup.join();
-        }
-        if let Some(net) = self.net.take() {
-            net.shutdown();
-        }
-        self.compute.scheduler().shutdown();
-        if let Some(watchdog) = self.watchdog.take() {
-            watchdog.stop();
-        }
-    }
 }
 
 /// What a config reload changed (`/soulshale reload config`).
@@ -2999,9 +2936,10 @@ impl Server {
 }
 
 #[path = "server/backup.rs"]
-mod backup;
+pub(crate) mod backup;
 #[path = "server/idle.rs"]
 mod idle;
+mod shutdown;
 pub use idle::Ended;
 use idle::START_RELEASE_TICKS;
 

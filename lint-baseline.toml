@@ -2394,9 +2394,6 @@
 "clippy::many_single_char_names" = 1
 "clippy::too_many_lines" = 1
 
-[lints."crates/soulshale-storage/src/backup.rs"]
-"clippy::case_sensitive_file_extension_comparisons" = 4
-
 [lints."crates/soulshale-storage/src/chunk_nbt.rs"]
 "clippy::cast_possible_truncation" = 12
 "clippy::cast_possible_wrap" = 3

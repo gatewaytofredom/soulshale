@@ -273,6 +273,8 @@ pub struct Actor {
     pub luck: f32,
     /// `isDeadOrDying`: health 0 (on the death screen).
     pub dead: bool,
+    /// The player is vanished (`/soulshale vanish`): it opens containers silently.
+    pub vanished: bool,
 }
 
 /// The mining attributes [`destroy_progress`] reads, in the order of [`OwnMining`].
@@ -531,7 +533,7 @@ fn build_limit_message(sink: &dyn PacketSink, too_high: bool, limit: i32) {
     );
 }
 
-fn block_update(sink: &dyn PacketSink, level: &dyn PlayLevel, pos: BlockPos) {
+pub(crate) fn block_update(sink: &dyn PacketSink, level: &dyn PlayLevel, pos: BlockPos) {
     sink.send(&BlockUpdate {
         pos: wire(pos),
         state: i32::from(level.block(pos).0),
@@ -853,6 +855,7 @@ fn open_menu(
         spectator: ctx.actor.game_mode == GameMode::Spectator,
         infinite: ctx.actor.creative(),
         disconnected: false,
+        vanished: ctx.actor.vanished,
     };
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);

@@ -6,7 +6,9 @@
 
 mod admin_cmd;
 mod advancement_cmd;
+mod backup_cmd;
 mod bans;
+pub(crate) mod blocklog_cmd;
 mod blocks_cmd;
 mod border_cmd;
 mod bossbar_cmd;
@@ -34,6 +36,7 @@ mod player_data;
 pub(crate) mod plugin_manager;
 pub(crate) mod plugin_run;
 pub(crate) mod plugins_cmd;
+mod pregen_cmd;
 mod schedule;
 mod scores;
 mod select;
