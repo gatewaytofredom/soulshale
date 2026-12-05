@@ -8,6 +8,7 @@ pub(crate) mod events;
 pub(crate) mod maintenance;
 pub(crate) mod pregen;
 pub(crate) mod restart;
+pub(crate) mod schedule;
 pub(crate) mod vanish;
 
 use std::path::{Path, PathBuf};
@@ -41,6 +42,8 @@ pub(crate) struct OperatorState {
     pub(crate) pregen: pregen::Jobs,
     /// The block log, once it was turned on (#668).
     pub(crate) blocklog: crate::blocklog::Slot,
+    /// The scheduled tasks (`[schedule]`, #716).
+    pub(crate) schedule: schedule::Scheduler,
 }
 
 impl OperatorState {
@@ -55,6 +58,7 @@ impl OperatorState {
             backups: Backups::default(),
             pregen: pregen::Jobs::default(),
             blocklog: crate::blocklog::Slot::new(),
+            schedule: schedule::Scheduler::default(),
         };
         let path = dir.join(STATE_FILE);
         let text = match std::fs::read_to_string(&path) {
@@ -275,11 +279,12 @@ pub(crate) fn backup_finished(
     }
 }
 
-/// Runs once per tick on the server: the restart countdown, the block log's settings, the
-/// progress reports of running pregenerations, and every five minutes their progress to their
-/// file.
+/// Runs once per tick on the server: the restart countdown, the scheduled tasks, the block
+/// log's settings, the progress reports of running pregenerations, and every five minutes
+/// their progress to their file.
 pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     restart::tick(server, tick);
+    schedule::tick(server);
     pregen::report(server.global(), tick);
     crate::blocklog::server_tick(server, tick);
     if tick.is_multiple_of(6000) {

@@ -28,6 +28,10 @@ pub(crate) struct Plan {
     pub(crate) reason: String,
     /// The seconds left the countdown spoke at last.
     announced: u64,
+    /// The seconds left it speaks at; `None`: [`MARKS`].
+    marks: Option<std::sync::Arc<[u32]>>,
+    /// The scheduled task that started it (`[schedule.tasks.<name>]`).
+    pub(crate) task: Option<String>,
 }
 
 impl Plan {
@@ -135,6 +139,18 @@ fn announce(global: &Global, seconds: u64, reason: &str) {
 /// Schedules a restart in `seconds` (replacing one); `false` when a plugin cancelled it
 /// (`SERVER_RESTART_SCHEDULE`). Runs on the server.
 pub(crate) fn schedule(global: &Global, seconds: u64, reason: &str) -> bool {
+    schedule_with(global, seconds, reason, None, None)
+}
+
+/// [`schedule`] with the seconds left it speaks at (`None`: the default ones) and the
+/// scheduled task that starts it.
+pub(crate) fn schedule_with(
+    global: &Global,
+    seconds: u64,
+    reason: &str,
+    marks: Option<std::sync::Arc<[u32]>>,
+    task: Option<String>,
+) -> bool {
     if !super::events::restart(global, true, seconds, reason) {
         return false;
     }
@@ -143,6 +159,8 @@ pub(crate) fn schedule(global: &Global, seconds: u64, reason: &str) -> bool {
         at: Instant::now() + Duration::from_secs(seconds),
         reason: reason.to_owned(),
         announced: seconds,
+        marks,
+        task,
     });
     restarts.pending.store(true, Ordering::Relaxed);
     if seconds > 0 {
@@ -190,7 +208,11 @@ pub(crate) fn tick(server: &mut Server, tick: u64) {
         let left = plan.seconds_left();
         if left == 0 {
             stop = true;
-        } else if left < plan.announced && MARKS.contains(&left) {
+        } else if left < plan.announced
+            && plan.marks.as_ref().map_or(MARKS.contains(&left), |marks| {
+                u32::try_from(left).is_ok_and(|left| marks.contains(&left))
+            })
+        {
             plan.announced = left;
             speak = Some((left, plan.reason.clone()));
         }

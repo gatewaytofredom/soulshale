@@ -18,6 +18,7 @@ pub mod edit;
 pub mod migrate;
 pub mod properties;
 mod rule;
+pub mod schedule;
 
 pub use catalogue::*;
 pub use properties::{
@@ -78,6 +79,8 @@ pub struct Config {
     worlds: BTreeMap<String, WorldRules>,
     /// The extra worlds the server loads at startup (`[extra-worlds.<name>]`), by name.
     pub extra_worlds: Vec<ExtraWorld>,
+    /// The scheduled tasks (`[schedule]`); shared, so that a reload shows as a new pointer.
+    pub schedule: std::sync::Arc<schedule::Schedule>,
     /// Keys the operator set at the top level of the file or in an environment variable.
     explicit: BTreeSet<String>,
     /// Keys the operator set in a world's section, by dimension.
@@ -356,6 +359,8 @@ impl Config {
             Some(other) => return Err(format!("extra-worlds: expected a table, found {other}")),
             None => Vec::new(),
         };
+        let schedule =
+            std::sync::Arc::new(schedule::Schedule::from_toml(table.remove("schedule"))?);
         let world_sections = match table.remove("worlds") {
             Some(toml::Value::Table(worlds)) => worlds,
             Some(other) => return Err(format!("worlds: expected a table, found {other}")),
@@ -438,6 +443,7 @@ impl Config {
             world_defaults,
             worlds,
             extra_worlds,
+            schedule,
             explicit,
             explicit_worlds,
         })

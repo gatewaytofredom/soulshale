@@ -38,6 +38,7 @@ pub(crate) mod plugin_run;
 pub(crate) mod plugins_cmd;
 mod pregen_cmd;
 mod schedule;
+mod schedule_cmd;
 mod scores;
 mod select;
 mod slot_source;
