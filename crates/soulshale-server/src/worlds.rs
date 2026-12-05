@@ -140,6 +140,13 @@ impl WorldSpec {
             .ok_or_else(|| format!("no data pack has the dimension type {kind}"))
     }
 
+    /// The name of the world's type for logs: its dimension type, else its environment's name.
+    pub(crate) fn type_name(&self) -> &str {
+        self.dimension_type
+            .as_deref()
+            .unwrap_or(self.environment.name())
+    }
+
     /// The generator JSON of the new world (`None`: the classic flat layers, only without
     /// data packs). `saved` has the dimensions of the default world.
     pub(crate) fn generator_json(
