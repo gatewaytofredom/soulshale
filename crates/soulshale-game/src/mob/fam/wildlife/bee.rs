@@ -477,7 +477,9 @@ fn find_nearby_flower(t: &mut Tick<'_, '_>) -> Option<BlockPos> {
     let c = t.block_pos();
     let mut found = None;
     crate::mob::brain::behavior::for_manhattan(c, 5, 5, |p| {
-        if attracts_bees(t.level.block(p)) && nav::create_path_to(t, p, 1).is_some_and(|p| p.reached) {
+        if attracts_bees(t.level.block(p))
+            && nav::create_path_to(t, p, 1).is_some_and(|p| p.reached)
+        {
             found = Some(p);
             return true;
         }
