@@ -1454,13 +1454,13 @@ pub fn boost(
     true
 }
 
-/// `player_command` `START_RIDING_JUMP`: the jump of a mount the player rides
-/// (`PlayerRideableJumping.handleStartJump`).
+/// `player_command` `START_RIDING_JUMP`: the jump of a mount the player steers
+/// (`getControlledVehicle`, `PlayerRideableJumping.handleStartJump`).
 pub fn riding_jump(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, strength: i32) {
     let Some(vehicle) = ents.vehicle_of(player) else {
         return;
     };
-    if strength > 0 {
+    if strength > 0 && controls(ents, player, vehicle) {
         crate::mob::fam::rider_jump(ents, env, vehicle, strength);
     }
 }

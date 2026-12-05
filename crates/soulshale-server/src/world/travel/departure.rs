@@ -769,6 +769,11 @@ impl ServerWorld {
         let tags = self.level.entities.tags_of(id).to_vec();
         let persistent = self.level.entities.persistent_data(id).cloned();
         let (removed, mut data) = self.level.entities.despawn_player(id)?;
+        // `PlayerList.respawn` makes a new player with its own `ServerPlayerGameMode`: no dig
+        // carries over. With the fast-break check no dig carries into another world either.
+        if matches!(route, Route::Respawn { .. }) || data.connection.play.fast_break_check {
+            data.connection.play.reset_game_mode();
+        }
         // The camera entity stays behind (`setCamera(this)` of the transition).
         data.connection.camera = None;
         Some(Traveller {

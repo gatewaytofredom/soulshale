@@ -2373,6 +2373,26 @@
       "field_type": "text"
     },
     {
+      "name": "Anticheat: Interaction › Immobile Check",
+      "description": "Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. Vanilla handles them, so a client that does not respawn can still act. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.interaction.immobile-check.",
+      "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__IMMOBILE_CHECK",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Anticheat: Interaction › Throttle",
+      "description": "Ignores more than four item uses (placing blocks included) within 30 ms and disconnects a player that drops items more than 20 times in one tick, like Paper. Vanilla accepts as many as the per-tick packet limit lets through. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: anticheat.interaction.throttle.",
+      "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__THROTTLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Anticheat: Anti X-Ray › Engine Mode",
       "description": "\"disabled\" sends the real blocks (Vanilla). \"hide\" sends hidden blocks as the dimension's base stone (deepslate below y 0, netherrack, end stone). \"obfuscate\" sends hidden and replacement blocks as random hidden blocks (bigger chunk packets). Applies to every world. default: the profile's value (paper profile: hide). soulshale.toml: anticheat.anti-xray.engine-mode.",
       "env_variable": "SOULSHALE_ANTICHEAT__ANTI_XRAY__ENGINE_MODE",

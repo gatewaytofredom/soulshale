@@ -1467,3 +1467,27 @@ mod tests {
         assert_eq!(living_flags(None), 0);
     }
 }
+
+/// Runs `f` with hotbar `slot` selected when `hand` is the main hand: a use queued for the
+/// world acts on the stack the client used, even after a later hotbar change of the tick.
+pub fn with_selected<R>(
+    ents: &mut Entities,
+    player: EntityId,
+    hand: Hand,
+    slot: usize,
+    f: impl FnOnce(&mut Entities) -> R,
+) -> R {
+    let selected = |ents: &mut Entities, to: usize| {
+        ents.player_mut(player)
+            .map(|p| std::mem::replace(&mut p.inventory.selected, to))
+    };
+    let before = (hand == Hand::MainHand)
+        .then(|| selected(ents, slot))
+        .flatten()
+        .filter(|&b| b != slot);
+    let r = f(ents);
+    if let Some(b) = before {
+        selected(ents, b);
+    }
+    r
+}

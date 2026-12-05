@@ -29,8 +29,8 @@ use soulshale_game::mob::spawn::{self, SpawnInput, SpawnLimits, SpawnTable, Spaw
 use soulshale_game::mob::{
     self, Environment, MobContext, MobSettings, WorldAction, animal, combat, projectile, tame,
 };
-use soulshale_game::player::item_use;
 use soulshale_game::player::{EntityAction, VehicleInput};
+use soulshale_game::player::{item_use, using};
 use soulshale_game::portal;
 use soulshale_game::riding;
 use soulshale_game::survival::blocks::BlockAccess;
@@ -1882,23 +1882,22 @@ fn entity_action(
                 .is_some()
                 .then(|| view::snapshot(ents, target))
                 .flatten();
-            let r = if ents
+            // `Player.interactOn`: a spectator only opens menus.
+            let spectator = ents
+                .player(player)
+                .is_none_or(|p| p.game_mode == GameMode::Spectator);
+            let knot = ents
                 .store
                 .get(target)
-                .is_some_and(|e| e.kind() == ids::LEASH_KNOT)
-            {
+                .is_some_and(|e| e.kind() == ids::LEASH_KNOT);
+            let r = if spectator && (knot || ents.decor(target).is_some()) {
+                animal::Interaction::Pass
+            } else if knot {
                 tame::knot_interact(ents, env, &mut cx.discarded, player, target, hand, sneaking)
             } else if ents.decor(target).is_some() {
-                let spectator = ents
-                    .player(player)
-                    .is_none_or(|p| p.game_mode == GameMode::Spectator);
-                if spectator {
-                    animal::Interaction::Pass
-                } else {
-                    soulshale_game::decoration::interact(
-                        level, ents, env, cx, player, target, hand, sneaking,
-                    )
-                }
+                soulshale_game::decoration::interact(
+                    level, ents, env, cx, player, target, hand, sneaking,
+                )
             } else if ents
                 .mob(target)
                 .is_some_and(|m| m.kind == soulshale_game::mob::Kind::ArmorStand && m.is_alive())
@@ -1964,13 +1963,16 @@ fn entity_action(
         EntityAction::UseItem {
             hand,
             known_movement,
+            slot,
         } => {
             if usable {
                 // The item sees the known movement of its packet's time (thrown projectiles).
                 let known = ents.player_mut(player).map(|p| {
                     std::mem::replace(&mut p.connection.movement.known_movement, known_movement)
                 });
-                item_use::use_item(level, ents, env, cx, network_ids, player, hand);
+                using::with_selected(ents, player, hand, slot, |ents| {
+                    item_use::use_item(level, ents, env, cx, network_ids, player, hand);
+                });
                 if let (Some(k), Some(p)) = (known, ents.player_mut(player)) {
                     p.connection.movement.known_movement = k;
                 }
@@ -1982,25 +1984,30 @@ fn entity_action(
             face,
             location,
             op,
+            slot,
         } => {
             if usable {
-                item_use::use_item_on(
-                    level,
-                    ents,
-                    env,
-                    network_ids,
-                    player,
-                    hand,
-                    pos,
-                    face,
-                    location,
-                    op,
-                );
+                using::with_selected(ents, player, hand, slot, |ents| {
+                    item_use::use_item_on(
+                        level,
+                        ents,
+                        env,
+                        network_ids,
+                        player,
+                        hand,
+                        pos,
+                        face,
+                        location,
+                        op,
+                    );
+                });
             }
         }
-        EntityAction::StartUsing(hand) => {
+        EntityAction::StartUsing(hand, slot) => {
             if usable {
-                soulshale_game::player::using::start(ents, env, network_ids, player, hand);
+                using::with_selected(ents, player, hand, slot, |ents| {
+                    using::start(ents, env, network_ids, player, hand);
+                });
             }
         }
         EntityAction::BindToFence(pos) => {
@@ -2025,11 +2032,11 @@ fn entity_action(
                     || u.hand == soulshale_protocol::packets::play::serverbound::Hand::MainHand)
             {
                 let stack = soulshale_game::item::ItemStack::new(u.item, 1);
-                soulshale_game::player::using::stop(ents, env, player, &stack);
+                using::stop(ents, env, player, &stack);
             }
         }
         EntityAction::ReleaseUseItem => {
-            soulshale_game::player::using::release(ents, env, network_ids, player);
+            using::release(ents, env, network_ids, player);
         }
         EntityAction::Spectate(network_id) => {
             if let Some(target) = in_reach_bordered(level, ents, player, network_id) {
