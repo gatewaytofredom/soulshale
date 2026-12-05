@@ -36,6 +36,7 @@ pub mod runner;
 pub mod scenario;
 pub mod server_world;
 pub mod session;
+mod snapshot;
 pub mod soak;
 pub mod stream_identity;
 pub mod trace;

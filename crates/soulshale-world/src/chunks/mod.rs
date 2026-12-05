@@ -47,6 +47,7 @@ mod idle;
 pub mod levels;
 mod light_change;
 mod order;
+mod promote;
 mod save;
 mod scheduled;
 pub mod simulation;
@@ -324,6 +325,11 @@ struct Holder {
     /// 0): it runs the light steps again, but keeps and saves its stored status like Vanilla,
     /// which only lights it again, and its spawn step does not spawn the original mobs again.
     relit_from: Option<ChunkStatus>,
+    /// A stored full chunk loaded while its level asks for less: Vanilla keeps it a proto chunk
+    /// until its level asks for a full chunk (the FULL step, `protoChunkToFullChunk`), and only
+    /// then its block entities, ticks and post-processing go live (#499). [`Chunks::promote`]
+    /// runs then.
+    unpromoted: bool,
 }
 
 impl Holder {
@@ -1521,9 +1527,9 @@ impl Chunks {
     /// Whether a chunk is accessible as a full chunk (ticket level up to full).
     #[inline]
     fn is_full_at(&self, pos: ChunkPos) -> bool {
-        self.holders
-            .get(&pos)
-            .is_some_and(|h| h.level <= FULL_LEVEL && h.status() == Some(ChunkStatus::Full))
+        self.holders.get(&pos).is_some_and(|h| {
+            h.level <= FULL_LEVEL && h.status() == Some(ChunkStatus::Full) && !h.unpromoted
+        })
     }
 
     /// A read of an accessible chunk on the world thread (`ServerChunkCache.getChunk`): it
@@ -2521,8 +2527,20 @@ impl Chunks {
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.
         let plan = holder.planned != next;
+        let unpromoted = holder.unpromoted && required == ChunkStatus::Full;
         let Some(next) = next else {
             self.set_generation_ticket(pos, None);
+            if unpromoted {
+                if self.between_ticks && !self.promote_now.contains(&pos) {
+                    if self.due_next_tick.insert(pos) {
+                        self.due_new.push(pos);
+                    }
+                    return Check::Done;
+                }
+                self.promote(pos);
+                self.wake(pos);
+                return Check::Progress;
+            }
             return Check::Done;
         };
         if self.between_ticks
@@ -2911,75 +2929,6 @@ impl Chunks {
         }
     }
 
-    /// Makes a chunk that just became full live: its stored ticks move into the world's tick
-    /// queues (and the chunk is saved again for them) and its post-processing marks wait for
-    /// its neighbours.
-    fn promote(&mut self, pos: ChunkPos) {
-        let Some(chunk) = self
-            .holders
-            .map_mut()
-            .get_mut(&pos)
-            .and_then(|h| h.chunk.as_mut())
-        else {
-            return;
-        };
-        if chunk.status != ChunkStatus::Full {
-            return;
-        }
-        let chunk = Arc::make_mut(chunk);
-        self.visibility_check.push(pos);
-        let blocks = std::mem::take(&mut chunk.block_ticks);
-        let fluids = std::mem::take(&mut chunk.fluid_ticks);
-        if !chunk.post_processing.is_empty() {
-            self.post_process.push(pos);
-        }
-        self.promoted.push(pos);
-        self.ticking_changed = true;
-        // Stored ticks hold delays relative to the save and stay pending until the chunk ticks;
-        // the next save writes them anew, even if nothing else changes (the new `LevelChunk` is
-        // unsaved).
-        let ticks = !blocks.is_empty() || !fluids.is_empty();
-        self.block_ticks.add_container(pos, blocks);
-        self.fluid_ticks.add_container(pos, fluids);
-        if ticks {
-            self.unpack_ticks.push(pos);
-            self.mark_dirty(pos);
-        }
-    }
-
-    /// `ChunkMap.prepareTickingChunk` → `startTickingChunk`: the stored ticks of chunks that
-    /// started ticking join the world's queues at the current game time, in the order the
-    /// chunks became full.
-    fn start_ticking(&mut self) {
-        if !std::mem::take(&mut self.ticking_changed) || self.unpack_ticks.is_empty() {
-            return;
-        }
-        let mut waiting = std::mem::take(&mut self.unpack_ticks);
-        waiting.retain(|&pos| {
-            if !self.block_ticks.has_pending(pos) && !self.fluid_ticks.has_pending(pos) {
-                return false;
-            }
-            if !self.is_ticking_chunk(pos) {
-                return true;
-            }
-            self.block_ticks.unpack(pos, self.game_time);
-            self.fluid_ticks.unpack(pos, self.game_time);
-            false
-        });
-        self.unpack_ticks = waiting;
-    }
-
-    /// Whether a chunk that became live since the start of the last [`Chunks::tick`] was
-    /// generated then rather than loaded (plugins' `ChunkLoadEvent.isNewChunk`).
-    pub fn generated_now(&self, pos: ChunkPos) -> bool {
-        self.generated_full.contains(&pos)
-    }
-
-    /// Chunks that became live since the last call (the game loads their block entities).
-    pub fn take_promoted(&mut self, out: &mut Vec<ChunkPos>) {
-        out.append(&mut self.promoted);
-    }
-
     /// Live chunks the next [`Chunks::tick`] unloads unless a ticket comes back meanwhile (the
     /// game writes their block entities back first).
     pub fn unloading_next_tick(&self, out: &mut Vec<ChunkPos>) {
@@ -3020,11 +2969,15 @@ impl Chunks {
         self.meta(pos).map_or(&[], |c| &c.entities[..])
     }
 
-    /// The stored block entities of a full chunk ([`ProtoChunk::block_entities`]).
+    /// The stored block entities of a full chunk that went live ([`ProtoChunk::block_entities`]).
     pub fn stored_block_entities(
         &self,
         pos: ChunkPos,
     ) -> Option<&[soulshale_chunk::slots::BlockEntityData]> {
+        // A chunk that did not go live keeps its stored block entities as they are.
+        if !self.is_promoted(pos) {
+            return None;
+        }
         self.meta(pos).map(|c| &c.block_entities[..])
     }
 
@@ -3032,6 +2985,14 @@ impl Chunks {
     /// packed (its blocks, light and heightmaps must not be read).
     pub fn biome_chunk(&self, pos: ChunkPos) -> Option<&ProtoChunk> {
         self.meta(pos)
+    }
+
+    /// Whether a loaded full chunk went live ([`Chunks::take_promoted`]): a stored full chunk
+    /// whose level asks for less waits for its level ([`Holder::unpromoted`]).
+    pub fn is_promoted(&self, pos: ChunkPos) -> bool {
+        self.holders
+            .get(&pos)
+            .is_some_and(|h| h.is_full() && !h.unpromoted)
     }
 
     /// Whether the chunk is loaded and full, whatever its level ([`Chunks::chunk`] is
