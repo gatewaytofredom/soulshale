@@ -2923,6 +2923,26 @@
       "field_type": "text"
     },
     {
+      "name": "Pregen: Idle",
+      "description": "Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. default: the profile's value (paper profile: false). soulshale.toml: pregen.idle.",
+      "env_variable": "SOULSHALE_PREGEN__IDLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Pregen: Idle Radius",
+      "description": "Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Range: 16 to 30000000. Empty: the profile's value (paper profile: 3000). soulshale.toml: pregen.idle-radius.",
+      "env_variable": "SOULSHALE_PREGEN__IDLE_RADIUS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:16,30000000",
+      "field_type": "text"
+    },
+    {
       "name": "Blocklog: Enabled",
       "description": "Records block changes. Off: nothing is recorded and lookups find only what was recorded before. default: the profile's value (paper profile: true). soulshale.toml: blocklog.enabled.",
       "env_variable": "SOULSHALE_BLOCKLOG__ENABLED",
@@ -3040,26 +3060,6 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:1,1000",
-      "field_type": "text"
-    },
-    {
-      "name": "Pregen: Idle",
-      "description": "Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. default: the profile's value (paper profile: false). soulshale.toml: pregen.idle.",
-      "env_variable": "SOULSHALE_PREGEN__IDLE",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Pregen: Idle Radius",
-      "description": "Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Range: 16 to 30000000. Empty: the profile's value (paper profile: 3000). soulshale.toml: pregen.idle-radius.",
-      "env_variable": "SOULSHALE_PREGEN__IDLE_RADIUS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:16,30000000",
       "field_type": "text"
     },
     {
