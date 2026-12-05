@@ -62,19 +62,11 @@ rules! {
             /// hardware the free physical memory (`performance.hardware`).
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
         }
-        /// Weak hardware: at startup the server measures the speed of one core (a short
-        /// calibration of about 10 to 40 ms, cached in `cache/hardware.toml` and measured again
-        /// when the CPU, the cores or the limits change) and combines it with the cores, the
-        /// CPU quota, the steal time and the memory. On weak hardware (a Raspberry Pi, a small
-        /// VPS, one core, less than 1.5 GiB) it changes the defaults the operator did not set
-        /// in `soulshale.toml` or an environment variable, without capping anything while the
-        /// server has headroom: `network.compression-level` 2, and it turns the overload
-        /// regulator on (`performance.overload` `tick-millis` 45, `memory-percent` 85,
-        /// `min-view-distance` 4), which sheds load only while ticks are slow or memory is
-        /// short. Without a memory limit (`performance.budget.memory`, cgroup) weak hardware
-        /// takes the free physical memory at startup, less an eighth of the machine, as the
-        /// limit. The startup log names the class and every change. Normal and strong hardware
-        /// keep the profile.
+        /// Weak hardware: a startup calibration of one core (cached in `cache/hardware.toml`),
+        /// the cores, CPU quota, steal time and memory give the class. On weak hardware unset
+        /// defaults change without capping anything: `network.compression-level` 2 and the
+        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4);
+        /// without a memory limit the free physical memory less an eighth is the limit.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.
