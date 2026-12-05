@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use super::{BackupSettings, MANIFEST, Root};
+use super::{BackupSettings, Root};
 
 /// The folder of the objects in the backup folder.
 pub const OBJECTS: &str = "objects";
