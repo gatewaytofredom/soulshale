@@ -262,7 +262,7 @@ pub fn use_on(
     }
     // `EntityType.create(.., tryMoveDown, movedUp)`: down onto the collisions of the block
     // and the one below (`getYOffset`), and the level random's yaw (replaced below).
-    let y_offset = crate::mob::animal::spawn_y_offset(level, at, true, Kind::ArmorStand);
+    let y_offset = crate::mob::animal::spawn_y_offset(level, at, true, Kind::ArmorStand.type_id());
     let spawn = Vec3::new(bottom.x, f64::from(at.y) + y_offset, bottom.z);
     let _ = level.random().next_float();
     let wrapped = soulshale_base::math::wrap_degrees_f(y_rot - 180.0);

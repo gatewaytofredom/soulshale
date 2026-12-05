@@ -228,8 +228,9 @@
 //!   <objective> <holder> <value>` (` unlocked` appended for an enabled `trigger` score; a
 //!   holder that is an entity UUID is written `@uuid`: new entities' UUIDs are random on both
 //!   sides) and `storage <id> <nbt>` (canonical, like block entities). Default `false`.
-//! - Players: `"game_mode"` (`survival` default, `creative`, `adventure`, `spectator`), and
-//!   `"join": tick` to join before the actions of that tick instead of at the start.
+//! - Players: `"game_mode"` (`survival` default, `creative`, `adventure`, `spectator`),
+//!   `"join": tick` to join before the actions of that tick instead of at the start, and
+//!   `"op": true` for an operator (`PlayerList.op`).
 //! - `"client_tick_end": false`: the harness sends no `client_tick_end` after each tick; the
 //!   recorded ones are among the `packet` actions, where the client sent them.
 //! - `target` of a `packet` action may also be `uuid:<32 hex digits>` (an entity of the
@@ -571,6 +572,8 @@ pub struct EntitySpec {
     pub game_mode: Option<String>,
     /// The tick before whose actions the player joins (`"join"`); `None` = at the start.
     pub join: Option<u32>,
+    /// The player is an operator (`"op": true`).
+    pub op: bool,
 }
 
 impl EntitySpec {
@@ -1091,6 +1094,7 @@ fn entity(v: &Value) -> Result<EntitySpec, String> {
             Some(_) => return Err("join needs a player and a tick >= 1".to_owned()),
             None => None,
         },
+        op: v.get("op").and_then(Value::as_bool).unwrap_or(false),
         kind,
     })
 }

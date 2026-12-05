@@ -355,7 +355,8 @@ pub fn use_item_on(
     let before = stack.clone();
     // `LeadItem.useOn` is `SUCCESS_SERVER`, the others `SUCCESS`.
     let lead = item::item_id(&stack).name() == "minecraft:lead";
-    let used = if let Some(kind) = animal::spawn_egg_kind(&stack) {
+    let egg = animal::spawn_egg_type(&stack);
+    let used = if let Some(kind) = egg.and_then(crate::mob::Kind::of) {
         animal::use_spawn_egg_on(
             level,
             ents,
@@ -367,6 +368,20 @@ pub fn use_item_on(
             &mut stack,
             creative,
             player,
+        )
+    } else if let Some(ty) = egg {
+        animal::use_spawn_egg_on_entity(
+            level,
+            ents,
+            env,
+            network_ids,
+            ty,
+            pos,
+            face,
+            &mut stack,
+            creative,
+            player,
+            op,
         )
     } else if lead {
         tame::use_lead_on_fence(level, ents, env, player, pos)

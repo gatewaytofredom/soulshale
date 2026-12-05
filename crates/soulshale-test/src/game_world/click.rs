@@ -13,6 +13,7 @@ impl GameWorld {
         use soulshale_game::player::play::{Actor, PlayContext};
         use soulshale_protocol::packets::play::serverbound::{DigAction, Hand, UseItemOn};
         let id = self.named(&click.entity)?;
+        let op = self.ops.contains(&id);
         let face: u8 = match click.face.as_str() {
             "down" => 0,
             "up" => 1,
@@ -84,7 +85,7 @@ impl GameWorld {
                 sneaking: click.sneak,
                 game_mode: player.game_mode,
                 abilities: player.survival.abilities,
-                permission_level: 0,
+                permission_level: if op { 4 } else { 0 },
                 eyes_in_water: false,
                 dig_speed: player
                     .survival
@@ -321,7 +322,7 @@ impl GameWorld {
                     at,
                     direction,
                     location,
-                    false,
+                    op,
                 );
             });
         }
