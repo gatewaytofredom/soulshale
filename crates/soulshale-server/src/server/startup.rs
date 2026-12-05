@@ -17,6 +17,31 @@ impl Server {
     }
 }
 
+/// The Nether's and End's own spawn of a world that has none yet (Paper's
+/// `setInitialSpawn` of each dimension: its level overrides are not initialised), then
+/// [`prepare_levels`]. The searches of the dimensions run at once.
+pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::global::Global) {
+    std::thread::scope(|scope| {
+        for world in worlds.iter_mut() {
+            let id = world.id();
+            if id == crate::world::WorldId(0)
+                || world.players.own_spawn.is_some()
+                || global.dimensions.folder(id).is_some()
+            {
+                continue;
+            }
+            let dimension = global.dimensions.name_or_overworld(id).to_owned();
+            let has_ceiling = global.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
+            scope.spawn(move || {
+                let pos = world.search_dimension_spawn(has_ceiling);
+                log::info!("Spawn of {dimension}: {}, {}, {}", pos.x, pos.y, pos.z);
+                crate::plugins::block_spawn::init_own_spawn(world, dimension, pos);
+            });
+        }
+    });
+    prepare_levels(worlds);
+}
+
 /// `MinecraftServer.prepareLevels`: the chunks of the saved tickets (forced chunks, portal
 /// tickets) become full before the first tick, so forced chunks tick from the first tick on.
 pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {

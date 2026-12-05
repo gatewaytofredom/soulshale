@@ -212,6 +212,23 @@ static SLOT_OF: [u16; V2_SPAN] = {
         }
         i += 1;
     }
+    // The world and system slots in the span too: a hook point that asks by the ABI 2 kind
+    // (the pre-login) finds its slot.
+    let world = soulshale_abi::host_slot::WORLD_SLOTS;
+    let mut i = 0;
+    while i < world.len() {
+        let (slot, kind) = world[i];
+        assert!(slot > 0 && slot < 512 && kind >= FIRST_V2);
+        let at = (kind - FIRST_V2) as usize;
+        if at < V2_SPAN {
+            assert!(table[at] == 0);
+            #[allow(clippy::cast_possible_truncation, reason = "asserted below 512")]
+            {
+                table[at] = slot as u16;
+            }
+        }
+        i += 1;
+    }
     table
 };
 
@@ -255,4 +272,23 @@ pub(crate) fn v2_of_slot(slot: u32) -> Option<u32> {
         .chain(soulshale_abi::host_slot::WORLD_SLOTS)
         .find(|&&(k1, _)| k1 == slot)
         .map(|&(_, k2)| k2)
+}
+
+#[cfg(test)]
+mod tests {
+    use soulshale_abi::host_slot;
+    use soulshale_abi::v2::events::event as v2;
+
+    /// The server asks for the pre-login by its ABI 2 kind; subscriptions sit on its slot.
+    #[test]
+    fn world_slot_events_are_found_by_their_abi2_kind() {
+        assert_eq!(
+            super::host_kind(v2::PLAYER_PRE_LOGIN),
+            host_slot::PLAYER_PRE_LOGIN
+        );
+        assert_eq!(
+            super::host_kind(v2::LIGHTNING_STRIKE),
+            host_slot::LIGHTNING_STRIKE
+        );
+    }
 }

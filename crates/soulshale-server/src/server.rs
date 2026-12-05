@@ -886,7 +886,7 @@ impl ServerBuilder {
             startup::initial_spawn(&mut worlds, &global, world_gen.flat_spawn_height());
         }
         phases.lap("initial spawn");
-        prepare_levels(&mut worlds);
+        startup::prepare_dimensions(&mut worlds, &global);
         phases.lap("prepare levels");
         let mut owned = if parallel {
             log::info!("Dimensions tick in parallel");
