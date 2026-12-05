@@ -1355,10 +1355,22 @@ fn fill_four_columns(values: &mut [f32; 4], steps: [f32; 4], columns: [&mut [f32
                 let t1 = vreinterpretq_f64_f32(vzip1q_f32(r2, r3));
                 let t2 = vreinterpretq_f64_f32(vzip2q_f32(r0, r1));
                 let t3 = vreinterpretq_f64_f32(vzip2q_f32(r2, r3));
-                vst1q_f32(a.as_mut_ptr().add(row), vreinterpretq_f32_f64(vzip1q_f64(t0, t1)));
-                vst1q_f32(b.as_mut_ptr().add(row), vreinterpretq_f32_f64(vzip2q_f64(t0, t1)));
-                vst1q_f32(c.as_mut_ptr().add(row), vreinterpretq_f32_f64(vzip1q_f64(t2, t3)));
-                vst1q_f32(d.as_mut_ptr().add(row), vreinterpretq_f32_f64(vzip2q_f64(t2, t3)));
+                vst1q_f32(
+                    a.as_mut_ptr().add(row),
+                    vreinterpretq_f32_f64(vzip1q_f64(t0, t1)),
+                );
+                vst1q_f32(
+                    b.as_mut_ptr().add(row),
+                    vreinterpretq_f32_f64(vzip2q_f64(t0, t1)),
+                );
+                vst1q_f32(
+                    c.as_mut_ptr().add(row),
+                    vreinterpretq_f32_f64(vzip1q_f64(t2, t3)),
+                );
+                vst1q_f32(
+                    d.as_mut_ptr().add(row),
+                    vreinterpretq_f32_f64(vzip2q_f64(t2, t3)),
+                );
                 row += 4;
             }
             vst1q_f32(values.as_mut_ptr(), value);
