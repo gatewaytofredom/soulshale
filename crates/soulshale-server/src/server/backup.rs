@@ -182,7 +182,11 @@ impl Server {
             .backups
             .set_location(settings.directory.clone(), level_name.clone());
         let mut sources: Vec<PathBuf> = Vec::new();
+        let skip_forks = self.config.server.backup.skip_forks;
         for world in self.global.dimensions.worlds() {
+            if skip_forks && self.is_fork(world) {
+                continue;
+            }
             let key = self.global.dimensions.name_or_overworld(world);
             let dir = match self.global.dimensions.folder(world) {
                 Some(folder) => crate::worlds::plugin_key_dir(&self.dir.join(&level_name), key)

@@ -22,6 +22,7 @@ mod engine;
 mod entities_cmd;
 pub(crate) mod exec;
 mod execute;
+mod fork_cmd;
 pub(crate) mod functions;
 pub(crate) mod gametest;
 pub(crate) mod items;

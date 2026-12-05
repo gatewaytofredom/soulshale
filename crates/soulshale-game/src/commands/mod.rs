@@ -115,6 +115,8 @@ pub mod suggest {
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
     /// The backups of the server (`/soulshale backup restore|export`).
     pub const SOULSHALE_BACKUPS: &str = "soulshale.backups";
+    /// The forks of worlds (`/soulshale fork tp|reset|delete`).
+    pub const SOULSHALE_FORKS: &str = "soulshale.forks";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
     /// The filters of the block log (`/soulshale blocklog lookup`, `rollback`, `restore`).
@@ -687,6 +689,22 @@ pub enum SoulshaleOp {
     TunnelOff,
     /// `soulshale tunnel name [<name>]`: an own tunnel name, or the default one.
     TunnelName,
+    /// `soulshale fork <world> [<name>]`: copies a world into a new fork (#717).
+    Fork,
+    /// `soulshale fork <world> [<name>] creative`: a fork whose visitors play in creative.
+    ForkCreative,
+    /// `soulshale fork [list]`: the forks.
+    ForkList,
+    /// `soulshale fork tp <name>`: the sender to the fork's spawn.
+    ForkTp,
+    /// `soulshale fork reset <name>`: asks for `confirm`.
+    ForkReset,
+    /// `soulshale fork reset <name> confirm`: copies the source again.
+    ForkResetConfirm,
+    /// `soulshale fork delete <name>`: asks for `confirm`.
+    ForkDelete,
+    /// `soulshale fork delete <name> confirm`.
+    ForkDeleteConfirm,
 }
 
 impl SoulshaleOp {
@@ -705,7 +723,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 31] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 32] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -890,6 +908,12 @@ impl SoulshaleOp {
             SoulshaleOp::Tunnel,
             "tunnel",
             "soulshale.command.tunnel",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::ForkList,
+            "fork",
+            "soulshale.command.fork",
             level::OWNERS,
         ),
     ];

@@ -1983,6 +1983,16 @@
       "field_type": "text"
     },
     {
+      "name": "Backup: Skip Forks",
+      "description": "Leaves the forks of worlds (`/soulshale fork`) out of the backups. default: the profile's value (paper profile: true). soulshale.toml: backup.skip-forks.",
+      "env_variable": "SOULSHALE_BACKUP__SKIP_FORKS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Backup: Remote › Endpoint",
       "description": "URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` (`MinIO`). Empty: no upload. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.endpoint.",
       "env_variable": "SOULSHALE_BACKUP__REMOTE__ENDPOINT",

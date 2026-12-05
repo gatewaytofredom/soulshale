@@ -169,6 +169,14 @@ pub(crate) fn run(
         | SoulshaleOp::TunnelOn
         | SoulshaleOp::TunnelOff
         | SoulshaleOp::TunnelName => super::tunnel_cmd::run(op, parsed, source, global),
+        SoulshaleOp::Fork
+        | SoulshaleOp::ForkCreative
+        | SoulshaleOp::ForkList
+        | SoulshaleOp::ForkTp
+        | SoulshaleOp::ForkReset
+        | SoulshaleOp::ForkResetConfirm
+        | SoulshaleOp::ForkDelete
+        | SoulshaleOp::ForkDeleteConfirm => super::fork_cmd::run(op, parsed, source, global),
         // The operator subcommands.
         _ => super::admin_cmd::run(op, parsed, source, env),
     }

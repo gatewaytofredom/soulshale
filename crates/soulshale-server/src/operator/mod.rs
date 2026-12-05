@@ -5,6 +5,7 @@
 
 pub(crate) mod dump;
 pub(crate) mod events;
+pub(crate) mod fork;
 pub(crate) mod maintenance;
 pub(crate) mod pregen;
 pub(crate) mod restart;
@@ -41,6 +42,8 @@ pub(crate) struct OperatorState {
     pub(crate) pregen: pregen::Jobs,
     /// The block log, once it was turned on (#668).
     pub(crate) blocklog: crate::blocklog::Slot,
+    /// The forks of worlds (#717).
+    pub(crate) forks: fork::Forks,
 }
 
 impl OperatorState {
@@ -55,6 +58,7 @@ impl OperatorState {
             backups: Backups::default(),
             pregen: pregen::Jobs::default(),
             blocklog: crate::blocklog::Slot::new(),
+            forks: fork::Forks::load(dir),
         };
         let path = dir.join(STATE_FILE);
         let text = match std::fs::read_to_string(&path) {
