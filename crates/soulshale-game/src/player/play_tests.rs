@@ -117,6 +117,7 @@ fn actor(game_mode: GameMode) -> Actor {
         own_mining: None,
         luck: 0.0,
         dead: false,
+        vanished: false,
     }
 }
 

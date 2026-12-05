@@ -251,9 +251,7 @@ pub fn use_on(
             .get(o)
             .is_some_and(|e| e.aabb().intersects(&aabb))
             && !spectators.contains(&o)
-            && ents
-                .player(o)
-                .is_none_or(|p| p.game_mode != soulshale_config::GameMode::Spectator)
+            && ents.player(o).is_none_or(|p| !p.unseen())
         {
             any = true;
         }

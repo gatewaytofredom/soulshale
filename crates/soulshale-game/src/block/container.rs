@@ -882,7 +882,7 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
     };
     let mut count = 0;
     for (id, p) in level.entities.players.iter() {
-        if p.game_mode == soulshale_config::GameMode::Spectator || !near(level, id) {
+        if p.unseen() || !near(level, id) {
             continue;
         }
         let viewing = p.inventory.container.as_ref().is_some_and(|m| {

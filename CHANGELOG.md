@@ -7,6 +7,12 @@ version shows its section.
 
 ### Server and plugins
 
+- A vanished player (`/soulshale vanish`) gives itself away nowhere in the world any more, in
+  every game mode: mobs ignore it, it triggers no pressure plates, tripwires, sculk or turtle
+  eggs, does not count for sleeping, pushes and picks up nothing, projectiles pass through it,
+  it opens containers silently, and its sounds, death and advancement messages reach only
+  players who see vanished players. `@a`, `@p` and the other selectors of players who do not
+  see it skip it.
 - Backups store only what changed: every backup is still a complete snapshot, but files that did
   not change since an earlier backup, such as most region files, are stored once
   (`backup.format = "incremental"`, the new default; `"zip"` keeps one archive per backup).

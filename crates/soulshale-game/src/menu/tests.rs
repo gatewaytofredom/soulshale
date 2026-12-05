@@ -528,6 +528,7 @@ pub(super) fn open(inv: &mut PlayerInventory, level: &mut Level, request: MenuRe
         spectator: false,
         infinite: false,
         disconnected: false,
+        vanished: false,
     };
     let mut drops = Vec::new();
     super::container::open(inv, level, request, who, &mut drops, &sink);
@@ -684,6 +685,7 @@ fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
         spectator: false,
         infinite: false,
         disconnected: false,
+        vanished: false,
     };
     super::container::close(&mut inv, &mut level, who, &mut drops, None);
     assert_eq!(inv.items[0].count, 20);

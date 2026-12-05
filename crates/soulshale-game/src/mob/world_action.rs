@@ -182,6 +182,19 @@ pub enum WorldAction {
 }
 
 impl WorldAction {
+    /// An action of a player's moves that others would notice (`stepOn`, trampling, the
+    /// particles of its moves): what a vanished player's moves leave out.
+    pub fn leaves_trace(&self) -> bool {
+        matches!(
+            self,
+            WorldAction::StepOn(..)
+                | WorldAction::TrampleTurtleEgg { .. }
+                | WorldAction::TrampleFarmland(..)
+                | WorldAction::BubbleColumnParticles(_)
+                | WorldAction::Particles(_)
+        )
+    }
+
     /// Applies the actions that need nothing but the level; returns `false` for the others.
     /// The block log names the entity behind a block change as its cause.
     pub fn apply_to_level(&self, level: &mut crate::level::Level) -> bool {

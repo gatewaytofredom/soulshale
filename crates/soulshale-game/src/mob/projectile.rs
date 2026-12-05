@@ -383,8 +383,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
 pub fn can_be_hit_by_projectile(ents: &Entities, id: EntityId) -> bool {
     use super::missile::MissileKind;
     if let Some(p) = ents.player(id) {
-        return !p.survival.is_dead_or_dying()
-            && p.game_mode != soulshale_config::GameMode::Spectator;
+        return !p.survival.is_dead_or_dying() && !p.unseen();
     }
     if let Some(m) = ents.mob(id) {
         return m.is_alive()
@@ -448,7 +447,7 @@ pub fn outside_owner_range(ents: &Entities, owner: Option<EntityId>, probe: &Aab
     // `EntitySelector.CAN_BE_PICKED`: no spectators, `isPickable`.
     let touches = |id: EntityId| {
         let pickable = match ents.player(id) {
-            Some(p) => p.game_mode != soulshale_config::GameMode::Spectator,
+            Some(p) => !p.unseen(),
             None => ents.mob(id).is_some() || can_be_hit_by_projectile(ents, id),
         };
         pickable
