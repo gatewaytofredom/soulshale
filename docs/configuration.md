@@ -379,6 +379,23 @@ These apply to the whole server.
 | `relay-fingerprint` | security |  | `""` | `""` | `""` | `""` | `""` | `""` | SHA-256 fingerprint of the relay's certificate (hex), for a relay with a self-signed certificate. Empty = the certificate must be publicly trusted. Environment: `SOULSHALE_TUNNEL__RELAY_FINGERPRINT`. |
 | `relay-pin` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | When the relay host stands for several relays, the server takes the fastest one with room and moves to the next when it fails. The id of one relay here keeps it on that relay. Empty = the best relay. Environment: `SOULSHALE_TUNNEL__RELAY_PIN`. |
 
+#### `[voice]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `enabled` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Run the voice chat. Environment: `SOULSHALE_VOICE__ENABLED`. |
+| `port` | setting | yes | `24454` | `24454` | `24454` | `24454` | `24454` | `24454` | UDP port of the voice chat; -1 = the game port (UDP and TCP may share it). Integer from -1 to 65535. Environment: `SOULSHALE_VOICE__PORT`. |
+| `bind-address` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | Address the voice chat binds to. Empty = `server-ip` (all addresses when that is empty), `*` = all addresses. Environment: `SOULSHALE_VOICE__BIND_ADDRESS`. |
+| `host` | setting | yes | `""` | `""` | `""` | `""` | `""` | `""` | The address clients send their voice to (`host`, `host:port`); empty = the address they joined with and the voice chat port. Needed behind a proxy or NAT that maps another port. Environment: `SOULSHALE_VOICE__HOST`. |
+| `max-distance` | setting | yes | `48.0` | `48.0` | `48.0` | `48.0` | `48.0` | `48.0` | How far players are heard, in blocks. Number from 1 to 1000. Environment: `SOULSHALE_VOICE__MAX_DISTANCE`. |
+| `whisper-distance` | setting | yes | `24.0` | `24.0` | `24.0` | `24.0` | `24.0` | `24.0` | How far whispering players are heard, in blocks. Number from 1 to 1000. Environment: `SOULSHALE_VOICE__WHISPER_DISTANCE`. |
+| `groups` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | Players may create and join groups. Environment: `SOULSHALE_VOICE__GROUPS`. |
+| `codec` | setting | yes | `"voip"` | `"voip"` | `"voip"` | `"voip"` | `"voip"` | `"voip"` | Opus mode of the clients: `voip`, `audio` or `restricted-lowdelay`. Environment: `SOULSHALE_VOICE__CODEC`. |
+| `mtu` | setting | yes | `1024` | `1024` | `1024` | `1024` | `1024` | `1024` | Largest voice packet a client sends, in bytes. Integer from 256 to 10000. Environment: `SOULSHALE_VOICE__MTU`. |
+| `keep-alive` | setting | yes | `1000` | `1000` | `1000` | `1000` | `1000` | `1000` | Milliseconds between keep-alives; a client silent for ten of them is dropped. Integer from 1000 to 10000. Environment: `SOULSHALE_VOICE__KEEP_ALIVE`. |
+| `allow-recording` | setting | yes | `true` | `true` | `true` | `true` | `true` | `true` | Clients may record the voice chat. Environment: `SOULSHALE_VOICE__ALLOW_RECORDING`. |
+| `spectator-interaction` | setting | yes | `false` | `false` | `false` | `false` | `false` | `false` | Spectators are heard by the players around them (else they are silent). Environment: `SOULSHALE_VOICE__SPECTATOR_INTERACTION`. |
+
 #### `[chat]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
@@ -573,7 +590,7 @@ view-distance = 8
 | `despawn-ticks` | performance |  | `6000` | `6000` | `6000` | `6000` | `6000` | `6000` | Ticks an item lies on the ground before it despawns. Lower values keep fewer item entities around on busy servers. Integer from 20 to 32766. Environment: `SOULSHALE_PERFORMANCE__ITEMS__DESPAWN_TICKS`. |
 | `merge-radius` | performance |  | `0.5` | `0.5` | `0.5` | `0.5` | `2.5` | `2.5` | Horizontal radius in blocks within which equal item stacks merge into one entity (vertically the radius minus 0.5). Fewer item entities to tick, track and send near farms and mob grinders. Deviation: with more than Vanilla's 0.5, items lying apart jump together into one stack. Number from 0.5 to 16. Environment: `SOULSHALE_PERFORMANCE__ITEMS__MERGE_RADIUS`. |
 | `xp-merge-radius` | performance |  | `0.5` | `0.5` | `0.5` | `0.5` | `3.0` | `3.0` | Radius in blocks within which experience orbs of the same value merge (Vanilla's scan every 20 ticks). Fewer orb entities after mob grinders. Deviation: with more than Vanilla's 0.5, orbs lying apart merge and fly to the player as one. Number from 0.5 to 16. Environment: `SOULSHALE_PERFORMANCE__ITEMS__XP_MERGE_RADIUS`. |
-| `arrow-despawn-ticks` | performance |  | `1200` | `1200` | `1200` | `1200` | `300` | `300` | Ticks an arrow stuck in a block stays before it despawns. Fewer arrow entities on PvP servers and around skeletons. Deviation: arrows vanish earlier than Vanilla's 60 seconds. Integer from 20 to 1200. Environment: `SOULSHALE_PERFORMANCE__ITEMS__ARROW_DESPAWN_TICKS`. |
+| `arrow-despawn-ticks` | performance |  | `1200` | `1200` | `1200` | `1200` | `300` | `300` | Ticks an arrow stuck in a block stays before it despawns. Fewer arrow entities on player-versus-player servers and around skeletons. Deviation: arrows vanish earlier than Vanilla's 60 seconds. Integer from 20 to 1200. Environment: `SOULSHALE_PERFORMANCE__ITEMS__ARROW_DESPAWN_TICKS`. |
 | `idle-interval` | performance |  | `1` | `1` | `1` | `1` | `4` | `4` | Items lying still on the ground (not moving, not burning, not in a fluid) run their movement, fluid and fire checks only every this many ticks; in between they only age, so they despawn and can be picked up at Vanilla's times, and merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks late when the block below it goes, and notices fire or lava that late. 1 = Vanilla. Integer from 1 to 20. Environment: `SOULSHALE_PERFORMANCE__ITEMS__IDLE_INTERVAL`. |
 
 #### `[performance.spawning]`

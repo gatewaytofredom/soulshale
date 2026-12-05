@@ -1,4 +1,4 @@
-abi 2.8
+abi 2.9
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
 const sound_source::RECORD: u32 = 2
@@ -37,6 +37,8 @@ const input_mode::MOUSE: u32 = 1
 const input_mode::TOUCH: u32 = 2
 const input_mode::GAMEPAD: u32 = 3
 const input_mode::MOTION_CONTROLLER: u32 = 4
+const position_flag::ALIVE: u32 = 1
+const position_flag::SPECTATOR: u32 = 2
 const sign_flag::GLOWING: u32 = 1
 const sign_flag::HANGING: u32 = 2
 const equipment_slot::MAINHAND: u32 = 0
@@ -125,7 +127,16 @@ struct PlayTimes size=40 align=8
   last_played: i64 @16
   last_login: i64 @24
   last_seen: i64 @32
-struct Players size=336 align=8
+struct PlayerPosition size=96 align=8
+  size: u32 @0
+  player: Uuid @8
+  world: WorldHandle @24
+  pos: Vec3 @32
+  eye: Vec3 @56
+  yaw: f32 @80
+  pitch: f32 @84
+  flags: u32 @88
+struct Players size=352 align=8
   online(plugin:PluginId)->Each<Uuid> [global] @8
   find(plugin:PluginId,name:Str)->Uuid [global] @16
   name(plugin:PluginId,player:Uuid)->Str [global] @24
@@ -167,3 +178,5 @@ struct Players size=336 align=8
   set_profile(ctx:Ctx,player:Uuid,name:Str,properties:Str) [write(player)] @312
   open_merchant(ctx:Ctx,player:Uuid,merchant:Uuid,force:Bool) [write(player)] @320
   sent_chunks(ctx:Ctx,player:Uuid)->Each<i64> [read(player)] @328
+  position(plugin:PluginId,player:Uuid)->PlayerPosition [global] @336
+  positions(plugin:PluginId)->Each<PlayerPosition> [global] @344

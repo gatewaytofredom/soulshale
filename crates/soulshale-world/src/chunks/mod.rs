@@ -410,8 +410,7 @@ struct Submitted {
     poi: AtomicU64,
 }
 
-/// A full chunk taken by [`Chunks::checkpoint`]: the shared chunk and what a save writes into
-/// it.
+/// A full chunk taken by [`Chunks::checkpoint`]: the shared chunk and what a save writes into it.
 #[derive(Debug)]
 pub struct CheckpointChunk {
     chunk: Arc<ProtoChunk>,
@@ -702,8 +701,7 @@ pub struct Chunks {
     /// Levels of the tickets, up to [`MAX_TICKET_LEVEL`].
     levels: TicketLevels,
     tickets: FxHashMap<TicketId, (ChunkPos, u8)>,
-    /// Levels of the generation tickets, up to [`MAX_LEVEL`]; a chunk's level is the lower of
-    /// both.
+    /// Levels of the generation tickets, up to [`MAX_LEVEL`]; a chunk's level is the lower of both.
     generation: TicketLevels,
     /// The generation ticket of each chunk with a ticket that is being generated.
     generation_tickets: FxHashMap<ChunkPos, u8>,
@@ -745,6 +743,8 @@ pub struct Chunks {
     round_jobs: usize,
     /// Chunks changed since they were last captured, in change order.
     changed: Vec<ChunkPos>,
+    /// Chunks handed to storage with changed blocks since [`Chunks::track_saved`] ran.
+    saved: Option<Vec<ChunkPos>>,
     /// The running save round.
     round: Option<SaveRound>,
     /// Number of the last commit started.
@@ -936,6 +936,7 @@ impl Chunks {
             unloaded_encoding_bytes: 0,
             round_jobs: 0,
             changed: Vec::new(),
+            saved: None,
             round: None,
             commits: 0,
             commit_waiters: Vec::new(),
@@ -1896,8 +1897,7 @@ impl Chunks {
         self.visibility.contains_key(&pos)
     }
 
-    /// `DistanceManager.inEntityTickingRange`: entities in this chunk tick by simulation
-    /// distance.
+    /// `DistanceManager.inEntityTickingRange`: entities in this chunk tick by simulation distance.
     pub fn in_entity_ticking_range(&self, pos: ChunkPos) -> bool {
         self.simulation.level(pos) <= ENTITY_TICKING_LEVEL
     }

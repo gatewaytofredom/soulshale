@@ -581,6 +581,11 @@ decl! {
             /// Since 2.9. A chunk pregeneration ended: done or cancelled
             /// ([`PregenEvent`](crate::v2::events::PregenEvent)). Runs on the global owner.
             WORLD_PREGEN_FINISH = 0x714,
+            /// Since 2.12. Chunks of a world were handed to storage with changed blocks
+            /// ([`ChunksSavedEvent`](crate::v2::events::ChunksSavedEvent)): autosave, `/save-all`,
+            /// unloading; batched, once per tick for the chunks since the last. For maps and
+            /// indexes that follow the world's changes. Runs on the world's owner.
+            CHUNKS_SAVED = 0x715,
             /// Since 2.7. A raid is about to start ([`RaidEvent`](crate::v2::events::RaidEvent)); cancellable.
             RAID_TRIGGER = 0x801,
             /// Since 2.7. A raid's wave spawned ([`RaidEvent`](crate::v2::events::RaidEvent)).

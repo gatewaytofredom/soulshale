@@ -593,8 +593,12 @@ mod tests {
             fn find(&self, uuid: u128) -> Option<crate::presence::RemotePlayer> {
                 (uuid == OWNER).then_some(crate::presence::RemotePlayer {
                     eye: Vec3::new(100.0, 70.0, 100.0),
+                    pos: Vec3::new(100.0, 68.38, 100.0),
+                    rot: (0.0, 0.0),
                     alive: true,
                     spectator: false,
+                    world: 1,
+                    vanish: crate::player::chunks::Vanish::default(),
                 })
             }
         }

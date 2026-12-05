@@ -26,6 +26,7 @@ mod status;
 pub mod tunnel;
 mod urgent;
 pub mod velocity;
+pub mod voice;
 
 /// The play plugin channel on which a server asks the `soulshale-proxy` in front of it to run
 /// one of the proxy's commands for the player (`portals.proxy-command`): the command line
