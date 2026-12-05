@@ -143,38 +143,56 @@ impl Sleep {
         }
     }
 
-    /// Reads `performance.sleep.after` once the plugins are loaded; says why a server that has
-    /// it set never sleeps.
+    /// Reads `performance.sleep.after` once the plugins are loaded and logs in one line
+    /// whether and when the server sleeps, or why not.
     pub(super) fn prepare(&mut self, config: &soulshale_config::Config, global: &Global) {
+        // An embedder that cannot sleep (tests, a server without a listener) logs nothing.
+        if cfg!(unix) && !self.supported {
+            return;
+        }
         let Some(seconds) = config.server.sleep.after.get() else {
+            log::info!("Sleep mode: off (performance.sleep.after is disabled)");
             return;
         };
         let p = &config.properties;
         let plugins = global.plugins.plugins();
         let blocker = if !cfg!(unix) {
-            Some("sleep mode needs Linux or another Unix system".to_owned())
-        } else if !self.supported {
-            Some("this server is embedded or does not listen".to_owned())
+            Some("(it needs Linux or another Unix system)".to_owned())
         } else if p.pause_when_empty_seconds <= 0 {
             // An unpaused empty server ticks on (Vanilla): sleeping would stop its game time.
-            Some("pause-when-empty-seconds is 0, so the empty server keeps ticking".to_owned())
+            Some(
+                "because pause-when-empty-seconds is 0 (the empty server keeps ticking)".to_owned(),
+            )
         } else if p.enable_rcon || p.enable_query {
-            Some("RCON or Query is on".to_owned())
+            Some("while RCON or Query is on".to_owned())
         } else if config.server.bedrock.enabled {
-            Some("the Bedrock frontend is on".to_owned())
+            Some("while the Bedrock frontend is on".to_owned())
         } else if !plugins.is_empty() && !config.server.sleep.with_plugins {
             Some(format!(
-                "plugins are loaded ({}); performance.sleep.with-plugins lets it sleep with them",
+                "while plugins are loaded ({}); performance.sleep.with-plugins lets it sleep \
+                 with them",
                 plugins.join(", ")
             ))
         } else {
             None
         };
         if let Some(why) = blocker {
-            log::info!("performance.sleep.after is set, but the server does not sleep: {why}");
+            log::info!("Sleep mode: off {why}");
         } else {
+            log::info!("Sleep mode: after {} without players", duration(seconds));
             self.after = Some(u64::from(seconds) * 20);
         }
+    }
+}
+
+/// `seconds` for the log: "30 min", "2 h", "90 s".
+fn duration(seconds: u32) -> String {
+    if seconds.is_multiple_of(3600) {
+        format!("{} h", seconds / 3600)
+    } else if seconds.is_multiple_of(60) {
+        format!("{} min", seconds / 60)
+    } else {
+        format!("{seconds} s")
     }
 }
 
