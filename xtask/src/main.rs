@@ -19,6 +19,7 @@
 //! cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only] [--history FILE] [<scenario>...]
 //! cargo xtask parity coverage --trend [FILE]
 //! cargo xtask roundtrip [--legs a,b] [--jobs N] [--release] [--compare-only]
+//! cargo xtask robustness [--only a,b] [--jobs N] [--debug] [--no-bukkit] [--plugin JAR] [--list]
 //! cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
 //! cargo xtask worldgen packs [--sets a,b] [--world-seed N] [--size N] [--area X,Z,N]... [--keep]
 //! cargo xtask light sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
@@ -61,6 +62,7 @@ mod parity;
 mod parity_fluids;
 mod parity_worlds;
 mod realclients;
+mod robustness;
 mod roundtrip;
 mod size;
 mod version;
@@ -215,6 +217,19 @@ pub const USAGE: &str = "usage:
       once, --release builds Soulshale with release-fast. Writes target/roundtrip/summary.md
       and diff-<pair>-<world>.txt; --compare-only compares the worlds of the last run again
       (after an allow-list change). Runs nightly on soulshale-test2.
+  cargo xtask robustness [--only a,b] [--jobs N] [--debug] [--no-bukkit] [--plugin JAR] [--list]
+      What server owners do to their folder (#713): config files, world parts and folders
+      deleted, files truncated or garbled, invalid TOML/properties/JSON/YAML, read-only files
+      and folders, kill -9 during a save, a full disk (tmpfs, needs sudo), two servers on one
+      folder, level-name/profile/layout/world-format switched back and forth, worlds copied
+      from and to Vanilla and Paper. Each scenario copies a base folder (a world with markers
+      in every dimension, a player with items, a Bukkit plugin with the layer), applies its
+      action and starts the server twice: it must start (or refuse with an error naming the
+      problem), keep the data the action did not remove, name the problem in the log, keep a
+      copy of every damaged file it replaces and not panic. --only picks scenarios or groups
+      (--list shows them), --jobs runs that many at once (default 2), --no-bukkit leaves the
+      plugin out. Findings listed in xtask/robustness/known.txt do not fail the run. Writes
+      target/robustness/summary.md and result.json. Runs nightly on soulshale-test2.
   cargo xtask worldgen sweep [--seed N] [--seeds N] [--world-seed N]... [--size N] [--kinds a,b] [--keep]
       World generation against Vanilla (#223): for --seeds world seeds (default 3, derived from
       --seed, default the day number; or the given --world-seed values) and every kind
@@ -485,6 +500,7 @@ fn main() -> ExitCode {
         ["parity", "fluids", rest @ ..] => parity_fluids::fluids(&repo_root(), rest),
         ["parity", "coverage", rest @ ..] => coverage::run_coverage(&repo_root(), rest),
         ["roundtrip", rest @ ..] => roundtrip::run_roundtrip(&repo_root(), rest),
+        ["robustness", rest @ ..] => robustness::run(&repo_root(), rest),
         ["worldgen", "sweep", rest @ ..] => worldgen::sweep(&repo_root(), rest),
         ["worldgen", "packs", rest @ ..] => worldgen::packs(&repo_root(), rest),
         ["light", "sweep", rest @ ..] => worldgen::light_sweep(&repo_root(), rest),
