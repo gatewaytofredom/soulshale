@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The fast checks of .github/workflows/ci.yml: formatting, clippy, the generated-file checks
 # (codegen, egg, parity goldens) and the quick tier of the parity scenarios (#257; the full tier
-# runs in ci.yml). Keep in sync with ci.yml.
+# runs in ci.yml). Keep in sync with ci.yml. Not here: the binary size check (`cargo xtask
+# size`, an optimised build of the server; ci.yml's size job).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

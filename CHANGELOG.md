@@ -12,6 +12,13 @@ version shows its section.
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
   there, every ranking has pages, and nothing is measured while it is not running.
 
+### Downloads
+
+- The Linux and macOS archives are now `.tar.xz` instead of `.tar.gz` and much smaller (Linux
+  x86_64 about 24 MB instead of 62 MB, Linux ARM64 14 instead of 38, macOS 11–13 instead of
+  19–20); unpack them with `tar -xf`. The Windows zip is packed a little tighter. The programs
+  inside are the same and just as fast.
+
 ## 0.1.0-beta.11
 
 ### Server and plugins
