@@ -38,7 +38,8 @@ run_in_slot() {
     fi
     slot=$root/slot$i
     git -C "$root/repo.git" fetch -q --no-tags "$src" "+HEAD:refs/slots/$i" || return 97
-    if [ -e "$slot/.git" ]; then
+    # A slot whose worktree entry in repo.git is gone (pruned, cleaned up) is made anew.
+    if git -C "$slot" rev-parse --git-dir >/dev/null 2>&1; then
         git -C "$slot" checkout -q -f --detach "$sha" && git -C "$slot" clean -q -fd || return 97
     else
         rm -rf "$slot"
