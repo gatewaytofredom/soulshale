@@ -450,7 +450,9 @@ pub(crate) fn select(
     if let Some(name) = &selector.player_name {
         // `getPlayerByName`, made unambiguous: the exact spelling, else the only player
         // spelt like it in another case.
-        let online = players();
+        let known = crate::operator::vanish::known_to(global, source.receiver_uuid());
+        let mut online = players();
+        online.retain(|p| known(p.uuid));
         if let Some(found) =
             crate::access::unique_name(|| online.iter(), name, |p| p.name.as_str(), |p| p.uuid)
         {

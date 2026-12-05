@@ -28,6 +28,14 @@ pub(crate) fn sees(global: &Global, uuid: u128) -> bool {
         .unwrap_or_else(|| op_level.is_some_and(|l| l >= level))
 }
 
+/// Which online players `viewer` may know of (by UUID): all for the console, functions and
+/// command blocks (`None`) and for players who see vanished players; else everybody but the
+/// vanished players, except itself. For `/list`, name arguments, suggestions and ping.
+pub(crate) fn known_to(global: &Global, viewer: Option<u128>) -> impl Fn(u128) -> bool + '_ {
+    let all = !global.players.any_vanished() || viewer.is_none_or(|v| sees(global, v));
+    move |uuid| all || Some(uuid) == viewer || !global.players.is_vanished(uuid)
+}
+
 /// A joining player (in its world, before the tab list goes out): whether it is vanished (it
 /// joins without a message). Costs one flag test while nobody is vanished.
 pub(crate) fn on_join(global: &Global, uuid: u128, connection: &mut Connection) -> bool {

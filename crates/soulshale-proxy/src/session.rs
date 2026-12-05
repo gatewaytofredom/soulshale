@@ -30,6 +30,8 @@ use crate::{Control, Shared, admin, bungee, ondemand, worlds};
 
 mod limit;
 
+mod world;
+
 // Serverbound ids the proxy looks at.
 const C_CFG_FINISH: i32 = cfg::serverbound::FinishConfiguration::ID;
 const C_CFG_INFO: i32 = cfg::serverbound::ClientInformation::ID;
@@ -1154,97 +1156,6 @@ impl Session {
             return self.message(format!("There is no server named {name}."), NamedColor::Red);
         }
         Ok(())
-    }
-
-    /// `/world` and `/lobby` (`world` false).
-    fn world_command(&mut self, world: bool, args: &[&str]) -> Result<(), End> {
-        let Some(worlds) = self.shared.worlds.clone() else {
-            return Ok(());
-        };
-        if self.shared.handover.busy() {
-            // The new proxy process owns the worlds now.
-            return self.message(
-                "The server is being updated: reconnect to use this command.".to_owned(),
-                NamedColor::Gray,
-            );
-        }
-        let player = Arc::clone(&self.player);
-        let server = self.backend.as_ref().map(|b| Arc::clone(&b.name));
-        let me = worlds::Me {
-            id: player.profile.id,
-            name: &player.profile.name,
-            server: server.as_deref(),
-            admin: self
-                .shared
-                .is_admin(player.profile.id, &player.profile.name),
-        };
-        let (target, notice, follow) = match worlds::command(&self.shared, &worlds, me, world, args)
-        {
-            worlds::Outcome::Reply(line) => return self.chat(*line),
-            worlds::Outcome::Go(target, notice) => (target, notice, None),
-            worlds::Outcome::Follow(target, who) if server.as_ref() == Some(&target) => {
-                return self.follow_now(&who);
-            }
-            worlds::Outcome::Follow(target, who) => (target, None, Some(who)),
-        };
-        if self.pending.is_some() || self.phase != Phase::Play {
-            return self.message(
-                "You are already connecting to a server.".to_owned(),
-                NamedColor::Red,
-            );
-        }
-        let going = match &follow {
-            Some(who) => format!("Following {who}..."),
-            None => "Taking you to the world...".to_owned(),
-        };
-        if world {
-            self.message(going, NamedColor::Gray)?;
-        }
-        if let Some(notice) = notice {
-            self.chat(*notice)?;
-        }
-        self.follow = follow.map(|who| (Arc::clone(&target), who));
-        if !self.start(target, Kind::Switch) {
-            self.follow = None;
-            return self.message(
-                "That world cannot be reached right now.".to_owned(),
-                NamedColor::Red,
-            );
-        }
-        Ok(())
-    }
-
-    /// An admin's `/world follow` on the server the player is on: watches as a spectator from
-    /// the player's place (the server's own commands, which an admin may use).
-    fn follow_now(&mut self, who: &str) -> Result<(), End> {
-        if let Some(b) = self.backend.as_mut() {
-            for command in ["gamemode spectator".to_owned(), format!("tp {who}")] {
-                b.tx.send(&play::serverbound::ChatCommand { command })?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The server says the admin's vanish changed there: it holds on every server now.
-    fn vanished_here(&mut self, on: bool) -> Result<(), End> {
-        let profile = &self.player.profile;
-        if self.shared.is_admin(profile.id, &profile.name)
-            && self
-                .shared
-                .set_vanished(Some(profile.id), &profile.name, on, false)
-        {
-            return self.vanish_note(on);
-        }
-        Ok(())
-    }
-
-    fn vanish_note(&mut self, on: bool) -> Result<(), End> {
-        let text = if on {
-            "You are vanished on every server of the network."
-        } else {
-            "You are visible again on every server of the network."
-        };
-        self.message(text.to_owned(), NamedColor::Gray)
     }
 
     /// After the transfer packet: the server sees the player leave now, and the client closes

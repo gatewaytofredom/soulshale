@@ -7,6 +7,9 @@ version shows its section.
 
 ### Server and plugins
 
+- A vanished player can no longer be found by players who do not see it: it is missing from
+  `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
+  the locator bar.
 - `/soulshale config` views and changes every setting of `soulshale.toml` in game and in the
   console: browse the sections with each value and where it comes from, `get`, `set`, `reset`
   and `search` keys, with tab completion for keys and values. Changes are written into the file
