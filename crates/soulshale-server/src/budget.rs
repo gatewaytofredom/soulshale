@@ -128,8 +128,8 @@ pub struct Budget {
     release_round: AtomicU64,
     /// Wake threads that sleep until work comes, so they reach their idle point.
     idle_wakers: Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
-    /// [`Budget::release_idle_memory`] keeps the program's pages ([`Budget::keep_program_pages`]).
-    keep_program: AtomicBool,
+    /// Idle releases keep what is slow to build or read again ([`Budget::keep_rebuildable`]).
+    keep_rebuildable: AtomicBool,
 }
 
 thread_local! {
@@ -165,15 +165,21 @@ impl Budget {
             thread_release: OnceLock::new(),
             release_round: AtomicU64::new(0),
             idle_wakers: Mutex::new(Vec::new()),
-            keep_program: AtomicBool::new(false),
+            keep_rebuildable: AtomicBool::new(false),
         }
     }
 
-    /// [`Budget::release_idle_memory`] leaves the program's pages to the system's own reclaim:
-    /// on weak hardware the storage is slow (SD cards), and the next join would read them back
-    /// at random for seconds.
-    pub fn keep_program_pages(&self) {
-        self.keep_program.store(true, Ordering::Relaxed);
+    /// Weak hardware: the releases of an empty server keep what is slow to build or read again
+    /// there: the world generators (seconds of a slow core at the next join) and the program's
+    /// pages (read back at random from slow storage such as SD cards; the system still
+    /// reclaims them when it needs the memory).
+    pub fn keep_rebuildable(&self) {
+        self.keep_rebuildable.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether [`Budget::keep_rebuildable`] is on.
+    pub fn keeps_rebuildable(&self) -> bool {
+        self.keep_rebuildable.load(Ordering::Relaxed)
     }
 
     /// The limits.
@@ -272,7 +278,7 @@ impl Budget {
     /// again when they are used, so this is not for a busy server.
     pub fn release_idle_memory(&self) {
         self.release_memory();
-        if !self.keep_program.load(Ordering::Relaxed) {
+        if !self.keeps_rebuildable() {
             page_out_program();
         }
     }

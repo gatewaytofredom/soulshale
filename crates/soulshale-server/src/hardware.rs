@@ -77,7 +77,7 @@ impl Hardware {
         hardware.log(config, &changes);
         let budget = Budget::new(limits, config.server.threads.compute_nice);
         if weak {
-            budget.keep_program_pages();
+            budget.keep_rebuildable();
         }
         (Arc::new(budget), hardware)
     }
@@ -210,7 +210,10 @@ fn weak_changes(view: i64, simulation: i64) -> Vec<(&'static str, Change)> {
         ("performance.overload.memory-percent", or_set(85)),
         // Small memory: pressure may take the view distance further down (and back up when
         // it eases).
-        ("performance.overload.min-view-distance", or_cap(i64::MAX, 4)),
+        (
+            "performance.overload.min-view-distance",
+            or_cap(i64::MAX, 4),
+        ),
     ];
     for key in [
         "performance.activation-range.animals",

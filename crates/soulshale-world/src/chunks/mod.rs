@@ -3407,12 +3407,14 @@ impl Chunks {
         self.slots.store.commit(round, self.inbox_tx.clone());
     }
 
-    /// Frees what can be built again: the generator's tables ([`ChunkGenerator::release_memory`])
-    /// and the spare room of the chunk tables. For a server without players; the next
+    /// Frees what can be built again: the generator's tables ([`ChunkGenerator::release_memory`],
+    /// not with `keep_generator`) and the spare room of the chunk tables. For a server without players; the next
     /// generation step builds the generator again ([`Chunks::prepare_generator`] does it
     /// ahead).
-    pub fn release_memory(&mut self) {
-        self.slots.generator.release_memory();
+    pub fn release_memory(&mut self, keep_generator: bool) {
+        if !keep_generator {
+            self.slots.generator.release_memory();
+        }
         self.slots.store.release_memory();
         self.slots.light.release_memory();
         self.levels.shrink_to_fit();
