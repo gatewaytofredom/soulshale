@@ -189,14 +189,14 @@ pub(crate) fn convert_on_start(
 }
 
 /// What the offline commands need: the configuration, the locked world and the dimensions.
-struct Offline {
-    config: Config,
-    level_name: String,
-    infos: Vec<WorldInfo>,
+pub(crate) struct Offline {
+    pub(crate) config: Config,
+    pub(crate) level_name: String,
+    pub(crate) infos: Vec<WorldInfo>,
     _lock: std::fs::File,
 }
 
-fn open_offline(dir: &Path) -> Result<Offline, StartError> {
+pub(crate) fn open_offline(dir: &Path) -> Result<Offline, StartError> {
     let config = Config::load(dir)?;
     let level_name = config.properties.level_name.clone();
     let level_dir = dir.join(&level_name);

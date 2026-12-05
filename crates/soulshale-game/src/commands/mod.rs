@@ -661,6 +661,22 @@ pub enum SoulshaleOp {
     PregenResume,
     /// `soulshale pregen cancel [<world>]`.
     PregenCancel,
+    /// `soulshale trim start [<world>] [inhabited <seconds>]`: scans and shows the plan.
+    TrimStart,
+    /// `soulshale trim confirm [<world>]`.
+    TrimConfirm,
+    /// `soulshale trim [status]`.
+    TrimStatus,
+    /// `soulshale trim pause [<world>]`.
+    TrimPause,
+    /// `soulshale trim continue [<world>]` (also `resume`).
+    TrimResume,
+    /// `soulshale trim cancel [<world>]`.
+    TrimCancel,
+    /// `soulshale trim undo [<world>]`.
+    TrimUndo,
+    /// `soulshale trim purge [<world>]`.
+    TrimPurge,
     /// `soulshale dump`: a zip for bug reports.
     Dump,
     /// `soulshale vanish [<player>]`.
@@ -705,7 +721,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 31] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 32] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -854,6 +870,12 @@ impl SoulshaleOp {
             SoulshaleOp::PregenStatus,
             "pregen",
             "soulshale.command.pregen",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::TrimStatus,
+            "trim",
+            "soulshale.command.trim",
             level::OWNERS,
         ),
         (
