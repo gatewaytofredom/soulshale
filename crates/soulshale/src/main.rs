@@ -251,6 +251,14 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
         Some(why) => log::info!("CPU build: {} ({why})", cpu::level()),
         None => log::info!("CPU build: {}", cpu::level()),
     }
+    #[cfg(unix)]
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        log::warn!(
+            "Running as root: a flaw in the server or a plugin would get full control of the \
+             machine. Start it as an unprivileged user."
+        );
+    }
 
     let early_console = terminal::read_early();
     // The tick loop runs on a thread named like Vanilla's, so log lines show "Server thread".

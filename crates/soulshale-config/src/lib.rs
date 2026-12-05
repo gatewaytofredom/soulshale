@@ -590,10 +590,16 @@ impl EnvOverrides {
 
     fn apply<R: RuleSet>(&self, rules: &mut R) -> Result<(), String> {
         for (key, raw) in &self.values {
-            // A bare word that is not valid TOML is taken as a string.
-            let value = raw
-                .parse::<toml::Value>()
-                .unwrap_or_else(|_| toml::Value::String(raw.clone()));
+            // A bare word that is not valid TOML is taken as a string; so is anything but a
+            // string or a list for a text rule (a numeric password stays text).
+            let text = R::RULES
+                .iter()
+                .any(|r| r.key == key && r.value.ty == ValueType::Text);
+            let value = match raw.parse::<toml::Value>() {
+                Ok(v @ (toml::Value::String(_) | toml::Value::Array(_))) => v,
+                Ok(v) if !text => v,
+                _ => toml::Value::String(raw.clone()),
+            };
             rules
                 .set(key, &value)
                 .map_err(|e| format!("{}: {e}", env_name(key)))?;
@@ -754,7 +760,14 @@ fn backup_properties(dir: &Path) -> Result<(), ConfigError> {
         return Ok(());
     }
     fs::create_dir_all(&backup).map_err(|e| ConfigError::io(&backup, e))?;
-    fs::copy(&from, &to).map_err(|e| ConfigError::io(&to, e))?;
+    // Readable by the owner only: the file holds the RCON password.
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut source = fs::File::open(&from).map_err(|e| ConfigError::io(&from, e))?;
+    let mut copy = options.open(&to).map_err(|e| ConfigError::io(&to, e))?;
+    io::copy(&mut source, &mut copy).map_err(|e| ConfigError::io(&to, e))?;
     log::info!(
         "Kept the original {PROPERTIES_FILE} in {}/",
         migrate::BACKUP_DIR
