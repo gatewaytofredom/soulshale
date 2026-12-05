@@ -108,8 +108,10 @@ pub fn move_vehicle(
         let f = &p.connection.movement.floating;
         (f.vehicle_below, f.flight_allowed)
     });
-    // `clientVehicleIsFloating` (its `yDist >= -0.03125` always holds: `yDist` was zeroed).
-    let floating = !rests_on_something
+    // `clientVehicleIsFloating`: its `yDist` is the reported move, kept before the move
+    // zeroes it, so a falling vehicle never floats (#621).
+    let floating = delta_y >= -0.03125
+        && !rests_on_something
         && !flight_allowed
         && !floating::is_flying_vehicle(ents, vehicle)
         && !no_gravity
