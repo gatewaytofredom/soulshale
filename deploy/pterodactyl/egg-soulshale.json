@@ -903,6 +903,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Chunks › Trim Block Entities",
+      "description": "A chunk whose block entities hold more than 1 MiB of data (signs, shelves or pots with oversized items) goes out without the largest of it, so that the chunk packet stays small enough to send. `false` sends it whole like Vanilla, whose clients cannot read a packet that large and disconnect. Applies to every world. default: the profile's value (paper profile: true). soulshale.toml: performance.chunks.trim-block-entities.",
+      "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__TRIM_BLOCK_ENTITIES",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Chunks › Min Chunks Per Tick",
       "description": "Chunks per tick a player gets at least while chunks are ready for it, whatever its client asks for. The Vanilla client counts the time its chunks spend on the network as its own work, so behind a slow link it asks for only about a seventh of what the link carries and the view fills that much slower. The server still sends no faster than the connection drains. A slow client gets up to this many chunks per tick to process, as from Vanilla before its first answer. `0` (the `vanilla` and `technical` profiles) sends only what the client asks for. Applies to every world. Range: 0 to 64. Empty: the profile's value (paper profile: 9). soulshale.toml: performance.chunks.min-chunks-per-tick.",
       "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__MIN_CHUNKS_PER_TICK",
@@ -1983,6 +1993,16 @@
       "field_type": "text"
     },
     {
+      "name": "Security: Degrade Oversized Packets",
+      "description": "A packet too large to send to a client (an inventory, a chunk or an equipment update with oversized items another player made) is left out, the client stays connected; an inventory is then sent slot by slot (see also `performance.chunks.trim-block-entities`). `false` closes the client's connection like Vanilla. Chat packets are always left out, like in Vanilla. default: the profile's value (paper profile: true). soulshale.toml: security.degrade-oversized-packets.",
+      "env_variable": "SOULSHALE_SECURITY__DEGRADE_OVERSIZED_PACKETS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Admin: RCON Bind",
       "description": "Address RCON listens on. Vanilla listens on `server-ip` (all interfaces when empty); Soulshale listens on the loopback interface unless this is changed. Empty = `server-ip` like Vanilla. Empty: the profile's value (paper profile: 127.0.0.1). soulshale.toml: admin.rcon-bind.",
       "env_variable": "SOULSHALE_ADMIN__RCON_BIND",
@@ -2680,6 +2700,36 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|regex:/^(?!auto[0-9])(auto)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Writing: Book Page Max Bytes",
+      "description": "Most bytes (UTF-8) of one page a player saves in a writable book; a longer page refuses the whole edit. Applies to every world. Range: 0 to 1048576. Empty: the profile's value (paper profile: 2560). soulshale.toml: writing.book-page-max-bytes.",
+      "env_variable": "SOULSHALE_WRITING__BOOK_PAGE_MAX_BYTES",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,1048576",
+      "field_type": "text"
+    },
+    {
+      "name": "Writing: Book Max Bytes",
+      "description": "Most bytes (UTF-8) of all pages of a book a player saves or signs; more refuses the edit. Applies to every world. Range: 0 to 16777216. Empty: the profile's value (paper profile: 102400). soulshale.toml: writing.book-max-bytes.",
+      "env_variable": "SOULSHALE_WRITING__BOOK_MAX_BYTES",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,16777216",
+      "field_type": "text"
+    },
+    {
+      "name": "Writing: Sign Line Max Length",
+      "description": "Most characters of one sign line a player writes; longer lines are cut. Applies to every world. Range: 0 to 384. Empty: the profile's value (paper profile: 80). soulshale.toml: writing.sign-line-max-length.",
+      "env_variable": "SOULSHALE_WRITING__SIGN_LINE_MAX_LENGTH",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,384",
       "field_type": "text"
     },
     {
