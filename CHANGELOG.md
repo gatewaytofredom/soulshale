@@ -47,6 +47,12 @@ version shows its section.
   (off by default), with a warning before the limit is reached.
 - `soulshale-proxy` upgrades without disconnecting players (`proxy upgrade`).
 - `/world` and `/lobby` have a full command tree with tab completion and coloured answers.
+- Proxy admins (`admins` in `proxy.toml`, off by default): they join every personal world
+  without an invite, follow any player with `/world follow <player>` as an unseen spectator,
+  are operators on the Soulshale servers behind the proxy while they play there (not saved in
+  `ops.json`), and their `/soulshale vanish` holds on every server, also set from the proxy
+  console with `vanish <player>` while they are offline. Vanished admins are left out of the
+  proxy's server list, `glist` and player lists too.
 
 ## 0.1.0-beta.10
 

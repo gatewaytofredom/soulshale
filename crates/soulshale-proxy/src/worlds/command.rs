@@ -19,6 +19,8 @@ pub(crate) enum Outcome {
     Reply(Box<Component>),
     /// Connect to this server (a world or the lobby), with a note to show first.
     Go(Arc<str>, Option<Box<Component>>),
+    /// Follow this player (an admin's `/world follow`) on that server.
+    Follow(Arc<str>, String),
 }
 
 /// Who runs the command.
@@ -28,6 +30,8 @@ pub(crate) struct Me<'a> {
     pub(crate) name: &'a str,
     /// The server the player is on.
     pub(crate) server: Option<&'a str>,
+    /// A proxy admin: joins every world, follows players.
+    pub(crate) admin: bool,
 }
 
 pub(super) const DIFFICULTIES: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
@@ -50,6 +54,7 @@ pub(crate) fn run(
     match args {
         [] | ["home"] => worlds.home(me),
         ["join", owner] => worlds.join(me, owner),
+        ["follow", player] if me.admin => follow(shared, me, player),
         ["invite", friend] => worlds.invite(shared, me, friend),
         ["uninvite", friend] => worlds.uninvite(shared, me, friend),
         ["list"] => worlds.list(shared, me),
@@ -57,7 +62,23 @@ pub(crate) fn run(
         ["delete"] => worlds.ask_delete(me, Instant::now()),
         ["delete", "confirm"] => worlds.confirm_delete(shared, me, Instant::now()),
         ["delete", "cancel"] => worlds.cancel_delete(me),
-        _ => text::help(),
+        _ => text::help(me.admin),
+    }
+}
+
+/// `/world follow <player>` (admins): to the player's server, next to the player.
+fn follow(shared: &Shared, me: Me<'_>, who: &str) -> Outcome {
+    let found = shared.players.lock().ok().and_then(|players| {
+        players
+            .values()
+            .find(|p| p.name.eq_ignore_ascii_case(who))
+            .map(|p| (p.name.clone(), p.server.clone()))
+    });
+    match found {
+        None => err(&["", who, " is not online."]),
+        Some((name, _)) if name == me.name => err(&["You cannot follow yourself."]),
+        Some((name, None)) => err(&["", &name, " is changing servers. Try again in a moment."]),
+        Some((name, Some(server))) => Outcome::Follow(server, name),
     }
 }
 
@@ -135,7 +156,7 @@ impl Worlds {
         if deleting.contains(&world.owner) {
             return err(&["This world is being deleted."]);
         }
-        if world.owner != me.id {
+        if world.owner != me.id && !me.admin {
             let Some(friend) = world.invited.iter_mut().find(|f| f.is(me.id, me.name)) else {
                 return err(&["", &world.owner_name, " has not invited you."]);
             };
