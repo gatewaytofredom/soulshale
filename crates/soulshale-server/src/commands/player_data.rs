@@ -296,7 +296,7 @@ pub(crate) fn attribute(
 ) -> Result<i32, CommandError> {
     let target = single(args, "target", source, env)?;
     env.at_target(&target, |env, target| {
-        attribute_on(op, args, source, env, target.clone())
+        attribute_on(op, args, source, env, target)
     })
 }
 
@@ -306,7 +306,7 @@ fn attribute_on(
     args: &Args,
     source: &CommandSource,
     env: &mut Env<'_>,
-    target: Target,
+    target: &Target,
 ) -> Result<i32, CommandError> {
     use soulshale_game::effect::Operation;
     use soulshale_game::effect::attribute::Attribute;
@@ -362,7 +362,7 @@ fn attribute_on(
     let local = target.entity;
     // A target in another world: changes run there, reads see the type's defaults.
     let remote = |env: &mut Env<'_>, f: RemoteChange| {
-        on_player(env, &target, move |level, id| f(&mut level.entities, id));
+        on_player(env, target, move |level, id| f(&mut level.entities, id));
     };
     match op {
         AttributeOp::Get | AttributeOp::BaseGet => {
