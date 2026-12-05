@@ -711,9 +711,13 @@ pub(super) fn set_attribute_base(
     let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name)?;
-    if a.sanitize(value) != value {
-        return Err(status::INVALID_ARGUMENT);
-    }
+    // `setBaseValue` keeps any value (the attribute's value is clamped to its range); one that
+    // is not finite is stored clamped, so the entity's saved data stays a number.
+    let value = if value.is_finite() {
+        value
+    } else {
+        a.sanitize(value)
+    };
     soulshale_game::effect::attribute_map::set_base(entities, id, a, value, false)
         .map_err(|_| status::INVALID_ARGUMENT)
 }
