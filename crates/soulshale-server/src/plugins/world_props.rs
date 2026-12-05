@@ -107,6 +107,50 @@ pub(super) fn lightning_target(w: &mut PluginWorld<'_>, pos: BlockPos, rod_only:
     )
 }
 
+/// `findRespawnAndUseSpawnBlock` for the respawn point `at` without using an anchor charge.
+pub(super) fn respawn_position(
+    w: &mut PluginWorld<'_>,
+    world: soulshale_abi::v2::WorldHandle,
+    at: &soulshale_abi::v2::Location,
+    forced: bool,
+) -> Result<soulshale_abi::v2::Location> {
+    let finite = [
+        at.pos.x,
+        at.pos.y,
+        at.pos.z,
+        f64::from(at.yaw),
+        f64::from(at.pitch),
+    ];
+    if !finite.iter().all(|v| v.is_finite()) {
+        return Err(Error::invalid("the respawn point is not finite"));
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a block coordinate, Java's (int) floor"
+    )]
+    let block = |v: f64| v.floor() as i32;
+    let config = soulshale_game::survival::player::RespawnConfig {
+        dimension: String::new(),
+        pos: soulshale_base::BlockPos::new(block(at.pos.x), block(at.pos.y), block(at.pos.z)),
+        yaw: at.yaw,
+        pitch: at.pitch,
+        forced,
+    };
+    let level = w.0.level_mut();
+    soulshale_game::survival::respawn::find_respawn_and_use_spawn_block(level, &config, false)
+        .map(|(p, yaw, pitch)| soulshale_abi::v2::Location {
+            world,
+            pos: soulshale_abi::v2::Vec3 {
+                x: p.x,
+                y: p.y,
+                z: p.z,
+            },
+            yaw,
+            pitch,
+        })
+        .ok_or_else(|| Error::not_found("no usable respawn block there"))
+}
+
 /// The stored tags of a loaded chunk besides those the game decodes.
 fn chunk_tags(level: &Level, x: i32, z: i32) -> Result<Compound> {
     let chunk = level
