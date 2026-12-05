@@ -9,15 +9,15 @@ use crate::level::Level;
 use crate::survival::player::Env;
 use soulshale_abi::spawn_reason;
 use soulshale_base::{BlockPos, Vec3, random::RandomSource};
+use soulshale_data::entity::EntityTypeId;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
 
-/// The mob kind a spawn egg spawns (`entity_data` default `id`), by its item name.
-pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
+/// The entity type a spawn egg spawns (`SpawnEggItem.getType`): the type of the stack's
+/// `entity_data` (a patched one may name any type), else the egg's own.
+pub fn spawn_egg_type(stack: &ItemStack) -> Option<EntityTypeId> {
     let name = item::item_id(stack).name();
     let base = name.strip_suffix("_spawn_egg")?;
-    // `SpawnEggItem.getType`: the type of the stack's `entity_data` (a patched one may name
-    // another mob), else the egg's own.
     use soulshale_protocol::components::ids;
     if let Some(wire) = stack.component(ids::ENTITY_DATA)
         && let Ok(soulshale_nbt::Tag::Compound(data)) = soulshale_protocol::components_nbt::to_nbt(
@@ -27,15 +27,167 @@ pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
         )
         && let Some(id) = data.get("id").and_then(soulshale_nbt::Tag::as_str)
     {
-        let qualified = if id.contains(':') {
-            id.to_owned()
-        } else {
-            format!("minecraft:{id}")
-        };
-        return soulshale_data::entity::EntityTypeId::by_name(&qualified).and_then(Kind::of);
+        return EntityTypeId::by_name(&qualified(id));
     }
-    let ty = soulshale_data::entity::EntityTypeId::by_name(base)?;
-    Kind::of(ty)
+    EntityTypeId::by_name(base)
+}
+
+/// The mob kind a spawn egg spawns ([`spawn_egg_type`] when it is a mob).
+pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
+    spawn_egg_type(stack).and_then(Kind::of)
+}
+
+/// `EntityType.onlyOpCanSetNbt` (`EntityTypes.OP_ONLY_CUSTOM_DATA`): the types whose
+/// `entity_data` on an item only an operator may apply.
+pub fn only_op_can_set_nbt(ty: EntityTypeId) -> bool {
+    use soulshale_data::entity::ids;
+    ty == ids::FALLING_BLOCK || ty == ids::COMMAND_BLOCK_MINECART || ty == ids::SPAWNER_MINECART
+}
+
+fn qualified(id: &str) -> String {
+    if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    }
+}
+
+/// `EntityType.create` + `snapTo(pos, yaw, 0)` + `appendDefaultStackConfig` of a spawn egg whose
+/// type is no mob, as the data the new entity loads: its type, position, yaw and UUID, the
+/// stack's custom name and custom data (`applyComponentsFromItemStack`), then its `entity_data`
+/// merged in (`updateCustomEntityTag`: the same type only, for the op-only types only from an
+/// operator; the UUID stays) and loaded into `ents`. The new entity, not yet announced.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+fn load_egg_entity(
+    ents: &mut Entities,
+    network_ids: &NetworkIds,
+    ty: EntityTypeId,
+    stack: &ItemStack,
+    pos: Vec3,
+    yaw: f32,
+    op: bool,
+) -> Option<EntityId> {
+    use soulshale_nbt::{Compound, List, Tag};
+    use soulshale_protocol::components::ids;
+    let component = |cid: u16| {
+        stack.component(cid).and_then(|wire| {
+            soulshale_protocol::components_nbt::to_nbt(
+                cid,
+                wire,
+                &soulshale_protocol::item::InstalledRegistries,
+            )
+            .ok()
+        })
+    };
+    let uuid = crate::mob::new_uuid();
+    let mut nbt = Compound::new();
+    nbt.insert("id", ty.name());
+    nbt.insert(
+        "Pos",
+        List(vec![
+            Tag::Double(pos.x),
+            Tag::Double(pos.y),
+            Tag::Double(pos.z),
+        ]),
+    );
+    nbt.insert("Rotation", List(vec![Tag::Float(yaw), Tag::Float(0.0)]));
+    nbt.insert("UUID", crate::mob::nbt::uuid_tag(uuid));
+    if let Some(name) = component(ids::CUSTOM_NAME) {
+        nbt.insert("CustomName", name);
+    }
+    if let Some(data @ Tag::Compound(_)) = component(ids::CUSTOM_DATA) {
+        nbt.insert("data", data);
+    }
+    if let Some(Tag::Compound(mut data)) = component(ids::ENTITY_DATA)
+        && let Some(Tag::String(id)) = data.remove("id")
+        && EntityTypeId::by_name(&qualified(&id)) == Some(ty)
+        && (op || !only_op_can_set_nbt(ty))
+    {
+        crate::decoration::stand::merge(&mut nbt, &data);
+        nbt.insert("id", ty.name());
+        nbt.insert("UUID", crate::mob::nbt::uuid_tag(uuid));
+    }
+    crate::level::load_detached(ents, network_ids, nbt)
+}
+
+/// `SpawnEggItem.useOn` of an egg whose type is no mob (`entity_data` naming a minecart, a
+/// falling block, …): `EntityType.spawn` of the type on the clicked face like
+/// [`use_spawn_egg_on`], without `finalizeSpawn` and the ambient sound.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+pub fn use_spawn_egg_on_entity(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    network_ids: &NetworkIds,
+    ty: EntityTypeId,
+    pos: BlockPos,
+    face: soulshale_base::Direction,
+    stack: &mut ItemStack,
+    infinite: bool,
+    player: EntityId,
+    op: bool,
+) -> bool {
+    let spawn_pos = if level.block(pos).collision_shape().is_empty() {
+        pos
+    } else {
+        pos.relative(face)
+    };
+    let below_face = spawn_pos != pos && face == soulshale_base::Direction::Up;
+    let y_off = spawn_y_offset(level, spawn_pos, below_face, ty);
+    let p = Vec3::new(
+        f64::from(spawn_pos.x) + 0.5,
+        f64::from(spawn_pos.y) + y_off,
+        f64::from(spawn_pos.z) + 0.5,
+    );
+    let yaw = soulshale_base::math::wrap_degrees_f(env.random.next_float() * 360.0);
+    let Some(id) = load_egg_entity(ents, network_ids, ty, stack, p, yaw, op) else {
+        return false;
+    };
+    if !ents.spawned(Some(level), id, spawn_reason::SPAWN_ITEM_USE, 0) {
+        return true;
+    }
+    if !infinite {
+        stack.shrink(1);
+    }
+    crate::survival::game_event(
+        env.out,
+        crate::level::game_event::events().entity_place,
+        Vec3::new(
+            f64::from(spawn_pos.x) + 0.5,
+            f64::from(spawn_pos.y) + 0.5,
+            f64::from(spawn_pos.z) + 0.5,
+        ),
+        Some(player),
+    );
+    true
+}
+
+/// [`spawn_from_item`] of a spawn egg whose type is no mob (from a dispenser, `op` unset, or
+/// into a liquid): the entity above the block's shape (with `try_move_down`), facing a random
+/// yaw, with the stack's components and `entity_data`; then `addFreshEntity`.
+pub fn spawn_entity_from_item(
+    level: &mut Level,
+    ty: EntityTypeId,
+    stack: &ItemStack,
+    pos: BlockPos,
+    reason: super::super::fam::SpawnReason,
+    try_move_down: bool,
+    op: bool,
+) -> Option<EntityId> {
+    let y_off = if try_move_down {
+        spawn_y_offset(level, pos, false, ty)
+    } else {
+        0.0
+    };
+    let p = Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + y_off,
+        f64::from(pos.z) + 0.5,
+    );
+    let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+    let (ents, network_ids, _) = level.entity_parts();
+    let id = load_egg_entity(ents, network_ids, ty, stack, p, yaw, op)?;
+    level.spawned(id, reason.abi(), 0).then_some(id)
 }
 
 /// `SpawnEggItem.spawnOffspringFromSpawnEgg` on a mob of the egg's type: an `AgeableMob`'s
@@ -178,7 +330,7 @@ pub fn use_spawn_egg_on(
     let mut m = MobData::new(kind, seed);
     // `EntityType.spawn(..., shouldOffsetY, shouldOffsetYMore)`: above the block's shape,
     // facing a random yaw, then `finalizeSpawn`.
-    let y_off = spawn_y_offset(level, spawn_pos, below_face, kind);
+    let y_off = spawn_y_offset(level, spawn_pos, below_face, kind.type_id());
     let p = Vec3::new(
         f64::from(spawn_pos.x) + 0.5,
         f64::from(spawn_pos.y) + y_off,
@@ -242,7 +394,7 @@ pub fn spawn_from_item(
     let seed = crate::mob::new_entity_seed();
     let mut m = MobData::new(kind, seed);
     let y_off = if try_move_down {
-        spawn_y_offset(level, pos, moved_up, kind)
+        spawn_y_offset(level, pos, moved_up, kind.type_id())
     } else {
         0.0
     };
@@ -335,7 +487,7 @@ pub(crate) fn spawn_y_offset(
     level: &Level,
     spawn_pos: soulshale_base::BlockPos,
     moved_up: bool,
-    kind: Kind,
+    ty: EntityTypeId,
 ) -> f64 {
     use soulshale_base::Aabb;
     let mut area = Aabb::of_block(spawn_pos);
@@ -344,7 +496,7 @@ pub(crate) fn spawn_y_offset(
     }
     let mut boxes = Vec::new();
     super::super::physics::colliders(&level.view(), &area, &mut boxes);
-    let info = kind.type_id().info();
+    let info = ty.info();
     let half = f64::from(info.width) / 2.0;
     let (x, y, z) = (
         f64::from(spawn_pos.x) + 0.5,

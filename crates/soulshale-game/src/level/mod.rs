@@ -16,6 +16,7 @@ pub mod block_entity;
 pub mod border;
 pub mod difficulty;
 mod entity_storage;
+pub use entity_storage::load_detached;
 pub mod explosion;
 pub mod forced;
 pub mod game_event;

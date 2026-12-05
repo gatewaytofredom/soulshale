@@ -470,18 +470,19 @@ fn execute(
         }
         B::Boat => dispense_boat(level, source, stack),
         B::SpawnEgg => {
-            let Some(kind) = crate::mob::animal::spawn_egg_kind(&stack) else {
+            let Some(ty) = crate::mob::animal::spawn_egg_type(&stack) else {
                 return stack;
             };
-            let spawned = crate::mob::animal::spawn_from_item(
-                level,
-                kind,
-                &stack,
-                target,
-                crate::mob::fam::SpawnReason::Dispenser,
-                source.facing != Direction::Up,
-                false,
-            );
+            let reason = crate::mob::fam::SpawnReason::Dispenser;
+            let move_down = source.facing != Direction::Up;
+            let spawned = match crate::mob::Kind::of(ty) {
+                Some(kind) => crate::mob::animal::spawn_from_item(
+                    level, kind, &stack, target, reason, move_down, false,
+                ),
+                None => crate::mob::animal::spawn_entity_from_item(
+                    level, ty, &stack, target, reason, move_down, false,
+                ),
+            };
             if spawned.is_some() {
                 stack.shrink(1);
                 level.game_event_at(None, events().entity_place, source.pos);

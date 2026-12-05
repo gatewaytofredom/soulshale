@@ -1331,8 +1331,7 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
         }
         _ => false,
     };
-    let op_only = kind == soulshale_data::entity::ids::COMMAND_BLOCK_MINECART
-        || kind == soulshale_data::entity::ids::SPAWNER_MINECART;
+    let op_only = crate::mob::animal::only_op_can_set_nbt(kind);
     if !same || (op_only && !op) {
         return;
     }

@@ -205,6 +205,9 @@ final class ScenarioEntities {
     Connection connection = new Connection(PacketFlow.SERVERBOUND);
     channels.put(name, new EmbeddedChannel(connection));
     server.getPlayerList().placeNewPlayer(connection, player, cookie);
+    if (spec.has("op") && spec.get("op").getAsBoolean()) {
+      server.getPlayerList().op(player.nameAndId());
+    }
     String mode = spec.has("game_mode") ? spec.get("game_mode").getAsString() : "survival";
     player.setGameMode(
         switch (mode) {

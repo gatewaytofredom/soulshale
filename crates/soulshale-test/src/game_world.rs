@@ -366,6 +366,8 @@ pub struct GameWorld {
     /// Scenario names of entities by UUID, like the recorder's `byUuid`: an entity unloaded
     /// with its chunk and loaded again is a new entity with the same UUID (#302).
     names: Vec<(u128, String)>,
+    /// The players that are operators (`"op": true`).
+    ops: Vec<EntityId>,
     seed: i64,
     /// Frames observe the level random.
     level_rng: bool,
@@ -471,6 +473,7 @@ impl GameWorld {
             env,
             effects: Vec::new(),
             names: Vec::new(),
+            ops: Vec::new(),
             seed: spec.seed,
             level_rng: spec.level_rng,
             clock_time: spec.time.unwrap_or(0),
@@ -675,6 +678,9 @@ impl GameWorld {
                 .entities
                 .spawn_player(&self.network_ids, spec.uuid(index), pos, rot, data);
         self.names.push((spec.uuid(index), spec.name.clone()));
+        if spec.op {
+            self.ops.push(id);
+        }
         if spec.client {
             self.clients.push(Client {
                 id,

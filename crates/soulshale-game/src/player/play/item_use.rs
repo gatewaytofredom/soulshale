@@ -793,9 +793,9 @@ pub(super) fn use_item(
     if id == items::GLASS_BOTTLE {
         return Some(UseAir::Done(glass_bottle(ctx, hand, y_rot, x_rot)));
     }
-    if let Some(kind) = crate::mob::animal::spawn_egg_kind(&stack) {
+    if let Some(ty) = crate::mob::animal::spawn_egg_type(&stack) {
         return Some(UseAir::Done(spawn_egg_in_liquid(
-            ctx, hand, y_rot, x_rot, kind,
+            ctx, hand, y_rot, x_rot, ty,
         )));
     }
     if id == items::LILY_PAD || id == items::FROGSPAWN {
@@ -817,17 +817,18 @@ fn spawn_egg_in_liquid(
     hand: Hand,
     y_rot: f32,
     x_rot: f32,
-    kind: crate::mob::Kind,
+    ty: soulshale_data::entity::EntityTypeId,
 ) -> Used {
     let Some((pos, face, _)) = pov_hit(ctx, y_rot, x_rot, true) else {
         return Used::Pass;
     };
+    let kind = crate::mob::Kind::of(ty);
     // `EntityType.canSpawn`: no monsters in Peaceful (the egg is kept).
     let peaceful = ctx
         .level
         .level()
         .is_some_and(|l| l.spawner_env.difficulty == crate::survival::rules::Difficulty::Peaceful);
-    if peaceful && !kind.allowed_in_peaceful() {
+    if peaceful && kind.is_some_and(|k| !k.allowed_in_peaceful()) {
         return Used::Fail;
     }
     let state = ctx.level.block(pos);
@@ -842,12 +843,20 @@ fn spawn_egg_in_liquid(
         return Used::Fail;
     }
     let player = ctx.actor.entity;
+    let op = ctx.actor.permission_level > 0;
     let Some(level) = ctx.level.level_mut() else {
         return Used::Pass;
     };
     let reason = crate::mob::fam::SpawnReason::SpawnItemUse;
-    if crate::mob::animal::spawn_from_item(level, kind, &stack, pos, reason, false, false).is_none()
-    {
+    let spawned = match kind {
+        Some(kind) => {
+            crate::mob::animal::spawn_from_item(level, kind, &stack, pos, reason, false, false)
+        }
+        None => {
+            crate::mob::animal::spawn_entity_from_item(level, ty, &stack, pos, reason, false, op)
+        }
+    };
+    if spawned.is_none() {
         return Used::Fail;
     }
     level.game_event_at(player, events().entity_place, pos);
