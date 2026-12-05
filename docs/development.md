@@ -374,6 +374,7 @@ written by hand. `soulshale --version` and the first log line show both and the 
 | Git tag, GitHub release | `v<version>+mc<minecraft>` | `v0.1.0-beta.1+mc26.3` |
 | Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.gz\|zip>` | `soulshale-0.1.0-beta.1-mc26.3-windows-x86_64.zip` |
 | Bare server binary (without archive) | `soulshale-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `soulshale-0.1.0-beta.1-mc26.3-linux-x86_64`, `soulshale-0.1.0-beta.1-mc26.3-windows-x86_64.exe` |
+| All platforms in one zip | `soulshale-<version>-mc<minecraft>-all-platforms.zip` | `soulshale-0.1.0-beta.1-mc26.3-all-platforms.zip` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.3` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.3-beta`, `mc26.3` |
 | Docker tag, newest of a channel | `<channel>` | `beta` |
@@ -396,6 +397,13 @@ To release: set the workspace version (and the `version` of every internal crate
   LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt (`scripts/release/package.sh`, template
   `scripts/release/README.txt`) and creates the GitHub release with SHA256SUMS and generated
   notes. Every build job stops after 45 minutes; a stuck job can be re-run alone.
+- `scripts/release/all-platforms.sh` also packs the binaries of every platform (Windows already
+  signed) into one zip, `soulshale-<version>-mc<minecraft>-all-platforms.zip`: a folder per
+  platform (`windows-x86_64/`, `linux-x86_64/`, `linux-aarch64/`, `macos-aarch64/`,
+  `macos-x86_64/`) with its binaries and THIRD-PARTY-LICENSES, LICENSE, NOTICE and a README.txt
+  for all systems at the top. 7-Zip Deflate at `-mx=9 -mpass=15 -mfb=258`, so Windows' own
+  extractor opens it; the binaries keep their executable bit. It is in SHA256SUMS and attested
+  like the other files; a dry run uploads it as the artifact `all-platforms-zip`.
 - Every release file gets a build provenance attestation (`gh attestation verify <file> --repo
   hthoene/soulshale`) and SHA256SUMS a keyless Sigstore signature, `SHA256SUMS.sigstore.json`
   (`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp
@@ -507,7 +515,7 @@ and replaces them on the release (`gh release upload --clobber`), then replaces 
 (publisher: ...)" (`gh release edit --notes-file`). Archives already signed are skipped and the
 notes are still fixed, so it can run again; `-DryRun` does everything but the upload and the
 notes edit and prints what it would change. Linux and macOS archives and the Docker images are
-not touched. The provenance attestations and `SHA256SUMS.sigstore.json` of the release then no
+not touched, nor is the all-platforms zip (it keeps the unsigned `soulshale.exe`). The provenance attestations and `SHA256SUMS.sigstore.json` of the release then no
 longer match the replaced files: signing in the workflow keeps them valid.
 
 Once per PC: install SimplySign Desktop, the GitHub CLI (`winget install GitHub.cli`, then `gh
