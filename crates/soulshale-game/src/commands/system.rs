@@ -471,9 +471,44 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
     .then(guarded(SoulshaleOp::Config, config_node()))
     .then(guarded(
+        SoulshaleOp::Inspect,
+        status("inspect", SoulshaleOp::Inspect),
+    ))
+    .then(guarded(SoulshaleOp::BlockLogLookup, blocklog_node()))
+    .then(guarded(
+        SoulshaleOp::Rollback,
+        literal("rollback").then(filters(SoulshaleOp::Rollback)),
+    ))
+    .then(guarded(
+        SoulshaleOp::Restore,
+        literal("restore").then(filters(SoulshaleOp::Restore)),
+    ))
+    .then(guarded(
         SoulshaleOp::Dump,
         status("dump", SoulshaleOp::Dump),
     ))
+}
+
+/// The `<filters>` of the block log (`user:`, `time:`, `radius:`, ...): greedy, parsed by
+/// the command.
+fn filters(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("filters", ArgumentType::String(StringKind::GreedyPhrase))
+        .suggests(suggest::SOULSHALE_BLOCKLOG_FILTER)
+        .executes(CommandId::Soulshale(op))
+}
+
+/// `soulshale blocklog (lookup [<filters>] | page <page> | confirm | cancel)` (#668).
+fn blocklog_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    literal("blocklog")
+        .then(
+            literal("lookup")
+                .executes(run(SoulshaleOp::BlockLogLookup))
+                .then(filters(SoulshaleOp::BlockLogLookup)),
+        )
+        .then(literal("page").then(page().executes(run(SoulshaleOp::BlockLogPage))))
+        .then(literal("confirm").executes(run(SoulshaleOp::BlockLogConfirm)))
+        .then(literal("cancel").executes(run(SoulshaleOp::BlockLogCancel)))
 }
 
 /// `soulshale config [list [<section>] [<page>] | get <key> | set <key> <value> | reset <key> |

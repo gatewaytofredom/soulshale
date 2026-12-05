@@ -212,6 +212,23 @@ These apply to the whole server.
 |---|---|---|---|---|---|---|---|---|---|
 | `max-chunks-in-flight` | performance |  | `64` | `64` | `64` | `64` | `64` | `64` | Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. Integer from 1 to 1024. Environment: `SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT`. |
 
+#### `[blocklog]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `enabled` | setting |  | `false` | `false` | `true` | `true` | `true` | `true` | Records block changes. Off: nothing is recorded and lookups find only what was recorded before. Environment: `SOULSHALE_BLOCKLOG__ENABLED`. |
+| `keep-days` | setting |  | `30` | `30` | `30` | `30` | `30` | `30` | Days entries are kept; older ones are deleted at the start and once a day. 0 keeps them all. Integer from 0 to 36500. Environment: `SOULSHALE_BLOCKLOG__KEEP_DAYS`. |
+| `max-size-mb` | setting |  | `2048` | `2048` | `2048` | `2048` | `2048` | `2048` | MiB the log of one world may take on disk; the oldest entries go first. 0: no limit. Integer from 0 to 16777216. Environment: `SOULSHALE_BLOCKLOG__MAX_SIZE_MB`. |
+| `record-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks players break, place and change (doors, levers, buckets, commands they run), with the blocks that fall off with them. Environment: `SOULSHALE_BLOCKLOG__RECORD_PLAYERS`. |
+| `record-containers` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the items players put into and take out of containers. Environment: `SOULSHALE_BLOCKLOG__RECORD_CONTAINERS`. |
+| `record-signs` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records sign texts players write. Environment: `SOULSHALE_BLOCKLOG__RECORD_SIGNS`. |
+| `record-explosions` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks explosions destroy (as `#tnt`, `#creeper`, ...). Environment: `SOULSHALE_BLOCKLOG__RECORD_EXPLOSIONS`. |
+| `record-fire` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records fire spreading and burning blocks (as `#fire`). Environment: `SOULSHALE_BLOCKLOG__RECORD_FIRE`. |
+| `record-fluids` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records water and lava flowing into air and away (as `#water`, `#lava`). Environment: `SOULSHALE_BLOCKLOG__RECORD_FLUIDS`. |
+| `record-pistons` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks pistons move (as `#piston`). Environment: `SOULSHALE_BLOCKLOG__RECORD_PISTONS`. |
+| `record-entities` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Records the blocks mobs change (as `#enderman`, `#ravager`, ...). Environment: `SOULSHALE_BLOCKLOG__RECORD_ENTITIES`. |
+| `rollback-tick-millis` | setting |  | `20` | `20` | `20` | `20` | `20` | `20` | Milliseconds per tick a rollback or restore may set blocks in a world; a large one takes several ticks and the server keeps running meanwhile. Integer from 1 to 1000. Environment: `SOULSHALE_BLOCKLOG__ROLLBACK_TICK_MILLIS`. |
+
 #### `[watchdog]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

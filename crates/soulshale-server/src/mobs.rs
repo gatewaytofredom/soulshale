@@ -1194,6 +1194,7 @@ impl WorldMobs {
         rules: &soulshale_game::survival::rules::GameRules,
     ) {
         let actions = std::mem::take(&mut self.cx.actions);
+        level.note_mob_causes(&mut self.cx.block_causes);
         self.deferred_actions += actions.len() as u64;
         for action in actions {
             match action {
@@ -1227,12 +1228,6 @@ impl WorldMobs {
                     self.apply_explosion_hurts(level, survival, global, dimension);
                 }
                 WorldAction::Particles(p) => level.send_particles_packet(*p),
-                WorldAction::SetBlock(pos, block, flags) => {
-                    level.set_block(pos, block, flags);
-                }
-                WorldAction::DestroyBlock(pos, drop) => {
-                    level.destroy_block(pos, drop, None);
-                }
                 WorldAction::LevelEvent(event, pos, data) => {
                     level.level_event(None, event, pos, data);
                 }
