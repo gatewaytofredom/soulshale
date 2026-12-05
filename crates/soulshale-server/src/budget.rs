@@ -128,6 +128,8 @@ pub struct Budget {
     release_round: AtomicU64,
     /// Wake threads that sleep until work comes, so they reach their idle point.
     idle_wakers: Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
+    /// [`Budget::release_idle_memory`] keeps the program's pages ([`Budget::keep_program_pages`]).
+    keep_program: AtomicBool,
 }
 
 thread_local! {
@@ -163,7 +165,15 @@ impl Budget {
             thread_release: OnceLock::new(),
             release_round: AtomicU64::new(0),
             idle_wakers: Mutex::new(Vec::new()),
+            keep_program: AtomicBool::new(false),
         }
+    }
+
+    /// [`Budget::release_idle_memory`] leaves the program's pages to the system's own reclaim:
+    /// on weak hardware the storage is slow (SD cards), and the next join would read them back
+    /// at random for seconds.
+    pub fn keep_program_pages(&self) {
+        self.keep_program.store(true, Ordering::Relaxed);
     }
 
     /// The limits.
@@ -262,7 +272,9 @@ impl Budget {
     /// again when they are used, so this is not for a busy server.
     pub fn release_idle_memory(&self) {
         self.release_memory();
-        page_out_program();
+        if !self.keep_program.load(Ordering::Relaxed) {
+            page_out_program();
+        }
     }
 
     /// A tick starts.
