@@ -412,6 +412,7 @@ impl NetState {
                     .map(String::as_str),
             ),
             allow_direct_connections: config.server.proxy.allow_direct_connections,
+            reasonable_player_names: security.reasonable_player_names,
             multiversion: soulshale_multiversion::Accepted::parse(
                 &config.server.multiversion.versions,
             )

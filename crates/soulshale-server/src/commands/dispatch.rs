@@ -44,8 +44,9 @@ fn selector_arg<'a>(
     parsed.args.selector(name).ok_or_else(|| missing(name))
 }
 
-/// `GameProfileArgument.getGameProfiles`: selected players, or a name of an online player,
-/// an operator or a whitelisted player. In offline mode an unknown name gets its offline UUID.
+/// `GameProfileArgument.getGameProfiles`: selected players, or a name of an online player, a
+/// known player (user cache, operators, whitelist, bans) or, in online mode, an account the
+/// service finds. In offline mode an unknown name gets its offline UUID.
 pub(super) fn profiles(
     env: &Env<'_>,
     source: &CommandSource,
@@ -65,35 +66,43 @@ pub(super) fn profiles(
             .collect()),
         GameProfileArg::Name(name) => {
             let global = env.global;
-            let online = global
-                .players
-                .snapshot()
-                .into_iter()
-                .find(|p| p.name.eq_ignore_ascii_case(name))
-                .map(|p| Profile {
-                    uuid: p.uuid.0,
-                    name: p.name,
-                });
+            let players = global.players.snapshot();
+            let online = crate::access::unique_name(
+                || players.iter(),
+                name,
+                |p| p.name.as_str(),
+                |p| p.uuid.0,
+            )
+            .map(|p| Profile {
+                uuid: p.uuid.0,
+                name: p.name.clone(),
+            });
             let known = || {
                 global
                     .access
-                    .ops()
-                    .into_iter()
-                    .find(|o| o.name.eq_ignore_ascii_case(name))
-                    .map(|o| Profile {
-                        uuid: o.uuid.0,
-                        name: o.name,
-                    })
+                    .find_name(name)
+                    .map(|(uuid, name)| Profile { uuid, name })
             };
-            let offline = || {
-                (!global.online_mode).then(|| Profile {
-                    uuid: soulshale_protocol::types::Uuid::offline(name).0,
-                    name: name.clone(),
-                })
+            // `nameToIdCache().get`: the account service in online mode (and the name is known
+            // from then on), else the offline UUID.
+            let looked_up = || {
+                if global.online_mode {
+                    let (uuid, name) = soulshale_net::services::lookup_profile(
+                        name,
+                        std::time::Duration::from_secs(5),
+                    )?;
+                    global.access.remember_user(uuid, &name);
+                    Some(Profile { uuid, name })
+                } else {
+                    Some(Profile {
+                        uuid: soulshale_protocol::types::Uuid::offline(name).0,
+                        name: name.clone(),
+                    })
+                }
             };
             online
                 .or_else(known)
-                .or_else(offline)
+                .or_else(looked_up)
                 .map(|p| vec![p])
                 .ok_or_else(|| CommandError::new("argument.player.unknown", vec![]))
         }

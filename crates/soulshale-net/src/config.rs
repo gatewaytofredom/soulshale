@@ -128,6 +128,9 @@ pub struct NetConfig {
     /// With forwarding on, also accept clients that connect directly (they log in normally).
     /// Default false: direct connections are refused (SEC-14).
     pub allow_direct_connections: bool,
+    /// Login names may only use letters, digits, `_` and `.`. Default false (Vanilla: every
+    /// printable ASCII character).
+    pub reasonable_player_names: bool,
     /// Older client versions accepted through the multi-version layer. Default none.
     pub multiversion: soulshale_multiversion::Accepted,
     /// Answer server list pings (`enable-status`). Default true.
@@ -193,6 +196,7 @@ impl Default for NetConfig {
             bungee_forwarding: false,
             bungeeguard_tokens: None,
             allow_direct_connections: false,
+            reasonable_player_names: false,
             multiversion: soulshale_multiversion::Accepted::default(),
             enable_status: true,
             rate_limit: 0,

@@ -236,6 +236,8 @@ impl Connection {
             random.as_deref_mut(),
             |view| {
                 view.menu.may_build = may_build;
+                // `player.hasInfiniteMaterials()` as of now, not of the last slot click.
+                view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
                 if view.button(button, drops) {
                     crate::menu::broadcast_changes(view, sink);
                 }
@@ -330,6 +332,7 @@ impl Connection {
             return;
         }
         crate::menu::container::with_view(inventory, level, actor.pos, None, None, |view| {
+            view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
             view.merchant_select(item);
             view.flush_result_updates(sink);
             crate::menu::broadcast_changes(view, sink);

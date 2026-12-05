@@ -92,6 +92,8 @@ pub struct ContainerMenu {
     pub pos: BlockPos,
     /// The block it was opened at.
     pub block: BlockId,
+    /// The identities of the block entities it was opened on (`stillValid` compares them).
+    pub opened_on: [Option<u32>; 2],
     /// The menu's own slots (crafting result and grid).
     pub local: Vec<ItemStack>,
     /// Crafting results to send right away (`slotChangedCraftingGrid`).
@@ -636,11 +638,7 @@ fn open_with(
     let positions = match request.storage {
         Storage::Block(p) => [Some(p), None],
         Storage::Double(a, b) => [Some(a), Some(b)],
-        Storage::Ender(_)
-        | Storage::Local
-        | Storage::Entity(_)
-        | Storage::Merchant(_)
-        | Storage::Mount(_) => [None, None],
+        _ => [None, None],
     };
     if who.spectator
         && positions
@@ -726,6 +724,7 @@ fn open_with(
         storage: request.storage,
         pos: request.pos,
         block: request.block,
+        opened_on: opened_on(level, request.storage),
         local,
         result_updates: Vec::new(),
         data,
@@ -1023,6 +1022,18 @@ pub fn close_on_leave(
     }
 }
 
+/// The identities of the block entities a menu on `storage` is opened on.
+fn opened_on(level: &Level, storage: Storage) -> [Option<u32>; 2] {
+    match storage {
+        Storage::Block(p) | Storage::Ender(p) => [level.block_entity_identity(p), None],
+        Storage::Double(a, b) => [
+            level.block_entity_identity(a),
+            level.block_entity_identity(b),
+        ],
+        _ => [None, None],
+    }
+}
+
 /// `stillValid`: the block is still there and the player close enough
 /// (`isWithinBlockInteractionRange(pos, 4)`); a container entity is still there and the
 /// player close enough to its box (`isWithinEntityInteractionRange(box, 4)`).
@@ -1040,29 +1051,37 @@ pub fn still_valid(
     if menu.plugin {
         return true;
     }
-    let block_ok = |pos: BlockPos| -> bool {
+    // `getBlockEntity(pos) == this`: still the block entity it was opened on.
+    let same = |pos: BlockPos, half: usize| {
+        let id = level.block_entity_identity(pos);
+        id.is_some() && id == menu.opened_on[half]
+    };
+    let block_ok = |pos: BlockPos, half: usize| -> bool {
         match level.block_entity(pos) {
             Some(
                 BlockEntity::Container(_)
                 | BlockEntity::Hopper(_)
                 | BlockEntity::Furnace(_)
                 | BlockEntity::BrewingStand(_)
-                | BlockEntity::Crafter(_)
-                | BlockEntity::Beacon(_),
-            ) => in_range(pos),
-            // `bookAccess.stillValid`: the lectern still has its book.
-            Some(BlockEntity::Lectern(l)) => !l.book.is_empty() && in_range(pos),
+                | BlockEntity::Crafter(_),
+            ) => same(pos, half) && in_range(pos),
+            // `BeaconMenu.stillValid`: any beacon block there.
+            Some(BlockEntity::Beacon(_)) => in_range(pos),
+            // `bookAccess.stillValid`: the same lectern still has its book.
+            Some(BlockEntity::Lectern(l)) => same(pos, half) && !l.book.is_empty() && in_range(pos),
             _ => false,
         }
     };
     match menu.storage {
-        Storage::Block(pos) => block_ok(pos),
-        Storage::Double(a, b) => block_ok(a) && block_ok(b),
+        Storage::Block(pos) => block_ok(pos, 0),
+        Storage::Double(a, b) => block_ok(a, 0) && block_ok(b, 1),
         Storage::Ender(pos) => {
-            matches!(
-                level.block_entity(pos),
-                Some(BlockEntity::EnderChest { .. })
-            ) && in_range(pos)
+            same(pos, 0)
+                && matches!(
+                    level.block_entity(pos),
+                    Some(BlockEntity::EnderChest { .. })
+                )
+                && in_range(pos)
         }
         Storage::Local => {
             let block = level.block(menu.pos).block();

@@ -459,6 +459,14 @@ impl Recording {
                 continue;
             };
             let s = |k: &str| e[k].as_str().map(str::to_owned);
+            // A bot's name goes into the viewer's commands: only what a player name may be.
+            if s("join").is_some_and(|n| {
+                n.is_empty()
+                    || n.len() > 16
+                    || !n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            }) {
+                continue;
+            }
             let entry = if let Some(name) = s("join") {
                 let f = |v: &serde_json::Value, i: usize| v[i].as_f64().unwrap_or(0.0);
                 Entry::Join {

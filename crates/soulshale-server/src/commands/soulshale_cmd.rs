@@ -1047,15 +1047,23 @@ fn session(
         .unwrap_or(WorldId(0));
     let source = source.clone();
     global.run_in_world(overworld, move |w| {
+        use crate::session_recording::Mark;
         let recording = &mut w.players.recording;
         let line = match &mark {
             Some(note) => match recording.mark(note) {
-                Some(tick) => style::success(t(
+                Mark::Marked(tick) => style::success(t(
                     "session.marked",
                     "Session marked at tick %s",
                     vec![value(tick.to_string())],
                 )),
-                None => style::error(t("session.none", "No session is being recorded", vec![])),
+                Mark::NoSession => {
+                    style::error(t("session.none", "No session is being recorded", vec![]))
+                }
+                Mark::Limited => style::error(t(
+                    "session.mark_limited",
+                    "Not marked: one mark per second, at most 100 per session",
+                    vec![],
+                )),
             },
             None => session_line(&recording.state()),
         };

@@ -114,6 +114,9 @@ impl WorldPlayers {
         };
         self.store
             .joined(arrival.uuid, arrival.saved.as_ref(), &arrival.profile.name);
+        global
+            .access
+            .remember_user(arrival.uuid, &arrival.profile.name);
         let saved = arrival.saved.as_ref().map(|saved| &saved.other);
         let previous_game_mode = saved
             .and_then(|d| d.get("previousPlayerGameType"))
@@ -495,7 +498,7 @@ impl WorldPlayers {
                 }
                 handled
             };
-            self.recording.packets(id, player, &level.entities);
+            self.recording.packets(id, player, &level.entities, global);
             swings.extend(hands.into_iter().map(|h| (id, h)));
             // `player-idle-timeout` (`ServerGamePacketListenerImpl.tick`; not while the end
             // credits show).
