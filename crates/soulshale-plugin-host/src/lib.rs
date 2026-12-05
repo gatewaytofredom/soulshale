@@ -78,7 +78,7 @@ impl<'a> Text<'a> {
 }
 
 /// A new extra world (`world_create`, Bukkit's `WorldCreator`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldCreator<'a> {
     /// Name and folder.
     pub name: &'a str,
@@ -92,6 +92,8 @@ pub struct WorldCreator<'a> {
     pub structures: bool,
     /// The dimension type key of a new world (a data pack's); empty for the environment's.
     pub dimension_type: &'a str,
+    /// The spawn of a new world instead of the search (position, yaw).
+    pub spawn: Option<([f64; 3], f32)>,
 }
 
 /// Where an entity is.

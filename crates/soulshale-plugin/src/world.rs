@@ -66,6 +66,12 @@ impl World {
                 0
             },
             dimension_type: abi::Str::new(""),
+            spawn: abi::Vec3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            spawn_yaw: 0.0,
         };
         raw::worlds::create(&spec).map(World)
     }

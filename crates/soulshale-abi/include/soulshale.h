@@ -7457,6 +7457,15 @@ struct SsWorldCreate {
      * `environment`. A world created before keeps its type.
      */
     SsStr dimension_type;
+    /**
+     * Since 2.9. The spawn of a new world with `world_create_flag::SPAWN` (its block
+     * is the one that contains it).
+     */
+    SsVec3 spawn;
+    /**
+     * Since 2.9. The spawn's yaw in degrees with `world_create_flag::SPAWN`.
+     */
+    float spawn_yaw;
 };
 
 /**
@@ -9987,7 +9996,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 8
+#define SS_WORLDS_MINOR 9
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -12626,6 +12635,7 @@ struct SsMaps {
 #define SS_WORLD_CREATE_FLAG_SEED 1u
 #define SS_WORLD_CREATE_FLAG_NO_STRUCTURES 2u
 #define SS_WORLD_CREATE_FLAG_EXISTING 4u
+#define SS_WORLD_CREATE_FLAG_SPAWN 8u
 
 /**
  * Flags of `WorldInfo`.

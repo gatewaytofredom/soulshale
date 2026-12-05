@@ -59,7 +59,7 @@ fn creator(spec: &WorldCreate) -> Result<(WorldCreator<'_>, bool)> {
         (
             str_of(spec.name),
             str_of(spec.generator),
-            if (spec.size as usize) < size_of::<WorldCreate>() {
+            if (spec.size as usize) < std::mem::offset_of!(WorldCreate, spawn) {
                 Some("")
             } else {
                 str_of(spec.dimension_type)
@@ -77,6 +77,10 @@ fn creator(spec: &WorldCreate) -> Result<(WorldCreator<'_>, bool)> {
         seed: (spec.flags & world_create_flag::SEED != 0).then_some(spec.seed),
         structures: spec.flags & world_create_flag::NO_STRUCTURES == 0,
         dimension_type,
+        // since 2.9
+        spawn: (spec.size as usize >= size_of::<WorldCreate>()
+            && spec.flags & world_create_flag::SPAWN != 0)
+            .then_some(([spec.spawn.x, spec.spawn.y, spec.spawn.z], spec.spawn_yaw)),
     };
     Ok((creator, spec.flags & world_create_flag::EXISTING == 0))
 }
