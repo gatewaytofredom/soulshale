@@ -114,13 +114,20 @@ pub(super) fn respawn_position(
     at: &soulshale_abi::v2::Location,
     forced: bool,
 ) -> Result<soulshale_abi::v2::Location> {
-    if !(at.pos.x.is_finite() && at.pos.y.is_finite() && at.pos.z.is_finite())
-        || !at.yaw.is_finite()
-        || !at.pitch.is_finite()
-    {
+    let finite = [
+        at.pos.x,
+        at.pos.y,
+        at.pos.z,
+        f64::from(at.yaw),
+        f64::from(at.pitch),
+    ];
+    if !finite.iter().all(|v| v.is_finite()) {
         return Err(Error::invalid("the respawn point is not finite"));
     }
-    #[allow(clippy::cast_possible_truncation, reason = "a block coordinate, Java's (int) floor")]
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a block coordinate, Java's (int) floor"
+    )]
     let block = |v: f64| v.floor() as i32;
     let config = soulshale_game::survival::player::RespawnConfig {
         dimension: String::new(),
@@ -133,7 +140,11 @@ pub(super) fn respawn_position(
     soulshale_game::survival::respawn::find_respawn_and_use_spawn_block(level, &config, false)
         .map(|(p, yaw, pitch)| soulshale_abi::v2::Location {
             world,
-            pos: soulshale_abi::v2::Vec3 { x: p.x, y: p.y, z: p.z },
+            pos: soulshale_abi::v2::Vec3 {
+                x: p.x,
+                y: p.y,
+                z: p.z,
+            },
             yaw,
             pitch,
         })
