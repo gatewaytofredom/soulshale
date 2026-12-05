@@ -10,15 +10,15 @@
 )]
 
 use soulshale_abi::spawn_reason;
-use soulshale_base::{BlockPos, Vec3, random::RandomSource};
+use soulshale_base::{Vec3, random::RandomSource};
 use soulshale_config::GameMode;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
+use soulshale_world::entity::{EntityId, Rotation};
 
 use super::fam::classic;
-use super::{Kind, MobContext, MobData, combat, kinds};
+use super::{Kind, MobContext, MobData, combat};
 use crate::entities::Entities;
 use crate::inventory::OFFHAND;
 use crate::item::{self, ItemStack};
@@ -30,6 +30,9 @@ mod held_wear;
 pub use held_wear::hurt_held;
 mod dye;
 use dye::dye_sheep;
+
+mod spawn_egg;
+pub use spawn_egg::*;
 
 /// `InteractionResult`, as far as the server acts on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1232,141 +1235,6 @@ fn name_tag(
     Interaction::Success
 }
 
-/// The mob kind a spawn egg spawns (`entity_data` default `id`), by its item name.
-pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
-    let name = item::item_id(stack).name();
-    let base = name.strip_suffix("_spawn_egg")?;
-    // `SpawnEggItem.getType`: the type of the stack's `entity_data` (a patched one may name
-    // another mob), else the egg's own.
-    use soulshale_protocol::components::ids;
-    if let Some(wire) = stack.component(ids::ENTITY_DATA)
-        && let Ok(soulshale_nbt::Tag::Compound(data)) = soulshale_protocol::components_nbt::to_nbt(
-            ids::ENTITY_DATA,
-            wire,
-            &soulshale_protocol::item::InstalledRegistries,
-        )
-        && let Some(id) = data.get("id").and_then(soulshale_nbt::Tag::as_str)
-    {
-        let qualified = if id.contains(':') {
-            id.to_owned()
-        } else {
-            format!("minecraft:{id}")
-        };
-        return soulshale_data::entity::EntityTypeId::by_name(&qualified).and_then(Kind::of);
-    }
-    let ty = soulshale_data::entity::EntityTypeId::by_name(base)?;
-    Kind::of(ty)
-}
-
-/// `SpawnEggItem.spawnOffspringFromSpawnEgg` on a mob of the egg's type: an `AgeableMob`'s
-/// `getBreedOffspring` with itself as partner (none for the wandering trader), else a new
-/// mob made a baby (only the zombies, piglins and zoglins can be one), then
-/// `onOffspringSpawnedFromEgg`. Whether a baby came.
-#[allow(
-    clippy::expect_used,
-    reason = "`target` was found as a mob at the start of the function"
-)]
-fn spawn_offspring(
-    level: &Level,
-    ents: &mut Entities,
-    player: EntityId,
-    target: EntityId,
-    hand: Hand,
-) -> bool {
-    let Some(pos) = ents.store.get(target).map(|e| e.pos()) else {
-        return false;
-    };
-    let Some(m) = ents.mob(target) else {
-        return false;
-    };
-    let kind = m.kind;
-    let seed = crate::mob::new_entity_seed();
-    let mut child;
-    if kind.ageable() {
-        if kind == Kind::WanderingTrader {
-            return false;
-        }
-        if kind == Kind::Villager {
-            child = super::fam::village::villager::egg_offspring(
-                level,
-                ents.mob_mut(target).expect("checked above"),
-                BlockPos::containing(pos.x, pos.y, pos.z),
-                seed,
-            );
-        } else {
-            let child_kind = if kind.family() == super::Family::Classic {
-                kind
-            } else {
-                super::fam::offspring_kind(m, m)
-            };
-            child = MobData::new(child_kind, seed);
-            child.variant = m.variant;
-            if let Some(c) = classic::try_sheep_mut(&mut child) {
-                c.color = classic::sheep(m).color;
-            }
-            // `getBreedOffspring(level, this)` draws from the parent's own random.
-            let parent = m.clone();
-            let mut random = parent.random.clone();
-            if kind.family() == super::Family::Classic {
-                random.next_boolean();
-            } else {
-                super::fam::breed_offspring(&parent, &parent, &mut child, &mut random);
-            }
-            if let Some(m) = ents.mob_mut(target) {
-                m.random = random;
-            }
-        }
-        child.age = -24000;
-    } else if super::fam::undead::zombies::is_zombie(kind)
-        || matches!(kind, Kind::Piglin | Kind::Zoglin)
-    {
-        child = MobData::new(kind, seed);
-    } else {
-        return false;
-    }
-    // `setBaby(true)` with the zombies' and piglins' baby speed.
-    if child.kind == Kind::Piglin {
-        child.baby = true;
-        super::fam::brainy::piglin::apply_baby_speed(&mut child);
-    } else {
-        super::fam::undead::set_baby(&mut child, true);
-    }
-    if super::fam::undead::zombies::is_zombie(kind) {
-        // `Zombie.onOffspringSpawnedFromEgg`: loot pickup from the parent's random.
-        let special =
-            crate::level::difficulty::at(level, BlockPos::containing(pos.x, pos.y, pos.z))
-                .special_multiplier();
-        if let Some(m) = ents.mob_mut(target) {
-            child.can_pick_up_loot = m.random.next_float() < 0.55 * special;
-        }
-    }
-    // `Fox.onOffspringSpawnedFromEgg`: the fox trusts the player.
-    if child.kind == Kind::Fox
-        && let Some(uuid) = ents.store.get(player).map(|e| e.uuid())
-    {
-        super::fam::companion::fox::add_trusted(&mut child, uuid);
-    }
-    let stack = held(ents, player, hand);
-    if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
-        child.custom_name = Some(name.into());
-    }
-    let uuid = crate::mob::new_uuid();
-    // `snapTo(pos, 0, 0)` keeps the constructor's head yaw.
-    let rot = Rotation {
-        y_head_rot: super::constructor_y_rot(seed),
-        ..Rotation::default()
-    };
-    let id = super::spawn(ents, level.network_ids(), uuid, pos, rot, child);
-    // `offspring.applyComponentsFromItemStack(spawnEggStack)`.
-    super::item_components::apply_components(ents, id, &stack);
-    let parent = ents.store.get(target).map_or(0, |e| e.uuid());
-    if !ents.spawned(Some(level), id, spawn_reason::SPAWN_ITEM_USE, parent) {
-        return true;
-    }
-    use_item(ents, player, hand);
-    true
-}
-
 /// `ItemStack.interactLivingEntity` after the mob passed: the stack's `equippable` component
 /// with `equip_on_interact` (`Equippable.equipOnTarget`), then the item's own
 /// `interactLivingEntity` (dyes on sheep; name tags are in [`mob_interact`]). A consumed
@@ -1480,218 +1348,6 @@ fn equip_on_target(
         env.out.push(update);
     }
     Interaction::Success
-}
-
-/// `SpawnEggItem.useOn`: spawns the egg's mob on the clicked block face.
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
-pub fn use_spawn_egg_on(
-    level: &Level,
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    network_ids: &NetworkIds,
-    kind: Kind,
-    pos: soulshale_base::BlockPos,
-    face: soulshale_base::Direction,
-    stack: &mut ItemStack,
-    infinite: bool,
-    player: EntityId,
-) -> bool {
-    // `EntityType.canSpawn`: no monsters in Peaceful (FAIL, the egg is kept).
-    if env.difficulty == crate::survival::rules::Difficulty::Peaceful && !kind.allowed_in_peaceful()
-    {
-        return false;
-    }
-    let state = level.block(pos);
-    // An empty collision shape: spawn inside, else on the face.
-    let spawn_pos = if state.collision_shape().is_empty() {
-        pos
-    } else {
-        pos.relative(face)
-    };
-    let below_face = spawn_pos != pos && face == soulshale_base::Direction::Up;
-    let seed = crate::mob::new_entity_seed();
-    let mut m = MobData::new(kind, seed);
-    // `EntityType.spawn(..., shouldOffsetY, shouldOffsetYMore)`: above the block's shape,
-    // facing a random yaw, then `finalizeSpawn`.
-    let y_off = spawn_y_offset(level, spawn_pos, below_face, kind);
-    let p = Vec3::new(
-        f64::from(spawn_pos.x) + 0.5,
-        f64::from(spawn_pos.y) + y_off,
-        f64::from(spawn_pos.z) + 0.5,
-    );
-    let yaw = soulshale_base::math::wrap_degrees_f(env.random.next_float() * 360.0);
-    let mut ctx =
-        super::fam::SpawnContext::at(level, spawn_pos, super::fam::SpawnReason::SpawnItemUse);
-    kinds::finalize_spawn(&mut m, &mut ctx, env.random);
-    if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
-        // `applyImplicitComponent(CUSTOM_NAME)` only names it (no `setPersistenceRequired`).
-        m.custom_name = Some(name.into());
-    }
-    let rot = Rotation {
-        y_rot: yaw,
-        x_rot: 0.0,
-        y_head_rot: yaw,
-    };
-    let uuid = crate::mob::new_uuid();
-    m.y_body_rot = yaw;
-    let id = super::spawn(ents, network_ids, uuid, p, rot, m);
-    super::item_components::apply_spawn_item(ents, id, stack);
-    if !ents.spawned(Some(level), id, spawn_reason::SPAWN_ITEM_USE, 0) {
-        return true;
-    }
-    play_ambient_sound(ents, env, id);
-    if !infinite {
-        stack.shrink(1);
-    }
-    // `spawnMob`: `gameEvent(user, ENTITY_PLACE, spawnPos)`.
-    crate::survival::game_event(
-        env.out,
-        crate::level::game_event::events().entity_place,
-        Vec3::new(
-            f64::from(spawn_pos.x) + 0.5,
-            f64::from(spawn_pos.y) + 0.5,
-            f64::from(spawn_pos.z) + 0.5,
-        ),
-        Some(player),
-    );
-    true
-}
-
-/// `EntityType.spawn(level, stack, null, pos, reason, tryMoveDown, movedUp)` of a mob made
-/// from an item without a block click (spawn eggs from dispensers and on liquids, mob
-/// buckets): the mob above the block's shape (with `try_move_down`), facing a random yaw,
-/// `finalizeSpawn`, the item's components and `entity_data`, for buckets
-/// `loadFromBucketTag` and `setFromBucket`; then `addFreshEntity` and its ambient sound.
-pub fn spawn_from_item(
-    level: &mut Level,
-    kind: Kind,
-    stack: &ItemStack,
-    pos: soulshale_base::BlockPos,
-    reason: super::fam::SpawnReason,
-    try_move_down: bool,
-    moved_up: bool,
-) -> Option<EntityId> {
-    let seed = crate::mob::new_entity_seed();
-    let mut m = MobData::new(kind, seed);
-    let y_off = if try_move_down {
-        spawn_y_offset(level, pos, moved_up, kind)
-    } else {
-        0.0
-    };
-    let p = Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + y_off,
-        f64::from(pos.z) + 0.5,
-    );
-    let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
-    let mut random = level.random().clone();
-    let mut ctx = super::fam::SpawnContext::at(level, pos, reason);
-    kinds::finalize_spawn(&mut m, &mut ctx, &mut random);
-    *level.random() = random;
-    // `createDefaultStackConfig`: the custom name (the other components after the spawn).
-    if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
-        // `applyImplicitComponent(CUSTOM_NAME)` only names it (no `setPersistenceRequired`).
-        m.custom_name = Some(name.into());
-    }
-    if reason == super::fam::SpawnReason::Bucket {
-        super::fam::load_from_bucket(&mut m, stack);
-    }
-    m.y_body_rot = yaw;
-    let rot = Rotation {
-        y_rot: yaw,
-        x_rot: 0.0,
-        y_head_rot: yaw,
-    };
-    let uuid = crate::mob::new_uuid();
-    let (ents, network_ids, _) = level.entity_parts();
-    let id = super::spawn(ents, network_ids, uuid, p, rot, m);
-    super::item_components::apply_spawn_item(ents, id, stack);
-    if reason == super::fam::SpawnReason::Bucket {
-        super::fam::load_bucket_flags(ents, id, stack);
-    }
-    if !level.spawned(id, reason.abi(), 0) {
-        return None;
-    }
-    // `mob.playAmbientSound()`: `makeSound` draws the volume and pitch before `playSound`
-    // checks `isSilent`.
-    let m = level.entities.mob_mut(id)?;
-    let Some(sound) = kinds::ambient_sound(m) else {
-        return Some(id);
-    };
-    let volume = super::fam::mob_sound_volume(m);
-    let a = m.random.next_float();
-    let b = m.random.next_float();
-    let pitch = (a - b) * 0.2 + if m.baby { 1.5 } else { 1.0 };
-    if !m.silent {
-        let source = m.sound_source() as u8;
-        let sound = soulshale_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
-        level.play_sound(None, p.x, p.y, p.z, sound, source, volume, pitch);
-    }
-    Some(id)
-}
-
-/// `Mob.playAmbientSound` of a new mob (`EntityType.spawn`).
-fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
-    let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
-        return;
-    };
-    let Some(m) = ents.mob_mut(id) else {
-        return;
-    };
-    // `makeSound`: the volume and pitch are drawn before `playSound` checks `isSilent`.
-    let Some(sound) = kinds::ambient_sound(m) else {
-        return;
-    };
-    let volume = super::fam::mob_sound_volume(m);
-    let a = m.random.next_float();
-    let b = m.random.next_float();
-    let pitch = (a - b) * 0.2 + if m.baby { 1.5 } else { 1.0 };
-    if m.silent {
-        return;
-    }
-    let source = m.sound_source();
-    crate::survival::play_sound(
-        env.out,
-        None,
-        pos,
-        sound,
-        source,
-        volume,
-        pitch,
-        crate::survival::sound_seed(),
-    );
-}
-
-/// `EntityType.getYOffset`: how far up from the block the new mob stands.
-pub(crate) fn spawn_y_offset(
-    level: &Level,
-    spawn_pos: soulshale_base::BlockPos,
-    moved_up: bool,
-    kind: Kind,
-) -> f64 {
-    use soulshale_base::Aabb;
-    let mut area = Aabb::of_block(spawn_pos);
-    if moved_up {
-        area = area.expand_towards(0.0, -1.0, 0.0);
-    }
-    let mut boxes = Vec::new();
-    super::physics::colliders(&level.view(), &area, &mut boxes);
-    let info = kind.type_id().info();
-    let half = f64::from(info.width) / 2.0;
-    let (x, y, z) = (
-        f64::from(spawn_pos.x) + 0.5,
-        f64::from(spawn_pos.y) + 1.0,
-        f64::from(spawn_pos.z) + 0.5,
-    );
-    let entity = Aabb::new(
-        x - half,
-        y,
-        z - half,
-        x + half,
-        y + f64::from(info.height),
-        z + half,
-    );
-    1.0 + super::physics::collide_axis(&boxes, &entity, 1, if moved_up { -2.0 } else { -1.0 })
 }
 
 #[cfg(test)]
