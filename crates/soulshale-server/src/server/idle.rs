@@ -190,6 +190,10 @@ impl Server {
         if self.empty_ticks < pause_ticks.max(after) || !self.empty_ticks.is_multiple_of(20) {
             return;
         }
+        // Asleep there is no connection to the relay: the tunnel (#673) keeps the server awake.
+        if self.tunnel().is_some() {
+            return;
+        }
         if self
             .backup
             .as_ref()

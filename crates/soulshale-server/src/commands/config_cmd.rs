@@ -522,7 +522,7 @@ fn search(config: &Config, text: &str) -> Vec<Component> {
 
 /// Reads the file, applies `change` to its text, checks and writes it, and reloads the
 /// configuration. `Err` holds the lines of a failure.
-fn edit_file(
+pub(super) fn edit_file(
     server: &mut Server,
     change: impl FnOnce(&str) -> Result<Option<String>, String>,
 ) -> Result<Option<Result<crate::server::ReloadReport, String>>, Vec<Component>> {

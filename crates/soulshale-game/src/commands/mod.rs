@@ -648,6 +648,14 @@ pub enum SoulshaleOp {
     Dump,
     /// `soulshale vanish [<player>]`.
     Vanish,
+    /// `soulshale tunnel [status]`: the tunnel to the relay (#673).
+    Tunnel,
+    /// `soulshale tunnel on`.
+    TunnelOn,
+    /// `soulshale tunnel off`.
+    TunnelOff,
+    /// `soulshale tunnel name [<name>]`: an own tunnel name, or the default one.
+    TunnelName,
 }
 
 impl SoulshaleOp {
@@ -821,6 +829,12 @@ impl SoulshaleOp {
             SoulshaleOp::Dump,
             "dump",
             "soulshale.command.dump",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Tunnel,
+            "tunnel",
+            "soulshale.command.tunnel",
             level::OWNERS,
         ),
     ];

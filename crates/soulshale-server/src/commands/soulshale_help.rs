@@ -155,6 +155,12 @@ const SUBS: [Sub; 26] = [
         "Generate chunks",
     ),
     sub("dump", "", &[""], "Bug report file"),
+    sub(
+        "tunnel",
+        "[<action>]",
+        &["[status]", "on", "off", "name [<name>]"],
+        "No port forwarding",
+    ),
 ];
 
 /// Help entries per page.

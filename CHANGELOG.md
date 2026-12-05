@@ -11,6 +11,11 @@ version shows its section.
   chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
   time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
   there, every ranking has pages, and nothing is measured while it is not running.
+- Play with friends without port forwarding: `/soulshale tunnel on` connects the server to the
+  default public relay, and friends join the address `/soulshale tunnel` shows (a click copies
+  it). The address stays the same, `/soulshale tunnel name <name>` picks an own one, and
+  `tunnel.relay` points the server at an own relay. Players keep their real addresses for bans
+  and the whitelist; off, nothing runs.
 
 ## 0.1.0-beta.11
 

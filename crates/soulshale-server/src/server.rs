@@ -952,6 +952,7 @@ impl ServerBuilder {
             crate::admin::start_rcon(&server.config, &net.network, server.handle());
             crate::admin::start_query(&server.config, &net.network, Arc::clone(&net.query));
         }
+        server.apply_tunnel();
         for world in &server.config.extra_worlds.clone() {
             let opened = crate::worlds::WorldSpec::from_config(world)
                 .and_then(|spec| server.open_world(&spec, true).map_err(|e| e.to_string()));
@@ -1149,6 +1150,18 @@ impl Server {
     /// thread while the server runs; they log in like a client from the handshake on.
     pub fn virtual_opener(&self) -> Option<VirtualOpener> {
         self.net.as_ref().map(|n| n.network.virtual_opener())
+    }
+
+    /// Starts, restarts or stops the tunnel to match `tunnel.*` (#673).
+    fn apply_tunnel(&mut self) {
+        if let Some(net) = &mut self.net {
+            crate::tunnel::apply(net, &self.config, &self.dir);
+        }
+    }
+
+    /// The tunnel, while it is on.
+    pub(crate) fn tunnel(&self) -> Option<&soulshale_net::tunnel::Tunnel> {
+        self.net.as_ref()?.tunnel.as_ref()
     }
 
     /// The network, while it runs.
@@ -2019,6 +2032,7 @@ impl Server {
             self.run_in_world(world, Box::new(move |w| w.set_rules(rules, max_chained)));
         }
         self.config = new;
+        self.apply_tunnel();
         log::info!("Reloaded {SOULSHALE_FILE}");
         Ok(report)
     }

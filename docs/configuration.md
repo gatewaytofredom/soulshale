@@ -335,6 +335,15 @@ These apply to the whole server.
 | `chunk-cache-sections` | performance | yes | `16384` | `16384` | `16384` | `16384` | `16384` | `16384` | Translated chunk sections kept for all Bedrock players (each section is translated once for every viewer). About 4 KiB each. Integer from 0 to 1048576. Environment: `SOULSHALE_BEDROCK__CHUNK_CACHE_SECTIONS`. |
 | `threads` | performance | yes | `2` | `2` | `2` | `2` | `2` | `2` | Threads of the Bedrock frontend. Integer from 1 to 64. Environment: `SOULSHALE_BEDROCK__THREADS`. |
 
+#### `[tunnel]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `enabled` | setting |  | `false` | `false` | `false` | `false` | `false` | `false` | Connect to the relay (`/soulshale tunnel on\|off`). Environment: `SOULSHALE_TUNNEL__ENABLED`. |
+| `relay` | setting |  | `"tunnel.soulshale.org:25580"` | `"tunnel.soulshale.org:25580"` | `"tunnel.soulshale.org:25580"` | `"tunnel.soulshale.org:25580"` | `"tunnel.soulshale.org:25580"` | `"tunnel.soulshale.org:25580"` | The relay's tunnel port (`host:port`): the default public relay, or your own (see the `soulshale-relay` project). Environment: `SOULSHALE_TUNNEL__RELAY`. |
+| `name` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Own tunnel name (`/soulshale tunnel name <name>`): players join `<name>.<relay domain>`. Empty = the name the relay derives from the key. Environment: `SOULSHALE_TUNNEL__NAME`. |
+| `relay-fingerprint` | security |  | `""` | `""` | `""` | `""` | `""` | `""` | SHA-256 fingerprint of the relay's certificate (hex), for a relay with a self-signed certificate. Empty = the certificate must be publicly trusted. Environment: `SOULSHALE_TUNNEL__RELAY_FINGERPRINT`. |
+
 #### `[chat]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

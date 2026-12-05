@@ -380,6 +380,8 @@ pub(crate) struct NetState {
     random: u64,
     /// The Bedrock frontend (`bedrock.enabled`).
     pub(crate) bedrock: Option<(soulshale_bedrock::Frontend, Arc<soulshale_bedrock::Status>)>,
+    /// The tunnel to the relay (`tunnel.enabled`, #673).
+    pub(crate) tunnel: Option<soulshale_net::tunnel::Tunnel>,
 }
 
 impl NetState {
@@ -506,11 +508,13 @@ impl NetState {
             query: Arc::default(),
             random: u64::from_le_bytes(soulshale_net::rand_bytes()) | 1,
             bedrock,
+            tunnel: None,
         })
     }
 
     /// Stops the Bedrock frontend and the network.
     pub(crate) fn shutdown(self) {
+        drop(self.tunnel);
         if let Some((frontend, _)) = self.bedrock {
             frontend.shutdown();
         }
