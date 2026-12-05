@@ -155,6 +155,14 @@ Commands:
   convert          Convert the world into another format while the server is stopped
   export <target>  Write a copy of the world in another format into <target>
                    (default: a Vanilla (Anvil) copy of an own-format world)
+  backup list      List the backups (backup.directory of soulshale.toml)
+  backup restore <backup> [--to <folder>]
+                   Restore a backup (latest, its time stamp or its name): into
+                   <folder>, or in place of the worlds while the server is stopped
+                   (the worlds are kept as the backup before-restore first)
+  backup export <backup> [--to <file>]
+                   Write an incremental backup as one zip archive (default:
+                   <backup folder>/exports/<backup>.zip)
   upgrade-world    Rewrite every chunk of an own-format world written by an older
                    Minecraft version in this version (otherwise chunks are upgraded
                    when they are saved)
@@ -162,7 +170,7 @@ Commands:
   license          Print the licence (LICENSE) and notices (NOTICE); with --third-party
                    the licences of the third-party software in the program
 
-Options of run, health, convert, export and upgrade-world:
+Options of run, health, convert, export, backup and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
 
 Options of convert:
@@ -195,6 +203,7 @@ fn main() -> ExitCode {
         Some("convert") => convert(args),
         Some("export") => export(args),
         Some("upgrade-world") => upgrade_world(args),
+        Some("backup") => backup(args),
         Some("version" | "--version" | "-V") => {
             println!("{}\n{}", version(), about());
             ExitCode::SUCCESS
@@ -432,6 +441,75 @@ fn upgrade_world(mut args: impl Iterator<Item = String>) -> ExitCode {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Upgrade failed: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `soulshale backup list | restore <backup> [--to <folder>] | export <backup> [--to <file>]`
+/// with `[--dir <path>]`.
+fn backup(mut args: impl Iterator<Item = String>) -> ExitCode {
+    let action = args.next();
+    let mut dir = PathBuf::from(".");
+    let mut backup = None;
+    let mut to = None;
+    while let Some(arg) = args.next() {
+        let target = match arg.as_str() {
+            "--dir" => &mut dir,
+            "--to" => to.insert(PathBuf::new()),
+            _ if backup.is_none() && !arg.starts_with("--") => {
+                backup = Some(arg);
+                continue;
+            }
+            _ => {
+                eprintln!("Invalid option {arg:?}\n\n{USAGE}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let Some(value) = args.next() else {
+            eprintln!("{arg} needs a path\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        };
+        *target = PathBuf::from(value);
+    }
+    logger::init();
+    let result = match (action.as_deref(), backup.as_deref()) {
+        (Some("list"), None) => soulshale_server::backup_list(&dir).map(|list| {
+            if list.is_empty() {
+                println!("No backups");
+            }
+            for b in list {
+                println!(
+                    "{:<40} {:>12} bytes  {}",
+                    b.display(),
+                    b.size,
+                    b.path.display()
+                );
+            }
+        }),
+        (Some("restore"), Some(backup)) => {
+            soulshale_server::backup_restore(&dir, backup, to.as_deref()).map(|stats| {
+                if let Some(saved) = &stats.saved {
+                    log::info!("The replaced worlds are kept as {}", saved.display());
+                }
+                log::info!(
+                    "Restored {backup}: {} files ({} bytes)",
+                    stats.files,
+                    stats.bytes
+                );
+            })
+        }
+        (Some("export"), Some(backup)) => soulshale_server::backup_export(&dir, backup, to)
+            .map(|(out, len)| log::info!("Exported {backup} to {} ({len} bytes)", out.display())),
+        _ => {
+            eprintln!("backup needs list, restore <backup> or export <backup>\n\n{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            log::error!("Backup {}: {e}", action.unwrap_or_default());
             ExitCode::FAILURE
         }
     }

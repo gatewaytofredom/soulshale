@@ -2108,11 +2108,13 @@ dependencies = [
  "log",
  "lz4_flex",
  "serde_json",
+ "sha2",
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-data",
  "soulshale-nbt",
  "twox-hash",
+ "ureq",
  "zip",
  "zstd",
 ]

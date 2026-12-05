@@ -352,6 +352,13 @@ fn backup_name() -> Builder<CommandId> {
         .executes(CommandId::Soulshale(SoulshaleOp::BackupNow))
 }
 
+/// A `<backup>` of `/soulshale backup restore|export`: `latest`, a time stamp or a name.
+fn backup_arg(op: SoulshaleOp) -> Builder<CommandId> {
+    argument("backup", ArgumentType::String(StringKind::SingleWord))
+        .suggests(suggest::SOULSHALE_BACKUPS)
+        .executes(CommandId::Soulshale(op))
+}
+
 fn one_player() -> ArgumentType {
     ArgumentType::Entity {
         single: true,
@@ -422,7 +429,16 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
             .then(
                 status("list", SoulshaleOp::BackupList)
                     .then(page().executes(run(SoulshaleOp::BackupList))),
-            ),
+            )
+            .then(
+                status("restore", SoulshaleOp::BackupRestore)
+                    .then(status("cancel", SoulshaleOp::BackupRestoreCancel))
+                    .then(
+                        backup_arg(SoulshaleOp::BackupRestore)
+                            .then(status("confirm", SoulshaleOp::BackupRestoreConfirm)),
+                    ),
+            )
+            .then(literal("export").then(backup_arg(SoulshaleOp::BackupExport))),
     ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
     .then(guarded(SoulshaleOp::Config, config_node()))

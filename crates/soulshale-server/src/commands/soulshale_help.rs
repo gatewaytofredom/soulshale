@@ -128,7 +128,14 @@ const SUBS: [Sub; 25] = [
     sub(
         "backup",
         "[<name>]",
-        &["[<name>]", "now [<name>]", "status", "list [<page>]"],
+        &[
+            "[<name>]",
+            "now [<name>]",
+            "status",
+            "list [<page>]",
+            "restore <backup> | cancel",
+            "export <backup>",
+        ],
         "Backups",
     ),
     sub(
@@ -318,7 +325,7 @@ mod tests {
             .collect();
         assert_eq!(hint, ["Usage: /soulshale debug <player>"]);
         let hint = usage_hint(&all(), "soulshale backup x");
-        assert_eq!(hint.len(), 5);
+        assert_eq!(hint.len(), 7);
         assert_eq!(english(&hint[4]), " • /soulshale backup list [<page>]");
         assert_eq!(
             english(&usage_hint(&all(), "soulshale nope")[0]),

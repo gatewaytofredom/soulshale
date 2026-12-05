@@ -167,9 +167,22 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `interval` | setting |  | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | `"disabled"` | Minutes between backups; disabled makes none. The first one is made one interval after the start. Integer from 1 to 525600. Also accepts `"disabled"`. Environment: `SOULSHALE_BACKUP__INTERVAL`. |
-| `keep` | setting |  | `10` | `10` | `10` | `10` | `10` | `10` | Backups kept; older ones are deleted after a new one is complete. 0 keeps all. Integer from 0 to 10000. Environment: `SOULSHALE_BACKUP__KEEP`. |
-| `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the archives, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
-| `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | `1` | Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
+| `keep` | setting |  | `10` | `10` | `10` | `10` | `10` | `10` | Unnamed backups kept; older ones are deleted after a new one is complete, and with them the stored files no remaining backup needs. Named backups are never deleted. 0 keeps all. Integer from 0 to 10000. Environment: `SOULSHALE_BACKUP__KEEP`. |
+| `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the backups, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
+| `format` | setting |  | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"`: every backup is a complete snapshot, but a file that did not change since an earlier backup (most region files) is stored only once, and only changed files are read; `/soulshale backup export` writes one as a zip. `"zip"`: one self-contained zip archive per backup with every file. Values: `"incremental"`, `"zip"`. Environment: `SOULSHALE_BACKUP__FORMAT`. |
+| `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | `1` | Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental backups, deflate for zip archives; 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
+
+#### `[backup.remote]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `endpoint` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` (`MinIO`). Empty: no upload. Environment: `SOULSHALE_BACKUP__REMOTE__ENDPOINT`. |
+| `bucket` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Bucket of the backups. Environment: `SOULSHALE_BACKUP__REMOTE__BUCKET`. |
+| `prefix` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Put in front of every file name in the bucket, e.g. `"survival/"`. Environment: `SOULSHALE_BACKUP__REMOTE__PREFIX`. |
+| `region` | setting |  | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | `"us-east-1"` | Region the requests are signed for (`auto` for Cloudflare R2). Environment: `SOULSHALE_BACKUP__REMOTE__REGION`. |
+| `path-style` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses `<bucket>.<endpoint host>`. Environment: `SOULSHALE_BACKUP__REMOTE__PATH_STYLE`. |
+| `access-key` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`. Environment: `SOULSHALE_BACKUP__REMOTE__ACCESS_KEY`. |
+| `secret-key` | setting |  | `""` | `""` | `""` | `""` | `""` | `""` | Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`. Environment: `SOULSHALE_BACKUP__REMOTE__SECRET_KEY`. |
 
 #### `[maintenance]`
 

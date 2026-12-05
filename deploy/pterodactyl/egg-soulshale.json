@@ -1904,7 +1904,7 @@
     },
     {
       "name": "Backup: Keep",
-      "description": "Backups kept; older ones are deleted after a new one is complete. 0 keeps all. Range: 0 to 10000. Empty: the profile's value (paper profile: 10). soulshale.toml: backup.keep.",
+      "description": "Unnamed backups kept; older ones are deleted after a new one is complete, and with them the stored files no remaining backup needs. Named backups are never deleted. 0 keeps all. Range: 0 to 10000. Empty: the profile's value (paper profile: 10). soulshale.toml: backup.keep.",
       "env_variable": "SOULSHALE_BACKUP__KEEP",
       "default_value": "",
       "user_viewable": true,
@@ -1914,7 +1914,7 @@
     },
     {
       "name": "Backup: Directory",
-      "description": "Folder of the archives, relative to the server folder. Empty: the profile's value (paper profile: backups). soulshale.toml: backup.directory.",
+      "description": "Folder of the backups, relative to the server folder. Empty: the profile's value (paper profile: backups). soulshale.toml: backup.directory.",
       "env_variable": "SOULSHALE_BACKUP__DIRECTORY",
       "default_value": "",
       "user_viewable": true,
@@ -1923,13 +1923,93 @@
       "field_type": "text"
     },
     {
+      "name": "Backup: Format",
+      "description": "`\"incremental\"`: every backup is a complete snapshot, but a file that did not change since an earlier backup (most region files) is stored only once, and only changed files are read; `/soulshale backup export` writes one as a zip. `\"zip\"`: one self-contained zip archive per backup with every file. default: the profile's value (paper profile: incremental). soulshale.toml: backup.format.",
+      "env_variable": "SOULSHALE_BACKUP__FORMAT",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,incremental,zip",
+      "field_type": "text"
+    },
+    {
       "name": "Backup: Compression Level",
-      "description": "Deflate level of the archives, 1 (fast) to 9 (small); 0 stores without compression. Region files are compressed already, so higher levels gain little. Range: 0 to 9. Empty: the profile's value (paper profile: 1). soulshale.toml: backup.compression-level.",
+      "description": "Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental backups, deflate for zip archives; 0 stores without compression. Region files are compressed already, so higher levels gain little. Range: 0 to 9. Empty: the profile's value (paper profile: 1). soulshale.toml: backup.compression-level.",
       "env_variable": "SOULSHALE_BACKUP__COMPRESSION_LEVEL",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|integer|between:0,9",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Endpoint",
+      "description": "URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` (`MinIO`). Empty: no upload. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.endpoint.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__ENDPOINT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Bucket",
+      "description": "Bucket of the backups. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.bucket.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__BUCKET",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Prefix",
+      "description": "Put in front of every file name in the bucket, e.g. `\"survival/\"`. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.prefix.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__PREFIX",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Region",
+      "description": "Region the requests are signed for (`auto` for Cloudflare R2). Empty: the profile's value (paper profile: us-east-1). soulshale.toml: backup.remote.region.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__REGION",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Path Style",
+      "description": "Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses `<bucket>.<endpoint host>`. default: the profile's value (paper profile: true). soulshale.toml: backup.remote.path-style.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__PATH_STYLE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Access Key",
+      "description": "Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.access-key.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__ACCESS_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Backup: Remote › Secret Key",
+      "description": "Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`. Empty: the profile's value (paper profile: ). soulshale.toml: backup.remote.secret-key.",
+      "env_variable": "SOULSHALE_BACKUP__REMOTE__SECRET_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
       "field_type": "text"
     },
     {
