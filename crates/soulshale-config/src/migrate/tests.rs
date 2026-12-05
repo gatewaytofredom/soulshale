@@ -270,3 +270,57 @@ fn new_config_files_are_private_and_existing_ones_keep_their_mode() {
     assert_eq!(fs::read_to_string(&existing).unwrap(), "b");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn broken_yaml_is_found_and_valid_files_pass() {
+    let valid = [
+        "# Bukkit\nsettings:\n  allow-end: true\n  shutdown-message: Server closed\nworlds:\n  world:\n    \
+         generator: Terra:OVERWORLD # pack\naliases: now-in-commands.yml\n",
+        "_version: 31\nanti-xray:\n  hidden-blocks:\n  - copper_ore\n  - 'gold_ore'\n  empty: []\n  \
+         flow: [a, \"b: c\",\n    d]\nmessages:\n  long: <red>first line\n    second line\n  next: \"x: y\"\n  \
+         multi: \"one\n    two: three\"\n  block: |\n    a: b\n    \tc\nproxies:\n  velocity:\n    secret: ''\n\
+         list:\n- name: a\n  value: 1\n-\n  name: b\nmeta: {}\n\"minecraft:overworld\":\n  x: 1\nkey:\n  \
+         just a value\n  going on\n",
+        "{}\n",
+        "",
+    ];
+    for text in valid {
+        assert_eq!(yaml_error(text), None, "{text}");
+    }
+    let broken = [
+        (
+            "settings:\n  allow-end: true\naliases: now-in-commands.yml\n\n  : : [ broken\n\t- yaml\n",
+            5,
+        ),
+        ("settings:\n\tallow-end: true\n", 2),
+        ("a: [1, 2\nb: 3\n", 1),
+        ("a:\n  b: 1\n  oops\n", 3),
+        ("a: {b: 1}}\n", 1),
+    ];
+    for (text, line) in broken {
+        assert_eq!(yaml_error(text).map(|e| e.line), Some(line), "{text}");
+    }
+
+    let dir = folder("broken");
+    write(&dir, "server.properties", "level-name=world\n");
+    write(&dir, BUKKIT_YML, "settings:\n  allow-end: true\n");
+    write(&dir, SPIGOT_YML, "settings:\n\tbungeecord: true\n");
+    let migration = migrate(
+        &dir,
+        &ServerProperties::from_map(&std::collections::BTreeMap::default()),
+    )
+    .unwrap();
+    assert!(
+        migration
+            .log
+            .iter()
+            .any(|l| l.starts_with("spigot.yml is no valid YAML (line 2: a tab")),
+        "{:?}",
+        migration.log
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join(SPIGOT_YML)).unwrap(),
+        "settings:\n\tbungeecord: true\n"
+    );
+    let _ = fs::remove_dir_all(dir);
+}

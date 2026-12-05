@@ -78,8 +78,17 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     if !is_bukkit_folder(dir) {
         return None;
     }
+    // A broken file is not taken over (Paper reads it as empty or does not start), only reported.
+    let broken = std::cell::RefCell::new(Vec::new());
     let read = |name: &str| {
         let text = fs::read_to_string(dir.join(name)).ok()?;
+        if let Some(error) = yaml_error(&text) {
+            broken.borrow_mut().push(format!(
+                "{name} is no valid YAML ({error}): none of its settings are taken over; fix it \
+                 and take them over by hand"
+            ));
+            return None;
+        }
         Some(Yaml::parse(&text))
     };
     let paper = dir.join(PAPER_GLOBAL).is_file()
@@ -215,6 +224,7 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         });
     if let Err(e) = check {
         let mut log = m.log;
+        log.extend(broken.take());
         log.push(format!(
             "The migrated soulshale.toml is invalid ({e}); writing the default one instead"
         ));
@@ -262,6 +272,7 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         }
     }
     log.extend(m.problems);
+    log.extend(broken.take());
     if layout {
         log.push(format!(
             "The Nether and the End are in {level}_nether/ and {level}_the_end/ (Spigot's \
