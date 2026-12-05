@@ -126,6 +126,7 @@ These apply to the whole server.
 |---|---|---|---|---|---|---|---|---|---|
 | `auto-adapt` | performance | yes | `false` | `false` | `true` | `true` | `true` | `true` | Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical` profiles) keeps the profile's values; the log then only names the class. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__AUTO_ADAPT`. |
 | `class` | setting | yes | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | `"auto"` | The hardware class: "auto" measures it at startup; "weak", "normal" or "strong" skip the measurement. Values: `"auto"`, `"weak"`, `"normal"`, `"strong"`. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__CLASS`. |
+| `fixed-savings` | performance | yes | `false` | `false` | `false` | `false` | `false` | `false` | Fixed savings for small machines (a Raspberry Pi, a small hosting plan), whatever the load and the hardware class: caps the defaults the operator did not set to view distance 8, simulation distance 6, `performance.chunks.max-jobs` 16, `packet-recompression` 0, `performance.mobs.path-nodes-per-tick` 20000, `storage.autosave.tick-budget` 250, `pregen.max-chunks-in-flight` 16 and the activation ranges to three quarters. Lower tick times and memory, but chunks and mobs no longer use spare capacity. `false` changes nothing. Environment: `SOULSHALE_PERFORMANCE__HARDWARE__FIXED_SAVINGS`. |
 
 #### `[performance.memory]`
 

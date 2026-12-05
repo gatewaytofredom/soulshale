@@ -75,6 +75,9 @@ impl Hardware {
         }
         let changes = hardware.adapt(config);
         hardware.log(config, &changes);
+        let on = config.server.hardware.fixed_savings;
+        let fixed = fixed_savings(config, on);
+        log_fixed_savings(on, &fixed);
         let budget = Budget::new(limits, config.server.threads.compute_nice);
         if weak {
             budget.keep_rebuildable();
@@ -111,16 +114,9 @@ impl Hardware {
     /// Lowers the defaults the operator did not set when the hardware is weak and the profile
     /// adapts (`performance.hardware.auto-adapt`). Returns the changes for the log.
     pub(crate) fn adapt(&self, config: &mut Config) -> Vec<String> {
-        if self.class != HardwareClass::Weak || !adapts(config) {
-            return Vec::new();
-        }
         let mut changes = Vec::new();
-        for (key, change) in weak_changes() {
-            match config.adapt_default(key, change) {
-                Ok(Some((old, new))) => changes.push(format!("{key} {old} -> {new}")),
-                Ok(None) => {}
-                Err(e) => log::warn!("Adapting to weak hardware: {e}"),
-            }
+        if self.class == HardwareClass::Weak && adapts(config) {
+            changes = apply(config, weak_changes());
         }
         changes
     }
@@ -165,6 +161,47 @@ fn adapts(config: &Config) -> bool {
     config.server.hardware.auto_adapt && !vanilla_like(config.profile)
 }
 
+/// Changes the defaults of `changes` the operator did not set; the changes for the log.
+fn apply(config: &mut Config, changes: Vec<(&'static str, Change)>) -> Vec<String> {
+    let mut done = Vec::new();
+    for (key, change) in changes {
+        match config.adapt_default(key, change) {
+            Ok(Some((old, new))) => done.push(format!("{key} {old} -> {new}")),
+            Ok(None) => {}
+            Err(e) => log::warn!("Adapting the defaults: {e}"),
+        }
+    }
+    done
+}
+
+/// Applies the fixed savings when `on` (`performance.hardware.fixed-savings` of the running
+/// server: the key needs a restart), whatever the load and the hardware class; off nothing
+/// changes. Returns the changes for the log.
+pub(crate) fn fixed_savings(config: &mut Config, on: bool) -> Vec<String> {
+    if !on {
+        return Vec::new();
+    }
+    let view = i64::from(config.properties.view_distance);
+    let simulation = i64::from(config.properties.simulation_distance);
+    apply(config, fixed_changes(view, simulation))
+}
+
+fn log_fixed_savings(on: bool, changes: &[String]) {
+    if !on {
+        log::info!("Fixed savings: off (performance.hardware.fixed-savings)");
+    } else if changes.is_empty() {
+        log::info!(
+            "Fixed savings: on (performance.hardware.fixed-savings), nothing changed: every key \
+             is set explicitly or already lower"
+        );
+    } else {
+        log::info!(
+            "Fixed savings: on (performance.hardware.fixed-savings): {}",
+            changes.join(", ")
+        );
+    }
+}
+
 /// The class of a core score, the cores and the memory.
 fn classify(score: u32, cores: f64, memory: Option<u64>) -> HardwareClass {
     let capacity = f64::from(score) / 100.0 * cores;
@@ -196,6 +233,57 @@ fn weak_changes() -> Vec<(&'static str, Change)> {
             or_cap(i64::MAX, 4),
         ),
     ]
+}
+
+/// The fixed savings (`performance.hardware.fixed-savings`), with the view and simulation
+/// distance of `server.properties` (what `"vanilla"` stands for): caps that hold whatever the
+/// load, for small machines whose operator prefers lower tick times and memory to using every
+/// spare moment.
+fn fixed_changes(view: i64, simulation: i64) -> Vec<(&'static str, Change)> {
+    let mut changes: Vec<(&'static str, Change)> = vec![
+        ("performance.distances.view-distance", or_cap(view, 8)),
+        (
+            "performance.distances.simulation-distance",
+            or_cap(simulation, 6),
+        ),
+        ("performance.chunks.max-jobs", or_cap(i64::MAX, 16)),
+        (
+            "performance.chunks.packet-recompression",
+            Box::new(|v| set_int(v, 0)),
+        ),
+        (
+            "performance.mobs.path-nodes-per-tick",
+            Box::new(|v| match v.as_integer() {
+                Some(n) if n == 0 || n > 20_000 => Some(toml::Value::Integer(20_000)),
+                _ => None,
+            }),
+        ),
+        ("storage.autosave.tick-budget", or_cap(i64::MAX, 250)),
+        ("pregen.max-chunks-in-flight", or_cap(i64::MAX, 16)),
+    ];
+    for key in [
+        "performance.activation-range.animals",
+        "performance.activation-range.monsters",
+        "performance.activation-range.raiders",
+        "performance.activation-range.misc",
+        "performance.activation-range.water",
+        "performance.activation-range.villagers",
+        "performance.activation-range.flying",
+    ] {
+        // 0 = always active (Vanilla) stays.
+        changes.push((
+            key,
+            Box::new(|v| match v.as_integer() {
+                Some(n) if n > 0 => Some(toml::Value::Integer((n * 3 / 4).max(1))),
+                _ => None,
+            }),
+        ));
+    }
+    changes
+}
+
+fn set_int(v: &toml::Value, value: i64) -> Option<toml::Value> {
+    (v.as_integer() != Some(value)).then_some(toml::Value::Integer(value))
 }
 
 /// At most `max`; a word (`"vanilla"`, `"disabled"`, `"auto"`) stands for `word`.

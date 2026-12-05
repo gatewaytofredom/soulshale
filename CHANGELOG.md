@@ -34,6 +34,10 @@ version shows its section.
   it as `<name>.new`) and hands it the connections; the players only see the world reload for a
   moment. Plugins are disabled and loaded again as in a normal restart. Elsewhere the server
   exits with `restart.exit-code` as before.
+- Weak hardware no longer caps view distance, chunk work or mobs while the server has time to
+  spare: it only lowers the packet compression level and turns on the overload regulator, which
+  sheds load while ticks are slow and gives it back afterwards. The fixed caps are now a setting
+  for small machines: `performance.hardware.fixed-savings = true` (off by default).
 
 ### Downloads
 
