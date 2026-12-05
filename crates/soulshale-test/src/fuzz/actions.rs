@@ -1,0 +1,554 @@
+//! The actions of the fuzzed behaviours, tick by tick.
+
+use super::{BLOCKS, Behaviour, Cell, Client, GROUND_TOP, Rng, Writer, dig_ticks};
+use soulshale_protocol::packets::play::serverbound::{
+    Attack, ContainerClick, ContainerClose, ContainerInput, DigAction, Hand, HashedStack, Input,
+    Interact, PaddleBoat, PlayerActionPacket, Punch, UseItem, UseItemOn,
+};
+use soulshale_protocol::types::{BlockPos as WirePos, LpVec3, Vec3 as WireVec3};
+
+/// Runs one behaviour from `tick` on; returns the next free tick.
+pub(super) fn act(
+    rng: &mut Rng,
+    w: &mut Writer,
+    c: &mut Client,
+    behaviour: Behaviour,
+    mut tick: u32,
+    mobs: &[(String, [f64; 3])],
+) -> u32 {
+    // One client tick: the extra packets of the tick, the movement, then the move packet.
+    let step = |w: &mut Writer, c: &mut Client, tick: u32| {
+        let hit = c.travel();
+        c.send_move(w, tick, hit);
+        if let Some(left) = c.using {
+            if left == 0 {
+                c.using = None;
+                let seq = 0;
+                w.packet(
+                    tick,
+                    &PlayerActionPacket {
+                        action: DigAction::ReleaseUseItem,
+                        pos: WirePos { x: 0, y: 0, z: 0 },
+                        direction: 0,
+                        sequence: seq,
+                    },
+                    None,
+                );
+            } else {
+                c.using = Some(left - 1);
+            }
+        }
+    };
+    let end = w.ticks;
+    match behaviour {
+        Behaviour::Walk | Behaviour::Jump => {
+            let n = rng.range(4, 30) as u32;
+            c.yaw = (rng.below(8) * 45) as f32 + if rng.chance(0.3) { 10.0 } else { 0.0 };
+            let sprint = rng.chance(0.3);
+            let sneak = !sprint && rng.chance(0.2);
+            let mut input = Input {
+                forward: rng.chance(0.85),
+                left: rng.chance(0.1),
+                shift: sneak,
+                sprint,
+                ..Input::default()
+            };
+            input.backward = !input.forward && !input.left;
+            c.set_input(w, tick, input);
+            c.set_sprint(w, tick, sprint && input.forward);
+            for _ in 0..n {
+                if tick > end {
+                    break;
+                }
+                let jump = matches!(behaviour, Behaviour::Jump) && c.on_ground && rng.chance(0.6);
+                if jump != c.input.jump {
+                    let mut i = c.input;
+                    i.jump = jump;
+                    c.set_input(w, tick, i);
+                }
+                step(w, c, tick);
+                tick += 1;
+            }
+            c.set_sprint(w, tick.min(end), false);
+            c.set_input(w, tick.min(end), Input::default());
+        }
+        Behaviour::Idle => {
+            for _ in 0..rng.range(1, 20) {
+                if tick > end {
+                    break;
+                }
+                step(w, c, tick);
+                tick += 1;
+            }
+        }
+        Behaviour::Look => {
+            c.yaw = rng.range(-180, 180) as f32;
+            c.pitch = rng.range(-90, 90) as f32;
+            step(w, c, tick);
+            tick += 1;
+        }
+        Behaviour::Mine => {
+            // A block next to or under the player.
+            let (bx, by, bz) = (
+                c.pos[0].floor() as i32,
+                c.pos[1].floor() as i32,
+                c.pos[2].floor() as i32,
+            );
+            let options = [
+                (bx, by - 1, bz, 1u8),
+                (bx + 1, by, bz, 4),
+                (bx - 1, by, bz, 5),
+                (bx, by, bz + 1, 2),
+                (bx, by, bz - 1, 3),
+                (bx + 1, by - 1, bz, 4),
+                (bx, by + 1, bz + 1, 2),
+            ];
+            let solid: Vec<_> = options
+                .iter()
+                .filter(|o| matches!(c.cell(o.0, o.1, o.2), Cell::Solid(_)))
+                .copied()
+                .collect();
+            let Some(&(x, y, z, face)) = (!solid.is_empty()).then(|| rng.pick(&solid)) else {
+                step(w, c, tick);
+                return tick + 1;
+            };
+            if let Some(slot) = c.find(rng, |n| {
+                n.ends_with("_pickaxe") || n.ends_with("_shovel") || n.ends_with("_axe")
+            }) && rng.chance(0.7)
+            {
+                c.select(w, tick, slot);
+            }
+            c.look_at([f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5]);
+            let pos = WirePos { x, y, z };
+            let seq = c.next_sequence();
+            w.packet(
+                tick,
+                &PlayerActionPacket {
+                    action: DigAction::StartDestroyBlock,
+                    pos,
+                    direction: face,
+                    sequence: seq,
+                },
+                None,
+            );
+            let name = c.block_name(x, y, z);
+            let need = dig_ticks(&name, c.held());
+            let hold = if rng.chance(0.6) {
+                need.min(80)
+            } else {
+                rng.range(1, 40) as u32
+            };
+            for _ in 0..hold {
+                if tick > end {
+                    break;
+                }
+                w.packet(tick, &Punch, None);
+                step(w, c, tick);
+                tick += 1;
+            }
+            if tick > end {
+                return tick;
+            }
+            let abort = rng.chance(0.2);
+            let seq = c.next_sequence();
+            w.packet(
+                tick,
+                &PlayerActionPacket {
+                    action: if abort {
+                        DigAction::AbortDestroyBlock
+                    } else {
+                        DigAction::StopDestroyBlock
+                    },
+                    pos,
+                    direction: face,
+                    sequence: seq,
+                },
+                None,
+            );
+            if !abort && hold >= need {
+                c.cells
+                    .insert((x, y, z), (Cell::Open, "minecraft:air".to_owned()));
+            }
+            step(w, c, tick);
+            tick += 1;
+        }
+        Behaviour::Place | Behaviour::Pillar => {
+            let pillar = matches!(behaviour, Behaviour::Pillar);
+            let Some(slot) = c.find(rng, |n| {
+                !n.contains("pickaxe")
+                    && (BLOCKS.iter().any(|b| b.0 == n)
+                        || n.ends_with("bucket")
+                        || n == "minecraft:torch"
+                        || n == "minecraft:rail"
+                        || n == "minecraft:bone_meal"
+                        || n == "minecraft:flint_and_steel"
+                        || n == "minecraft:minecart")
+            }) else {
+                step(w, c, tick);
+                return tick + 1;
+            };
+            c.select(w, tick, slot);
+            let (bx, by, bz) = (
+                c.pos[0].floor() as i32,
+                c.pos[1].floor() as i32,
+                c.pos[2].floor() as i32,
+            );
+            if pillar {
+                // Jump and place under the feet at the top of the jump.
+                let mut i = c.input;
+                i.jump = true;
+                c.set_input(w, tick, i);
+                for _ in 0..4 {
+                    if tick > end {
+                        return tick;
+                    }
+                    step(w, c, tick);
+                    tick += 1;
+                    let mut i = c.input;
+                    i.jump = false;
+                    c.set_input(w, tick, i);
+                }
+            }
+            if tick > end {
+                return tick;
+            }
+            // Click the top of the block under (pillar) or the side of a neighbour.
+            let (target, face, hit) = if pillar || rng.chance(0.4) {
+                ((bx, by - 1, bz), 1, [0.5, 1.0, 0.5])
+            } else {
+                let (dx, dz, face) = *rng.pick(&[(1, 0, 4u8), (-1, 0, 5), (0, 1, 2), (0, -1, 3)]);
+                let hit = match face {
+                    4 => [0.0, 0.5, 0.5],
+                    5 => [1.0, 0.5, 0.5],
+                    2 => [0.5, 0.5, 0.0],
+                    _ => [0.5, 0.5, 1.0],
+                };
+                (
+                    (bx + dx * 2, by - 1 + rng.range(0, 1), bz + dz * 2),
+                    face,
+                    hit,
+                )
+            };
+            let (tx, ty, tz) = target;
+            c.look_at([
+                f64::from(tx) + hit[0],
+                f64::from(ty) + hit[1],
+                f64::from(tz) + hit[2],
+            ]);
+            step(w, c, tick);
+            let seq = c.next_sequence();
+            w.packet(
+                tick,
+                &UseItemOn {
+                    hand: Hand::MainHand,
+                    pos: WirePos {
+                        x: tx,
+                        y: ty,
+                        z: tz,
+                    },
+                    face: i32::from(face),
+                    cursor_x: hit[0] as f32,
+                    cursor_y: hit[1] as f32,
+                    cursor_z: hit[2] as f32,
+                    inside: false,
+                    world_border_hit: false,
+                    sequence: seq,
+                },
+                None,
+            );
+            w.packet(tick, &Punch, None);
+            if let Some((name, count)) = c.hotbar[c.selected].as_mut()
+                && let Some(&(_, h)) = BLOCKS.iter().find(|b| b.0 == name.as_str())
+            {
+                let (dx, dy, dz) = match face {
+                    0 => (0, -1, 0),
+                    1 => (0, 1, 0),
+                    2 => (0, 0, -1),
+                    3 => (0, 0, 1),
+                    4 => (-1, 0, 0),
+                    _ => (1, 0, 0),
+                };
+                if matches!(
+                    c.cells.get(&(tx, ty, tz)).map(|x| x.0),
+                    Some(Cell::Solid(_)) | None
+                ) && ty <= GROUND_TOP + 30
+                {
+                    *count -= 1;
+                    let n = name.clone();
+                    c.cells
+                        .insert((tx + dx, ty + dy, tz + dz), (Cell::Solid(h), n));
+                }
+            }
+            tick += 1;
+        }
+        Behaviour::UseItem => {
+            let Some(slot) = c.find(rng, |n| {
+                [
+                    "minecraft:bread",
+                    "minecraft:cooked_beef",
+                    "minecraft:golden_apple",
+                    "minecraft:bow",
+                    "minecraft:snowball",
+                    "minecraft:egg",
+                    "minecraft:ender_pearl",
+                    "minecraft:shield",
+                    "minecraft:iron_chestplate",
+                    "minecraft:leather_boots",
+                    "minecraft:water_bucket",
+                    "minecraft:bucket",
+                ]
+                .contains(&n)
+            }) else {
+                step(w, c, tick);
+                return tick + 1;
+            };
+            c.select(w, tick, slot);
+            if rng.chance(0.5) {
+                c.yaw = (rng.below(8) * 45) as f32;
+                c.pitch = rng.range(-60, 30) as f32;
+            }
+            let seq = c.next_sequence();
+            w.packet(
+                tick,
+                &UseItem {
+                    hand: Hand::MainHand,
+                    sequence: seq,
+                    y_rot: c.yaw,
+                    x_rot: c.pitch,
+                },
+                None,
+            );
+            let held = c.held().unwrap_or_default();
+            if [
+                "minecraft:bow",
+                "minecraft:shield",
+                "minecraft:bread",
+                "minecraft:cooked_beef",
+                "minecraft:golden_apple",
+            ]
+            .contains(&held)
+            {
+                c.using = Some(rng.range(3, 40) as u32);
+            }
+            for _ in 0..rng.range(1, 45) {
+                if tick > end {
+                    break;
+                }
+                step(w, c, tick);
+                tick += 1;
+            }
+        }
+        Behaviour::Attack | Behaviour::Interact if !mobs.is_empty() => {
+            let (target, at) = rng.pick(mobs).clone();
+            // A real client hits what it looks at: mostly aim at where the target started.
+            if rng.chance(0.7) && tick < end {
+                c.look_at([at[0], at[1] + 0.6, at[2]]);
+                step(w, c, tick);
+                tick += 1;
+            }
+            if rng.chance(0.5)
+                && let Some(slot) = c.find(rng, |n| {
+                    n.ends_with("_sword")
+                        || n.ends_with("_axe")
+                        || n == "minecraft:shears"
+                        || n == "minecraft:wheat"
+                        || n == "minecraft:bucket"
+                })
+            {
+                c.select(w, tick, slot);
+            }
+            for _ in 0..rng.range(1, 4) {
+                if tick > end {
+                    break;
+                }
+                if matches!(behaviour, Behaviour::Attack) {
+                    w.packet(tick, &Attack { entity_id: 0 }, Some(&target));
+                    w.packet(tick, &Punch, None);
+                } else {
+                    w.packet(
+                        tick,
+                        &Interact {
+                            entity_id: 0,
+                            hand: Hand::MainHand,
+                            location: LpVec3(WireVec3 {
+                                x: 0.0,
+                                y: 0.5,
+                                z: 0.0,
+                            }),
+                            using_secondary_action: c.sneaking,
+                        },
+                        Some(&target),
+                    );
+                }
+                for _ in 0..rng.range(1, 15) {
+                    if tick > end {
+                        break;
+                    }
+                    step(w, c, tick);
+                    tick += 1;
+                }
+            }
+        }
+        Behaviour::Attack | Behaviour::Interact => {
+            step(w, c, tick);
+            tick += 1;
+        }
+        Behaviour::Inventory => {
+            // Clicks in the inventory menu (container 0): pick up, place, shift-click, swap,
+            // throw, and sometimes a 2x2 craft (logs to planks).
+            let empty = HashedStack { item: None };
+            let click =
+                |w: &mut Writer, tick: u32, slot: i16, button: i8, input: ContainerInput| {
+                    w.packet(
+                        tick,
+                        &ContainerClick {
+                            container_id: 0,
+                            state_id: 0,
+                            slot,
+                            button,
+                            input,
+                            changed: Vec::new(),
+                            carried: HashedStack { item: None },
+                        },
+                        None,
+                    );
+                };
+            let _ = empty;
+            for _ in 0..rng.range(1, 5) {
+                if tick > end {
+                    break;
+                }
+                // Menu slots: 0 result, 1-4 crafting, 5-8 armor, 9-35 main, 36-44 hotbar,
+                // 45 off hand.
+                match rng.below(6) {
+                    0 => {
+                        let from = rng.range(9, 44) as i16;
+                        click(w, tick, from, 0, ContainerInput::Pickup);
+                        click(w, tick, rng.range(1, 4) as i16, 1, ContainerInput::Pickup);
+                        click(w, tick, from, 0, ContainerInput::Pickup);
+                        click(w, tick, 0, 0, ContainerInput::QuickMove);
+                    }
+                    1 => click(
+                        w,
+                        tick,
+                        rng.range(9, 44) as i16,
+                        0,
+                        ContainerInput::QuickMove,
+                    ),
+                    2 => click(
+                        w,
+                        tick,
+                        rng.range(9, 44) as i16,
+                        rng.range(0, 8) as i8,
+                        ContainerInput::Swap,
+                    ),
+                    3 => click(
+                        w,
+                        tick,
+                        rng.range(9, 44) as i16,
+                        rng.range(0, 1) as i8,
+                        ContainerInput::Throw,
+                    ),
+                    4 => {
+                        click(w, tick, rng.range(5, 45) as i16, 0, ContainerInput::Pickup);
+                        click(
+                            w,
+                            tick,
+                            rng.range(5, 45) as i16,
+                            rng.range(0, 1) as i8,
+                            ContainerInput::Pickup,
+                        );
+                    }
+                    _ => click(
+                        w,
+                        tick,
+                        rng.range(9, 44) as i16,
+                        0,
+                        ContainerInput::PickupAll,
+                    ),
+                }
+                step(w, c, tick);
+                tick += 1;
+            }
+            if tick <= end {
+                w.packet(tick, &ContainerClose { container_id: 0 }, None);
+            }
+        }
+        Behaviour::Drop => {
+            let action = if rng.chance(0.7) {
+                DigAction::DropItem
+            } else {
+                DigAction::DropAllItems
+            };
+            w.packet(
+                tick,
+                &PlayerActionPacket {
+                    action,
+                    pos: WirePos { x: 0, y: 0, z: 0 },
+                    direction: 0,
+                    sequence: 0,
+                },
+                None,
+            );
+            step(w, c, tick);
+            tick += 1;
+        }
+        Behaviour::Swap => {
+            w.packet(
+                tick,
+                &PlayerActionPacket {
+                    action: DigAction::SwapItemWithOffhand,
+                    pos: WirePos { x: 0, y: 0, z: 0 },
+                    direction: 0,
+                    sequence: 0,
+                },
+                None,
+            );
+            step(w, c, tick);
+            tick += 1;
+        }
+        Behaviour::Ride => {
+            if mobs.iter().any(|m| m.0 == "cart") {
+                w.packet(
+                    tick,
+                    &Interact {
+                        entity_id: 0,
+                        hand: Hand::MainHand,
+                        location: LpVec3(WireVec3 {
+                            x: 0.0,
+                            y: 0.3,
+                            z: 0.0,
+                        }),
+                        using_secondary_action: false,
+                    },
+                    Some("cart"),
+                );
+                for _ in 0..rng.range(5, 30) {
+                    if tick > end {
+                        break;
+                    }
+                    w.packet(
+                        tick,
+                        &PaddleBoat {
+                            left: false,
+                            right: false,
+                        },
+                        None,
+                    );
+                    tick += 1;
+                }
+                if tick <= end {
+                    let mut i = c.input;
+                    i.shift = true;
+                    c.set_input(w, tick, i);
+                    tick += 1;
+                    c.set_input(w, tick.min(end), Input::default());
+                }
+            } else {
+                step(w, c, tick);
+                tick += 1;
+            }
+        }
+    }
+    tick
+}

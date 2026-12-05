@@ -1,0 +1,250 @@
+//! Drowning and curing conversions.
+
+use super::super::level_event;
+use super::{handle_attributes, villager_type_of_biome, zs, zs_mut};
+use crate::item::{EquipmentSlot, ItemStack};
+use crate::mob::equipment;
+use crate::mob::fam::SpawnReason;
+use crate::mob::{Kind, Tick};
+use soulshale_base::BlockPos;
+use soulshale_base::random::RandomSource;
+
+/// `convertsInWater`: zombies become drowned and husks zombies.
+pub(super) fn converts_in_water(kind: Kind) -> bool {
+    matches!(kind, Kind::Zombie | Kind::Husk)
+}
+
+/// `ConversionTracker.tick` of the drowning conversion (after `Zombie.tick`).
+pub fn drowning_tick(t: &mut Tick<'_, '_>) {
+    if !t.mob_ref().is_alive() || t.mob_ref().no_ai {
+        return;
+    }
+    let afflicted = t.mob_ref().fluids.eye_in_water;
+    let z = zs_mut(t.mob());
+    if afflicted {
+        if z.converting {
+            z.conversion_time -= 1;
+            if z.conversion_time < 0 {
+                drown_convert(t);
+            }
+        } else {
+            z.in_water_time += 1;
+            if z.in_water_time >= 600 {
+                z.conversion_time = 300;
+                z.converting = true;
+                t.core_mut().mark_data_dirty();
+            }
+        }
+    } else {
+        z.in_water_time = -1;
+        if z.converting {
+            z.converting = false;
+            t.core_mut().mark_data_dirty();
+        }
+    }
+}
+
+/// The drowning conversion: zombie → drowned (event 1040), husk → zombie (1041).
+fn drown_convert(t: &mut Tick<'_, '_>) {
+    let (to, event) = match t.mob_ref().kind {
+        Kind::Husk => (Kind::Zombie, 1041),
+        _ => (Kind::Drowned, 1040),
+    };
+    // `getCurrentDifficultyAt(converted.blockPosition())`: the converted mob is where this
+    // one is.
+    let special = crate::level::difficulty::at(t.level, t.block_pos()).special_multiplier();
+    let Some(id) = super::super::convert_to(
+        t,
+        to,
+        true,
+        true,
+        soulshale_abi::transform_reason::DROWNED,
+        |n| {
+            let mut own = n.random.clone();
+            handle_attributes(n, special, SpawnReason::Conversion, &mut own);
+            n.random = own;
+        },
+    ) else {
+        return;
+    };
+    let silent = t.ents.mob(id).is_some_and(|m| m.silent);
+    if !silent && let Some(p) = t.ents.store.get(id).map(|e| e.pos()) {
+        level_event(t.cx, event, BlockPos::containing(p.x, p.y, p.z), 0);
+    }
+}
+
+/// `ZombieVillager.tick`'s curing countdown.
+pub(super) fn cure_tick(t: &mut Tick<'_, '_>) {
+    if !t.mob_ref().is_alive() || !zs(t.mob_ref()).is_some_and(|z| z.curing) {
+        return;
+    }
+    let amount = conversion_progress(t);
+    let z = zs_mut(t.mob());
+    if z.cure_time > 0 {
+        z.cure_time -= amount;
+    }
+    if z.cure_time <= 0 {
+        finish_curing(t);
+    }
+}
+
+/// `getConversionProgress`: beds and iron bars nearby speed curing up.
+fn conversion_progress(t: &mut Tick<'_, '_>) -> i32 {
+    let mut amount = 1;
+    if t.mob().random.next_float() < 0.01 {
+        let p = t.pos();
+        let (x, y, z) = (p.x as i32, p.y as i32, p.z as i32);
+        let mut count = 0;
+        'out: for xx in x - 4..x + 4 {
+            for yy in y - 4..y + 4 {
+                for zz in z - 4..z + 4 {
+                    if count >= 14 {
+                        break 'out;
+                    }
+                    let state = t.level.block(BlockPos::new(xx, yy, zz));
+                    if crate::block::place::tags::SPEEDS_UP_ZOMBIE_VILLAGER_CURING.has(state) {
+                        if t.mob().random.next_float() < 0.3 {
+                            amount += 1;
+                        }
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    amount
+}
+
+/// `finishConversion`: the zombie villager becomes a villager with its data, gossip, offers
+/// and experience; the player who cured it gains reputation.
+fn finish_curing(t: &mut Tick<'_, '_>) {
+    let Some(z) = zs(t.mob_ref()).cloned() else {
+        return;
+    };
+    // `dropPreservedEquipment(!PREVENT_ARMOR_CHANGE)`: what the zombie villager picked up is
+    // dropped; Curse of Binding items go into the villager's inventory slot of the slot's
+    // index (`getIndex() + 300`) instead.
+    let mut kept: Vec<(usize, ItemStack)> = Vec::new();
+    let mut dropped: Vec<ItemStack> = Vec::new();
+    {
+        let m = t.mob();
+        for slot in equipment::SLOTS {
+            let i = usize::from(slot.ordinal());
+            let stack = &m.equipment.items[i];
+            if stack.is_empty() {
+                continue;
+            }
+            let bound =
+                crate::player::play::game_data().is_some_and(|d| d.prevents_armor_change(stack));
+            if bound {
+                let index = match slot {
+                    EquipmentSlot::OffHand | EquipmentSlot::Legs => 1,
+                    EquipmentSlot::Chest => 2,
+                    EquipmentSlot::Head => 3,
+                    _ => 0,
+                };
+                kept.push((index, stack.clone()));
+            } else if m.equipment.drop_chances[i] > 1.0 {
+                dropped.push(stack.clone());
+            }
+        }
+    }
+    let silent = t.mob_ref().silent;
+    let pos = t.block_pos();
+    let drop_at = t.pos();
+    // The zombie as `CURED_ZOMBIE_VILLAGER` sees it, before it is replaced.
+    let zombie = z
+        .cure_starter
+        .and_then(|starter| t.ents.player_by_uuid(starter))
+        .filter(|&player| {
+            crate::advancements::view::listens(
+                t.ents,
+                player,
+                crate::advancements::trigger::TriggerKind::CURED_ZOMBIE_VILLAGER,
+            )
+        })
+        .and_then(|_| crate::advancements::view::snapshot(t.ents, t.id));
+    let Some(id) = super::super::convert_to(
+        t,
+        Kind::Villager,
+        false,
+        false,
+        soulshale_abi::transform_reason::CURED,
+        |v| {
+            crate::mob::fam::village::villager::cured(
+                v,
+                z.villager_type,
+                z.profession,
+                z.villager_level,
+                z.data_finalized,
+                z.gossips.clone().unwrap_or_default(),
+                z.offers.clone(),
+                z.villager_xp,
+            );
+            let inv = &mut crate::mob::fam::village::state_mut(v).merchant.inventory;
+            for (i, stack) in kept {
+                if let Some(slot) = inv.get_mut(i) {
+                    *slot = stack;
+                }
+            }
+        },
+    ) else {
+        return;
+    };
+    // The dropped equipment (`spawnAtLocation`, created after the villager).
+    for stack in dropped {
+        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+        t.env.out.push(crate::survival::Effect::DropItem {
+            random: item_random,
+            uuid,
+            pos: drop_at,
+            velocity,
+            y_rot,
+            pickup_delay: 10,
+            stack,
+        });
+    }
+    // `finalizeSpawn(CONVERSION)`: the villager type of the biome unless final.
+    if let Some(v) = t.ents.mob_mut(id)
+        && !crate::mob::fam::village::villager::vs(v).data_finalized
+    {
+        let biome = crate::mob::fam::village::villager::biome_at(t.level, pos);
+        let ty = soulshale_data::registry::VILLAGER_TYPE
+            .id(villager_type_of_biome(&biome))
+            .unwrap_or(0);
+        let s = crate::mob::fam::village::villager::vs_mut(v);
+        s.villager_type = ty;
+        s.data_finalized = true;
+    }
+    // `Mob.finalizeSpawn`: the follow range bonus and left-handedness from the level random.
+    let bonus = t.env.random.triangle(0.0, 0.114_850_000_000_000_01);
+    let left_handed = t.env.random.next_float() < 0.05;
+    if let Some(m) = t.ents.mob_mut(id) {
+        m.attrs.follow_range *= 1.0 + bonus;
+        m.left_handed = left_handed;
+    }
+    if let Some(starter) = z.cure_starter
+        && let Some(player) = t.ents.player_by_uuid(starter)
+    {
+        if let Some(zombie) = zombie
+            && let Some(villager) = crate::advancements::view::snapshot(t.ents, id)
+            && let Some(p) = t.ents.player_mut(player)
+        {
+            p.advancements
+                .trigger(crate::advancements::trigger::Event::CuredZombieVillager(
+                    zombie, villager,
+                ));
+        }
+        crate::mob::fam::village::villager::reputation_event(
+            t.ents,
+            crate::mob::fam::village::villager::ReputationEvent::ZombieVillagerCured,
+            player,
+            id,
+        );
+    }
+    if !silent {
+        level_event(t.cx, 1027, pos, 0);
+    }
+}
+
+// --- Drowned --------------------------------------------------------------------------------

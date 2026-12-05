@@ -8,6 +8,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
 use super::*;
+use crate::codec::write_len;
+use crate::codec::write_str;
 use crate::components::TYPE_COUNT;
 
 /// Static registries plus dynamic ones whose entries get ids as they are first named.

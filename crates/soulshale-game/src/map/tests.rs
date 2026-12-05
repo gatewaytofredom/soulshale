@@ -1,5 +1,6 @@
 //! Tests of [`super`].
 
+use super::data::clamp_map_coordinate;
 use super::*;
 
 /// `clampMapCoordinate` adds 0.5 in double (#272 I5-10): just below a half pixel the

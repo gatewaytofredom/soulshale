@@ -7,8 +7,10 @@ use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityId, NewEntity, Rotation};
 
+use super::super::special::SpecialTick;
 use super::*;
 use crate::boss_bar::BossBar;
+use crate::effect::MobEffect;
 use crate::level::tests::flat_level;
 use crate::mob::projectile::ArrowData;
 use crate::survival::blocks::{BlockAccess, BlockFacts};

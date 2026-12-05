@@ -1,0 +1,622 @@
+//! The arrow tick: flight, hits, sticking and pickup state.
+
+use super::super::physics::{self, Blocks};
+use super::super::{MobContext, atan2_deg, combat};
+use super::{
+    aabb_clip, add_stuck_arrow, can_hit_entity, fire_effects, fire_ticks, hit_sound, in_rain,
+    inside_blocks, lerp_rotation, outside_owner_range, weapon_hit_values,
+};
+use crate::entities::Entities;
+use crate::level::Level;
+use crate::survival::play_sound;
+use crate::survival::player::Env;
+use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::{Aabb, BlockPos, Vec3, math::ceil};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_protocol::packets::play::clientbound::SoundSource;
+use soulshale_world::entity::{EntityFlags, EntityId};
+
+/// `AbstractArrow.tick` (with `Projectile.tick`'s owner check) and `Arrow.tick`.
+pub fn tick_arrow(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    id: EntityId,
+) {
+    let Some(mut a) = ents.arrow(id).cloned() else {
+        return;
+    };
+    // `getOwner`: the owner by its UUID.
+    if a.owner_uuid.is_none() {
+        a.owner_uuid = a.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
+    }
+    a.owner = super::super::missile::resolve_owner(ents, a.owner, a.owner_uuid);
+    let Some(e) = ents.store.get(id) else {
+        return;
+    };
+    // The synched values (`ID_FLAGS`, `PIERCE_LEVEL`, `IN_GROUND`): only a change of one marks
+    // the data dirty. The client restarts its shake on every `IN_GROUND` it receives.
+    let synched = (a.crit, a.pierce_level, a.in_ground);
+    let mut color_changed = false;
+    let mut pos = e.pos();
+    let start = pos;
+    let start_box = e.aabb();
+    let mut velocity = e.velocity();
+    let mut rot = e.rot();
+    let (kind, network_id) = (e.kind(), e.network_id().0);
+    let mut random = LegacyRandom::from_state(a.random_state);
+    // `Projectile.tick`: the first tick posts `PROJECTILE_SHOOT` from the shooter.
+    if !std::mem::replace(&mut a.has_been_shot, true) {
+        super::super::missile::shoot_event(env.out, pos, a.owner);
+    }
+    a.tick_count += 1;
+    let block_pos = BlockPos::containing(pos.x, pos.y, pos.z);
+    let state = level.block(block_pos);
+    if !state.is_air() {
+        for b in state.collision_shape() {
+            let shape = Aabb::new(
+                f64::from(block_pos.x) + b[0],
+                f64::from(block_pos.y) + b[1],
+                f64::from(block_pos.z) + b[2],
+                f64::from(block_pos.x) + b[3],
+                f64::from(block_pos.y) + b[4],
+                f64::from(block_pos.z) + b[5],
+            );
+            if shape.contains(pos.x, pos.y, pos.z) {
+                velocity = Vec3::ZERO;
+                a.in_ground = true;
+                break;
+            }
+        }
+    }
+    if a.shake > 0 {
+        a.shake -= 1;
+    }
+    // `isInWaterOrRain`: `clearFire`.
+    if a.fire > 0 && (a.touching_water || in_rain(level, pos)) {
+        a.fire = 0;
+    }
+    let mut discard = false;
+    if a.in_ground {
+        let falls = a.last_state != Some(state) && {
+            let probe =
+                Aabb::new(pos.x, pos.y, pos.z, pos.x, pos.y, pos.z).inflate(0.06, 0.06, 0.06);
+            physics::no_collision(&level.view(), &probe, &mut cx.boxes)
+        };
+        if falls {
+            a.in_ground = false;
+            velocity = velocity.multiply(
+                f64::from(random.next_float() * 0.2),
+                f64::from(random.next_float() * 0.2),
+                f64::from(random.next_float() * 0.2),
+            );
+            a.life = 0;
+        } else {
+            a.life += 1;
+            if a.life >= cx.settings.arrow_despawn_ticks {
+                discard = true;
+            }
+        }
+        a.in_ground_time += 1;
+        if !discard {
+            inside_blocks(level, cx, id, start_box, start, pos);
+            fire_effects(level, &mut a, &mut random, env, start_box, start, pos);
+        }
+    } else {
+        a.in_ground_time = 0;
+        // The step and the rotation use the motion from the start of the tick.
+        let movement = velocity;
+        let in_water = a.touching_water;
+        if in_water {
+            velocity = velocity * f64::from(0.6_f32);
+        }
+        let y_rot = atan2_deg(movement.x, movement.z) as f32;
+        let hd = (movement.x * movement.x + movement.z * movement.z).sqrt();
+        let x_rot = atan2_deg(movement.y, hd) as f32;
+        rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
+        rot.y_rot = lerp_rotation(rot.y_rot, y_rot);
+        // `checkLeftOwner`.
+        if !a.left_owner {
+            let aabb = e
+                .aabb()
+                .expand_towards(velocity.x, velocity.y, velocity.z)
+                .inflate(1.0, 1.0, 1.0);
+            a.left_owner = outside_owner_range(ents, a.owner, &aabb);
+        }
+        let to = pos + movement;
+        let block_hit = physics::clip(level as &dyn Blocks, pos, to);
+        let end = block_hit.map_or(to, |(_, p)| p);
+        // `findHitEntities`: the hit entity nearest to the arrow (`computeMargin`).
+        let margin = ((a.tick_count - 2) as f32 / 20.0).clamp(0.0, 0.3);
+        let area = e
+            .aabb()
+            .expand_towards(velocity.x, velocity.y, velocity.z)
+            .inflate(1.0, 1.0, 1.0);
+        let mut hits: Vec<(EntityId, f64, Vec3, Option<usize>)> = Vec::new();
+        let mut dragons: Vec<EntityId> = Vec::new();
+        ents.store
+            .for_each_in(&area.inflate(12.0, 12.0, 12.0), false, |other| {
+                if ents
+                    .mob(other)
+                    .is_some_and(|m| m.kind == super::super::Kind::EnderDragon)
+                {
+                    dragons.push(other);
+                }
+            });
+        ents.store.for_each_in(&area, false, |other| {
+            if other == id || a.pierced.contains(&other) {
+                return;
+            }
+            // `EnderDragon.isPickable` is false: arrows hit its parts.
+            if dragons.contains(&other) {
+                return;
+            }
+            if !can_hit_entity(ents, other, a.owner, a.left_owner) {
+                return;
+            }
+            // `AbstractArrow.canHitEntity`: a player's arrow flies through the players it may
+            // not hurt (`canHarmPlayer`).
+            if ents.player(other).is_some()
+                && let Some(owner) = a.owner.filter(|&o| ents.player(o).is_some())
+                && !super::super::attack::can_harm_player(ents, env, owner, other)
+            {
+                return;
+            }
+            let Some(oe) = ents.store.get(other) else {
+                return;
+            };
+            // `ProjectileUtil.getManyEntityHitResult`: the exact box, else the box grown by
+            // the margin when the way from there to its centre is free.
+            let bb = oe.aabb();
+            let hit = aabb_clip(&bb, pos, end).or_else(|| {
+                if margin <= 0.0 {
+                    return None;
+                }
+                let m = f64::from(margin);
+                let outside = aabb_clip(&bb.inflate(m, m, m), pos, end)?;
+                let towards = physics::clip(level as &dyn Blocks, outside, bb.center())
+                    .map_or(bb.center(), |(_, p)| p);
+                aabb_clip(&bb, outside, towards).map(|_| outside)
+            });
+            if let Some(hit) = hit {
+                hits.push((other, pos.distance_to_sqr(oe.pos()), hit, None));
+            }
+        });
+        // `Level.getEntities` adds the dragon parts (`EnderDragonPart`) in the area last.
+        for &dragon in &dragons {
+            if a.pierced.contains(&dragon)
+                || !crate::effect::thrown::can_be_hit(ents, dragon)
+                || (!a.left_owner && a.owner == Some(dragon))
+            {
+                continue;
+            }
+            let Some(s) = ents.mob(dragon).and_then(|m| m.boss.dragon()) else {
+                continue;
+            };
+            for i in 0..super::super::boss::dragon::PARTS.len() {
+                let bb = s.part_box(i);
+                if !bb.intersects(&area) {
+                    continue;
+                }
+                let hit = aabb_clip(&bb, pos, end).or_else(|| {
+                    if margin <= 0.0 {
+                        return None;
+                    }
+                    let m = f64::from(margin);
+                    let outside = aabb_clip(&bb.inflate(m, m, m), pos, end)?;
+                    let towards = physics::clip(level as &dyn Blocks, outside, bb.center())
+                        .map_or(bb.center(), |(_, p)| p);
+                    aabb_clip(&bb, outside, towards).map(|_| outside)
+                });
+                if let Some(hit) = hit {
+                    hits.push((dragon, pos.distance_to_sqr(s.parts[i]), hit, Some(i)));
+                }
+            }
+        }
+        // `stepMoveAndHit`: the entities on the way, nearest first, are hit one after the
+        // other until one stops the arrow; a piercing arrow then flies on.
+        hits.sort_by(|x, y| x.1.total_cmp(&y.1));
+        let mut deflected = false;
+        if let Some(&(_, _, first, _)) = hits.first() {
+            pos = first;
+        }
+        // Whether an entity was hit: Bukkit's `ProjectileHitEvent` may make the arrow ignore
+        // every one on its way.
+        let mut hit_any = false;
+        for &(target, _, hit, part) in &hits {
+            if !super::super::missile::hit_event(
+                level,
+                ents,
+                id,
+                a.owner,
+                super::super::missile::HitWhat::Entity(target),
+            ) {
+                continue;
+            }
+            hit_any = true;
+            // `hitTargetOrDeflectSelf`: a breeze turns the arrow back, once in a row.
+            if part.is_none() && super::super::missile::deflects(ents, target, kind) {
+                if a.last_deflected != Some(target) {
+                    (velocity, rot) = super::super::missile::reverse(
+                        ents,
+                        env,
+                        target,
+                        velocity,
+                        rot,
+                        &mut random,
+                    );
+                    a.last_deflected = Some(target);
+                }
+                deflected = true;
+                break;
+            }
+            // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the
+            // owner's look (`onRedirectProjectile`).
+            super::super::attack::aim_deflect(ents, target, a.owner, a.owner);
+            // `onHit` posts `PROJECTILE_LAND` at the hit location after `onHitEntity`.
+            super::super::missile::land_event(env.out, level, id, a.owner, None, hit);
+            // `onHitEntity`: the weapon's `modifyDamage` (Power) against this target.
+            let pow = velocity.length_sqr().sqrt();
+            let owner_for_source = a.owner.filter(|o| ents.store.contains(*o)).unwrap_or(id);
+            let (arrow_damage, knockback) = match &a.weapon {
+                Some(w) => {
+                    weapon_hit_values(ents, env, w, kind, owner_for_source, target, a.base_damage)
+                }
+                None => (a.base_damage, a.knockback),
+            };
+            let mut damage = ceil((pow * arrow_damage).clamp(0.0, 2.147_483_647e9));
+            if a.pierce_level > 0 {
+                if a.pierced.len() > usize::from(a.pierce_level) {
+                    discard = true;
+                    break;
+                }
+                a.pierced.push(target);
+            }
+            if a.crit {
+                let inc = random.next_int_bounded(damage / 2 + 2);
+                damage = damage.saturating_add(inc);
+            }
+            let owner = a.owner.filter(|o| ents.store.contains(*o)).unwrap_or(id);
+            let mut source = combat::entity_source(ents, env.types.arrow, owner, id);
+            source.position = Some(pos);
+            source.projectile_motion = Some(velocity);
+            // A dragon part passes the hit on (`EnderDragonPart.hurtServer`).
+            if let Some(i) = part
+                && let Some(s) = ents.mob_mut(target).and_then(|m| m.boss.dragon_mut())
+            {
+                s.hit_part = Some(i);
+            }
+            // `owner.setLastHurtMob(entity)`: mobs and players (their wolves join in).
+            if let Some(owner) = a.owner {
+                if let Some(m) = ents.mob_mut(owner) {
+                    m.last_hurt_mob = Some(target);
+                } else if let Some(p) = ents.player_mut(owner) {
+                    p.survival.last_hurt_mob = Some((target, p.survival.tick_count));
+                }
+            }
+            // A burning arrow sets the target on fire for 5 seconds before the hurt.
+            let fire_before = fire_ticks(ents, target);
+            if a.fire > 0 {
+                super::super::living::ignite_by(ents, target, 100, Some(id));
+            }
+            let hurt = combat::hurt(level, ents, env, cx, target, source, damage as f32);
+            // A perched dragon sets the arrow burning (`AbstractDragonSittingPhase.onHurt`).
+            if let Some(d) = ents.arrow(id) {
+                a.fire = a.fire.max(d.fire);
+            }
+            let living = part.is_none() && crate::effect::thrown::is_living(ents, target);
+            if hurt && !living {
+                // A vehicle, crystal or decoration: only the hit sound (`onHitEntity`).
+                let pitch = 1.2 / (random.next_float() * 0.2 + 0.9);
+                let seed = crate::survival::sound_seed();
+                play_sound(
+                    env.out,
+                    None,
+                    pos,
+                    hit_sound(&a),
+                    SoundSource::Neutral,
+                    1.0,
+                    pitch,
+                    seed,
+                );
+                if a.pierce_level == 0 {
+                    discard = true;
+                    break;
+                }
+            } else if hurt {
+                // `setArrowCount(+1)` of a non-piercing hit: the arrows stuck in the body.
+                if a.pierce_level == 0 {
+                    add_stuck_arrow(ents, target);
+                }
+                // `doKnockback`: Punch pushes along the arrow's flight.
+                if knockback > 0.0 {
+                    let resist = super::super::attack::knockback_resistance(ents, target);
+                    let flat = Vec3::new(velocity.x, 0.0, velocity.z);
+                    if flat.length_sqr() > 0.0 {
+                        let push = flat.normalize()
+                            * (f64::from(knockback) * 0.6 * (1.0 - resist).max(0.0));
+                        if let Some(mut e) = ents.store.get_mut(target) {
+                            let v = e.as_ref().velocity();
+                            e.set_velocity(v + Vec3::new(push.x, 0.1, push.z));
+                            e.set_flags(EntityFlags::HAS_IMPULSE, true);
+                            e.set_flags(EntityFlags::HURT_MARKED, true);
+                        }
+                    }
+                }
+                // `doPostAttackEffectsWithItemSource` (the victim's equipment), then
+                // `doPostHurtEffects`: the potion of an arrow, the glowing of a spectral one.
+                super::super::attack::post_attack(level, ents, env, cx, target, &source, None);
+                if kind == entity_ids::SPECTRAL_ARROW {
+                    let glowing = crate::effect::EffectInstance::new(
+                        crate::effect::MobEffect::GLOWING,
+                        a.spectral_duration,
+                        0,
+                    );
+                    // `getEffectSource()`: the owner, else the arrow.
+                    crate::effect::living::add_to_entity_by(
+                        level,
+                        ents,
+                        env,
+                        cx,
+                        target,
+                        glowing,
+                        Some(owner),
+                        crate::effect::active::effect_cause::ARROW,
+                    );
+                } else {
+                    crate::effect::cloud::arrow_hit(level, ents, env, cx, target, &a.item, owner);
+                }
+                // A piercing arrow keeps what it killed (`piercedAndKilledEntities`); a player's
+                // arrow fires `KILLED_BY_ARROW` with that list on every hit, else with what it
+                // hit if that died.
+                let dead = ents.mob(target).map_or_else(
+                    || {
+                        ents.player(target)
+                            .is_some_and(|p| p.survival.is_dead_or_dying())
+                    },
+                    |m| !m.is_alive(),
+                );
+                let victim = ents
+                    .store
+                    .get(target)
+                    .map(|e| (target, e.kind().name(), e.pos()));
+                if dead
+                    && a.pierce_level > 0
+                    && let Some(v) = victim
+                {
+                    a.pierced_killed.push(v);
+                }
+                let victims = if a.pierce_level > 0 {
+                    Some(a.pierced_killed.clone())
+                } else {
+                    victim.filter(|_| dead).map(|v| vec![v])
+                };
+                if let Some(player) = a.owner.filter(|&o| ents.player(o).is_some())
+                    && let Some(victims) = victims
+                {
+                    use crate::advancements::{predicate::EntityView, trigger, view};
+                    view::fire(
+                        ents,
+                        player,
+                        trigger::TriggerKind::KILLED_BY_ARROW,
+                        |ents| {
+                            let mut types: Vec<&str> = victims.iter().map(|v| v.1).collect();
+                            types.sort_unstable();
+                            types.dedup();
+                            let views = victims
+                                .iter()
+                                .map(|&(id, kind, pos)| {
+                                    view::snapshot(ents, id)
+                                        .map_or_else(|| EntityView::new(kind, pos), |v| *v)
+                                })
+                                .collect();
+                            trigger::Event::KilledByArrow(
+                                views,
+                                i32::try_from(types.len()).unwrap_or(i32::MAX),
+                                a.weapon.clone(),
+                            )
+                        },
+                    );
+                }
+                // `PLAY_ARROW_HIT_SOUND` to a player who shot another player.
+                if let Some(owner) = a.owner
+                    && owner != target
+                    && ents.player(target).is_some()
+                    && ents.player(owner).is_some()
+                {
+                    env.out.push(crate::survival::Effect::To {
+                        player: owner,
+                        packet: soulshale_protocol::SharedPacket::of(
+                            &soulshale_protocol::packets::play::clientbound::GameEvent {
+                                event: 6,
+                                param: 0.0,
+                            },
+                        ),
+                    });
+                }
+                let pitch = 1.2 / (random.next_float() * 0.2 + 0.9);
+                let seed = crate::survival::sound_seed();
+                play_sound(
+                    env.out,
+                    None,
+                    pos,
+                    hit_sound(&a),
+                    SoundSource::Neutral,
+                    1.0,
+                    pitch,
+                    seed,
+                );
+                if a.pierce_level == 0 {
+                    discard = true;
+                    break;
+                }
+            } else if !ents
+                .mob(target)
+                .is_some_and(|m| m.kind == super::super::Kind::Enderman)
+            {
+                // `projectileReceivesSideEffectsOnHit(false)` (an enderman's is false: the arrow
+                // flies on): the target's fire is put back. Deflected (`deflect(ProjectileDeflection.REVERSE, ..., 0.2)`): back
+                // at half the power, turned by 170° to 190°.
+                if let Some(before) = fire_before {
+                    if let Some(m) = ents.mob_mut(target) {
+                        m.fire_ticks = before;
+                    } else if let Some(p) = ents.player_mut(target) {
+                        p.survival.fire_ticks = before;
+                    }
+                }
+                let turn = 170.0 + random.next_float() * 20.0;
+                velocity = velocity * -0.1;
+                rot.y_rot += turn;
+                if velocity.length_sqr() < 1.0e-7 {
+                    // Stopped: it drops as an item if it may be picked up
+                    // (`spawnAtLocation(pickupItem, 0.1F)`).
+                    if a.pickup == 1 {
+                        crate::decoration::spawn_item(
+                            env,
+                            Vec3::new(pos.x, pos.y + f64::from(0.1_f32), pos.z),
+                            a.item.clone(),
+                        );
+                    }
+                    discard = true;
+                }
+                deflected = true;
+                break;
+            }
+        }
+        // A piercing arrow that went through everything on its way: no entity it has not
+        // pierced is left, so it goes on to the block or the end of its step.
+        let flies_on = !hit_any || (!discard && !deflected && a.pierce_level > 0);
+        let block_hit = block_hit.filter(|&(hit_pos, at)| {
+            !flies_on
+                || super::super::missile::hit_event(
+                    level,
+                    ents,
+                    id,
+                    a.owner,
+                    super::super::missile::HitWhat::Block(hit_pos, at),
+                )
+        });
+        if flies_on && let Some((hit_pos, at)) = block_hit {
+            // `onHitBlock`.
+            let sign = |v: f64| {
+                if v > 0.0 {
+                    1.0
+                } else if v < 0.0 {
+                    -1.0
+                } else {
+                    0.0
+                }
+            };
+            let offset = Vec3::new(sign(velocity.x), sign(velocity.y), sign(velocity.z))
+                * f64::from(0.05_f32);
+            pos = at - offset;
+            velocity = Vec3::ZERO;
+            a.last_state = Some(level.block(hit_pos));
+            super::super::missile::hit_block(level, cx, id, hit_pos, at);
+            if let Some(weapon) = &a.weapon {
+                super::super::attack::hit_block_effects(
+                    level,
+                    ents,
+                    env,
+                    cx,
+                    weapon,
+                    id,
+                    a.owner,
+                    None,
+                    hit_pos,
+                    level.block(hit_pos),
+                    at,
+                );
+            }
+            let pitch = 1.2 / (random.next_float() * 0.2 + 0.9);
+            let seed = crate::survival::sound_seed();
+            play_sound(
+                env.out,
+                None,
+                pos,
+                hit_sound(&a),
+                SoundSource::Neutral,
+                1.0,
+                pitch,
+                seed,
+            );
+            super::super::missile::land_event(env.out, level, id, a.owner, Some(hit_pos), at);
+            a.in_ground = true;
+            a.shake = 7;
+            a.crit = false;
+            a.pierce_level = 0;
+            a.crossbow_sound = false;
+            // `resetPiercedEntities`.
+            a.pierced.clear();
+            a.pierced_killed.clear();
+        } else if flies_on {
+            pos = to;
+        }
+        inside_blocks(level, cx, id, start_box, start, pos);
+        fire_effects(level, &mut a, &mut random, env, start_box, start, pos);
+        if !in_water {
+            // `applyInertia(0.99F)`.
+            velocity = velocity * f64::from(0.99_f32);
+        }
+        if !a.in_ground {
+            // `applyGravity`: `movement.add(0, -gravity, 0)` (turns -0.0 into 0.0).
+            velocity = velocity + Vec3::new(0.0, -0.05, 0.0);
+        }
+        // `super.tick()` → `baseTick`: the water contact (`updateFluidInteraction`), then the
+        // fire burns down while the arrow flies.
+        let moved_box = start_box.offset(pos.x - start.x, pos.y - start.y, pos.z - start.z);
+        a.touching_water = crate::survival::blocks::fluid_contact(
+            &level.view(),
+            crate::survival::blocks::fluid_facts(),
+            moved_box,
+            pos,
+        )
+        .in_water();
+        if a.fire > 0 {
+            a.fire -= 1;
+        }
+    }
+    a.random_state = random.state();
+    // `Arrow.tick`: a tipped arrow in the ground for 600 ticks loses its potion.
+    if kind == entity_ids::ARROW
+        && a.in_ground
+        && a.in_ground_time >= 600
+        && a.potion() != crate::effect::potion::PotionContents::default()
+    {
+        env.out.push(crate::survival::Effect::Tracking {
+            entity: id,
+            with_self: false,
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
+                    entity_id: network_id,
+                    event: 0,
+                },
+            ),
+        });
+        a.item = crate::item::ItemStack::new(
+            soulshale_data::registry::ITEM
+                .id("minecraft:arrow")
+                .unwrap_or(0),
+            1,
+        );
+        color_changed = true;
+    }
+    if discard || !ents.store.contains(id) {
+        cx.discarded.push(id);
+        return;
+    }
+    if let Some(mut e) = ents.store.get_mut(id) {
+        e.set_pos(pos);
+        e.set_velocity(velocity);
+        e.set_rot(rot);
+        // `setSharedFlagOnFire`.
+        e.set_flags(EntityFlags::ON_FIRE, a.fire > 0);
+        if color_changed || synched != (a.crit, a.pierce_level, a.in_ground) {
+            e.mark_data_dirty();
+        }
+    }
+    if let Some(d) = ents.arrow_mut(id) {
+        *d = a;
+    }
+}

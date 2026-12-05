@@ -1,0 +1,158 @@
+use super::*;
+use crate::level::tests::flat_level;
+use crate::level::tiles::Phases;
+use crate::level::tiles::TileRun;
+use crate::level::tiles::{Fork, inline_fork};
+use soulshale_data::entity::ids as e;
+
+/// A table whose first biome (the flat test world's plains) spawns zombies and spiders.
+fn table() -> SpawnTable {
+    let mut plains = BiomeSpawns {
+        name: "minecraft:plains".into(),
+        ..BiomeSpawns::default()
+    };
+    let entry = |type_id, weight, min, max| SpawnEntry {
+        type_id,
+        weight,
+        min,
+        max,
+        constant: min == max,
+    };
+    plains.by_category[Category::Monster.index()] =
+        vec![entry(e::ZOMBIE, 100, 4, 4), entry(e::SPIDER, 100, 4, 4)];
+    plains.by_category[Category::Creature.index()] =
+        vec![entry(e::COW, 8, 4, 4), entry(e::SHEEP, 12, 4, 4)];
+    SpawnTable::new(vec![plains], FxHashMap::default())
+}
+
+/// Runs `ticks` spawn rounds with one player at the origin and returns every mob's type
+/// and position in spawn order, and the next value of the level's random.
+fn spawned(ticks: usize, run: Option<&TileRun<'_>>) -> (Vec<(EntityTypeId, [i64; 3])>, i32) {
+    let mut level = flat_level();
+    let mut ids: soulshale_base::SlotMap<EntityId, ()> = soulshale_base::SlotMap::default();
+    let players = [(ids.insert(()), Vec3::new(8.5, -60.0, 8.5))];
+    let table = table();
+    let mut spawner = Spawner::default();
+    let input = SpawnInput {
+        players: &players,
+        spawn_point: None,
+        spawn_enemies: true,
+        difficulty: Difficulty::Normal,
+        // Night: dark enough for monsters under the open sky.
+        env: Environment {
+            sky_darken: 11,
+            ..Environment::default()
+        },
+        limits: SpawnLimits::default(),
+        thunder: crate::lightning::StrikeInput {
+            spawn_mobs: true,
+            clock_time: 0,
+        },
+        due: [true; 7],
+    };
+    crate::mob::set_entity_seed_stream(Some(7));
+    for _ in 0..ticks {
+        level.tick_time();
+        match run {
+            Some(run) => tick_tiled(
+                &mut level,
+                &table,
+                &mut spawner,
+                &input,
+                run,
+                &Phases::INLINE,
+            ),
+            None => tick(&mut level, &table, &mut spawner, &input, &Phases::INLINE),
+        }
+    }
+    crate::mob::set_entity_seed_stream(None);
+    let mobs = level
+        .entities
+        .mobs
+        .iter()
+        .filter_map(|(id, _)| level.entities.store.get(id))
+        .map(|entity| {
+            let p = entity.pos();
+            let fixed = |v: f64| (v * 16.0).round() as i64;
+            (entity.kind(), [fixed(p.x), fixed(p.y), fixed(p.z)])
+        })
+        .collect();
+    (mobs, level.random().next_int())
+}
+
+fn tiles<'a>(fork: &'a Fork<'a>) -> TileRun<'a> {
+    // The test world ticks the chunks around the origin: tiles of 2 × 2 chunks.
+    TileRun::new(2, 0, fork)
+}
+
+/// The round on the world itself draws from the level's random in Vanilla's order: the
+/// spawns of a seeded world are those of the code without the tile region mode (the values
+/// were taken from it; they change only when the spawn logic itself does).
+#[test]
+fn the_world_round_keeps_its_spawns() {
+    let (mobs, next) = spawned(60, None);
+    let digest = mobs.iter().fold(0u64, |h, (kind, p)| {
+        let mut h = h.wrapping_mul(0x100_0000_01B3) ^ u64::from(kind.0);
+        for v in p {
+            let v = *v as u64;
+            h = h.wrapping_mul(0x100_0000_01B3) ^ v;
+        }
+        h
+    });
+    assert_eq!((mobs.len(), digest, next), EXPECTED_WORLD_ROUND);
+}
+
+/// The number of mobs, the digest of their types and positions and the level random's
+/// next value after 60 rounds.
+/// (#217: `checkSpawnObstruction` tests entities that block building, pack members no
+/// longer spawn inside each other; #257: the player ticket makes one more chunk ring block
+/// ticking and a spawn candidate; #316: without data packs the variant registries are
+/// empty, so farm animals draw no variant; #355: spawning only in entity ticking chunks,
+/// starts up to the first free y, constant counts and spawn rules on the level random.)
+const EXPECTED_WORLD_ROUND: (usize, u64, i32) = (82, 12_213_660_348_269_917_415, 412_310_588);
+
+/// Packs wander up to 20 blocks from their start, across the 32-block tiles of this test:
+/// the mobs land in several tiles, only in ticking chunks, and the tiles together respect
+/// the mob cap up to one tick's spawns.
+#[test]
+fn tiled_spawns_cross_tile_borders_and_stay_in_ticking_chunks() {
+    let fork: &Fork<'_> = &inline_fork;
+    let (mobs, _) = spawned(60, Some(&tiles(fork)));
+    assert!(mobs.len() > 8, "{} mobs", mobs.len());
+    let level = flat_level();
+    let mut seen = std::collections::BTreeSet::new();
+    for (_, p) in &mobs {
+        let chunk = ChunkPos::new((p[0] >> 8) as i32, (p[2] >> 8) as i32);
+        assert!(level.is_block_ticking(chunk), "mob in {chunk:?}");
+        seen.insert(TilePos::of(chunk, 2));
+    }
+    assert!(seen.len() >= 3, "tiles {seen:?}");
+    // The monster cap is 70; the tiles that spawn in the same tick can overshoot it by
+    // their packs (a few of the tiles over the 9 × 9 block-ticking chunks of view 3).
+    assert!(mobs.len() <= 70 + 6 * 12, "{} mobs", mobs.len());
+}
+
+/// One thread or many: the same mobs at the same places.
+#[test]
+fn tiled_spawns_do_not_depend_on_threads() {
+    let threaded = |n: usize, job: &(dyn Fn(usize) + Sync)| {
+        std::thread::scope(|scope| {
+            for i in 0..n {
+                scope.spawn(move || job(i));
+            }
+        });
+    };
+    let inline: &Fork<'_> = &inline_fork;
+    let (a, _) = spawned(60, Some(&tiles(inline)));
+    let (b, _) = spawned(60, Some(&tiles(&threaded)));
+    assert_eq!(a, b);
+    assert!(!a.is_empty());
+}
+
+/// With everything in one tile or too few chunks the tiled round is the world round.
+#[test]
+fn a_tiled_round_that_does_not_apply_is_the_world_round() {
+    let fork: &Fork<'_> = &inline_fork;
+    let small = TileRun::new(2, 1_000_000, fork);
+    assert_eq!(spawned(60, Some(&small)), spawned(60, None));
+}
