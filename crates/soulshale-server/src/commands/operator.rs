@@ -189,8 +189,12 @@ pub(crate) fn handle(
     }
 }
 
-/// A plugin message of the player `uuid`: the proxy's vanish channel, else for the plugins.
+/// A plugin message of the player `uuid`: the voice chat's, the proxy's vanish channel, else for the
+/// plugins.
 fn plugin_message(global: &Global, world: WorldId, uuid: u128, channel: &str, data: &[u8]) {
+    if crate::voice::plugin_message(global, uuid, channel, data) {
+        return;
+    }
     if channel != soulshale_net::PROXY_VANISH_CHANNEL {
         global
             .plugins

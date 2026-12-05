@@ -500,6 +500,10 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
                 ),
             ),
     ))
+    .then(guarded(
+        SoulshaleOp::Voice,
+        status("voice", SoulshaleOp::Voice).then(status("status", SoulshaleOp::Voice)),
+    ))
 }
 
 /// The `<filters>` of the block log (`user:`, `time:`, `radius:`, ...): greedy, parsed by

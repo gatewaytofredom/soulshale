@@ -23,6 +23,10 @@ pub struct RemotePlayer {
     pub alive: bool,
     /// `isSpectator()`.
     pub spectator: bool,
+    /// The world the player is in (the server's world number).
+    pub world: u16,
+    /// Whether the player is vanished and sees vanished players (`/soulshale vanish`).
+    pub vanish: crate::player::chunks::Vanish,
 }
 
 /// What a player's world last published of it ([`Presence::publish`]).
@@ -97,8 +101,8 @@ impl Elsewhere {
     }
 }
 
-/// Publishes where every player of the world is at the end of server tick `tick`.
-pub fn publish(entities: &crate::entities::Entities, tick: u64) {
+/// Publishes where every player of world `world` is at the end of server tick `tick`.
+pub fn publish(entities: &crate::entities::Entities, world: u16, tick: u64) {
     for (id, p) in entities.players.iter() {
         let Some(e) = entities.store.get(id) else {
             continue;
@@ -114,6 +118,8 @@ pub fn publish(entities: &crate::entities::Entities, tick: u64) {
                 rot: (rot.y_rot, rot.x_rot),
                 alive: !p.survival.is_dead_or_dying(),
                 spectator: p.game_mode == soulshale_config::GameMode::Spectator,
+                world,
+                vanish: p.connection.chunks.vanish,
             },
         );
     }
@@ -134,6 +140,8 @@ mod tests {
             rot: (0.0, 0.0),
             alive: true,
             spectator: false,
+            world: 0,
+            vanish: crate::player::chunks::Vanish::default(),
         };
         p.publish(4, at(4.0));
         assert_eq!(p.read(5), Some(at(4.0)));

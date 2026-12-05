@@ -1,4 +1,5 @@
 use super::*;
+use crate::rule::{AntiXrayMode, GeneratorEngine};
 use crate::{Profile, RuleSet};
 
 /// Only `performance` (and `crowd`, which builds on it) gives up the tick-exact redstone

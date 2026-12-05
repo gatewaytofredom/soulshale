@@ -597,6 +597,8 @@ mod tests {
                     rot: (0.0, 0.0),
                     alive: true,
                     spectator: false,
+                    world: 1,
+                    vanish: crate::player::chunks::Vanish::default(),
                 })
             }
         }

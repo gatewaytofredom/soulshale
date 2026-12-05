@@ -1077,6 +1077,12 @@ impl Conn {
             data: RawBytes(brand),
         });
         let config = &self.shared.config;
+        if !config.channels.is_empty() {
+            self.out.send(&cfg::clientbound::CustomPayload {
+                channel: Identifier::vanilla("register"),
+                data: RawBytes(config.channels.join("\0").into_bytes()),
+            });
+        }
         if !config.server_links.is_empty() {
             self.out.send(&cfg::clientbound::ServerLinks {
                 links: config.server_links.clone(),
