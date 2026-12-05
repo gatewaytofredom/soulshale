@@ -222,7 +222,7 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
 
 /// `omnidirectionalAirMover`: parrots, bees and sulfur cubes holding a block slow down
 /// vertically like horizontally in the air.
-fn omnidirectional_air_mover(m: &super::super::MobData) -> bool {
+pub(crate) fn omnidirectional_air_mover(m: &super::super::MobData) -> bool {
     match m.kind {
         super::super::Kind::Parrot | super::super::Kind::Bee => true,
         super::super::Kind::SulfurCube => {

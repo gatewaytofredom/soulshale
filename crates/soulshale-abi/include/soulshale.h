@@ -9660,7 +9660,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 9
+#define SS_ENTITIES_MINOR 10
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -12290,6 +12290,21 @@ struct SsMaps {
 #define SS_PROP_POSE_FIXED 191u
 #define SS_PROP_HOOK_MIN_LURE_TIME 192u
 #define SS_PROP_HOOK_MAX_LURE_TIME 193u
+#define SS_PROP_ARROWS_IN_BODY 194u
+#define SS_PROP_ARROW_REMOVE_TIME 195u
+#define SS_PROP_STINGERS_IN_BODY 196u
+#define SS_PROP_STINGER_REMOVE_TIME 197u
+#define SS_PROP_FREEZE_LOCKED 198u
+#define SS_PROP_AIR_DRAG 199u
+#define SS_PROP_BOOST_TICKS 200u
+#define SS_PROP_CURRENT_BOOST_TICKS 201u
+#define SS_PROP_DESPAWN_IN_PEACEFUL 202u
+#define SS_PROP_DESPAWNS_IN_PEACEFUL 203u
+#define SS_PROP_BURNS_IN_DAY 204u
+#define SS_PROP_MOVE_SIDEWAYS 205u
+#define SS_PROP_MOVE_UPWARDS 206u
+#define SS_PROP_MOVE_FORWARDS 207u
+#define SS_PROP_PLAYER_AFFECTS_SPAWNING 208u
 
 /**
  * How `prop::ITEM_USE_END` ends an item use.

@@ -396,6 +396,48 @@ decl! {
             HOOK_MIN_LURE_TIME = 192,
             /// Since 2.8. The longest of these waits (Paper's `maxLureTime`, 80).
             HOOK_MAX_LURE_TIME = 193,
+            /// Since 2.10. The arrows stuck in a living entity's body (`getArrowCount`, synced to
+            /// its viewers); one falls out after [`prop::ARROW_REMOVE_TIME`]. Not saved.
+            ARROWS_IN_BODY = 194,
+            /// Since 2.10. Ticks until the next arrow falls out (`removeArrowTime`; 0: the next
+            /// tick sets `20 * (30 - count)`).
+            ARROW_REMOVE_TIME = 195,
+            /// Since 2.10. The bee stingers stuck in a living entity's body (`getStingerCount`).
+            STINGERS_IN_BODY = 196,
+            /// Since 2.10. Ticks until the next stinger falls out (`removeStingerTime`).
+            STINGER_REMOVE_TIME = 197,
+            /// Since 2.10. Paper's `lockFreezeTicks`: the game no longer changes the ticks the
+            /// entity froze ([`prop::FREEZE_TICKS`]; powder snow neither adds nor thaws). Not
+            /// saved, as on Paper.
+            FREEZE_LOCKED = 198,
+            /// Since 2.10. The factor the entity's motion keeps per tick in the air
+            /// (`getAirDrag`; a living entity's with its `air_drag_modifier`); read only.
+            AIR_DRAG = 199,
+            /// Since 2.10. A pig's or strider's boost length in ticks (Bukkit's
+            /// `Steerable.getBoostTicks`, 0 while not boosting). Setting it starts a boost of
+            /// that length (0 ends one).
+            BOOST_TICKS = 200,
+            /// Since 2.10. The ticks the current boost of a pig or strider lasted
+            /// (`getCurrentBoostTicks`, 0 while not boosting); 0 to [`prop::BOOST_TICKS`].
+            CURRENT_BOOST_TICKS = 201,
+            /// Since 2.10. Paper's `despawnInPeacefulOverride` of a mob: -1 none, 0 it stays, 1
+            /// it despawns in peaceful. Not saved.
+            DESPAWN_IN_PEACEFUL = 202,
+            /// Since 2.10. Whether a mob despawns in peaceful (`shouldDespawnInPeaceful`, with
+            /// [`prop::DESPAWN_IN_PEACEFUL`]); read only.
+            DESPAWNS_IN_PEACEFUL = 203,
+            /// Since 2.10. Paper's `shouldBurnInDay` of a mob (1 unless a plugin set it): 0, a
+            /// mob of `#burn_in_daylight` no longer burns in the sun. Not saved.
+            BURNS_IN_DAY = 204,
+            /// Since 2.10. A living entity's sideways movement input (`xxa`), read only.
+            MOVE_SIDEWAYS = 205,
+            /// Since 2.10. Its upwards movement input (`yya`), read only.
+            MOVE_UPWARDS = 206,
+            /// Since 2.10. Its forwards movement input (`zza`), read only.
+            MOVE_FORWARDS = 207,
+            /// Since 2.10. Players: whether the player counts for mob spawning, despawning and
+            /// spawners (Paper's `affectsSpawning`, 1 unless a plugin set it). Not saved.
+            PLAYER_AFFECTS_SPAWNING = 208,
         }
         /// How [`prop::ITEM_USE_END`] ends an item use.
         pub mod item_use_end: u32 {
@@ -633,7 +675,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 9), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 10), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

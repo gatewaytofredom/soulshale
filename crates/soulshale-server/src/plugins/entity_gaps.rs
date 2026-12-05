@@ -33,7 +33,7 @@ fn ours(p: u32) -> bool {
     (prop::SPAWN_REASON..=prop::HOOK_MAX_LURE_TIME).contains(&p)
 }
 
-fn value(tag: u32) -> Value {
+pub(super) fn value(tag: u32) -> Value {
     Value {
         tag,
         i: 0,
@@ -49,21 +49,21 @@ fn value(tag: u32) -> Value {
     }
 }
 
-fn int(i: i64) -> Value {
+pub(super) fn int(i: i64) -> Value {
     Value {
         i,
         ..value(value_tag::INT)
     }
 }
 
-fn flag(on: bool) -> Value {
+pub(super) fn flag(on: bool) -> Value {
     Value {
         i: i64::from(on),
         ..value(value_tag::BOOL)
     }
 }
 
-fn float(f: f64) -> Value {
+pub(super) fn float(f: f64) -> Value {
     Value {
         f,
         ..value(value_tag::FLOAT)
@@ -107,7 +107,7 @@ pub(super) fn world_uuid(dimension: &str) -> u128 {
 }
 
 /// A whole number a property takes (a bool, an int or a whole float within `i32`).
-fn whole(v: &Value) -> Result<i32> {
+pub(super) fn whole(v: &Value) -> Result<i32> {
     let n = match v.tag {
         value_tag::BOOL | value_tag::INT => v.i,
         value_tag::FLOAT if v.f.fract() == 0.0 && v.f.abs() <= f64::from(i32::MAX) => {
@@ -120,7 +120,7 @@ fn whole(v: &Value) -> Result<i32> {
     i32::try_from(n).map_err(|_| status::INVALID_ARGUMENT)
 }
 
-fn boolean(v: &Value) -> Result<bool> {
+pub(super) fn boolean(v: &Value) -> Result<bool> {
     match whole(v)? {
         0 => Ok(false),
         1 => Ok(true),

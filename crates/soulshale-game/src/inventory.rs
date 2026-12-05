@@ -20,6 +20,10 @@ pub const MENU_SLOTS: usize = 46;
 pub const HOTBAR: usize = 9;
 /// Off hand inventory index.
 pub const OFFHAND: usize = 40;
+/// Inventory index of the body slot (`Inventory.EQUIPMENT_SLOT_MAPPING`).
+pub const BODY: usize = 41;
+/// Inventory index of the saddle slot.
+pub const SADDLE: usize = 42;
 /// Size of the ender chest inventory.
 pub const ENDER_CHEST: usize = 27;
 
@@ -92,6 +96,9 @@ pub struct PlayerInventory {
     pub armor: [ItemStack; 4],
     /// Off hand.
     pub offhand: ItemStack,
+    /// The body and saddle equipment slots: only commands and plugins fill them.
+    pub body: ItemStack,
+    pub saddle: ItemStack,
     /// Selected hotbar slot.
     pub selected: usize,
     /// Crafting grid of the inventory menu.
@@ -132,6 +139,8 @@ impl Default for PlayerInventory {
             items: std::array::from_fn(|_| ItemStack::EMPTY),
             armor: std::array::from_fn(|_| ItemStack::EMPTY),
             offhand: ItemStack::EMPTY,
+            body: ItemStack::EMPTY,
+            saddle: ItemStack::EMPTY,
             selected: 0,
             craft: std::array::from_fn(|_| ItemStack::EMPTY),
             craft_result: ItemStack::EMPTY,
@@ -153,12 +162,14 @@ impl Default for PlayerInventory {
 impl PlayerInventory {
     // --- Inventory (`Inventory`) ---------------------------------------------------------
 
-    /// The stack at an inventory index (0–40).
+    /// The stack at an inventory index (0–42).
     pub fn get(&self, index: usize) -> &ItemStack {
         match index {
             0..=35 => self.items.get(index),
             36..=39 => self.armor.get(index - 36),
             OFFHAND => Some(&self.offhand),
+            BODY => Some(&self.body),
+            SADDLE => Some(&self.saddle),
             _ => None,
         }
         .unwrap_or(&ItemStack::EMPTY)
@@ -170,6 +181,8 @@ impl PlayerInventory {
             0..=35 => self.items.get_mut(index),
             36..=39 => self.armor.get_mut(index - 36),
             OFFHAND => Some(&mut self.offhand),
+            BODY => Some(&mut self.body),
+            SADDLE => Some(&mut self.saddle),
             _ => None,
         }
     }
@@ -186,7 +199,7 @@ impl PlayerInventory {
         self.items
             .iter()
             .chain(self.armor.iter())
-            .chain(std::iter::once(&self.offhand))
+            .chain([&self.offhand, &self.body, &self.saddle])
             .any(|s| !s.is_empty() && s.same_item_same_components(stack))
     }
 
@@ -928,12 +941,14 @@ pub fn destroy_speed(
 use soulshale_nbt::{Compound, List, Tag};
 
 /// Equipment keys of Vanilla's `equipment` compound with their inventory index.
-const EQUIPMENT_KEYS: [(&str, usize); 5] = [
+const EQUIPMENT_KEYS: [(&str, usize); 7] = [
     ("feet", 36),
     ("legs", 37),
     ("chest", 38),
     ("head", 39),
     ("offhand", OFFHAND),
+    ("body", BODY),
+    ("saddle", SADDLE),
 ];
 
 pub use crate::item_nbt::{stack_from_nbt, stack_to_nbt};

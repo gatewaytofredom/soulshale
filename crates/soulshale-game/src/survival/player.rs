@@ -2271,7 +2271,8 @@ fn take_drops(inventory: &mut crate::inventory::PlayerInventory) -> Vec<crate::i
         .items
         .iter_mut()
         .chain(std::iter::once(&mut inv.offhand))
-        .chain(inv.armor.iter_mut());
+        .chain(inv.armor.iter_mut())
+        .chain([&mut inv.body, &mut inv.saddle]);
     slots
         .map(|slot| std::mem::replace(slot, crate::item::ItemStack::EMPTY))
         .filter(|stack| !stack.is_empty() && !vanishing(stack))
@@ -3221,12 +3222,12 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
         if step.freeze {
             // `InsideBlockEffectType.FREEZE`.
             player.survival.in_powder_snow = true;
-            if player_can_freeze(player) {
+            if player_can_freeze(player) && !freeze::freeze_locked(entity) {
                 let s = &mut player.survival;
                 s.ticks_frozen = (s.ticks_frozen + 1).min(crate::mob::living::TICKS_TO_FREEZE);
             }
         }
-        if step.clear_freeze {
+        if step.clear_freeze && !freeze::freeze_locked(entity) {
             // `InsideBlockEffectType.CLEAR_FREEZE`.
             player.survival.ticks_frozen = 0;
         }

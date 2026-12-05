@@ -13,12 +13,12 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_game::block::container::ContainerRef;
 use soulshale_game::commands::ItemOp;
 use soulshale_game::entities::Entities;
-use soulshale_game::inventory::{OFFHAND, PlayerInventory};
+use soulshale_game::inventory::{BODY, OFFHAND, PlayerInventory, SADDLE};
 use soulshale_game::item::{self, EquipmentSlot, ItemStack};
 use soulshale_protocol::text::{Arg, Component};
 use soulshale_world::entity::EntityId;
 
-/// A slot of an entity (`SlotProvider.getSlot`): player inventory indices 0–40, the ender
+/// A slot of an entity (`SlotProvider.getSlot`): player inventory indices 0–42, the ender
 /// chest, the cursor, the crafting grid, or the stack of an item entity.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum EntitySlot {
@@ -76,6 +76,8 @@ pub(crate) fn player_slot(inventory: &PlayerInventory, index: i32) -> Option<Ent
         98 => EntitySlot::Inventory(inventory.selected),
         99 => EntitySlot::Inventory(OFFHAND),
         100..=103 => EntitySlot::Inventory(at(100)?.saturating_add(36)),
+        105 => EntitySlot::Inventory(BODY),
+        106 => EntitySlot::Inventory(SADDLE),
         200..=226 => EntitySlot::EnderChest(at(200)?),
         499 => EntitySlot::Cursor,
         500..=503 => EntitySlot::Craft(at(500)?),

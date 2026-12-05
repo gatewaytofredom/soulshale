@@ -37,7 +37,7 @@ mod sounds;
     reason = "re-exports the split-off items to the sibling modules"
 )]
 pub use sounds::*;
-pub(super) mod travel;
+pub(crate) mod travel;
 pub use block_effects::*;
 pub use fluids::*;
 pub use pushing::*;
@@ -527,6 +527,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     }
     if t.mob_ref().kind.burns_in_daylight()
         && t.mob_ref().is_alive()
+        && t.ents.paper(t.id).is_none_or(|s| s.burns_in_day)
         && sun_burn::is_sun_burn_tick(t)
     {
         // `burnUndead`: a helmet takes the sun (and wears), else `igniteForSeconds(8)`.
@@ -1047,6 +1048,17 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     m.jump = false;
 }
 
+/// `Mob.shouldDespawnInPeaceful` with Paper's `despawnInPeacefulOverride`.
+pub fn despawns_in_peaceful(
+    ents: &crate::entities::Entities,
+    id: EntityId,
+    kind: super::Kind,
+) -> bool {
+    ents.paper(id)
+        .and_then(|s| s.peaceful_despawn)
+        .unwrap_or_else(|| !kind.allowed_in_peaceful())
+}
+
 /// `Mob.checkDespawn`.
 pub fn check_despawn(t: &mut Tick<'_, '_>) {
     // `Mob.checkDespawn`: armor stands and mannequins are no `Mob`.
@@ -1054,7 +1066,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
         return;
     }
     if t.env.difficulty == crate::survival::rules::Difficulty::Peaceful
-        && !t.mob_ref().kind.allowed_in_peaceful()
+        && despawns_in_peaceful(t.ents, t.id, t.mob_ref().kind)
     {
         t.mob().removed = true;
         return;
@@ -1085,6 +1097,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
                     .ents
                     .player(player)
                     .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
+                && t.ents.affects_spawning(player)
             {
                 nearest = d;
             }
