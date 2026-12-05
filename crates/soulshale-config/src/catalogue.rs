@@ -515,8 +515,9 @@ rules! {
             /// build of a plugin at runtime and moves its state. Old builds stay in memory.
             /// Not for production servers.
             development: bool = "development", Setting, restart = true, vanilla = false;
-            /// Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. A plugin whose
-            /// library has another hash is refused.
+            /// Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin
+            /// package loads. Set: only listed plugins load, each only with its pinned hash
+            /// (also at a development reload); others are refused and named in the log.
             pins: String = "pins", Security, restart = true, vanilla = String::new();
             /// Which build loads the plugins. The Linux release archives and the Docker image
             /// run a static build, which cannot load libraries, and ship `soulshale-gnu` (built

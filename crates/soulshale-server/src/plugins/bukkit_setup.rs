@@ -72,7 +72,8 @@ fn pinned(target: &str) -> Option<Archive> {
 }
 
 /// Whether the Bukkit jars in `plugins` may run: always without `plugins.bukkit.pins`, else only
-/// when every jar's SHA-256 is pinned. Logs the jars that are not.
+/// when every jar's SHA-256 is pinned. Logs the jars that are not. Checked at the start and
+/// before every `soulshale plugins` operation that loads jars.
 pub(crate) fn jars_allowed(plugins: &Path, rules: &BukkitRules) -> bool {
     let pins: Vec<String> = rules
         .pins
@@ -94,8 +95,8 @@ pub(crate) fn jars_allowed(plugins: &Path, rules: &BukkitRules) -> bool {
         let sha256 = sha256_file(&jar).unwrap_or_default();
         if !pins.contains(&sha256) {
             log::error!(
-                "{} (SHA-256 {sha256}) is not in plugins.bukkit.pins: the Bukkit layer does not \
-                 start, no Paper/Spigot plugin is loaded",
+                "{} (SHA-256 {sha256}) is not in plugins.bukkit.pins: no Paper/Spigot plugin is \
+                 loaded",
                 jar.display()
             );
             allowed = false;
