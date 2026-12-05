@@ -587,11 +587,39 @@ fn no_unknown(table: &Table, section: &str) -> Result<(), String> {
     }
 }
 
-/// `limits.max-pending-connections` and `limits.max-new-connections-per-ip`.
-fn pending_limits(l: &mut Table) -> Result<(usize, u32), String> {
-    let pending = usize_of(int(l, "max-pending-connections", 1024, 1, 1_000_000)?);
-    let new_per_ip = int(l, "max-new-connections-per-ip", 40, 0, 100_000)?;
-    Ok((pending, u32::try_from(new_per_ip).unwrap_or(40)))
+impl Limits {
+    /// The `[limits]` table.
+    fn parse(mut l: Table) -> Result<Self, String> {
+        let limits = Limits {
+            max_pending_connections: usize_of(int(
+                &mut l,
+                "max-pending-connections",
+                1024,
+                1,
+                1_000_000,
+            )?),
+            max_new_connections_per_ip: u32::try_from(int(
+                &mut l,
+                "max-new-connections-per-ip",
+                40,
+                0,
+                100_000,
+            )?)
+            .unwrap_or(40),
+            max_connections: usize_of(int(&mut l, "max-connections", 4096, 1, 1_000_000)?),
+            max_pending_per_ip: u32::try_from(int(&mut l, "max-pending-per-ip", 8, 1, 100_000)?)
+                .unwrap_or(8),
+            login_interval: Duration::from_millis(
+                u64::try_from(int(&mut l, "login-interval-ms", 3000, 0, 600_000)?).unwrap_or(0),
+            ),
+            max_concurrent_auth: usize_of(int(&mut l, "max-concurrent-auth", 16, 1, 1024)?),
+            login_timeout: secs(int(&mut l, "login-timeout", 30, 1, 600)?),
+            read_timeout: secs(int(&mut l, "read-timeout", 30, 5, 600)?),
+            connect_timeout: secs(int(&mut l, "connect-timeout", 5, 1, 120)?),
+        };
+        no_unknown(&l, "limits")?;
+        Ok(limits)
+    }
 }
 
 fn usize_of(v: i64) -> usize {
@@ -692,23 +720,7 @@ impl ProxyConfig {
                     .collect(),
             );
         }
-        let mut l = table(&mut t, "limits")?;
-        let (max_pending_connections, max_new_connections_per_ip) = pending_limits(&mut l)?;
-        let limits = Limits {
-            max_connections: usize_of(int(&mut l, "max-connections", 4096, 1, 1_000_000)?),
-            max_pending_per_ip: u32::try_from(int(&mut l, "max-pending-per-ip", 8, 1, 100_000)?)
-                .unwrap_or(8),
-            max_pending_connections,
-            max_new_connections_per_ip,
-            login_interval: Duration::from_millis(
-                u64::try_from(int(&mut l, "login-interval-ms", 3000, 0, 600_000)?).unwrap_or(0),
-            ),
-            max_concurrent_auth: usize_of(int(&mut l, "max-concurrent-auth", 16, 1, 1024)?),
-            login_timeout: secs(int(&mut l, "login-timeout", 30, 1, 600)?),
-            read_timeout: secs(int(&mut l, "read-timeout", 30, 5, 600)?),
-            connect_timeout: secs(int(&mut l, "connect-timeout", 5, 1, 120)?),
-        };
-        no_unknown(&l, "limits")?;
+        let limits = Limits::parse(table(&mut t, "limits")?)?;
         let bedrock = Bedrock::parse(&mut table(&mut t, "bedrock")?)?;
         let query = Query::parse(&mut table(&mut t, "query")?)?;
         let worlds = Worlds::parse(table(&mut t, "worlds")?)?;
