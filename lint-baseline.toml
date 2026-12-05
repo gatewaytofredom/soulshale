@@ -8,7 +8,7 @@
 "crates/soulshale-server/src/mobs.rs" = 2288
 "crates/soulshale-server/src/server.rs" = 2912
 "crates/soulshale-server/src/world.rs" = 1858
-"crates/soulshale-world/src/chunks/mod.rs" = 4022
+"crates/soulshale-world/src/chunks/mod.rs" = 4018
 "crates/soulshale-worldgen/src/generator.rs" = 1536
 
 [lints."crates/soulshale-base/src/aabb.rs"]
