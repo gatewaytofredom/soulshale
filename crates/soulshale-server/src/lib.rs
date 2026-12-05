@@ -29,6 +29,7 @@ mod mobs;
 mod net;
 mod net_sink;
 mod operator;
+mod oversized_chunks;
 mod packs;
 mod player_list;
 mod players;

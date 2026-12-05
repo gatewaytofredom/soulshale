@@ -15,6 +15,7 @@ mod conn;
 mod connections;
 mod limits;
 mod outbound;
+mod oversized;
 mod player;
 pub mod query;
 pub mod rcon;
@@ -437,6 +438,7 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
             outbound::Hold {
                 slot: guard.slot(),
                 write_timeout: shared.config.write_timeout,
+                degrade: shared.config.degrade_oversized_packets,
             },
         ));
         tokio::spawn(conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard).run());

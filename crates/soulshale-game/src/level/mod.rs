@@ -70,7 +70,7 @@ pub use neighbors::NeighborUpdater;
 mod settings;
 
 pub use generation::Generation;
-pub use settings::{ExploitSettings, LevelSettings, SpawnProtection};
+pub use settings::{ExploitSettings, LevelSettings, SpawnProtection, WritingSettings};
 
 /// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).
 pub const UPDATE_LIMIT: i32 = 512;

@@ -24,6 +24,46 @@ pub struct ExploitSettings {
     pub gravity_block_duplication: bool,
 }
 
+/// Limits of what players write into books and signs (`writing`); 0 keeps Vanilla's limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WritingSettings {
+    /// Most UTF-8 bytes of one saved book page.
+    pub book_page_max_bytes: usize,
+    /// Most UTF-8 bytes of all pages of a saved or signed book.
+    pub book_max_bytes: usize,
+    /// Most characters (UTF-16 units) of a sign line.
+    pub sign_line_max_length: usize,
+}
+
+impl WritingSettings {
+    /// Whether these pages stay within the book limits.
+    pub fn book_fits(&self, pages: &[String]) -> bool {
+        let page_ok =
+            |p: &String| self.book_page_max_bytes == 0 || p.len() <= self.book_page_max_bytes;
+        let total = pages
+            .iter()
+            .map(String::len)
+            .fold(0usize, usize::saturating_add);
+        pages.iter().all(page_ok) && (self.book_max_bytes == 0 || total <= self.book_max_bytes)
+    }
+
+    /// `line` cut to the sign line limit.
+    pub fn cut_sign_line(&self, line: &mut String) {
+        if self.sign_line_max_length == 0 || line.len() <= self.sign_line_max_length {
+            return;
+        }
+        let mut units = 0usize;
+        let end = line
+            .char_indices()
+            .find(|(_, c)| {
+                units = units.saturating_add(c.len_utf16());
+                units > self.sign_line_max_length
+            })
+            .map_or(line.len(), |(i, _)| i);
+        line.truncate(end);
+    }
+}
+
 impl Default for ExploitSettings {
     fn default() -> Self {
         ExploitSettings {
@@ -99,6 +139,8 @@ pub struct LevelSettings {
     pub portal_dimension: bool,
     /// Exploit switches (D1).
     pub exploits: ExploitSettings,
+    /// Book and sign limits.
+    pub writing: WritingSettings,
     /// Ticks a hopper waits after moving an item (`HopperBlockEntity.MOVE_ITEM_SPEED`, 8).
     pub hopper_transfer_cooldown: i32,
     /// Ticks a hopper waits after finding nothing to move (Vanilla 1: every tick).
@@ -198,6 +240,7 @@ impl Default for LevelSettings {
             cloud_height: Some(192.33),
             portal_dimension: true,
             exploits: ExploitSettings::default(),
+            writing: WritingSettings::default(),
             hopper_transfer_cooldown: 8,
             hopper_check_cooldown: 1,
             xp_merge_radius: 0.5,

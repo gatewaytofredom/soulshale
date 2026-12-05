@@ -842,6 +842,10 @@ macro_rules! rules {
         )*
 
         impl $crate::RuleSet for $name {
+            #[allow(
+                clippy::large_stack_arrays,
+                reason = "a constant table in static memory, never on the stack"
+            )]
             const RULES: &'static [$crate::RuleInfo] = &[
                 $($(
                     $crate::RuleInfo {

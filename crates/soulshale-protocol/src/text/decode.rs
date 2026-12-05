@@ -187,13 +187,12 @@ fn json_to_tag(v: &Value, depth: usize) -> Option<Tag> {
                 .map(|v| json_to_tag(v, depth))
                 .collect::<Option<Vec<_>>>()?,
         )),
-        Value::Object(m) => {
-            let mut c = Compound::new();
-            for (k, v) in m {
-                c.insert(k.as_str(), json_to_tag(v, depth)?);
-            }
-            Tag::Compound(c)
-        }
+        // JSON object keys are unique already.
+        Value::Object(m) => Tag::Compound(Compound::from_unique(
+            m.iter()
+                .map(|(k, v)| Some((k.clone(), json_to_tag(v, depth)?)))
+                .collect::<Option<Vec<_>>>()?,
+        )),
     })
 }
 
@@ -386,20 +385,28 @@ fn decode_content<I: Input>(v: &I, depth: usize) -> Result<Content> {
         if !CONTENT_TYPES.contains(&name) {
             return Err(TextError::new("unknown content type"));
         }
-        return decode_content_of(v, name, depth);
+        return decode_content_of(v, name, depth, &mut false);
     }
+    // `selector` and `nbt` share the `separator` field: an invalid one is decoded only once, so
+    // the cost of a decode stays linear in the size of the input.
+    let mut separator_failed = false;
     CONTENT_TYPES
         .iter()
-        .find_map(|name| decode_content_of(v, name, depth).ok())
+        .find_map(|name| decode_content_of(v, name, depth, &mut separator_failed).ok())
         .ok_or(TextError::new("no content"))
 }
 
 /// Translatable content (the deepest nesting path) gets its own small frame.
 #[inline(never)]
-fn decode_content_of<I: Input>(v: &I, kind: &str, depth: usize) -> Result<Content> {
+fn decode_content_of<I: Input>(
+    v: &I,
+    kind: &str,
+    depth: usize,
+    separator_failed: &mut bool,
+) -> Result<Content> {
     match kind {
         "translatable" => decode_translatable(v, depth),
-        _ => decode_other_content(v, kind, depth),
+        _ => decode_other_content(v, kind, depth, separator_failed),
     }
 }
 
@@ -419,7 +426,12 @@ fn decode_translatable<I: Input>(v: &I, depth: usize) -> Result<Content> {
 }
 
 #[inline(never)]
-fn decode_other_content<I: Input>(v: &I, kind: &str, depth: usize) -> Result<Content> {
+fn decode_other_content<I: Input>(
+    v: &I,
+    kind: &str,
+    depth: usize,
+    separator_failed: &mut bool,
+) -> Result<Content> {
     Ok(match kind {
         "text" => Content::Text(req_str(v, "text")?),
         "keybind" => Content::Keybind(req_str(v, "keybind")?),
@@ -432,7 +444,9 @@ fn decode_other_content<I: Input>(v: &I, kind: &str, depth: usize) -> Result<Con
         }
         "selector" => Content::Selector {
             pattern: req_str(v, "selector")?,
-            separator: opt_component(v, "separator", depth)?,
+            separator: opt_component(v, "separator", depth).inspect_err(|_| {
+                *separator_failed = true;
+            })?,
         },
         "nbt" => {
             let lenient_bool = |name| v.field(name).and_then(|f| f.as_bool()).unwrap_or(false);
@@ -445,7 +459,12 @@ fn decode_other_content<I: Input>(v: &I, kind: &str, depth: usize) -> Result<Con
                 path: req_str(v, "nbt")?,
                 interpret,
                 plain,
-                separator: opt_component(v, "separator", depth).unwrap_or(None),
+                // `lenientOptionalFieldOf`: invalid counts as absent.
+                separator: if *separator_failed {
+                    None
+                } else {
+                    opt_component(v, "separator", depth).unwrap_or(None)
+                },
                 source: decode_nbt_source(v)?,
             }
         }
@@ -600,6 +619,9 @@ fn decode_click<I: Input>(v: &I) -> Result<ClickEvent> {
             if !lower.starts_with("http://") && !lower.starts_with("https://") {
                 return Err(TextError::new("unsupported URL scheme"));
             }
+            if !is_uri(&url) {
+                return Err(TextError::new("invalid URL"));
+            }
             ClickEvent::OpenUrl(url)
         }
         // `open_file` is not allowed from servers (`filterForSerialization`).
@@ -624,6 +646,63 @@ fn decode_click<I: Input>(v: &I) -> Result<ClickEvent> {
         },
         _ => return Err(TextError::new("unknown click action")),
     })
+}
+
+/// Whether `java.net.URI` parses `url` (an `http`/`https` URL whose scheme was checked): only
+/// legal characters, `%` escapes with two hex digits, brackets only in the authority, at most one
+/// fragment and a non-empty rest after `//`.
+fn is_uri(url: &str) -> bool {
+    let Some((_, rest)) = url.split_once("://") else {
+        return false;
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let mut fragments = 0usize;
+    let mut chars = rest.char_indices();
+    while let Some((i, c)) = chars.next() {
+        let ok = match c {
+            // Unreserved and reserved characters.
+            'a'..='z'
+            | 'A'..='Z'
+            | '0'..='9'
+            | '-'
+            | '_'
+            | '.'
+            | '!'
+            | '~'
+            | '*'
+            | '\''
+            | '('
+            | ')'
+            | ';'
+            | '/'
+            | '?'
+            | ':'
+            | '@'
+            | '&'
+            | '='
+            | '+'
+            | '$'
+            | ',' => true,
+            '[' | ']' => i < authority_end,
+            '#' => {
+                fragments = fragments.saturating_add(1);
+                fragments == 1
+            }
+            '%' => {
+                let hex = |c: Option<(usize, char)>| c.is_some_and(|(_, c)| c.is_ascii_hexdigit());
+                hex(chars.next()) && hex(chars.next())
+            }
+            // `other`: non-ASCII characters that are neither controls nor spaces.
+            c => !c.is_ascii() && !c.is_control() && !c.is_whitespace(),
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
 }
 
 #[inline(never)]
@@ -665,8 +744,12 @@ fn show_entity((id, uuid): (String, u128), mut parts: Vec<Component>) -> Box<Hov
 
 #[inline(never)]
 fn decode_entity_tooltip<I: Input>(v: &I) -> Result<(String, u128)> {
+    let id = identifier(&req_str(v, "id")?)?;
+    if soulshale_data::entity::EntityTypeId::by_name(&id).is_none() {
+        return Err(TextError::new("unknown entity type"));
+    }
     Ok((
-        identifier(&req_str(v, "id")?)?,
+        id,
         v.field("uuid")
             .and_then(|u| u.as_uuid())
             .ok_or(TextError::new("invalid uuid"))?,
@@ -675,8 +758,13 @@ fn decode_entity_tooltip<I: Input>(v: &I) -> Result<(String, u128)> {
 
 #[inline(never)]
 fn decode_item_tooltip<I: Input>(v: &I) -> Result<Box<HoverEvent>> {
+    let id = identifier(&req_str(v, "id")?)?;
+    // `Item.CODEC`: a registered item other than air.
+    if id == "minecraft:air" || soulshale_data::item::ItemId::by_name(&id).is_none() {
+        return Err(TextError::new("unknown item"));
+    }
     Ok(Box::new(HoverEvent::ShowItem {
-        id: identifier(&req_str(v, "id")?)?,
+        id,
         count: match opt(v, "count", |c| c.as_i64())? {
             Some(c) => i32::try_from(c)
                 .ok()

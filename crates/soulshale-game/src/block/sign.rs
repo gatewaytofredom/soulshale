@@ -538,6 +538,10 @@ pub fn update_text(
     }
     // `ChatFormatting.stripFormatting`.
     let mut plain: [String; 4] = std::array::from_fn(|i| strip_formatting(&lines[i]));
+    let writing = level.settings.writing;
+    for line in &mut plain {
+        writing.cut_sign_line(line);
+    }
     if let Some(hooks) = level.hooks_for(soulshale_abi::event::SIGN_CHANGE) {
         let mut ev = crate::hooks::Event {
             player,
