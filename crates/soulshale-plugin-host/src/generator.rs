@@ -13,7 +13,11 @@
 //! its own parts, which `run_step` runs right after the built-in part of the same step (biomes,
 //! noise, surface and bedrock, carvers, and the populators on the 3×3 area of each chunk after
 //! the features). An instance without steps costs what it did before.
+//!
+//! A generator that fails stops only its world's generation ([`ChunkGenerator::failed`]); the
+//! server keeps running.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 
 use soulshale_abi::{self as abi, gen_step, status};
@@ -25,7 +29,7 @@ use soulshale_chunk::slots::{
 };
 use soulshale_data::block::BlockState;
 
-use crate::{Inner, Plugin, PluginHost};
+use crate::{Plugin, PluginHost};
 
 /// Reads a plugin's generator table: a table of this ABI whole, one from before ABI 1.17 up to
 /// its size (the later functions unset). `None` for null or a table too small.
@@ -65,7 +69,6 @@ pub(crate) unsafe fn read_table(
 
 /// The provider of a plugin, with the built-in provider for the worlds it leaves alone.
 pub struct PluginGeneratorProvider {
-    host: Arc<Inner>,
     plugin: Arc<Plugin>,
     table: abi::ChunkGeneratorProvider,
     fallback: Box<dyn ChunkGeneratorProvider>,
@@ -102,7 +105,6 @@ impl PluginHost {
         Some((
             plugin.id().to_owned(),
             PluginGeneratorProvider {
-                host: Arc::clone(&self.inner),
                 plugin,
                 table,
                 fallback: built_in(),
@@ -114,7 +116,6 @@ impl PluginHost {
 /// A named generator of a plugin (`register_generator`), chosen per world with
 /// `generator = "plugin:<name>[:<id>]"`.
 pub struct NamedGenerator {
-    host: Arc<Inner>,
     plugin: Arc<Plugin>,
     table: abi::ChunkGeneratorProvider,
 }
@@ -142,7 +143,6 @@ impl PluginHost {
             .unwrap_or_else(PoisonError::into_inner);
         let (_, local, table) = named.iter().find(|(n, _, _)| n == name)?;
         Some(NamedGenerator {
-            host: Arc::clone(&self.inner),
             plugin: self.inner.plugin(*local)?,
             table: *table,
         })
@@ -190,14 +190,7 @@ impl NamedGenerator {
             ));
         }
         log::info!("Plugin {} generates {}", self.plugin.id(), world.dimension);
-        PluginGenerator::create(
-            &self.host,
-            &self.plugin,
-            self.table,
-            instance,
-            world,
-            built_in,
-        )
+        PluginGenerator::create(&self.plugin, self.table, instance, world, built_in)
     }
 }
 
@@ -248,14 +241,7 @@ impl ChunkGeneratorProvider for PluginGeneratorProvider {
             return self.fallback.create(world);
         }
         log::info!("Plugin {} generates {}", self.plugin.id(), world.dimension);
-        PluginGenerator::create(
-            &self.host,
-            &self.plugin,
-            self.table,
-            instance,
-            world,
-            &*self.fallback,
-        )
+        PluginGenerator::create(&self.plugin, self.table, instance, world, &*self.fallback)
     }
 }
 
@@ -280,7 +266,6 @@ struct Steps {
 
 /// The generator of one world, created by a plugin.
 struct PluginGenerator {
-    host: Arc<Inner>,
     plugin: Arc<Plugin>,
     table: abi::ChunkGeneratorProvider,
     instance: crate::SendPtr,
@@ -290,6 +275,8 @@ struct PluginGenerator {
     steps: Option<(Steps, abi::GeneratorStepFn)>,
     /// The world's built-in generator, for the built-in parts.
     built_in: Option<Arc<dyn ChunkGenerator>>,
+    /// The plugin failed: it is not called again and the world generates nothing more.
+    broken: AtomicBool,
 }
 
 // SAFETY: the table holds the plugin's functions and user data and the instance, which
@@ -312,7 +299,6 @@ impl PluginGenerator {
     /// The adapter of a created instance; asks it for its steps and creates the world's
     /// built-in generator when it has built-in parts.
     fn create(
-        host: &Arc<Inner>,
         plugin: &Arc<Plugin>,
         table: abi::ChunkGeneratorProvider,
         instance: *mut std::ffi::c_void,
@@ -320,13 +306,13 @@ impl PluginGenerator {
         built_in: &dyn ChunkGeneratorProvider,
     ) -> Result<Arc<dyn ChunkGenerator>, String> {
         let mut generator = PluginGenerator {
-            host: Arc::clone(host),
             plugin: Arc::clone(plugin),
             table,
             instance: crate::SendPtr(instance),
             world: world.clone(),
             steps: None,
             built_in: None,
+            broken: AtomicBool::new(false),
         };
         if let (Some(steps), Some(run)) = (table.steps, table.run_step) {
             let mut mask = abi::GenStepMask {
@@ -381,27 +367,33 @@ impl PluginGenerator {
         }
     }
 
-    /// The generator failed: the world cannot continue without it, so the server saves and
-    /// stops.
-    fn failed(&self, what: &str, s: abi::Status) {
-        let reason = format!(
-            "the chunk generator of plugin {} failed ({what}: {})",
+    /// The generator failed: the world cannot be generated further without it, so it stops
+    /// generating (the chunks of the failed steps are dropped, nothing incomplete is saved)
+    /// while the server and the other worlds go on; the next start tries again.
+    fn fail(&self, what: &str, s: abi::Status) {
+        if self.broken.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        log::error!(
+            "The chunk generator of plugin {} failed in world {} ({what}: {}): the world \
+             generates no new chunks until the next start (the plugin's log above says why); \
+             saved chunks still load and the other worlds go on",
             self.plugin.id(),
+            self.world.dimension,
             if s == status::PANICKED {
                 "it panicked"
             } else {
                 "it returned an error"
             }
         );
-        log::error!("{reason}; stopping the server");
-        if let Some(server) = self.host.server() {
-            server.shutdown(&reason);
-        }
     }
 
-    /// Calls the plugin's `generate` (`step` `None`) or `run_step` on `records`; `false` (and
-    /// the server stops) when it fails.
+    /// Calls the plugin's `generate` (`step` `None`) or `run_step` on `records`; `false` when
+    /// it fails or failed before (the world then generates nothing more).
     fn run(&self, step: Option<u32>, records: &[abi::GenChunk]) -> bool {
+        if self.broken.load(Ordering::Acquire) {
+            return false;
+        }
         let stride = size_of::<abi::GenChunk>();
         let s = self.plugin.call_provider(|| {
             // SAFETY: the instance comes from `create`; the records and arrays are valid for
@@ -431,7 +423,7 @@ impl PluginGenerator {
                 Some(gen_step::POPULATE) => "populators",
                 Some(_) => "a terrain step",
             };
-            self.failed(what, s);
+            self.fail(what, s);
             return false;
         }
         true
@@ -696,6 +688,10 @@ impl ChunkGenerator for PluginGenerator {
                 .built_in_for(gen_step::MOBS)
                 .is_some_and(|g| g.spawns_original_mobs()),
         }
+    }
+
+    fn failed(&self) -> bool {
+        self.broken.load(Ordering::Acquire)
     }
 }
 

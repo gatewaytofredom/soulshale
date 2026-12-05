@@ -2644,6 +2644,9 @@ impl Chunks {
                 }
             }
         }
+        if guard::stopped(&*self.slots.generator, next) {
+            return Check::Done;
+        }
         self.run_step(pos, next, radius, write);
         Check::Progress
     }
@@ -2864,7 +2867,7 @@ impl Chunks {
                 self.slots.executor.spawn(
                     priority,
                     Box::new(move || {
-                        ensure_fp_default();
+                        guard::ensure_fp_default();
                         let mut targets = vec![target];
                         let mut neighbours = neighbours;
                         // Only the light the step computes goes back: the stored light starts
@@ -2907,7 +2910,7 @@ impl Chunks {
                             });
                             return;
                         }
-                        ensure_fp_default();
+                        guard::ensure_fp_default();
                         let mut targets = vec![target];
                         let mut neighbours = neighbours;
                         // Written chunks whose light is initialised: their blocks before.
@@ -2919,6 +2922,13 @@ impl Chunks {
                             .cloned()
                             .collect();
                         guard::generate(&*generator, pos, next, &mut targets, &mut neighbours);
+                        if generator.failed() {
+                            tx.send(Done::Skipped {
+                                target: pos,
+                                written,
+                            });
+                            return;
+                        }
                         let relight = before
                             .iter()
                             .filter_map(|old| {
@@ -3966,20 +3976,6 @@ fn light_changes(light: &dyn LightEngine, old: &ProtoChunk, new: &ProtoChunk) ->
             });
     }
     changed
-}
-
-/// Restores Java's floating point environment on the calling worker before a generation or
-/// light job, in case a native library changed it (#291): logged once.
-fn ensure_fp_default() {
-    static LOGGED: AtomicBool = AtomicBool::new(false);
-    if let Some(found) = soulshale_base::fpenv::ensure_default()
-        && !LOGGED.swap(true, Ordering::Relaxed)
-    {
-        log::warn!(
-            "A native library changed the floating point mode of a worker thread \
-             (control register {found:#x}); restored it so world generation stays exact"
-        );
-    }
 }
 
 /// A store result of a load: the record, `None` if it is missing.

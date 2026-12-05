@@ -279,7 +279,7 @@ pub(crate) fn prepare(
                 packs.as_ref(),
                 levels.clone(),
                 (dimension, kind),
-                world_gen.seed,
+                world_gen.seed_of(dimension),
                 is_flat,
                 spawn,
             );

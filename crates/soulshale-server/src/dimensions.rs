@@ -114,19 +114,15 @@ impl Environment {
 }
 
 impl Dimensions {
-    /// The dimensions `(key, dimension type)` in tick order, with the facts of their types from
-    /// `packs` (Vanilla's overworld values without packs).
-    pub(crate) fn new(
-        dimensions: Vec<(String, String)>,
-        packs: Option<&LoadedPacks>,
-        seed: i64,
-    ) -> Self {
+    /// The dimensions `(key, dimension type, seed)` in tick order, with the facts of their
+    /// types from `packs` (Vanilla's overworld values without packs).
+    pub(crate) fn new(dimensions: Vec<(String, String, i64)>, packs: Option<&LoadedPacks>) -> Self {
         let this = Dimensions(Arc::new(Registry {
             segments: std::array::from_fn(|_| OnceLock::new()),
             len: AtomicUsize::new(0),
             adding: Mutex::new(()),
         }));
-        for (id, kind) in dimensions {
+        for (id, kind, seed) in dimensions {
             let _ = this.register(&id, &kind, None, packs, seed);
         }
         this
@@ -137,10 +133,9 @@ impl Dimensions {
         Self::new(
             crate::server::VANILLA_DIMENSIONS
                 .iter()
-                .map(|d| ((*d).to_owned(), (*d).to_owned()))
+                .map(|d| ((*d).to_owned(), (*d).to_owned(), 0))
                 .collect(),
             None,
-            0,
         )
     }
 
