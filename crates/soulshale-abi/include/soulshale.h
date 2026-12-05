@@ -10225,6 +10225,14 @@ struct SsWorlds {
      * world or the chunk.
      */
     SsStatus (*set_plugin_data)(SsContext *ctx, SsWorldHandle world, uint32_t scope, int32_t x, int32_t z, SsBytes nbt);
+    /**
+     * Since 2.8. Where a player with the respawn point `at` (its block position, yaw and
+     * pitch; `forced` as `/spawnpoint` sets it) respawns in this world
+     * (`findRespawnAndUseSpawnBlock` without using an anchor charge): beside a usable bed
+     * or charged anchor, or on a free forced position. `status::NOT_FOUND` when the
+     * bed or anchor is gone or the forced position is blocked. Loads the chunks there.
+     */
+    SsStatus (*respawn_position)(SsContext *ctx, SsWorldHandle world, const SsLocation *at, SsBool forced, SsLocation *out);
 };
 
 /**

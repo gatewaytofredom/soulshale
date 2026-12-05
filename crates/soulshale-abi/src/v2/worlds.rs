@@ -593,6 +593,12 @@ interface! {
         /// Since 2.8. Replaces that plugin data (an empty compound removes it); saved with the
         /// world or the chunk.
         fn set_plugin_data(ctx: Ctx, world: WorldHandle, scope: u32, x: i32, z: i32, nbt: Bytes) [write(world)];
+        /// Since 2.8. Where a player with the respawn point `at` (its block position, yaw and
+        /// pitch; `forced` as `/spawnpoint` sets it) respawns in this world
+        /// (`findRespawnAndUseSpawnBlock` without using an anchor charge): beside a usable bed
+        /// or charged anchor, or on a free forced position. [`status::NOT_FOUND`] when the
+        /// bed or anchor is gone or the forced position is blocked. Loads the chunks there.
+        fn respawn_position(ctx: Ctx, world: WorldHandle, at: In<Location>, forced: Bool) -> Location [write(world)];
     }
 }
 

@@ -662,6 +662,10 @@ impl WorldsWrite for PluginWorld<'_> {
         super::world_props::set_plugin_data(self, scope, x, z, nbt)
     }
 
+    fn respawn_position(&mut self, world: WorldHandle, at: &Location, forced: bool) -> Result<Location> {
+        super::world_props::respawn_position(self, world, at, forced)
+    }
+
     fn set_spawn(&mut self, _world: WorldHandle, to: &Location) -> Result<()> {
         if !valid_pos(to.pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
             return Err(Error::invalid(

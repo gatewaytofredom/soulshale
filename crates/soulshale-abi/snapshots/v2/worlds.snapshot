@@ -157,7 +157,7 @@ struct BiomeHit size=20 align=4
   size: u32 @0
   pos: BlockPos @4
   biome: Key @16
-struct Worlds size=376 align=8
+struct Worlds size=384 align=8
   list(plugin:PluginId)->Each<WorldHandle> [global] @8
   info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
   find(plugin:PluginId,name:Str)->WorldHandle [global] @24
@@ -204,3 +204,4 @@ struct Worlds size=376 align=8
   lightning_target(ctx:Ctx,world:WorldHandle,pos:BlockPos,rod_only:Bool)->Value [write(world)] @352
   plugin_data(ctx:Ctx,world:WorldHandle,scope:u32,x:i32,z:i32)->Bytes [read(world)] @360
   set_plugin_data(ctx:Ctx,world:WorldHandle,scope:u32,x:i32,z:i32,nbt:Bytes) [write(world)] @368
+  respawn_position(ctx:Ctx,world:WorldHandle,at:In<Location>,forced:Bool)->Location [write(world)] @376
