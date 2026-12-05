@@ -209,6 +209,10 @@ pub struct ServerBuilder {
     wrap_generator: Option<GeneratorWrap>,
     memory_release: Option<fn()>,
     thread_memory_release: Option<fn()>,
+    /// [`ServerBuilder::sleep`].
+    sleep: bool,
+    /// [`ServerBuilder::inherit`].
+    inherited: Option<soulshale_net::Inherited>,
 }
 
 /// A wrapper around the provider that fills the `chunk-generator` slot.
@@ -238,6 +242,8 @@ impl ServerBuilder {
             wrap_generator: None,
             memory_release: None,
             thread_memory_release: None,
+            sleep: false,
+            inherited: None,
             version: format!(
                 "Soulshale {} (Minecraft {})",
                 env!("CARGO_PKG_VERSION"),
@@ -258,6 +264,21 @@ impl ServerBuilder {
     /// long-lived thread then runs it at its next idle point after every memory release.
     pub fn thread_memory_release(&mut self, release: fn()) -> &mut Self {
         self.thread_memory_release = Some(release);
+        self
+    }
+
+    /// Lets the server sleep (`performance.sleep`): [`Server::run_or_sleep`] then ends with
+    /// [`Ended::Sleep`] once the paused empty server is due, and the caller keeps the listener
+    /// until a player logs in. The server binary sets it.
+    pub fn sleep(&mut self, on: bool) -> &mut Self {
+        self.sleep = on;
+        self
+    }
+
+    /// The listening socket (and the connection that woke the server) of a server that slept
+    /// in this process, taken over instead of binding.
+    pub fn inherit(&mut self, inherited: soulshale_net::Inherited) -> &mut Self {
+        self.inherited = Some(inherited);
         self
     }
 
@@ -359,8 +380,12 @@ impl ServerBuilder {
         }
         phases.lap("config");
 
-        // Plugins load first: they register commands, events and slot providers.
-        let plugins = crate::plugins::load(&dir, &config, &self.vanilla_pack);
+        // Plugins load first: they register commands, events and slot providers. The Vanilla
+        // data pack (downloaded and unpacked on the first start) is prepared meanwhile, once
+        // the Bukkit layer and its Java runtime are installed.
+        let (plugins, vanilla) = crate::plugins::load(&dir, &config, &self.vanilla_pack, || {
+            crate::net::VanillaRoot::start(&self.vanilla_pack, &dir)
+        });
         phases.lap("plugins");
         let parallel = config.server.tick.parallel_dimensions;
         // One worker per core at a lower OS priority: the tick threads take a core whenever they
@@ -423,7 +448,7 @@ impl ServerBuilder {
             &config,
             &dir,
             &level_dir,
-            &self.vanilla_pack,
+            (&self.vanilla_pack, vanilla),
             &player_store,
             &mut phases,
         )?;
@@ -832,7 +857,7 @@ impl ServerBuilder {
             &config,
             &dir,
             prepared.configuration,
-            self.network,
+            (self.network, self.inherited),
             global.chat.enforce_secure,
             Arc::clone(&global.language),
             Arc::clone(global.plugins.packet_tap()),
@@ -891,6 +916,7 @@ impl ServerBuilder {
             empty_ticks: 0,
             memory_settle_ticks: 0,
             generators_released: true,
+            sleep: idle::Sleep::new(self.sleep && self.network),
             last_join_hint: None,
             warmed_up: false,
             ticks_until_autosave: 0,
@@ -1057,6 +1083,8 @@ pub struct Server {
     memory_settle_ticks: u32,
     /// The worlds' generators are not built (yet or again): the next login builds them ahead.
     generators_released: bool,
+    /// `performance.sleep`.
+    sleep: idle::Sleep,
     /// The tick of the last server-list ping that built ahead what a join needs.
     last_join_hint: Option<u64>,
     /// [`Server::warm_up`] ran after the start.
@@ -1196,7 +1224,17 @@ impl Server {
 
     /// Runs the tick loop until the server is stopped, then shuts down. Returns the process's
     /// exit code: 0, or `restart.exit-code` after `/soulshale restart`, 1 after a crash.
-    pub fn run(mut self) -> u8 {
+    pub fn run(self) -> u8 {
+        match self.run_or_sleep() {
+            Ended::Exit(code) => code,
+            Ended::Sleep(_) => 0,
+        }
+    }
+
+    /// [`Server::run`] that ends with [`Ended::Sleep`] when the server went to sleep
+    /// ([`ServerBuilder::sleep`]): it stopped like `/stop`, but the listener stays open.
+    pub fn run_or_sleep(mut self) -> Ended {
+        self.sleep.prepare(&self.config, &self.global);
         let clock = self.global.clock;
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
@@ -1223,8 +1261,12 @@ impl Server {
         } else {
             self.global.operator.restart.exit_code()
         };
+        let handover = self.sleep.handover.take().filter(|_| !crashed);
         self.shutdown();
-        code
+        match handover {
+            Some(handover) => Ended::Sleep(handover),
+            None => Ended::Exit(code),
+        }
     }
 
     /// The ticks of [`Server::run`] until the server stops.
@@ -1307,6 +1349,7 @@ impl Server {
                     self.ticks_until_autosave = self.autosave_interval();
                     self.save_everything(true, false, None);
                 }
+                self.sleep_when_paused(threshold);
                 // The console stays responsive while paused, like Vanilla.
                 return self.held_tick(started, true);
             }
@@ -2036,16 +2079,24 @@ impl Server {
     /// A server tick of a running profile ended: its laps go to the profile; a finished
     /// profile collects the worlds' parts and reports.
     fn profile_tick(&mut self, laps: crate::profiler::ServerLaps) {
-        let Some(finished) = self.global.diagnostics.profiler.server_tick(laps) else {
+        let Some(mut finished) = self.global.diagnostics.profiler.server_tick(laps) else {
             return;
         };
+        finished.plugins = self.global.plugins.stop_timings();
         let global = Arc::clone(&self.global);
         let dir = self.dir.join("profiles");
         self.gather_worlds(
             |w| w.take_profile(),
             move |worlds| {
                 let worlds: Vec<_> = worlds.into_iter().flatten().collect();
-                crate::commands::profile_finished(&global, &dir, &finished, &worlds);
+                match finished.kind {
+                    crate::profiler::Kind::Profile => {
+                        crate::commands::profile_finished(&global, &dir, &finished, &worlds);
+                    }
+                    crate::profiler::Kind::Lag => {
+                        crate::commands::lag_finished(&global, &finished, &worlds);
+                    }
+                }
                 global.diagnostics.profiler.collected();
             },
         );
@@ -2961,6 +3012,7 @@ mod backup;
 pub(crate) use backup::{remote as backup_remote, settings as backup_settings};
 #[path = "server/idle.rs"]
 mod idle;
+pub use idle::Ended;
 use idle::START_RELEASE_TICKS;
 
 #[path = "server/lent.rs"]

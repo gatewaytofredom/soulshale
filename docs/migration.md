@@ -8,6 +8,31 @@ A folder counts as a Paper, Spigot or Bukkit server when it has no `soulshale.to
 `bukkit.yml`, `spigot.yml` or Paper's `config/paper-global.yml` / `config/paper-world-defaults.yml`.
 A later start reads the written `soulshale.toml` as usual; delete it to run the migration again.
 
+## Check before you switch
+
+`soulshale check` in the server folder (or `soulshale check <path>`) lists every plugin jar in
+`plugins/` with what is expected of it on Soulshale, and what the first start would take over
+(the settings and worlds below). It only reads the folder: nothing is written, converted or
+started, and it needs no Java.
+
+| Result | Meaning |
+|---|---|
+| works | Ran without errors in the Bukkit layer's plugin tests; or not tested, and it uses only API that the layer implements. |
+| works with limits | Starts, but some of its features failed in the tests; or not tested, and it calls API methods the layer does not implement yet (the reason names them). |
+| known not to work | Failed in the tests, needs a plugin that is missing or known not to work, or is built for a newer Java or Minecraft version than the layer runs. |
+| unknown | Not tested, and it uses server internals (`net.minecraft`, CraftBukkit), which the layer provides only in part. |
+
+The results come from the plugin tests of the Bukkit layer, which ship with the binary (matched
+by plugin name; when another version was tested, the reason says which), and from reading each
+jar without running it: `plugin.yml` or `paper-plugin.yml` (dependencies, `api-version`), the
+Java version of its classes, its references to server internals (version adapters for older
+Minecraft versions are left out, they are never loaded) and its calls of Paper API methods. They
+are an expectation, not a guarantee: try the server on a copy of the folder before you switch.
+
+The summary line counts the plugins expected to work. `--json` prints the result as JSON (per
+plugin: file, name, version, result, reason, dependencies, unimplemented API methods, internals);
+the exit code is 0 whatever the result.
+
 ## Settings
 
 | Source | Taken over |

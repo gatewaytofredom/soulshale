@@ -77,7 +77,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && CFLAGS_x86_64_unknown_linux_musl=-mevex512 cargo zigbuild --release --locked -p soulshale --target "${triple}" \
     && mkdir -p /out && cp "target/${triple}/release/soulshale" /out/soulshale \
     # Only for the x86-64 target: for arm64 the variable reaches the host's gcc (build scripts).
-    && CFLAGS_x86_64_unknown_linux_gnu="${evex}" cargo zigbuild --release --locked -p soulshale --features mimalloc --target "${gnu}.2.28" \
+    && CFLAGS_x86_64_unknown_linux_gnu="${evex}" cargo zigbuild --release --locked -p soulshale --features release-allocator --target "${gnu}.2.28" \
     && cp "target/${gnu}/release/soulshale" /out/soulshale-gnu \
     # amd64: also the x86-64-v3 build (AVX2), which the baseline binary starts where the CPU has it.
     && if [ "${TARGETARCH}" = amd64 ]; then \

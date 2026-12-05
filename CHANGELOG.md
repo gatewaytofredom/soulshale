@@ -17,11 +17,20 @@ version shows its section.
   `soulshale backup export` write a backup as one zip archive.
 - Backups can be copied to S3-compatible storage (AWS S3, MinIO, Backblaze B2, Cloudflare R2) in
   the background after each backup (`backup.remote`).
+- Built-in lag finder: `/soulshale lag` (also `/soul lag`) measures for a few seconds which
+  chunks, entity types, hoppers, redstone and other blocks, worlds and plugins take the tick
+  time, ranked with milliseconds per tick and share of the tick. A click on a chunk teleports
+  there, every ranking has pages, and nothing is measured while it is not running.
 
 ## 0.1.0-beta.11
 
 ### Server and plugins
 
+- `soulshale check` in a Paper, Spigot or Bukkit server folder shows before switching which
+  plugins are expected to work on Soulshale and why (results of the Bukkit layer's plugin tests,
+  and a look into each jar: dependencies, Java version, server internals, API the layer does not
+  implement yet), and which settings and worlds the first start would take over. It changes
+  nothing; `--json` gives the result to scripts.
 - A vanished player can no longer be found by players who do not see it: it is missing from
   `/list`, name suggestions, player names in commands such as `/msg` and `/soulshale ping`, and
   the locator bar.
@@ -44,6 +53,18 @@ version shows its section.
 - `/soulshale` and its commands share one clear, coloured style.
 - `/version` thanks the community that helped build Soulshale.
 - One download for every platform: a zip with the server binaries of all platforms.
+
+### Performance and memory
+
+- The Linux x86-64 builds (release archives and Docker image) use the jemalloc allocator instead
+  of mimalloc: about 15-35 MiB less memory with players online at the same or better tick and
+  chunk generation speed. Its options can be changed with `_RJEM_MALLOC_CONF`.
+- Sleep mode for empty servers (Linux and other Unix systems, off by default):
+  `performance.sleep.after` lets a paused empty server save everything and shrink to a small
+  listener of a few MiB in the same process. It still answers the server list, and the first
+  player who joins (or a console command) wakes it in about a second; the login simply waits.
+  RCON, Query, the Bedrock frontend and plugins keep the server awake
+  (`performance.sleep.with-plugins` lets it sleep with plugins).
 
 ### Gameplay
 

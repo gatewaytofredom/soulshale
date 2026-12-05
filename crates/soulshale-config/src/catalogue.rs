@@ -100,6 +100,26 @@ rules! {
             release_when_empty: DisabledOr<u32> = "release-when-empty", Setting,
                 range = [1, 86_400], vanilla = DisabledOr::Value(60);
         }
+        /// Sleep mode (Linux and other Unix systems): a paused empty server saves everything,
+        /// stops like `/stop` and leaves only a small listener in its process (a few MiB, same
+        /// process ID) that answers the server list from the last status (0 players) and
+        /// starts the server again in the same process when a player logs in or a line is
+        /// typed into the console; the joining player's login waits during the start. While
+        /// asleep RCON and Query are closed and plugins' tasks do not run.
+        sleep: SleepRules = "performance.sleep" {
+            /// Seconds without players after which the server sleeps; disabled never. Only a
+            /// server that is paused (`pause-when-empty-seconds` of `server.properties`
+            /// above 0) sleeps, at the earliest when it pauses, so no game time is lost: a
+            /// paused server runs no ticks either. It stays awake while RCON, Query or the
+            /// Bedrock frontend are on, and while plugins are loaded unless `with-plugins`
+            /// is set.
+            after: DisabledOr<u32> = "after", Setting, range = [1, 86_400], restart = true,
+                vanilla = DisabledOr::Disabled;
+            /// Sleeps with plugins loaded too: for them a sleep is a stop and the wake a
+            /// start (they are disabled and enabled again, as in a restart). Plugins that must
+            /// run while nobody is online (web maps, chat bridges, timed tasks) stop meanwhile.
+            with_plugins: bool = "with-plugins", Setting, restart = true, vanilla = false;
+        }
         /// Saving.
         autosave: AutosaveRules = "performance.autosave" {
             /// Ticks between autosaves. Vanilla saves every 5 minutes of game time.

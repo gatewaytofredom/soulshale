@@ -34,6 +34,7 @@ pub mod signal;
 pub mod structure_refs;
 pub(super) mod tick;
 pub mod tiles;
+pub mod timings;
 pub mod update;
 pub mod view;
 
@@ -275,6 +276,8 @@ pub struct Level {
     /// `ServerLevel.handlingTick`: the simulation phases of the tick run (scheduled ticks to
     /// block events).
     handling_tick: bool,
+    /// The block costs of a running measurement (`/soulshale lag`); `None` without one.
+    pub timings: Option<Box<timings::BlockTimings>>,
     /// `RedstoneWireBlock.shouldSignal`: `false` while a wire computes its power.
     wire_signals: bool,
     /// What redstone wire cascades read again and again ([`redstone_memo`]).
@@ -453,6 +456,7 @@ impl Level {
             generation: None,
             pistons: crate::block::piston::Scratch::default(),
             handling_tick: false,
+            timings: None,
             wire_signals: true,
             redstone_memo: redstone_memo::RedstoneMemo::default(),
             torch_toggles: Vec::new(),
