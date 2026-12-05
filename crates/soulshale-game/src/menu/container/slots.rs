@@ -122,6 +122,17 @@ impl MenuSlots for ContainerView<'_> {
         }
     }
 
+    fn inventory_slots_changed(&mut self) {
+        match self.menu.kind {
+            MenuKind::Crafting => self.craft_changed(),
+            MenuKind::Merchant => self.merchant_update_sell(),
+            MenuKind::Stonecutter | MenuKind::Loom | MenuKind::CartographyTable => {
+                self.workstation_changed();
+            }
+            _ => {}
+        }
+    }
+
     fn slot_contents_changed(&mut self, slot: usize) {
         if let Some(Source::Container(i)) = self.menu.source(slot)
             && self.menu.kind.is_workstation()

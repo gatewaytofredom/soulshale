@@ -448,23 +448,25 @@ pub(crate) fn select(
     };
     let players = || online_players(entities, global, here);
     if let Some(name) = &selector.player_name {
-        let found: Vec<Target> = players()
-            .into_iter()
-            .filter(|p| p.name.eq_ignore_ascii_case(name))
-            .take(1)
-            .collect();
-        if !found.is_empty() {
-            return found;
+        // `getPlayerByName`, made unambiguous: the exact spelling, else the only player
+        // spelt like it in another case.
+        let online = players();
+        if let Some(found) =
+            crate::access::unique_name(|| online.iter(), name, |p| p.name.as_str(), |p| p.uuid)
+        {
+            return vec![found.clone()];
         }
         // A player of this world outside the player list (a level run without a server's
         // connections, as the parity scenarios do).
-        return entities
-            .players
-            .iter()
-            .find(|(_, p)| p.profile.name.eq_ignore_ascii_case(name))
-            .and_then(|(id, _)| local(entities, here, id))
-            .into_iter()
-            .collect();
+        return crate::access::unique_name(
+            || entities.players.iter(),
+            name,
+            |(_, p)| p.profile.name.as_str(),
+            |(id, _)| entities.store.get(*id).map_or(0, |e| e.uuid()),
+        )
+        .and_then(|(id, _)| local(entities, here, id))
+        .into_iter()
+        .collect();
     }
     if let Some(uuid) = selector.uuid {
         if let Some(id) = find_uuid(entities, uuid) {

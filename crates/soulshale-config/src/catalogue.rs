@@ -284,6 +284,12 @@ rules! {
             /// connection like Vanilla. Chat packets are always left out, like in Vanilla.
             degrade_oversized_packets: bool = "degrade-oversized-packets", Security,
                 restart = true, vanilla = false, paper = true, spigot = true;
+            /// Java player names at login may only use letters, digits, `_` and `.` (Paper);
+            /// others are refused (`multiplayer.disconnect.invalid_player_data`). Vanilla
+            /// accepts every printable ASCII character, which in offline mode or behind
+            /// unsigned forwarding lets names look like selectors.
+            reasonable_player_names: bool = "reasonable-player-names", Security,
+                restart = true, vanilla = false, paper = true;
         }
         /// Remote administration: RCON (`enable-rcon`, `rcon.port`, `rcon.password`) and Query
         /// (`enable-query`, `query.port`) of `server.properties`, with the limits of SEC-24.
@@ -364,6 +370,12 @@ rules! {
             /// messages.
             joined_parse_error: bool = "joined-parse-error", Setting, restart = true,
                 vanilla = false, paper = true;
+            /// Bytes the target of `data modify` (an entity, a block or a command storage) may
+            /// hold after a change that adds large values; a change beyond it is refused, so
+            /// copying data into itself cannot double it again and again. 0 = no limit
+            /// (Vanilla).
+            max_data_bytes: u32 = "max-data-bytes", Limit, range = [0, 1_073_741_824],
+                restart = true, vanilla = 0, paper = 8_388_608, spigot = 8_388_608;
         }
         /// Survival: time and weather.
         survival: SurvivalRules = "performance.survival" {

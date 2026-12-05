@@ -356,6 +356,54 @@ fn inventory_shift_crafting_crafts_everything() {
 
 // --- Dupe tests ------------------------------------------------------------------------------
 
+/// `BundleItem.broadcastChangesOnContainerMenu`: taking a stack out of a bundle in the grid
+/// recomputes the result, so the dyed bundle no longer holds it.
+#[test]
+fn bundle_changed_in_the_grid_recomputes_the_result() {
+    install_data();
+    let mut inv = PlayerInventory::default();
+    let mut drops = Vec::new();
+    let mut bundle = stack("bundle", 1);
+    crate::bundle::set_items(&mut bundle, &[stack("diamond", 8)]);
+    inv.menu.carried = bundle;
+    inv.click(1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.menu.carried = stack("red_dye", 1);
+    inv.click(2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    assert_eq!(inv.craft_result.item, item("red_bundle"));
+    // A right click with an empty cursor takes the diamonds out of the bundle in the grid.
+    inv.click(1, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    assert_eq!(inv.menu.carried.item, item("diamond"));
+    let inside = crate::bundle::items(&inv.craft_result).unwrap_or_default();
+    assert!(inside.is_empty(), "result still holds {inside:?}");
+}
+
+/// `getBlockEntity(pos) == this`: a menu closes when another block entity takes the place of
+/// the one it was opened on.
+#[test]
+fn a_replaced_block_entity_invalidates_the_menu() {
+    install_data();
+    let pos = BlockPos::new(0, 0, 0);
+    let mut level = level_with(pos, blocks::FURNACE.default_state());
+    let mut inv = PlayerInventory::default();
+    open(
+        &mut inv,
+        &mut level,
+        request(
+            MenuKind::Furnace(crate::recipe::CookingKind::Smelting),
+            Storage::Block(pos),
+            pos,
+            blocks::FURNACE,
+        ),
+    );
+    let valid = |inv: &PlayerInventory, level: &Level| {
+        super::container::still_valid(inv, level, None, &|_| true, &|_| true)
+    };
+    assert!(valid(&inv, &level));
+    level.set_block(pos, blocks::CHEST.default_state(), update::ALL);
+    assert!(level.block_entity(pos).is_some());
+    assert!(!valid(&inv, &level));
+}
+
 /// Item counts by item id of everything a player holds or dropped.
 fn census(inv: &PlayerInventory, extra: &[ItemStack], drops: &[Drop]) -> Vec<(u16, i32)> {
     let mut all: Vec<&ItemStack> = inv.items.iter().collect();
