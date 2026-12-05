@@ -1245,10 +1245,10 @@ impl ServerWorld {
         );
         self.effects.flush(&self.level.entities);
         crate::scoreboard::flush(ctx.global);
-        // Joins whose spawn chunks became full in this tick are placed now, not at the start of
-        // the next one (Vanilla places them between ticks).
+        // Joins whose spawn chunks became full this tick are placed now (Vanilla: between ticks).
         self.expire_prepared_spawns(ctx.tick);
         self.place_ready_spawns(ctx.global);
+        crate::blocklog::tick_world(self, ctx.global);
         // One write per connection and tick.
         for (_, player) in self.level.entities.players.iter() {
             player.connection.sink.flush();

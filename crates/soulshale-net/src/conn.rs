@@ -44,6 +44,8 @@ pub(crate) enum End {
     Kick(Box<Component>),
     /// The connection finished normally (status ping answered).
     Done,
+    /// The server hands its connections to a new process ([`crate::Network::hand_over`]).
+    Detach,
 }
 
 impl From<Error> for End {
@@ -147,7 +149,16 @@ pub(crate) struct Conn {
     holds: Arc<Holds>,
     /// Protocol, brand and packet counts for `/soulshale debug`.
     details: Arc<crate::player::ClientDetails>,
+    /// [`crate::Shared::detach`].
+    detach: tokio::sync::watch::Receiver<Option<Component>>,
+    /// The profile and client information it joined with (for a handover).
+    joined_with: Option<Box<(GameProfile, ClientInfo)>>,
+    /// A player the previous server process handed over.
+    adopted: Option<Box<handover::Adopted>>,
 }
+
+mod handover;
+pub(crate) use handover::adopt;
 
 mod handshake_tap;
 #[cfg(test)]
@@ -283,6 +294,7 @@ impl Conn {
         );
         let connection = out.connection();
         let details = Arc::new(crate::player::ClientDetails::new(out.sent_log()));
+        let detach = shared.detach.subscribe();
         Self {
             deadline: now.checked_add(shared.config.status_timeout),
             shared,
@@ -320,6 +332,9 @@ impl Conn {
             injected: Some(Injected::new(shared_max_inbound)),
             holds: Holds::new(),
             details,
+            detach,
+            joined_with: None,
+            adopted: None,
         }
     }
 
@@ -343,6 +358,7 @@ impl Conn {
             out: self.out.clone(),
         };
         let end = self.drive().await;
+        let end = self.hand_over(end).await;
         cleanup.connections.remove(self.peer.connection);
         let end = match end {
             Ok(()) => End::Done,
@@ -351,7 +367,7 @@ impl Conn {
         self.report_drop(&end);
         let socket_failed = matches!(end, End::Closed(Some(_)));
         match end {
-            End::Done | End::Closed(_) => {}
+            End::Done | End::Closed(_) | End::Detach => {}
             End::Kick(reason) => {
                 let reason = *reason;
                 match &self.joined {
@@ -398,7 +414,7 @@ impl Conn {
     fn report_drop(&self, end: &End) {
         let cause = self.out.close_cause();
         let why = match end {
-            End::Done | End::Kick(_) => return,
+            End::Done | End::Kick(_) | End::Detach => return,
             End::Closed(None) if self.out.is_closed() => match cause {
                 Some(cause) => format!("closed by the server: {cause}"),
                 // A kick from the world, which logs its reason.
@@ -657,6 +673,7 @@ impl Conn {
                 () = adapter_ready(self.adapter_wake.as_deref()) => {}
                 () = released(&self.holds) => return Ok(None),
                 () = evicted(self.guard.as_ref()) => return Err(End::Timeout),
+                () = handover::detaching(&mut self.detach) => return Err(End::Detach),
             }
         }
     }
@@ -757,6 +774,9 @@ impl Conn {
     }
 
     async fn drive(&mut self) -> Result<()> {
+        if let Some(adopted) = self.adopted.take() {
+            return self.resume(*adopted).await;
+        }
         let decode: fn(&[u8]) -> soulshale_protocol::Result<ServerboundHandshake> =
             if self.shared.config.bungee_forwarding {
                 crate::bungee::decode_handshake
@@ -778,13 +798,7 @@ impl Conn {
                         .multiversion
                         .adapter(hs.protocol_version, State::Login)
                 {
-                    let (serverbound, clientbound) = adapter.split();
-                    let wake = Arc::new(tokio::sync::Notify::new());
-                    let notify = Arc::clone(&wake);
-                    serverbound.on_reply(move || notify.notify_one());
-                    self.adapter_wake = Some(wake);
-                    self.adapter = Some(serverbound);
-                    self.out.control(Out::Adapter(Box::new(clientbound)));
+                    self.install_adapter(adapter);
                 } else if hs.protocol_version != soulshale_protocol::PROTOCOL_VERSION {
                     let key = if hs.protocol_version < 754 {
                         "multiplayer.disconnect.outdated_client"
@@ -819,7 +833,7 @@ impl Conn {
                 self.peer.player = profile.id.0;
                 self.peer.address = Some(self.addr);
                 self.out.control(Out::Player(profile.id.0, self.addr));
-                let client_info = self.configure().await?;
+                let client_info = self.configure(ClientInfo::default()).await?;
                 let transferred = hs.intent == Intent::Transfer;
                 self.play(profile, client_info, overridden, transferred)
                     .await
@@ -969,6 +983,21 @@ impl Conn {
     /// `verifyLoginAndFinishConnectionSetup`: the server thread admits or refuses the player
     /// (`canPlayerLogin`, plugins) before `LoginFinished`, so a refusal is a login disconnect.
     async fn verify_login(&mut self, profile: &GameProfile) -> Result<bool> {
+        let verdict = self.login_check(profile)?;
+        let verdict = match self.deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline, verdict)
+                .await
+                .map_err(|_| End::Timeout)?,
+            None => verdict.await,
+        };
+        login_answer(verdict)
+    }
+
+    /// Hands the login of `profile` to the server thread; its answer arrives on the receiver.
+    fn login_check(
+        &self,
+        profile: &GameProfile,
+    ) -> Result<tokio::sync::oneshot::Receiver<LoginAnswer>> {
         let (answer, verdict) = tokio::sync::oneshot::channel();
         let check = LoginCheck {
             profile: profile.clone(),
@@ -986,21 +1015,7 @@ impl Conn {
             )));
         }
         self.shared.wake_server();
-        let verdict = match self.deadline {
-            Some(deadline) => tokio::time::timeout_at(deadline, verdict)
-                .await
-                .map_err(|_| End::Timeout)?,
-            None => verdict.await,
-        };
-        match verdict {
-            Ok(LoginAnswer::Admit { overridden }) => Ok(overridden),
-            Ok(LoginAnswer::Refuse(reason)) => Err(End::Kick(reason)),
-            // The server dropped the check (it is stopping).
-            Err(_) => Err(kick(Component::translatable(
-                "multiplayer.disconnect.generic",
-                vec![],
-            ))),
-        }
+        Ok(verdict)
     }
 
     async fn authenticate(&mut self, name: String, hash: String) -> Result<GameProfile> {
@@ -1036,7 +1051,19 @@ impl Conn {
         }
     }
 
-    async fn configure(&mut self) -> Result<ClientInfo> {
+    /// Translates for a client of an older version from here (multi-version layer).
+    fn install_adapter(&mut self, adapter: soulshale_multiversion::Adapter) {
+        let (serverbound, clientbound) = adapter.split();
+        let wake = Arc::new(tokio::sync::Notify::new());
+        let notify = Arc::clone(&wake);
+        serverbound.on_reply(move || notify.notify_one());
+        self.adapter_wake = Some(wake);
+        self.adapter = Some(serverbound);
+        self.out.control(Out::Adapter(Box::new(clientbound)));
+    }
+
+    /// The configuration phase; `info` until the client sends its information.
+    async fn configure(&mut self, mut info: ClientInfo) -> Result<ClientInfo> {
         self.enter(
             State::Configuration,
             Some(self.shared.config.configuration_timeout),
@@ -1056,7 +1083,6 @@ impl Conn {
         }
         self.out.send_shared(&data.features);
         self.out.send_shared(&data.select_known_packs);
-        let mut info = ClientInfo::default();
         // `ServerConfigurationPacketListenerImpl`'s task queue after the registries.
         let mut task = Task::KnownPacks;
         loop {
@@ -1193,7 +1219,11 @@ impl Conn {
         transferred: bool,
     ) -> Result<()> {
         self.enter(State::Play, None);
+        if self.joined.is_none() {
+            self.shared.in_play.fetch_add(1, Ordering::AcqRel);
+        }
         self.joined = Some((Instant::now(), profile.name.clone()));
+        self.joined_with = Some(Box::new((profile.clone(), client_info.clone())));
         let (tx, rx) = soulshale_protocol::inbound_queue(self.shared.config.max_inbound_packets);
         let joined = Joined {
             profile,
@@ -1273,6 +1303,21 @@ enum Task {
     Plugins,
     /// `JoinWorldTask`: the client's `finish_configuration`.
     Join,
+}
+
+/// The server thread's answer to a login: whether it overrode its rules to admit it.
+fn login_answer(
+    verdict: std::result::Result<LoginAnswer, tokio::sync::oneshot::error::RecvError>,
+) -> Result<bool> {
+    match verdict {
+        Ok(LoginAnswer::Admit { overridden }) => Ok(overridden),
+        Ok(LoginAnswer::Refuse(reason)) => Err(End::Kick(reason)),
+        // The server dropped the check (it is stopping).
+        Err(_) => Err(kick(Component::translatable(
+            "multiplayer.disconnect.generic",
+            vec![],
+        ))),
+    }
 }
 
 /// `ServerboundResourcePackPacket.Action.isTerminal`.

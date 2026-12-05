@@ -78,6 +78,15 @@ from outside over the internet.
 [releases](https://github.com/hthoene/soulshale/releases), put it into its own folder and start it.
 On the first start, accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).
 
+**Linux and Raspberry Pi (64-bit, systemd), with autostart:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hthoene/soulshale/main/scripts/install.sh | sudo sh
+```
+
+It installs the newest release into `/opt/soulshale` as a service; run it again to update. Read
+[the script](scripts/install.sh) first if you like; `sh install.sh --help` lists its options.
+
 **Docker:**
 
 ```sh

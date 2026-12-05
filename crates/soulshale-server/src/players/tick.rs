@@ -16,6 +16,7 @@ use soulshale_game::entities::PERSISTENT_DATA;
 use soulshale_game::hooks::GameHooks;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
+use soulshale_game::level::block_log::Cause;
 use soulshale_game::player::join;
 use soulshale_game::player::play::{PlayContext, throw_item};
 use soulshale_game::stats::{Stat, StatType, custom};
@@ -79,6 +80,7 @@ impl WorldPlayers {
             let uuid = entity.uuid();
             let op = actor.permission_level > 0;
             let protected = |pos: BlockPos| protection.protects(pos, op);
+            let logged = level.log_cause_begin(|_| Cause::Player(uuid));
             {
                 let mut level = WorldLevel {
                     level: &mut *level,
@@ -113,6 +115,7 @@ impl WorldPlayers {
                     dig.destroy_block(&mut play, pos, sink.as_ref());
                 }
             }
+            level.log_cause_end(logged);
             // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
             // the player's server-side travel took it (as its push and the cubes' touch,
             // `player_ai_step_end`).

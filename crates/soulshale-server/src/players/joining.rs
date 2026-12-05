@@ -19,6 +19,7 @@ use soulshale_game::entities::PERSISTENT_DATA;
 use soulshale_game::inventory::{Drop, PlayerInventory};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
+use soulshale_game::level::block_log::Cause;
 use soulshale_game::player::encode::EQUIPMENT_SLOTS;
 use soulshale_game::player::join;
 use soulshale_game::player::play::{PlayContext, Swing, throw_item};
@@ -418,6 +419,9 @@ impl WorldPlayers {
             let mut drops: Vec<Drop> = Vec::new();
             let mut hands: Vec<(Hand, Swing)> = Vec::new();
             let may_fly = soulshale_game::player::floating::may_fly(player);
+            // The block log names the player as the cause of what its packets change.
+            let player_uuid = chat.uuid;
+            let logged = level.log_cause_begin(|_| Cause::Player(player_uuid));
             let handled = {
                 let mut level = WorldLevel {
                     level: &mut *level,
@@ -518,6 +522,8 @@ impl WorldPlayers {
                 }
                 handled
             };
+            level.log_cause_end(logged);
+            crate::blocklog::inspect(global, world, player, player_uuid);
             self.recording.packets(id, player, &level.entities, global);
             swings.extend(hands.into_iter().map(|h| (id, h)));
             // `player-idle-timeout` (`ServerGamePacketListenerImpl.tick`; not while the end

@@ -396,6 +396,7 @@ impl NetState {
         tap: Arc<soulshale_protocol::tap::PacketTap>,
         io_threads: usize,
         on_idle: Option<soulshale_net::IdleHook>,
+        handed: Option<soulshale_net::handover::Package>,
     ) -> Result<NetState, StartError> {
         let p = &config.properties;
         let ip: std::net::IpAddr = if p.server_ip.is_empty() {
@@ -489,10 +490,24 @@ impl NetState {
             enforces_secure_chat,
             ..StatusInfo::default()
         };
+        // A restart that kept the players hands over the listening socket with them.
+        let mut handed = handed;
+        let inherited = inherited.or_else(|| {
+            handed
+                .as_mut()
+                .and_then(soulshale_net::handover::Package::take_listener)
+                .map(|listener| soulshale_net::Inherited {
+                    listener,
+                    connection: None,
+                })
+        });
         let (network, arrivals) =
             Network::start_inherited(net, status.clone(), configuration, None, inherited).map_err(
                 |e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)),
             )?;
+        if let Some(handed) = handed {
+            network.adopt(handed);
+        }
         let bedrock = if config.server.bedrock.enabled {
             Some(start_bedrock(config, &network, ip, listen, language)?)
         } else {
