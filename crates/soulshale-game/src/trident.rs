@@ -298,82 +298,77 @@ pub fn start_spin_attack(
     entity.mark_data_dirty();
 }
 
-/// The `checkAutoSpinAttack` of the spinning players after their tick: the first living
-/// entity in the swept box takes the player's attack and the spin ends with the player bounced
-/// back; a wall ends it too.
-pub fn tick_spin_attacks(
+/// `LivingEntity.checkAutoSpinAttack` of a spinning player in its `aiStep`, before
+/// `pushEntities` ([`crate::mob::living::player_ai_step_end`]): the first living entity in
+/// the swept box takes the player's attack and the spin ends with the player bounced back; a
+/// wall ends it too.
+pub fn check_spin_attack(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
+    player: EntityId,
 ) {
-    let spinning: Vec<EntityId> = ents
-        .all_players()
-        .filter(|(_, p)| p.survival.spin_attack.is_some())
-        .map(|(id, _)| id)
-        .collect();
-    for player in spinning {
-        let Some(spin) = ents
-            .player(player)
-            .and_then(|p| p.survival.spin_attack.clone())
-        else {
-            continue;
-        };
-        // `getEntities(this, box)`: no spectators.
-        let mut found = Vec::new();
-        ents.store.for_each_in(&spin.swept, false, |e| {
-            let spectator = ents
-                .player(e)
-                .is_some_and(crate::player::PlayerData::unseen);
-            if e != player && !spectator {
-                found.push(e);
-            }
-        });
-        found.sort_unstable();
-        let mut ticks = spin.ticks;
-        // A wall ends the spin only when the box holds no entity at all.
-        let any = !found.is_empty();
-        let hit = found
-            .into_iter()
-            .find(|&e| ents.mob(e).is_some() || ents.player(e).is_some());
-        // Paper's `EntityAttemptSpinAttackEvent`: a cancelled one leaves the target and the
-        // spin as they are.
-        let hit = hit.filter(|&target| {
-            let all: &Entities = ents;
-            crate::gameplay_actions::allowed(
-                all,
-                crate::gameplay_actions::action::SPIN_ATTACK,
-                player,
-                |a| a.other_of(all, Some(target)),
-            )
-        });
-        if let Some(target) = hit {
-            // `doAutoAttackOnTouch`: `Player.attack(target)` with the riptide trident, behind
-            // Paper's `PrePlayerAttackEntityEvent` (cancelled: no attack, the spin ends).
-            if attack_allowed(ents, env, player, target) {
-                crate::player::item_use::attack_entity(level, ents, env, cx, player, target);
-            }
-            ticks = 0;
-            if let Some(mut e) = ents.store.get_mut(player) {
-                let v = e.as_ref().velocity();
-                e.set_velocity(v * -0.2);
-            }
-        } else if !any && spin.horizontal_collision {
-            ticks = 0;
+    let Some(spin) = ents
+        .player(player)
+        .and_then(|p| p.survival.spin_attack.clone())
+    else {
+        return;
+    };
+    // `getEntities(this, box)`: no spectators.
+    let mut found = Vec::new();
+    ents.store.for_each_in(&spin.swept, false, |e| {
+        let spectator = ents
+            .player(e)
+            .is_some_and(crate::player::PlayerData::unseen);
+        if e != player && !spectator {
+            found.push(e);
         }
-        if ticks <= 0 && ents.plugin_riptide(player) {
-            // The living flag a plugin set ends with the spin too.
-            ents.change_paper(player, |s| s.riptide = false);
+    });
+    found.sort_unstable();
+    let mut ticks = spin.ticks;
+    // A wall ends the spin only when the box holds no entity at all.
+    let any = !found.is_empty();
+    let hit = found
+        .into_iter()
+        .find(|&e| ents.mob(e).is_some() || ents.player(e).is_some());
+    // Paper's `EntityAttemptSpinAttackEvent`: a cancelled one leaves the target and the
+    // spin as they are.
+    let hit = hit.filter(|&target| {
+        let all: &Entities = ents;
+        crate::gameplay_actions::allowed(
+            all,
+            crate::gameplay_actions::action::SPIN_ATTACK,
+            player,
+            |a| a.other_of(all, Some(target)),
+        )
+    });
+    if let Some(target) = hit {
+        // `doAutoAttackOnTouch`: `Player.attack(target)` with the riptide trident, behind
+        // Paper's `PrePlayerAttackEntityEvent` (cancelled: no attack, the spin ends).
+        if attack_allowed(ents, env, player, target) {
+            crate::player::item_use::attack_entity(level, ents, env, cx, player, target);
         }
-        let Some((mut entity, data)) = ents.player_entity_mut(player) else {
-            continue;
-        };
-        if ticks <= 0 {
-            data.survival.spin_attack = None;
-            entity.mark_data_dirty();
-        } else if let Some(s) = data.survival.spin_attack.as_mut() {
-            s.ticks = ticks;
+        ticks = 0;
+        if let Some(mut e) = ents.store.get_mut(player) {
+            let v = e.as_ref().velocity();
+            e.set_velocity(v * -0.2);
         }
+    } else if !any && spin.horizontal_collision {
+        ticks = 0;
+    }
+    if ticks <= 0 && ents.plugin_riptide(player) {
+        // The living flag a plugin set ends with the spin too.
+        ents.change_paper(player, |s| s.riptide = false);
+    }
+    let Some((mut entity, data)) = ents.player_entity_mut(player) else {
+        return;
+    };
+    if ticks <= 0 {
+        data.survival.spin_attack = None;
+        entity.mark_data_dirty();
+    } else if let Some(s) = data.survival.spin_attack.as_mut() {
+        s.ticks = ticks;
     }
 }
 

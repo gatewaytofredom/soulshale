@@ -2220,20 +2220,12 @@ pub fn tick_entity(player: &mut PlayerData) {
     if s.damage_cooldown > 0 {
         s.damage_cooldown -= 1;
     }
-    s.attack_ticker = s.attack_ticker.saturating_add(1);
     // `SwingState.tick`.
     if let Some((ticks, duration)) = s.swing {
         s.swing = (ticks <= duration).then_some((ticks.saturating_add(1), duration));
     }
     if s.take_xp_delay > 0 {
         s.take_xp_delay -= 1;
-    }
-    // `resetAttackStrengthTicker` when another item comes into the main hand.
-    let held = player.inventory.selected_item().item;
-    let s = &mut player.survival;
-    if held != s.last_main_hand_item {
-        s.attack_ticker = 0;
-        s.last_main_hand_item = held;
     }
 }
 
@@ -2540,7 +2532,7 @@ pub fn do_tick_ai(
         }
     }
     // `autoSpinAttackTicks` count down after the travel (the hits are the world's:
-    // [`crate::trident::spin_attack_hits`]).
+    // [`crate::trident::check_spin_attack`]).
     if let Some(spin) = player.survival.spin_attack.as_mut() {
         spin.ticks -= 1;
         spin.swept = crate::trident::minmax(before_travel, entity.as_ref().aabb());
@@ -2569,6 +2561,14 @@ pub fn do_tick_end(
     crate::elytra::count_fall_fly_ticks(entity, player);
     if player.survival.impulse_grace > 0 {
         player.survival.impulse_grace -= 1;
+    }
+    // `Player.tick` after `aiStep` (the riptide hit): `attackStrengthTicker`, reset when
+    // another item comes into the main hand.
+    let main_hand = player.inventory.selected_item().item;
+    let s = &mut player.survival;
+    s.attack_ticker = s.attack_ticker.saturating_add(1);
+    if main_hand != s.last_main_hand_item {
+        (s.attack_ticker, s.last_main_hand_item) = (0, main_hand);
     }
     {
         let exempt = player.game_mode == GameMode::Spectator

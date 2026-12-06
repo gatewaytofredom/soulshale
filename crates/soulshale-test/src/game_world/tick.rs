@@ -549,7 +549,6 @@ impl GameWorld {
                 soulshale_game::player::chorus::apply_pending_teleports(ents, env, id);
             }
             soulshale_game::spear::tick_players(level, ents, env, cx);
-            soulshale_game::trident::tick_spin_attacks(level, ents, env, cx);
         });
         // The players' contact with blocks (`post_player_game_events` of the server).
         let mut actions = Vec::new();
