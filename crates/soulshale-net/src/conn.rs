@@ -11,7 +11,7 @@ use crate::velocity;
 
 mod forwarded;
 use soulshale_protocol::Inbound;
-use soulshale_protocol::frame::FrameDecoder;
+use soulshale_protocol::frame::{FrameDecoder, Limits};
 use soulshale_protocol::packets::common::{ClientInfo, ResourcePackAction};
 use soulshale_protocol::packets::handshake::Intent;
 use soulshale_protocol::packets::{configuration as cfg, login, play, status};
@@ -254,9 +254,15 @@ impl Conn {
         out: Outbound,
         guard: ConnectionGuard,
     ) -> Self {
+        let mut decoder = Box::new(FrameDecoder::new());
+        // Legacy forwarding and plugins that read the handshake (Floodgate) carry data in its
+        // host name, which may then be as long as Paper reads it.
+        if shared.config.bungee_forwarding || shared.config.tap.active(Direction::Serverbound) {
+            decoder.set_limits(Limits::HANDSHAKE_LONG_HOST);
+        }
         let source = Source::Tcp {
             read,
-            decoder: Box::new(FrameDecoder::new()),
+            decoder,
             buf: vec![0; 8192].into_boxed_slice(),
         };
         Self::new(shared, addr, source, out, None, Some(guard))
