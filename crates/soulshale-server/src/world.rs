@@ -487,10 +487,7 @@ impl ServerWorld {
                 player.connection.sink.as_ref(),
             );
         }
-        let spectators_generate_chunks = global
-            .level
-            .rules()
-            .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
+        let spectators_generate_chunks = tickets::spectators_generate_chunks(global);
         let Some(player) = self.level.entities.player(id) else {
             return;
         };
@@ -700,6 +697,7 @@ impl ServerWorld {
             ctx.compute,
         );
         self.effects.flush(&self.level.entities);
+        self.move_tickets_after_packets(ctx.global);
         // `handleTestInstanceBlockAction` of the players' packets.
         crate::commands::gametest::handle_actions(&mut crate::commands::Env {
             level: &mut self.level,
@@ -803,12 +801,7 @@ impl ServerWorld {
             );
             lap!(self, Raids);
         }
-        let spectators_generate_chunks = ctx
-            .global
-            .level
-            .rules()
-            .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS);
-        self.update_player_tickets(spectators_generate_chunks);
+        self.update_player_tickets(tickets::spectators_generate_chunks(ctx.global));
         let level = &mut self.level;
         // `/save-off` (`ServerLevel.noSave`): chunks without tickets stay loaded.
         level.chunks.set_no_save(

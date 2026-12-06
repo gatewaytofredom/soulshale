@@ -206,6 +206,49 @@ impl LoadRates {
     }
 }
 
+/// The `spectatorsGenerateChunks` rule (`ChunkMap.skipPlayer`).
+pub(super) fn spectators_generate_chunks(global: &crate::global::Global) -> bool {
+    global
+        .level
+        .rules()
+        .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS)
+}
+
+impl super::ServerWorld {
+    /// Vanilla handles the players' packets between ticks and runs the chunk system after them
+    /// (`ServerChunkCache.move`, then `pollTask` → `runDistanceManagerUpdates`): a player that
+    /// entered another chunk has its tickets there before the next tick, and the chunks that
+    /// start ticking with them run their due ticks in it (#774). Throttled tickets follow in
+    /// [`super::ServerWorld::update_player_tickets`].
+    pub(super) fn move_tickets_after_packets(&mut self, global: &crate::global::Global) {
+        if self.load_rates.rate.is_some() {
+            return;
+        }
+        let spectators_generate_chunks = spectators_generate_chunks(global);
+        let mut moved = false;
+        for (id, player) in self.level.entities.all_players() {
+            let center = player.chunk_view.center;
+            let old = self.player_tickets.get(&id).copied();
+            if !player.connection.movement.chunk_move || old.is_none_or(|old| old == center) {
+                continue;
+            }
+            place_player_tickets(
+                &mut self.level.chunks,
+                &mut self.center_tickets,
+                &mut self.player_tickets,
+                id,
+                player,
+                spectators_generate_chunks,
+                Some(center),
+            );
+            moved = true;
+        }
+        if moved {
+            self.level.apply_tickets_between_ticks();
+        }
+    }
+}
+
 /// Where the moving players' views head ([`Chunks::set_focus`]); reused per tick.
 #[derive(Debug, Default)]
 pub(super) struct Focus(Vec<ChunkPos>);

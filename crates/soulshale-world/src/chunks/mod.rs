@@ -41,6 +41,7 @@
 //! (Vanilla's `SimulationChunkTracker`) decide which chunks tick.
 
 mod cold;
+mod finished;
 mod guard;
 mod holders;
 mod idle;
@@ -531,6 +532,8 @@ enum Done {
         /// The blocks of written chunks at `InitializeLight` or later whose change can change
         /// light, found on the worker that wrote them.
         relight: Vec<(ChunkPos, Vec<BlockPos>)>,
+        /// What went into the sections of finished chunks ([`finished`]).
+        patches: Vec<finished::Patch>,
     },
     /// A light step: the chunks with only the light it computed (no stored light), so light
     /// that changed while it ran does not come back.
