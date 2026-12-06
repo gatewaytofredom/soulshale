@@ -60,8 +60,12 @@ mod gravity;
 mod player_events;
 mod plugin_spawns;
 mod saved;
+mod vehicle_input;
+
 use player_events::{player_entity_event, unknown_entity_event};
 use saved::{FightData, RaidsData, TraderSavedData};
+pub use vehicle_input::player_vehicle_input;
+use vehicle_input::stop_riding_in_walk;
 
 /// The mob state of one world.
 #[derive(Debug)]
@@ -2059,74 +2063,6 @@ fn entity_action(
             }
         }
     }
-}
-
-/// The vehicle input of a player since the last tick (`handleMoveVehicle`,
-/// `handlePaddleBoat`, riding jumps, sneaking off a vehicle).
-pub fn player_vehicle_input(
-    level: &Level,
-    ents: &mut Entities,
-    env: &mut soulshale_game::survival::player::Env<'_>,
-    cx: &mut MobContext,
-    player: EntityId,
-    input: VehicleInput,
-) {
-    if let Some((pos, y_rot, x_rot, on_ground)) = input.moved {
-        riding::move_vehicle(level, ents, cx, player, pos, y_rot, x_rot, on_ground);
-    }
-    riding::paddle_boat(ents, player, input.paddles.0, input.paddles.1);
-    if let Some(strength) = input.jump {
-        riding::riding_jump(ents, env, player, strength);
-    }
-    // Sneaking gets a player off its vehicle in its `rideTick` after the vehicles ticked
-    // ([`riding::TickWalk`]).
-}
-
-/// `stopRiding` asked for by the entity walk ([`riding::TickWalk`]): rare, so out of the
-/// walk's loop.
-#[cold]
-#[inline(never)]
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
-fn stop_riding_in_walk(
-    level: &mut Level,
-    survival: &mut WorldSurvival,
-    global: &Global,
-    dimension: &str,
-    rules: &soulshale_game::survival::rules::GameRules,
-    hooks: &crate::plugins::Hooks<'_>,
-    ents: &mut Entities,
-    id: EntityId,
-) {
-    let mut random = level.lend_random();
-    {
-        let level: &Level = level;
-        let blocks = WorldBlocks(&level.chunks);
-        let raining = |_| false;
-        let mut no_gateway = |_| false;
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
-        let mut env = survival.env(
-            &mut random,
-            &global.level,
-            rules,
-            &blocks,
-            &raining,
-            dimension,
-            &mut no_gateway,
-            hooks,
-            &names,
-            &teams,
-        );
-        // The exit event and the dismount teleport: plugins read the level's blocks.
-        env.hook_world = soulshale_game::hooks::HookWorld {
-            level: Some(level),
-            entities: None,
-            player: None,
-            attributes: None,
-        };
-        riding::stop_riding(ents, &mut env, id);
-    }
-    level.restore_random(random);
 }
 
 /// The entity (or dragon part) with `network_id` other than `player` and its box: a dragon
