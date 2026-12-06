@@ -393,6 +393,9 @@ fn game_data_of<'scope, 'env>(
         entity_tag_bits,
         place_tags,
         environment: std::sync::Arc::new(environment),
+        sulfur_archetypes: std::sync::Arc::new(soulshale_game::mob::SulfurArchetypes::load(
+            &json_entries("minecraft:sulfur_cube_archetype"),
+        )),
     }
 }
 

@@ -98,6 +98,7 @@ pub(crate) use chunk_state::PluginTickets;
 pub(crate) use client_events::{
     UnknownCommandMessage, connection_close, server_command, spawn_location, unknown_command,
 };
+pub(crate) use data::registry_changes;
 pub(crate) use items::Stacks;
 pub(crate) use player_events::{
     game_mode_change, is_empty as text_is_empty, login, new_component, player_kick, player_message,
