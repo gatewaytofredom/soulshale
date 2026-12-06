@@ -22,7 +22,9 @@ decl! {
             /// The ticking block entities among them, read only.
             TICKING_BLOCK_ENTITIES = 5,
             /// Since 2.10. Whether the world is hardcore (`LevelData.isHardcore`; Bukkit's
-            /// `World.setHardcore`): the difficulty stays hard. Saved in its `level.dat`.
+            /// `World.setHardcore`): players who join or respawn see it, a hardcore death
+            /// respawns as a spectator. Not saved: after a restart the server's `hardcore`
+            /// setting applies again.
             HARDCORE = 6,
         }
         /// Since 2.10. Which points of interest `poi` finds (Paper's `PoiType.Occupancy`,
@@ -656,7 +658,8 @@ interface! {
         fn set_clock(ctx: Ctx, world: WorldHandle, clock: Key, info: In<ClockInfo>) [write(world)];
         /// Since 2.10. Whether a naturally generated `structure` (`minecraft:worldgen/structure`)
         /// covers `pos` (`StructureManager.getStructureWithPieceAt`: inside one of its
-        /// pieces). Generates the chunk's structure starts when needed;
+        /// pieces), from the structure starts of the loaded chunks (no chunk is loaded or
+        /// generated); [`status::NOT_LOADED`] when the chunk at `pos` is not loaded,
         /// [`status::NOT_FOUND`] for an unknown structure.
         fn structure_at(ctx: Ctx, world: WorldHandle, pos: BlockPos, structure: Str) -> Bool [write(world)];
     }

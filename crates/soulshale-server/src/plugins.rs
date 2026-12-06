@@ -31,6 +31,7 @@ mod ai;
 mod bedrock;
 mod bedrock_forms;
 mod biomes_light;
+mod block_acts;
 mod block_props;
 pub(crate) mod block_spawn;
 mod blocks;
@@ -85,6 +86,7 @@ mod server;
 mod world_effects;
 mod world_extras;
 mod world_props;
+mod world_queries;
 mod worlds;
 
 pub(crate) use bedrock_forms::BedrockForms;

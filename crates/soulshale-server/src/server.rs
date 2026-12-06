@@ -25,8 +25,6 @@ use soulshale_world::chunks::SaveSettings;
 use soulshale_world::entity::NetworkIds;
 use soulshale_world::tracking::{ChunkTrackerProvider, EntityTrackerProvider};
 
-use crate::budget::Budget;
-use crate::clock::Clock;
 use crate::compute::{Compute, ComputePool, Scheduler};
 use crate::global::Global;
 use crate::net::{NetState, VanillaPack};
@@ -35,6 +33,7 @@ use crate::slot::{Origin, Slot, SlotError};
 use crate::tick_rate::{NANOS_PER_SECOND, TickRateManager};
 use crate::watchdog::{Heartbeat, WatchState, Watchdog};
 use crate::world::{ServerWorld, TickContext, WorldId, WorldTask};
+use crate::{budget::Budget, clock::Clock, commands::RconReply};
 use soulshale_net::VirtualOpener;
 
 /// Vanilla's built-in dimensions, in tick order; every server has them, data packs add more
@@ -1950,10 +1949,10 @@ impl Server {
 
     /// An RCON command (`DedicatedServer.runCommand`): run like a console command, its
     /// feedback (also of what runs in other worlds) goes to `reply`.
-    pub(crate) fn run_rcon_command(&mut self, line: String, reply: Box<dyn FnOnce(String) + Send>) {
+    pub(crate) fn run_rcon_command(&mut self, line: String, address: String, reply: RconReply) {
         let global = Arc::clone(&self.global);
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_rcon_command(w, others, &global, &line, reply);
+            crate::commands::run_rcon_command(w, others, &global, &line, address, reply);
         });
     }
 

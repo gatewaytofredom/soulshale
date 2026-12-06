@@ -10511,7 +10511,8 @@ struct SsWorlds {
     /**
      * Since 2.10. Whether a naturally generated `structure` (`minecraft:worldgen/structure`)
      * covers `pos` (`StructureManager.getStructureWithPieceAt`: inside one of its
-     * pieces). Generates the chunk's structure starts when needed;
+     * pieces), from the structure starts of the loaded chunks (no chunk is loaded or
+     * generated); `status::NOT_LOADED` when the chunk at `pos` is not loaded,
      * `status::NOT_FOUND` for an unknown structure.
      */
     SsStatus (*structure_at)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, SsStr structure, SsBool *out);
