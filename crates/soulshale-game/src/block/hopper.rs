@@ -154,8 +154,12 @@ pub fn push_items_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         return;
     }
     hopper.cooldown_time = 0;
+    let sleeping = hopper.sleep.is_asleep();
     // `tryMoveItems`.
-    if state.flag("enabled") && !sleep::asleep(level, pos, state) && try_move(level, pos, state) {
+    if state.flag("enabled")
+        && !(sleeping && sleep::asleep(level, pos, state))
+        && try_move(level, pos, state)
+    {
         if let Some(BlockEntity::Hopper(hopper)) = level.block_entity_mut(pos) {
             hopper.cooldown_time = move_item_speed;
         }
