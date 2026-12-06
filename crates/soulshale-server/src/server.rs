@@ -1522,7 +1522,7 @@ impl Server {
         // Until the player is online, plugins cannot change its saved data.
         let _joining = self.player_store.joining(uuid);
         // `ServerPlayer.getIpAddress`.
-        let ip = joined.address.ip().to_string();
+        let (address, ip) = (joined.address, joined.address.ip().to_string());
         let saved = match self.player_store.load(uuid) {
             Ok(saved) => saved,
             Err(e) => {
@@ -1556,7 +1556,7 @@ impl Server {
         arrival.stats = json(JsonFile::Stats);
         arrival.advancements = json(JsonFile::Advancements);
         crate::plugins::spawn_location(&self.global, &mut arrival);
-        self.place_new_player(arrival, ip);
+        self.place_new_player(arrival, address);
     }
 
     /// `PrepareSpawnTask.start`: the chunks around where an admitted player will appear start
@@ -1634,12 +1634,12 @@ impl Server {
 
     /// The end of [`Server::accept`]: the player list entry, then the world part on the
     /// player's world.
-    fn place_new_player(&mut self, arrival: crate::players::Arrival, ip: String) {
+    fn place_new_player(&mut self, arrival: crate::players::Arrival, from: std::net::SocketAddr) {
         let players = &self.global.players;
         let world = (arrival.dimension())
             .and_then(|d| self.global.dimensions.world(d))
             .unwrap_or(WorldId(0));
-        players.add(PlayerEntry::joining(&arrival, world, ip));
+        players.add(PlayerEntry::joining(&arrival, world, from));
         crate::voice::join(&self.global, &arrival);
         let global = Arc::clone(&self.global);
         self.run_in_world(
@@ -2829,7 +2829,7 @@ impl Server {
             details: None,
             spawn_at: None,
         };
-        self.place_new_player(arrival, "127.0.0.1".to_owned());
+        self.place_new_player(arrival, std::net::SocketAddr::from(([127, 0, 0, 1], 0)));
         tx
     }
 }

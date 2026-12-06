@@ -219,7 +219,11 @@ impl PlayersGlobal for Services {
         }
         info.version = Str::new(&version);
         info.brand = Str::new(&brand);
-        info.address = Str::new(&entry.ip);
+        let address = match entry.ip.parse::<std::net::IpAddr>() {
+            Ok(ip) => std::net::SocketAddr::new(ip, entry.port).to_string(),
+            Err(_) => entry.ip.clone(),
+        };
+        info.address = Str::new(&address);
         let host = entry
             .details
             .as_ref()
