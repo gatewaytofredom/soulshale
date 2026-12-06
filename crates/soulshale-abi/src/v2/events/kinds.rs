@@ -189,8 +189,10 @@ decl! {
             ENTITY_PORTAL = 0x20A,
             /// An entity is about to turn into another ([`TransformEvent`](crate::v2::events::TransformEvent)); cancellable.
             ENTITY_TRANSFORM = 0x20B,
-            /// A death protection item is about to save an entity ([`EntityEvent`](crate::v2::events::EntityEvent));
-            /// cancellable: it dies.
+            /// An entity is about to die of damage a death protection item saves from
+            /// ([`EntityEvent`](crate::v2::events::EntityEvent)); cancellable: it dies. Since
+            /// 2.15 also without such an item in a hand: then it arrives cancelled, and
+            /// uncancelled the entity lives on with one health point and nothing is used up.
             ENTITY_RESURRECT = 0x20C,
             /// A player is about to dye a sheep ([`SheepDyeEvent`](crate::v2::events::SheepDyeEvent)); cancellable.
             SHEEP_DYE_WOOL = 0x20D,

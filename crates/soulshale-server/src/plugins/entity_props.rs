@@ -318,7 +318,8 @@ pub(super) fn entity_set(
             return Ok(());
         }
         p::PORTAL_COOLDOWN => {
-            let cooldown = whole(value, 0..=i32::MAX)?;
+            // Vanilla's field is any int: a negative cooldown counts as none
+            let cooldown = whole(value, i32::MIN..=i32::MAX)?;
             let entities = w.0.entities_mut();
             match entities.player_mut(id) {
                 Some(player) => player.survival.portal.cooldown = cooldown,

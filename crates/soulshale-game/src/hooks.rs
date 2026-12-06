@@ -584,17 +584,27 @@ pub trait GameHooks: Sync {
         )
     }
 
-    /// A totem of undying (`death_protection`) is about to save `entity` from death (Paper's
-    /// `EntityResurrectEvent`). `false` lets it die.
-    fn entity_resurrect(&self, world: HookWorld<'_>, entity: u128, entity_type: &str) -> bool {
-        self.cancellable(
-            world,
-            Event {
-                entity,
-                entity_type: entity_type.to_owned(),
-                ..Event::new(soulshale_abi::event::ENTITY_RESURRECT)
-            },
-        )
+    /// `entity` is about to die of damage a totem of undying (`death_protection`) can save
+    /// from (Paper's `EntityResurrectEvent`); `cancelled` (no totem in a hand) when nothing
+    /// saves it unless a plugin allows it. `false` lets it die.
+    fn entity_resurrect(
+        &self,
+        world: HookWorld<'_>,
+        entity: u128,
+        entity_type: &str,
+        cancelled: bool,
+    ) -> bool {
+        if !self.wants(soulshale_abi::event::ENTITY_RESURRECT) {
+            return !cancelled;
+        }
+        let mut event = Event {
+            entity,
+            entity_type: entity_type.to_owned(),
+            cancelled,
+            ..Event::new(soulshale_abi::event::ENTITY_RESURRECT)
+        };
+        self.event(world, &mut event);
+        !event.cancelled
     }
 
     /// A fishing rod action of `player` (Paper's `PlayerFishEvent`): `state` is `fishing`
