@@ -3,6 +3,21 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.17
+
+### Server and plugins
+
+- WorldEdit, FastAsyncWorldEdit and WorldGuard start without errors again (in 0.1.0-beta.16
+  WorldEdit fell back to its limited Bukkit mode).
+- Plugins built for Java 26 or 27 run: Soulshale now installs Java 27 for the Bukkit layer
+  (Java 26 on macOS with Intel) and replaces an older runtime it installed itself. A Java set
+  by the operator (`jvm.java-home`, `JAVA_HOME`) is still used as long as it is Java 25 or newer.
+- Libraries in plugins that load a Java agent at runtime can do so now. Plugins that rewrite
+  Paper's own server code with an agent (such as Nova) still cannot work and are named in a
+  warning.
+- GravesX and other plugins that read recipe results no longer crash at start.
+- The Bukkit layer 0.1.26.
+
 ## 0.1.0-beta.16
 
 ### Server and plugins

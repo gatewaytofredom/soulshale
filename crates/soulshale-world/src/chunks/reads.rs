@@ -1,0 +1,231 @@
+//! Read tracking and synchronous loads.
+
+#[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
+use super::*;
+
+impl Chunks {
+    /// Whether a chunk is accessible as a full chunk (ticket level up to full).
+    #[inline]
+    pub(super) fn is_full_at(&self, pos: ChunkPos) -> bool {
+        self.holders.get(&pos).is_some_and(|h| {
+            h.level <= FULL_LEVEL && h.status() == Some(ChunkStatus::Full) && !h.unpromoted
+        })
+    }
+
+    /// A read of an accessible chunk on the world thread (`ServerChunkCache.getChunk`): it
+    /// keeps the chunk's `unknown` ticket for the next purge. Free once every ticket was read.
+    #[inline]
+    pub(super) fn note_read(&self, pos: ChunkPos) {
+        if !self.reads_are_pure() {
+            self.mark_read(pos);
+        }
+    }
+
+    /// [`Self::note_read`] while a ticket was not read yet. Out of line: block reads are hot
+    /// and almost never get here. Any thread may call it; the result does not depend on the
+    /// order.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn mark_read(&self, pos: ChunkPos) {
+        if let Some((_, read)) = self.unknown.get(&pos)
+            && !read.load(Ordering::Relaxed)
+            && !read.swap(true, Ordering::Relaxed)
+        {
+            self.unread.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether reads through `&self` have no side effects right now: every `unknown` ticket of
+    /// a synchronous load was read since the last purge (or none exists), so another read
+    /// changes nothing. Code that skips reads it knows the answer of (memos, palette checks)
+    /// only does so then. Reads that merely run on other threads or in another order need no
+    /// check: they keep the tickets exactly like the serial reads ([`Chunks::unknown`]).
+    #[inline]
+    pub fn reads_are_pure(&self) -> bool {
+        // The plain check first: block reads without tickets stay as cheap as before (#427).
+        self.unknown.is_empty() || self.unread.load(Ordering::Relaxed) == 0
+    }
+
+    /// What [`Chunks::block`] at every one of `positions` does besides reading: it keeps the
+    /// `unknown` tickets of their chunks (nothing while reads are pure). With `accessible_only`
+    /// only the positions in accessible chunks count, like reads behind an `isLoaded` check. A
+    /// caller that knows what the blocks are (from section palettes) skips the reads and keeps
+    /// their effects (#422).
+    pub fn note_reads(&self, positions: impl IntoIterator<Item = BlockPos>, accessible_only: bool) {
+        let pure = self.reads_are_pure();
+        let mut last = None;
+        for pos in positions {
+            let chunk = pos.chunk();
+            if last == Some(chunk) {
+                continue;
+            }
+            last = Some(chunk);
+            if pure {
+                self.holders.stamp_chunk(chunk, accessible_only);
+                continue;
+            }
+            if accessible_only && !self.is_accessible(chunk) {
+                continue;
+            }
+            if let Some(holder) = self.holders.get(&chunk)
+                && holder.is_full()
+                && holder.level <= FULL_LEVEL
+            {
+                self.holders.stamp(holder);
+                self.mark_read(chunk);
+            }
+        }
+    }
+
+    /// [`Chunks::note_reads`] of every position in the box from `min` to `max` (inclusive):
+    /// one check per chunk instead of one per position.
+    pub fn note_box_reads(&self, min: BlockPos, max: BlockPos, accessible_only: bool) {
+        if min.x > max.x || min.y > max.y || min.z > max.z {
+            return;
+        }
+        let pure = self.reads_are_pure();
+        for cx in min.x >> 4..=max.x >> 4 {
+            for cz in min.z >> 4..=max.z >> 4 {
+                let chunk = ChunkPos::new(cx, cz);
+                if pure {
+                    self.holders.stamp_chunk(chunk, accessible_only);
+                    continue;
+                }
+                if accessible_only && !self.is_accessible(chunk) {
+                    continue;
+                }
+                if let Some(holder) = self.holders.get(&chunk)
+                    && holder.is_full()
+                    && holder.level <= FULL_LEVEL
+                {
+                    self.holders.stamp(holder);
+                    self.mark_read(chunk);
+                }
+            }
+        }
+    }
+
+    /// Whether a chunk is accessible as a full chunk, without touching a ticket.
+    pub fn is_full(&self, pos: ChunkPos) -> bool {
+        self.is_full_at(pos)
+    }
+
+    /// `ServerChunkCache.getChunkNow(x, z) != null`: whether the chunk is accessible. It
+    /// touches no ticket; that it puts the chunk into Vanilla's chunk cache is not modelled
+    /// ([`Chunks::unknown`]).
+    pub fn chunk_now(&self, pos: ChunkPos) -> bool {
+        self.is_full_at(pos)
+    }
+
+    /// `ServerChunkCache.getChunk(x, z, FULL, true)` on the world thread, as `getBlockState`
+    /// and `setBlock` call it: a chunk that is not accessible gets an `unknown` ticket at
+    /// level 33 (timeout 1 tick, [`Chunks::purge_stale_tickets`]) and is loaded or generated
+    /// while the world thread waits (`managedBlock`). Returns whether it had to wait; the
+    /// chunks that became live are in [`Chunks::take_promoted`].
+    ///
+    /// Every load that has to wait blocks the tick; it is counted in
+    /// [`Chunks::sync_loads`] (see `docs/architecture/world-access.md` for where it is
+    /// allowed).
+    #[inline]
+    pub fn load_now(&mut self, pos: ChunkPos) -> bool {
+        if let Some(holder) = self.holders.get(&pos)
+            && holder.level <= FULL_LEVEL
+            && holder.status() == Some(ChunkStatus::Full)
+        {
+            self.holders.stamp(holder);
+            self.note_read(pos);
+            return false;
+        }
+        let started = Instant::now();
+        self.load_blocking(pos);
+        let waited = started.elapsed();
+        self.sync_loads.count += 1;
+        self.sync_loads.waited += waited;
+        log::debug!(
+            "Synchronous load of chunk {}, {} in {} blocked the tick for {:.1} ms",
+            pos.x,
+            pos.z,
+            self.info.dimension,
+            waited.as_secs_f64() * 1000.0
+        );
+        true
+    }
+
+    /// The synchronous loads that blocked the tick since the world started.
+    pub fn sync_loads(&self) -> SyncLoads {
+        self.sync_loads
+    }
+
+    /// Whether this world is prepared on its own thread while the others tick (a world created
+    /// at runtime searching its spawn): its waits for loads no longer tell the executor that a
+    /// tick waits, so on scarce CPUs its jobs keep running between ticks only.
+    pub fn set_off_tick(&mut self, off_tick: bool) {
+        self.off_tick = off_tick;
+    }
+
+    #[cold]
+    pub(super) fn load_blocking(&mut self, pos: ChunkPos) {
+        // A new ticket counts as read (its ticks left start at 1).
+        if self.unknown.contains_key(&pos) {
+            self.mark_read(pos);
+        } else {
+            let id = self.insert_ticket(pos, FULL_LEVEL);
+            self.unknown.insert(pos, (id, AtomicBool::new(true)));
+        }
+        if !self.run_blocking(|c| c.is_full_at(pos)) {
+            log::error!(
+                "Couldn't load chunk {}, {} in {} synchronously",
+                pos.x,
+                pos.z,
+                self.info.dimension
+            );
+        }
+    }
+
+    /// Runs the chunk runtime on this thread until `done` (false if nothing can make progress
+    /// any more), then applies the visibility changes.
+    #[cold]
+    pub(super) fn run_blocking(&mut self, done: impl Fn(&Self) -> bool) -> bool {
+        // What waits for the next tick is wanted now.
+        for (at, chunk, entities) in std::mem::take(&mut self.loaded_between_ticks) {
+            self.apply_loaded(at, Ok(Some(chunk)), entities);
+        }
+        for at in std::mem::take(&mut self.due_next_tick) {
+            self.enqueue(at);
+        }
+        let tell = !self.off_tick;
+        if tell {
+            self.slots.executor.blocked(true);
+        }
+        let done = loop {
+            let mut progress = self.drain_done();
+            self.apply_level_changes();
+            if done(self) {
+                break true;
+            }
+            progress |= self.dispatch();
+            // A blocked check may add a generation ticket: its level changes come first.
+            if progress || !self.level_changes.is_empty() {
+                continue;
+            }
+            if self.in_flight == 0 && self.check.is_empty() && self.relighting.is_empty() {
+                break false;
+            }
+            match self
+                .done_rx
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner)
+                .recv_timeout(Duration::from_millis(1))
+            {
+                Ok(job) => self.apply_done(job),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break false,
+            }
+        };
+        if tell {
+            self.slots.executor.blocked(false);
+        }
+        self.check_visibility();
+        done
+    }
+}
