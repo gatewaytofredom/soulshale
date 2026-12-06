@@ -29,7 +29,7 @@ git -C "$root" fetch -q origin dev main --tags --force
 dev="$(git -C "$root" rev-parse origin/dev)"
 echo "dev = $dev"
 
-ver="$(git -C "$root" show "$dev:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
+ver="$(git -C "$root" show "$dev:Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p;T;q')"
 mc_src="$(git -C "$root" show "$dev:data/vanilla/version.toml" | sed -n 's/^id = "\(.*\)"$/\1/p')"
 MC="${MC:-$mc_src}"
 TAG="v${VERSION}+mc${MC}"
@@ -46,9 +46,17 @@ if git -C "$root" rev-parse -q --verify "refs/tags/$TAG^{commit}" >/dev/null; th
     echo "tag exists on $target: skipping the dev checks and the promotion"
 else
     target="$dev"
+    # A successful CI run on the dev commit itself, asked for by commit: the branch-filtered
+    # run list below can miss runs that GitHub lists by commit already (#822).
+    exact="$(gh run list -R "$REPO" --workflow ci.yml --commit "$dev" \
+        --json conclusion,event,headBranch,headSha \
+        -q "map(select(.headSha == \"$dev\" and .event == \"push\" and .headBranch == \"dev\" and .conclusion == \"success\")) | length" \
+        || true)"
     # CI runs on dev pushes except for Markdown-only changes (ci.yml paths), so the newest
     # successful run may be on an earlier commit.
-    green="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=30" \
+    green=""
+    [[ "$exact" =~ ^[1-9][0-9]*$ ]] && green="$dev"
+    [[ -n "$green" ]] || green="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=30" \
         -q '.workflow_runs[].head_sha' | while read -r sha; do
             git -C "$root" merge-base --is-ancestor "$sha" "$dev" 2>/dev/null && { echo "$sha"; break; }
         done || true)"
@@ -103,7 +111,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 gh repo clone "$WEBSITE_REPO" "$tmp/site" -- -q --depth 1 --branch main
 page="$tmp/site/site/index.html"
-old="$(sed -n 's/.*"softwareVersion": "\([^"]*\)".*/\1/p' "$page" | head -n 1)"
+old="$(sed -n 's/.*"softwareVersion": "\([^"]*\)".*/\1/p;T;q' "$page")"
 [[ -n "$old" ]] || fail "cannot read softwareVersion from the website"
 if [[ "$old" == "$VERSION" ]]; then
     echo "website shows $VERSION already"
