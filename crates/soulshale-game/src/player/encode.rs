@@ -244,6 +244,11 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
             entities
                 .cloud(entity.id())
                 .and_then(|c| c.custom_name.as_deref())
+        })
+        .or_else(|| {
+            entities
+                .item(entity.id())
+                .and_then(|i| i.custom_name.as_deref())
         });
     if all || name.is_some() {
         item(

@@ -702,6 +702,11 @@ pub fn save_item(core: &EntityRef<'_>, d: &crate::item_entity::ItemData) -> Comp
     out.insert("Health", d.health);
     out.insert("Age", d.age);
     out.insert("PickupDelay", d.pickup_delay);
+    if let Some(name) = d.custom_name.as_deref()
+        && let Some(tag) = component_tag(name)
+    {
+        out.insert("CustomName", tag);
+    }
     if let Some(t) = d.thrower {
         out.insert("Thrower", uuid_ints(t));
     }
@@ -739,6 +744,7 @@ pub fn load_item(
     d.health = int(tag, "Health").map_or(5, |v| i16::try_from(v).unwrap_or(5));
     d.fire_ticks = int(tag, "Fire").unwrap_or(0).max(0);
     d.target = uuid_key(tag, "Owner");
+    d.custom_name = tag.get("CustomName").and_then(tag_component);
     Some((e, d))
 }
 
