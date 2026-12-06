@@ -50,7 +50,7 @@ impl GameWorld {
         // What block entities (beehives) read of the world after the entities.
         self.level.spawner_env.env = self.env;
         self.level.entities.day_time = self.env.day_time;
-        let mut cursor = self.level.entities.store.tick_cursor();
+        let mut cursor = self.level.entities.tick_cursor();
         // Passengers tick right after their vehicle ([`soulshale_game::riding::TickWalk`]).
         let mut walk = std::mem::take(&mut self.ride_walk);
         while let Some(step) = walk.next(&mut self.level.entities, &mut cursor) {

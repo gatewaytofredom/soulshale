@@ -544,17 +544,12 @@ pub(crate) fn select(
             .as_deref()
             .and_then(EntityTypeId::by_name);
         // The source's world first, then the players of the other worlds.
-        let columns = entities
-            .store
-            .parts()
-            .iter()
-            .map(soulshale_world::entity::CorePart::columns);
-        for (id, kind) in columns.flat_map(|c| c.id.iter().zip(&c.kind)) {
-            let id = *id;
+        for id in entities.store.ids() {
+            let kind = entities.store.loc(id).map(|l| l.kind);
             if found.len() >= limit {
                 break;
             }
-            if type_id.is_some_and(|t| *kind != t) {
+            if type_id.is_some_and(|t| kind != Some(t)) {
                 continue;
             }
             if let Some(t) = local(entities, here, id)
@@ -573,18 +568,12 @@ pub(crate) fn select(
                     origin,
                     aabb: ctx.aabb,
                 };
-                let columns = level
-                    .entities
-                    .store
-                    .parts()
-                    .iter()
-                    .map(soulshale_world::entity::CorePart::columns);
-                for (id, kind) in columns.flat_map(|c| c.id.iter().zip(&c.kind)) {
-                    let id = *id;
+                for id in level.entities.store.ids() {
+                    let kind = level.entities.store.loc(id).map(|l| l.kind);
                     if found.len() >= limit {
                         break;
                     }
-                    if type_id.is_some_and(|t| *kind != t) {
+                    if type_id.is_some_and(|t| kind != Some(t)) {
                         continue;
                     }
                     if let Some(t) = local(&level.entities, world, id)
