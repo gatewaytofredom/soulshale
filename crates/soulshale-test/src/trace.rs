@@ -274,7 +274,7 @@ impl Trace {
                 let p = pos(c)?;
                 let i = trace.index_of(p).ok_or("change outside the region")?;
                 let state = c.get(3).and_then(Value::as_u64).ok_or("change state")?;
-                if state as usize >= trace.palette.len() {
+                if usize::try_from(state).map_or(true, |s| s >= trace.palette.len()) {
                     return Err(format!("frame {tick}: blocks do not match the palette"));
                 }
                 blocks

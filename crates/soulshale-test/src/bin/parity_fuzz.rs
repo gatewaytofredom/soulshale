@@ -710,7 +710,7 @@ fn resyncs(
     let mut out = Vec::new();
     for ((name, _, segment, tick), recorded) in diverged.into_iter().zip(recorded) {
         let dir = args.out.join("worlds").join(format!("{name}_vanilla"));
-        let start = match recorded.and_then(|_| {
+        let start = match recorded.and_then(|()| {
             soulshale_test::session::Start::checkpoint(segment.start.tick + u64::from(tick), &dir)
         }) {
             Ok(s) => s,
