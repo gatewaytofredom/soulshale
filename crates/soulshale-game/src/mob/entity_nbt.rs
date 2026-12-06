@@ -672,6 +672,13 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         );
         out.insert("Age", Tag::Short(item.age));
         out.insert("PickupDelay", Tag::Short(item.pickup_delay));
+        if let Some(name) = item
+            .custom_name
+            .as_deref()
+            .and_then(super::nbt::component_tag)
+        {
+            out.insert("CustomName", name);
+        }
         if let Some(owner) = item.target {
             out.insert("Owner", uuid_tag(owner));
         }

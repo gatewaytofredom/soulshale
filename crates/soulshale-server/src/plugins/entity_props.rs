@@ -553,6 +553,9 @@ fn name_slot(entities: &mut Entities, id: EntityId) -> Option<&mut Option<Box<[u
     if entities.boat(id).is_some() {
         return entities.boat_mut(id).map(|b| &mut b.custom_name);
     }
+    if entities.item(id).is_some() {
+        return entities.item_mut(id).map(|i| &mut i.custom_name);
+    }
     entities.minecart_mut(id).map(|c| &mut c.custom_name)
 }
 
@@ -566,6 +569,9 @@ fn name_of(entities: &Entities, id: EntityId) -> Option<&[u8]> {
     if let Some(b) = entities.boat(id) {
         return b.custom_name.as_deref();
     }
+    if let Some(i) = entities.item(id) {
+        return i.custom_name.as_deref();
+    }
     entities.minecart(id)?.custom_name.as_deref()
 }
 
@@ -578,7 +584,7 @@ pub(super) fn entity_name(w: &impl ReadWorld, entity: u128) -> Result<Option<Str
         .map(|tag| Component::from_nbt(&tag).to_json_string()))
 }
 
-/// `setCustomName`: mobs, decorations, boats and minecarts keep one.
+/// `setCustomName`: mobs, decorations, boats, minecarts and item entities keep one.
 pub(super) fn set_entity_name(
     w: &mut PluginWorld<'_>,
     entity: u128,

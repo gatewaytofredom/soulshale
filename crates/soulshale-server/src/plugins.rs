@@ -339,6 +339,10 @@ pub(crate) trait ReadWorld {
     fn lent_attributes(&self, _player: u128) -> Option<soulshale_game::hooks::LentAttributes<'_>> {
         None
     }
+    /// The global state when this world reaches it (not during a hook of its level).
+    fn global(&self) -> Option<&Global> {
+        None
+    }
 }
 
 impl ReadWorld for PluginWorld<'_> {
@@ -352,6 +356,10 @@ impl ReadWorld for PluginWorld<'_> {
 
     fn level(&self) -> Result<&Level, i32> {
         Ok(self.0.level())
+    }
+
+    fn global(&self) -> Option<&Global> {
+        Some(self.1)
     }
 }
 
