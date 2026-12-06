@@ -28,6 +28,9 @@ const MAX_UNACKNOWLEDGED_BATCHES: i32 = 10;
 /// Ticks after its last centre change a view still counts as moving (a flying player crosses
 /// a chunk every few ticks, a walking one about every 70).
 const MOVING_TICKS: u32 = 40;
+/// A view whose centre moves at least every this many ticks counts as fast (16 blocks per
+/// second: elytra, flying, riding; not walking or sprinting).
+const FAST_TICKS: u32 = 20;
 /// How far ahead of a moving view's centre its chunks are ordered from, in chunks.
 const MAX_LEAD: i32 = 4;
 /// Fast view fill: the first batch takes every ready chunk within this Chebyshev distance
@@ -161,6 +164,8 @@ pub struct PlayerChunks {
     motion: (i32, i32),
     /// Ticks since the view centre last moved.
     still_ticks: u32,
+    /// Ticks between the last two moves of the view centre.
+    step_ticks: u32,
     /// `performance.chunks.fast-view-fill`.
     fast_fill: bool,
     /// `performance.chunks.min-chunks-per-tick`: the least chunks per tick, whatever the
@@ -209,6 +214,7 @@ impl PlayerChunks {
             sent_radius: None,
             motion: (0, 0),
             still_ticks: 0,
+            step_ticks: u32::MAX,
             fast_fill: false,
             min_rate: 0.0,
             max_moving_rate: 0.0,
@@ -260,6 +266,12 @@ impl PlayerChunks {
                 .z
                 .saturating_add(self.motion.1.saturating_mul(lead)),
         ))
+    }
+
+    /// Whether the view moves fast: its centre crossed its last two chunk borders within
+    /// [`FAST_TICKS`] each (`performance.chunks.overload-flyer-radius`).
+    pub fn is_fast(&self) -> bool {
+        self.motion != (0, 0) && self.still_ticks.max(self.step_ticks) <= FAST_TICKS
     }
 
     /// The current view.
@@ -352,6 +364,7 @@ impl PlayerChunks {
                 Some((dx, dz)) if dx.abs() <= 2 && dz.abs() <= 2 => (dx.signum(), dz.signum()),
                 _ => (0, 0),
             };
+            self.step_ticks = self.still_ticks;
             self.still_ticks = 0;
         }
         match previous {
@@ -389,6 +402,7 @@ impl PlayerChunks {
     pub fn reset(&mut self) {
         self.view = None;
         self.motion = (0, 0);
+        self.step_ticks = u32::MAX;
         self.pending.clear();
         self.refreshing.clear();
         self.sent_radius = None;

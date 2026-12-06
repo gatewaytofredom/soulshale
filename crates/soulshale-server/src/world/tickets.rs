@@ -5,7 +5,7 @@
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_config::WorldRules;
-use soulshale_world::chunks::{Chunks, TicketId};
+use soulshale_world::chunks::{Chunks, Flyer, MAX_FOCUS, TicketId};
 use soulshale_world::entity::EntityId;
 
 /// One player's step of [`super::ServerWorld::update_player_tickets`]: its load and simulation
@@ -203,5 +203,53 @@ impl LoadRates {
         if !self.budgets.is_empty() {
             self.budgets.retain(|&id, _| alive(id));
         }
+    }
+}
+
+/// The players' tickets at each view centre with the number of players there.
+type Centers = FxHashMap<ChunkPos, (u32, TicketId, TicketId)>;
+
+/// Where the moving players' views head ([`Chunks::set_focus`]) and the fast flyers among
+/// them ([`Chunks::set_flyers`], `performance.chunks.overload-flyer-radius`); reused per tick.
+#[derive(Debug, Default)]
+pub(super) struct Focus {
+    points: Vec<ChunkPos>,
+    flyers: Vec<Flyer>,
+}
+
+impl Focus {
+    /// Hands the focus points and fast flyers of this tick to the chunk system. A flyer that
+    /// shares its view centre (and with it its tickets) with another player is not one.
+    pub(super) fn update(
+        &mut self,
+        chunks: &mut Chunks,
+        entities: &soulshale_game::entities::Entities,
+        (player_tickets, centers): (&FxHashMap<EntityId, ChunkPos>, &Centers),
+        radius: u8,
+    ) {
+        self.points.clear();
+        self.flyers.clear();
+        for (id, player) in entities.all_players() {
+            let view = &player.connection.chunks;
+            let Some(focus) = view.focus() else {
+                continue;
+            };
+            if self.points.len() < MAX_FOCUS {
+                self.points.push(focus);
+            }
+            if radius > 0
+                && view.is_fast()
+                && let Some(&center) = player_tickets.get(&id)
+                && let Some(&(1, ticket, _)) = centers.get(&center)
+            {
+                self.flyers.push(Flyer {
+                    ticket,
+                    center,
+                    focus,
+                });
+            }
+        }
+        chunks.set_focus(&self.points);
+        chunks.set_flyers(radius, &self.flyers);
     }
 }
