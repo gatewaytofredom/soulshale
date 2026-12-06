@@ -640,47 +640,89 @@ pub(crate) fn applied(
 }
 
 /// The suggestions of the filters (`soulshale.blocklog.filter`): the keys, then their values.
+/// The filters of the block log commands, by their long names.
+const FILTERS: [&str; 7] = [
+    "user", "exclude", "time", "radius", "action", "block", "world",
+];
+
+/// The values to suggest for the filter `key` (long name or alias).
+fn filter_values(global: &Global, key: &str) -> Vec<String> {
+    match key {
+        "user" | "u" | "exclude" | "e" => global
+            .players
+            .snapshot()
+            .into_iter()
+            .map(|p| p.name)
+            .chain(["#creeper", "#tnt", "#fire", "#lava", "#water", "#enderman"].map(str::to_owned))
+            .collect(),
+        "time" | "t" => ["30m", "1h", "6h", "1d", "7d"].map(str::to_owned).to_vec(),
+        "radius" | "r" => ["5", "10", "20", "50", "100", "global"]
+            .map(str::to_owned)
+            .to_vec(),
+        "action" | "a" => Action::ALL.iter().map(|a| a.name().to_owned()).collect(),
+        "world" | "w" => global
+            .dimensions
+            .names()
+            .map(|n| n.strip_prefix("minecraft:").unwrap_or(n).to_owned())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub(super) fn suggest(global: &Global, builder: &mut SuggestionsBuilder<'_>) {
+    suggest_filters(builder, |key| filter_values(global, key));
+}
+
+/// The filter suggestions for the last word, with `values` of a filter.
+fn suggest_filters(builder: &mut SuggestionsBuilder<'_>, values: impl Fn(&str) -> Vec<String>) {
     let remaining = builder.remaining();
     let last_start = remaining.rfind(' ').map_or(0, |i| i + 1);
     let word = &remaining[last_start..];
     let mut at = builder.offset(builder.start() + last_start);
-    let mut options: Vec<String> = Vec::new();
-    match word.split_once(':') {
-        None => options.extend(
-            [
-                "user:", "exclude:", "time:", "radius:", "action:", "block:", "world:",
-            ]
+    // Without a `:` yet, every filter and its values: after Tab the Vanilla client keeps
+    // the list it has, so `user:` alone would end the completion.
+    let options: Vec<String> = match word.split_once(':') {
+        None => FILTERS
             .iter()
-            .map(|s| (*s).to_owned()),
-        ),
-        Some((key, _)) => {
-            let values: Vec<String> = match key {
-                "user" | "u" | "exclude" | "e" => global
-                    .players
-                    .snapshot()
-                    .into_iter()
-                    .map(|p| p.name)
-                    .chain(
-                        ["#creeper", "#tnt", "#fire", "#lava", "#water", "#enderman"]
-                            .map(str::to_owned),
-                    )
-                    .collect(),
-                "time" | "t" => ["30m", "1h", "6h", "1d", "7d"].map(str::to_owned).to_vec(),
-                "radius" | "r" => ["5", "10", "20", "50", "100", "global"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                "action" | "a" => Action::ALL.iter().map(|a| a.name().to_owned()).collect(),
-                "world" | "w" => global
-                    .dimensions
-                    .names()
-                    .map(|n| n.strip_prefix("minecraft:").unwrap_or(n).to_owned())
-                    .collect(),
-                _ => Vec::new(),
-            };
-            options.extend(values.into_iter().map(|v| format!("{key}:{v}")));
-        }
-    }
+            .flat_map(|key| {
+                std::iter::once(format!("{key}:"))
+                    .chain(values(key).into_iter().map(move |v| format!("{key}:{v}")))
+            })
+            .collect(),
+        Some((key, _)) => values(key)
+            .into_iter()
+            .map(|v| format!("{key}:{v}"))
+            .collect(),
+    };
     at.suggest_matching(options.iter().map(String::as_str));
     builder.add(at);
+}
+
+#[cfg(test)]
+mod suggest_tests {
+    use super::*;
+
+    fn complete(typed: &str) -> Vec<String> {
+        let input = format!("soulshale blocklog lookup {typed}");
+        let mut builder = SuggestionsBuilder::new(&input, 26);
+        suggest_filters(&mut builder, |key| match key {
+            "time" | "t" => vec!["1h".to_owned(), "1d".to_owned()],
+            _ => Vec::new(),
+        });
+        builder
+            .build()
+            .texts()
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect()
+    }
+
+    /// #805: after Tab the client keeps its list, so a filter comes with its values.
+    #[test]
+    fn filters_complete_with_their_values() {
+        assert_eq!(complete("ti"), ["time:", "time:1d", "time:1h"]);
+        assert_eq!(complete("time:"), ["time:1d", "time:1h"]);
+        assert_eq!(complete("user:Steve t:1"), ["t:1d", "t:1h"]);
+        assert!(complete("").contains(&"block:".to_owned()));
+    }
 }

@@ -651,25 +651,51 @@ fn completions(global: &Global) -> Vec<String> {
     keys
 }
 
-/// Suggests the keys that continue `typed`, up to their next part (`performance.` before
-/// `performance.threads.`); without such keys, the keys holding `typed`.
-fn suggest_keys(builder: &mut SuggestionsBuilder<'_>, keys: &[String]) {
-    let typed = builder.remaining_lower().to_owned();
-    let mut out: Vec<&str> = Vec::new();
+/// Where the parts of a key start: 0 and after every dot outside quotes (`worlds."a.b".x`).
+fn part_starts(key: &str) -> impl Iterator<Item = usize> + '_ {
+    let mut quoted = false;
+    std::iter::once(0).chain(key.char_indices().filter_map(move |(i, c)| {
+        match c {
+            '"' => quoted = !quoted,
+            '.' if !quoted => return Some(i.saturating_add(1)),
+            _ => {}
+        }
+        None
+    }))
+}
+
+/// Every section of `keys` (`performance`, `performance.threads`), each once.
+fn sections(keys: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
     for key in keys {
-        let Some(rest) = key.strip_prefix(typed.as_str()) else {
-            continue;
-        };
-        let end = rest.find('.').map_or(key.len(), |i| {
-            typed.len().saturating_add(i).saturating_add(1)
-        });
-        let part = key.get(..end).unwrap_or(key);
-        if !out.contains(&part) {
-            out.push(part);
+        for start in part_starts(key).skip(1) {
+            let section = key.get(..start.saturating_sub(1)).unwrap_or_default();
+            if !out.iter().any(|s| s == section) {
+                out.push(section.to_owned());
+            }
         }
     }
-    if out.is_empty() && !typed.is_empty() {
-        out = keys
+    out
+}
+
+/// Suggests the whole entries of `candidates` that start with what is typed, or one of whose
+/// parts does (`threads` finds `performance.threads.compute`, like Vanilla finds `stone` in
+/// `minecraft:stone`); without such entries, those holding it.
+///
+/// Whole entries and never a part up to its dot (`movement.`): after Tab the Vanilla client
+/// keeps the list it has and asks for no new one until the next typed character, so a part
+/// would end the completion. The console completes the common prefix part by part itself.
+fn suggest_keys(builder: &mut SuggestionsBuilder<'_>, candidates: &[String]) {
+    let typed = builder.remaining_lower().to_owned();
+    let mut out: Vec<&str> = candidates
+        .iter()
+        .filter(|key| {
+            part_starts(key).any(|i| key.get(i..).is_some_and(|rest| rest.starts_with(&typed)))
+        })
+        .map(String::as_str)
+        .collect();
+    if out.is_empty() {
+        out = candidates
             .iter()
             .filter(|k| k.contains(typed.as_str()))
             .map(String::as_str)
@@ -683,6 +709,10 @@ fn suggest_keys(builder: &mut SuggestionsBuilder<'_>, keys: &[String]) {
 /// The suggestions of the `soulshale.config.*` providers.
 pub(super) fn suggest(provider: &str, global: &Global, builder: &mut SuggestionsBuilder<'_>) {
     let keys = completions(global);
+    if provider == suggest::SOULSHALE_CONFIG_SECTION {
+        suggest_keys(builder, &sections(&keys));
+        return;
+    }
     if provider != suggest::SOULSHALE_CONFIG_SET {
         suggest_keys(builder, &keys);
         return;
@@ -738,29 +768,87 @@ mod tests {
         assert_eq!(normalize("performance"), ("performance".to_owned(), None));
     }
 
+    /// The suggestions for `typed` from `candidates`, as the client gets them.
+    fn complete(candidates: &[String], typed: &str) -> Vec<String> {
+        let input = format!("soulshale config get {typed}");
+        let mut builder = SuggestionsBuilder::new(&input, 21);
+        suggest_keys(&mut builder, candidates);
+        let suggestions = builder.build();
+        if !suggestions.texts().is_empty() {
+            assert_eq!(suggestions.to_packet(0, &input, usize::MAX).start, 21);
+        }
+        suggestions
+            .texts()
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect()
+    }
+
+    /// #805: after Tab the client keeps its list and asks again only on the next typed
+    /// character, so every suggestion is a whole key, already for the first part.
     #[test]
-    fn keys_complete_part_by_part() {
+    fn keys_complete_whole_through_every_part() {
         let keys: Vec<String> = top_keys().iter().map(KeyPath::display).collect();
-        let complete = |typed: &str| {
-            let input = format!("soulshale config get {typed}");
-            let mut builder = SuggestionsBuilder::new(&input, 21);
-            suggest_keys(&mut builder, &keys);
-            builder
-                .build()
-                .texts()
+        let mut movement: Vec<String> = keys
+            .iter()
+            .filter(|k| k.starts_with("movement."))
+            .cloned()
+            .collect();
+        movement.sort();
+        assert!(movement.len() > 1, "{movement:?}");
+        assert_eq!(complete(&keys, "movem"), movement);
+        assert_eq!(complete(&keys, "movement."), movement);
+        assert_eq!(complete(&keys, "MOVEMENT."), movement);
+        let first = complete(&keys, "");
+        assert_eq!(first.len(), keys.len());
+        assert!(first.iter().all(|k| !k.ends_with('.')), "{first:?}");
+        let threads = complete(&keys, "performance.threads.");
+        assert!(threads.contains(&"performance.threads.compute".to_owned()));
+        assert!(
+            threads
                 .iter()
-                .map(|s| (*s).to_owned())
-                .collect::<Vec<_>>()
-        };
-        let first = complete("");
-        assert!(first.contains(&"profile".to_owned()), "{first:?}");
-        assert!(first.contains(&"performance.".to_owned()), "{first:?}");
-        let threads = complete("performance.thr");
-        assert_eq!(threads, ["performance.threads."]);
-        let compute = complete("performance.threads.");
+                .all(|k| k.starts_with("performance.threads."))
+        );
+        // A later part finds the key, like Vanilla finds `stone` in `minecraft:stone`.
+        let compute = complete(&keys, "compute");
         assert!(
             compute.contains(&"performance.threads.compute".to_owned()),
             "{compute:?}"
+        );
+        assert_eq!(complete(&keys, "no_such_key_at_all"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn world_keys_and_sections_complete_whole() {
+        let mut keys = world_keys("minecraft:the_nether")
+            .iter()
+            .map(KeyPath::display)
+            .collect::<Vec<_>>();
+        keys.extend(world_keys("my:a.b").iter().map(KeyPath::display));
+        let nether = complete(&keys, "worlds.minecraft:the_n");
+        assert_eq!(nether.len(), world_keys("").len());
+        assert!(
+            nether
+                .iter()
+                .all(|k| k.starts_with("worlds.minecraft:the_nether."))
+        );
+        let quoted = complete(&keys, "worlds.\"my:a.b\".");
+        assert_eq!(quoted.len(), world_keys("").len(), "{quoted:?}");
+        let sections = sections(&keys);
+        assert!(sections.contains(&"worlds".to_owned()), "{sections:?}");
+        assert!(sections.contains(&"worlds.minecraft:the_nether".to_owned()));
+        assert!(
+            sections.contains(&"worlds.\"my:a.b\"".to_owned()),
+            "{sections:?}"
+        );
+        assert!(
+            !sections.iter().any(|s| s == "worlds.\"my:a"),
+            "{sections:?}"
+        );
+        let listed = complete(&sections, "worlds.minecraft:the_neth");
+        assert!(
+            listed.contains(&"worlds.minecraft:the_nether".to_owned()),
+            "{listed:?}"
         );
     }
 }
