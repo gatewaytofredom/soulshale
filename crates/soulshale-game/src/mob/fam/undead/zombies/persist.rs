@@ -168,7 +168,7 @@ pub fn save_attributes(m: &MobData, out: &mut Compound) {
         list.push(attribute_tag("minecraft:max_health", base, mods));
     }
     // `LivingEntity.aiStep`'s `removeFrost` from the first tick on, `setBaby` at once.
-    if m.tick_count > 0 || m.baby {
+    if m.tick_count > 0 || m.baby || z.speed_instance {
         let baked = d.movement_speed + d.movement_speed * 0.5;
         let base = if m.baby {
             unbake(a.movement_speed, d.movement_speed, baked)

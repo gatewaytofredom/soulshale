@@ -436,6 +436,9 @@ pub fn drop_item(env: &mut Env<'_>, pos: Vec3, stack: crate::item::ItemStack) {
 
 /// `setBaby` with the size and the baby speed bonus of the zombies.
 pub fn set_baby(m: &mut MobData, baby: bool) {
+    if zombies::is_zombie(m.kind) {
+        zombies::zs_mut(m).speed_instance = true;
+    }
     if m.baby == baby {
         return;
     }

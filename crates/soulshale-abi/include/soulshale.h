@@ -9574,7 +9574,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 9
+#define SS_PLAYERS_MINOR 10
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -9806,6 +9806,14 @@ struct SsPlayers {
      * Since 2.9. `position` of every online player that is in a world, in one call.
      */
     SsStatus (*positions)(SsPluginId plugin, const SsListSink_PlayerPosition *out);
+    /**
+     * Since 2.10. The name chat messages show for the player (Bukkit's display name,
+     * `Player.displayName`): its chat, `/me`, `/say`, `/msg` (as sender and target) and
+     * `/teammsg` bind it instead of its name in its team's format; death, advancement and
+     * join messages keep that. An empty text shows its name again. Not saved; gone when
+     * the player leaves.
+     */
+    SsStatus (*set_display_name)(SsPluginId plugin, SsUuid player, SsText name);
 };
 
 /**

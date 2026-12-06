@@ -450,7 +450,7 @@ impl ServerWorld {
             .update_view(view.center, view.view_distance, sink.as_ref());
         // `handleClientCommand(PERFORM_RESPAWN)`: a hardcore death respawns as a spectator.
         if keep_all == Some(false) && self.players.level.hardcore {
-            join::set_game_mode(player, GameMode::Spectator, || {
+            join::set_game_mode(player, GameMode::Spectator, false, || {
                 crate::commands::exec::broadcast_game_mode(global, uuid, GameMode::Spectator);
             });
         }

@@ -71,6 +71,8 @@ pub struct PlayerEntry {
     pub hidden: Vec<u128>,
     /// The player sees vanished players (`soulshale.command.vanish.see`).
     pub sees_vanished: bool,
+    /// The name a plugin gave the player for chat messages (Bukkit's display name).
+    pub chat_name: Option<Component>,
 }
 
 /// A player's connection with its chat inbox.
@@ -119,6 +121,7 @@ impl PlayerEntry {
             own_weather: None,
             hidden: Vec::new(),
             sees_vanished: false,
+            chat_name: None,
         }
     }
 }
@@ -467,6 +470,26 @@ impl PlayerList {
     pub fn set_world(&self, uuid: Uuid, world: WorldId) {
         if let Some(player) = self.lock().iter_mut().find(|p| p.uuid == uuid) {
             player.world = world;
+        }
+    }
+
+    /// The name a plugin gave an online player for chat messages.
+    pub fn chat_name(&self, uuid: Uuid) -> Option<Component> {
+        self.lock()
+            .iter()
+            .find(|p| p.uuid == uuid)
+            .and_then(|p| p.chat_name.clone())
+    }
+
+    /// Sets (or with `None` clears) the name an online player shows in chat messages;
+    /// `false` when the player is not online.
+    pub fn set_chat_name(&self, uuid: Uuid, name: Option<Component>) -> bool {
+        match self.lock().iter_mut().find(|p| p.uuid == uuid) {
+            Some(player) => {
+                player.chat_name = name;
+                true
+            }
+            None => false,
         }
     }
 

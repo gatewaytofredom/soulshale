@@ -344,7 +344,7 @@ fn set_game_mode(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()
     };
     let target =
         crate::commands::local_target(w.0.entities(), w.0.id(), id).ok_or(status::NOT_FOUND)?;
-    if target.game_mode == mode || exec::enforce_game_mode(w.0.entities_mut(), w.1, &target, mode) {
+    if target.game_mode == mode || exec::enforce_game_mode(w.0.level_mut(), w.1, &target, mode) {
         Ok(())
     } else {
         Err(status::ERROR)

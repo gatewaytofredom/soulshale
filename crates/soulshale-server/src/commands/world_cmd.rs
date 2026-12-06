@@ -494,7 +494,7 @@ pub(super) fn default_game_mode(
     let mut count = 0i32;
     if global.force_game_mode {
         for target in select::online_players(&env.level.entities, global, env.world) {
-            if exec::enforce_game_mode(&mut env.level.entities, global, &target, mode) {
+            if exec::enforce_game_mode(env.level, global, &target, mode) {
                 count = count.saturating_add(1);
             }
         }

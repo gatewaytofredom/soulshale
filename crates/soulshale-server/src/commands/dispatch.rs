@@ -284,7 +284,7 @@ pub(crate) fn execute(
             };
             Ok(exec::game_mode(
                 source,
-                &mut env.level.entities,
+                env.level,
                 global,
                 targets,
                 config_game_mode(*mode),

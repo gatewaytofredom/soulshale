@@ -214,6 +214,20 @@ pub(super) fn pop_resource_pack(s: &Services, player: u128, id: u128, all: bool)
     Ok(())
 }
 
+/// `set_display_name`: the name the player's chat messages show; an empty text clears it.
+pub(super) fn set_chat_name(s: &Services, player: u128, name: Text<'_>) -> Result<()> {
+    let global = s.live()?;
+    let name = match name {
+        Text::Plain("") | Text::Json("") => None,
+        t => Some(component(t)),
+    };
+    if global.players.set_chat_name(Uuid(player), name) {
+        Ok(())
+    } else {
+        Err(Error::not_found("the player is not online"))
+    }
+}
+
 /// `set_list_name` / `set_list_order`: changes the player's tab list entry and tells everyone
 /// that sees it.
 pub(super) fn set_list_entry(

@@ -350,7 +350,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (2, 9), export soulshale_players {
+    pub interface Players = "soulshale.players" (2, 10), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -492,6 +492,12 @@ interface! {
         fn position(plugin: PluginId, player: Uuid) -> PlayerPosition [global];
         /// Since 2.9. `position` of every online player that is in a world, in one call.
         fn positions(plugin: PluginId) -> Each<PlayerPosition> [global];
+        /// Since 2.10. The name chat messages show for the player (Bukkit's display name,
+        /// `Player.displayName`): its chat, `/me`, `/say`, `/msg` (as sender and target) and
+        /// `/teammsg` bind it instead of its name in its team's format; death, advancement and
+        /// join messages keep that. An empty text shows its name again. Not saved; gone when
+        /// the player leaves.
+        fn set_display_name(plugin: PluginId, player: Uuid, name: Text) [global];
     }
 }
 
