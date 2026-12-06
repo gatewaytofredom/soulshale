@@ -24,7 +24,7 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale memory` | level 3 | Resident memory of the process and what the worlds' chunks (blocks, light, heightmaps), entities and block entities take (per world on hover); the rest is code, caches, network buffers, the allocator and plugins. |
 | `/soulshale chunks [<world>]` | level 3 | The chunks with the most entities and block entities, in one world or all; hover shows the entity types, a click teleports there. |
 | `/soulshale entities [<world> [<type>]]` | level 3 | Entities by type; with a type the chunks with the most of it (click to teleport). |
-| `/soulshale profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, plugins by their own time, and synchronous chunk loads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
+| `/soulshale profile [<seconds>]` | level 4 | Profiles the server for 1 to 600 seconds (default 10): time per tick phase and world (network, plugins including the Paper layer, block ticks and redstone, chunk system, spawning, random ticks, entities, block entities, tracking, chunk sending, saving), entities by type, the chunks whose entities take the most time, plugins by their own time, natural spawn attempts by mob category, random ticks by block (with the precipitation checks), and synchronous chunk loads. In region threading the spawn attempts run on several threads; their times are summed over the threads. The summary goes to the sender (with hover and teleport clicks), the full report to `profiles/profile-<date>.txt` in the server folder. One profile at a time. |
 | `/soulshale lag [<seconds>]` | level 3 | The built-in lag finder: measures what the ticks spend their time on for 1 to 300 seconds (default 10), then shows the top of each ranking; `/soulshale lag stop` ends the measurement early. See [Finding lag](#finding-lag). |
 | `/soulshale lag (chunks\|entities\|blocks\|worlds\|plugins) [<page>]` | level 3 | A full ranking of the last lag measurement, in pages of ten. |
 | `/soulshale reload config` | level 4 | Reloads `soulshale.toml` and names the changed keys that apply now and those that need a restart. Also from the console. |
@@ -76,7 +76,8 @@ them (not players and not RCON).
 `/soulshale lag [<seconds>]` finds what slows the server down, like a profiler plugin but built
 in. While no measurement runs it costs nothing: the ticks only check a flag. During a
 measurement every world times, on its own tick thread, each ticked entity, block entity,
-scheduled block and fluid tick and block event, and the plugin host times each plugin's calls.
+scheduled block and fluid tick, block event and random tick, and the plugin host times each
+plugin's calls.
 When the time is up (or after `/soulshale lag stop`) the sender gets the top three of each
 ranking:
 
@@ -86,9 +87,9 @@ ranking:
 - **Entity types**: the time of each entity type in all worlds; hover shows the chunks where it
   is spent.
 - **Blocks and redstone**: block entities (hoppers, furnaces, spawners), scheduled block ticks
-  (repeaters, comparators, observers, command blocks), fluid ticks and block events (pistons,
-  note blocks); redstone dust updates count for the block that caused them. Hover shows the
-  chunks.
+  (repeaters, comparators, observers, command blocks), fluid ticks, block events (pistons,
+  note blocks) and random ticks (crops, grass, lava, snow and ice); redstone dust updates count
+  for the block that caused them. Hover shows the chunks.
 - **Worlds**: each world's tick time, with its busiest tick phases on hover.
 - **Plugins**: each plugin's own time in calls from the server (event handlers, scheduled
   tasks, commands) on every thread; the time of a plugin called from another plugin counts for

@@ -904,21 +904,26 @@ pub(crate) fn profile_finished(
 }
 
 fn row_line(r: &Row) -> Component {
+    row_line_of(
+        r,
+        if r.chunk.is_some() {
+            "entity ticks"
+        } else {
+            "ticks"
+        },
+    )
+}
+
+/// A report row with `what` its count counts in the hover.
+fn row_line_of(r: &Row, what: &str) -> Component {
     let text = style::item(
         style::value(format!("{:>6.2} ms ", r.millis_per_tick))
             .append(style::colored(format!("{:>5.1}% ", r.percent), style::TEXT))
             .append(style::name(r.name.clone())),
     );
     text.hover(HoverEvent::ShowText(Component::text(format!(
-        "{:.3} ms per tick, {:.2}% of the tick time\n{} {}",
-        r.millis_per_tick,
-        r.percent,
-        r.count,
-        if r.chunk.is_some() {
-            "entity ticks"
-        } else {
-            "ticks"
-        },
+        "{:.3} ms per tick, {:.2}% of the tick time\n{} {what}",
+        r.millis_per_tick, r.percent, r.count,
     ))))
 }
 
@@ -954,6 +959,33 @@ fn profile_lines(report: &Report, file: Option<&Path>) -> Vec<Component> {
             vec![],
         )));
         lines.extend(report.entity_types.iter().take(5).map(row_line));
+    }
+    if !report.spawning.is_empty() {
+        lines.push(style::section(t(
+            "profile.spawning",
+            "Spawning by category:",
+            vec![],
+        )));
+        lines.extend(
+            report
+                .spawning
+                .iter()
+                .map(|r| row_line_of(r, "spawn attempts")),
+        );
+    }
+    if !report.random_ticks.is_empty() {
+        lines.push(style::section(t(
+            "profile.random_ticks",
+            "Random ticks by block:",
+            vec![],
+        )));
+        lines.extend(
+            report
+                .random_ticks
+                .iter()
+                .take(5)
+                .map(|r| row_line_of(r, "random ticks")),
+        );
     }
     if !report.chunks.is_empty() {
         lines.push(style::section(t(
@@ -1392,6 +1424,14 @@ mod tests {
                 chunk: Some(("minecraft:overworld".into(), ChunkPos::new(1, 2))),
             }],
             plugins: Vec::new(),
+            random_ticks: Vec::new(),
+            spawning: vec![Row {
+                name: "ambient".into(),
+                millis_per_tick: 0.25,
+                percent: 6.25,
+                count: 900,
+                chunk: None,
+            }],
             sync_loads: (0, Duration::ZERO),
         };
         let lines: Vec<String> = profile_lines(&report, Some(Path::new("profiles/p.txt")))
@@ -1403,7 +1443,9 @@ mod tests {
         assert_eq!(lines[2], "Tick phases:");
         assert!(lines[3].contains("overworld: entities"), "{lines:?}");
         assert!(lines[5].contains("zombie"), "{lines:?}");
-        assert_eq!(lines[7], " • overworld 1 2: 0.50 ms, 2000 entity ticks");
-        assert_eq!(lines[8], "Report: p.txt");
+        assert_eq!(lines[6], "Spawning by category:");
+        assert!(lines[7].contains("ambient"), "{lines:?}");
+        assert_eq!(lines[9], " • overworld 1 2: 0.50 ms, 2000 entity ticks");
+        assert_eq!(lines[10], "Report: p.txt");
     }
 }

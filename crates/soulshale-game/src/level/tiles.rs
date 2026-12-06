@@ -48,7 +48,6 @@ use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_data::block::BlockState;
 
 use super::Level;
-use crate::block;
 
 /// Runs `job(0)`, …, `job(n - 1)`, on several threads if it likes, and returns when all are
 /// done. The server passes its compute pool; tests run inline.
@@ -472,7 +471,7 @@ impl Level {
         });
         for pick in replies.into_iter().flat_map(|reply| reply.changes) {
             match pick {
-                Pick::Precipitation(pos) => block::weather::tick_precipitation(self, pos),
+                Pick::Precipitation(pos) => self.tick_precipitation_at(pos),
                 Pick::Block(pos) => self.random_tick_at(pos),
             }
         }

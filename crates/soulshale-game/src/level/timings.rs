@@ -1,5 +1,6 @@
-//! The tick time of block entities, scheduled block and fluid ticks and block events by kind
-//! and chunk, taken only while the server measures (`/soulshale lag`, `/soulshale profile`).
+//! The tick time of block entities, scheduled block and fluid ticks, block events and random
+//! ticks by kind and chunk, and of the natural spawn attempts by category, taken only while the
+//! server measures (`/soulshale lag`, `/soulshale profile`).
 //!
 //! The tick loops are generic over a [`Timer`]: without a measurement they run with
 //! [`Untimed`], whose calls compile to nothing, so the loops cost the same as without timing.
@@ -21,6 +22,10 @@ pub enum BlockCost {
     FluidTick(u16),
     /// A block event (pistons, note blocks, chests), by block id.
     BlockEvent(u16),
+    /// The random tick of a block and its fluid (crops, grass, leaves, lava), by block id.
+    RandomTick(u16),
+    /// The precipitation check of a chunk's random ticks (snow, ice, cauldrons).
+    Precipitation,
 }
 
 /// The measured block costs: time and count by kind and chunk.
@@ -28,6 +33,10 @@ pub enum BlockCost {
 pub struct BlockTimings {
     /// Time and count by kind and chunk.
     pub costs: FxHashMap<(BlockCost, ChunkPos), (Duration, u64)>,
+    /// Time and count of the natural spawn attempts by category, in
+    /// [`Category::ALL`](crate::mob::spawn::Category::ALL) order. In tile mode the attempts
+    /// run in parallel: their times are summed over the threads.
+    pub spawning: [(Duration, u64); 7],
 }
 
 /// Times the blocks of a tick loop.

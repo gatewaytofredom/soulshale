@@ -19,6 +19,7 @@ use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::{HeightmapKind, ProtoChunk};
 use soulshale_data::block::{BlockState, flags, ids};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// `ServerChunkCache.tickChunks`' spawning chunks: counts, caps, and per shuffled chunk near
 /// players the thunder (`tickThunder`) and one attempt per category.
@@ -111,6 +112,7 @@ fn tick_world(
         state: &mut state,
         spawns: 0,
     };
+    let mut times = CategoryTimes::new(round.level.timings.is_some());
     let mut wants = [false; 7];
     for (i, &chunk) in chunks.iter().enumerate() {
         // The chunks ahead start loading into the cache while this one spawns.
@@ -148,6 +150,7 @@ fn tick_world(
                 round.can_spawn_local(c, &spawner.nearby, chunk)
             };
             if want {
+                let mark = times.start();
                 spawn_category_for_chunk(
                     &mut round,
                     table,
@@ -158,11 +161,48 @@ fn tick_world(
                     chunk,
                     &mut here,
                 );
+                times.record(c, mark);
             }
         }
     }
+    times.add_to(round.level);
     spawner.chunks = chunks;
     spawner.out_of_reach = out_of_reach;
+}
+
+/// The time of the spawn attempts by category while the server measures
+/// ([`BlockTimings::spawning`](crate::level::timings::BlockTimings::spawning)); without a
+/// measurement one branch per attempt.
+struct CategoryTimes(Option<[(Duration, u64); 7]>);
+
+impl CategoryTimes {
+    fn new(timed: bool) -> Self {
+        CategoryTimes(timed.then_some([(Duration::ZERO, 0); 7]))
+    }
+
+    #[inline]
+    fn start(&self) -> Option<Instant> {
+        self.0.is_some().then(Instant::now)
+    }
+
+    #[inline]
+    fn record(&mut self, category: Category, mark: Option<Instant>) {
+        if let (Some(times), Some(mark)) = (self.0.as_mut(), mark)
+            && let Some(slot) = times.get_mut(category.index())
+        {
+            slot.0 += mark.elapsed();
+            slot.1 += 1;
+        }
+    }
+
+    fn add_to(self, level: &mut Level) {
+        if let (Some(times), Some(timings)) = (self.0, level.timings.as_mut()) {
+            for (slot, (time, count)) in timings.spawning.iter_mut().zip(times) {
+                slot.0 += time;
+                slot.1 += count;
+            }
+        }
+    }
 }
 
 /// `tickSpawningChunk`: inhabited time, and the thunder of entity ticking chunks (which only
@@ -331,6 +371,7 @@ pub fn tick_tiled(
     let caps = &state.local;
     let categories = &categories;
     let no_flags = SpawnFlags::default();
+    let timed = shared.timings.is_some();
     let replies = run.map(
         Phase::Spawning,
         jobs,
@@ -353,6 +394,7 @@ pub fn tick_tiled(
                 left,
                 out: Vec::new(),
             };
+            let mut spent = CategoryTimes::new(timed);
             if !categories.is_empty() {
                 for &chunk in &spawning {
                     if !can_spawn_entities_in_chunk(shared, chunk) {
@@ -376,20 +418,23 @@ pub fn tick_tiled(
                         if unreachable & 1 << c.index() == 0
                             && round.can_spawn_local(c, nearby, chunk)
                         {
+                            let mark = spent.start();
                             spawn_category_for_chunk(
                                 &mut round, table, nearby, &no_flags, input, c, chunk, &mut here,
                             );
+                            spent.record(c, mark);
                         }
                     }
                 }
             }
             let mobs = round.out;
-            (own, spawning, mobs)
+            (own, spawning, mobs, spent)
         },
     );
     for reply in replies {
         // The tile's changes: its spawning chunks and its new mobs. Its caches stay with it.
-        let (own, spawning, mobs) = reply.changes;
+        let (own, spawning, mobs, spent) = reply.changes;
+        spent.add_to(level);
         spawner.tiles.insert(reply.tile, own);
         for chunk in spawning {
             // `tickSpawningChunk`.

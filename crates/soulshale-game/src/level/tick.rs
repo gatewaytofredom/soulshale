@@ -162,7 +162,7 @@ impl Level {
         for _ in 0..speed {
             if self.random.next_int_bounded(48) == 0 {
                 let pos = self.block_random_pos(min_x, 0, min_z, 15);
-                block::weather::tick_precipitation(self, pos);
+                self.tick_precipitation_at(pos);
             }
         }
         if speed <= 0 {
@@ -262,9 +262,43 @@ impl Level {
         self.random_tick_state(pos, state);
     }
 
-    /// [`Level::random_tick_at`] with the block state at `pos` already read.
+    /// [`Level::random_tick_at`] with the block state at `pos` already read; timed by block
+    /// while the server measures.
     #[inline]
     fn random_tick_state(&mut self, pos: BlockPos, state: BlockState) {
+        if self.timings.is_some() {
+            self.random_tick_timed(pos, state);
+        } else {
+            self.random_tick_untimed(pos, state);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn random_tick_timed(&mut self, pos: BlockPos, state: BlockState) {
+        let start = std::time::Instant::now();
+        self.random_tick_untimed(pos, state);
+        if let Some(timings) = self.timings.as_mut() {
+            timings.record(pos, start, || BlockCost::RandomTick(state.block().0));
+        }
+    }
+
+    /// `tickPrecipitation` at `pos`; timed while the server measures.
+    #[inline]
+    pub(super) fn tick_precipitation_at(&mut self, pos: BlockPos) {
+        if self.timings.is_none() {
+            block::weather::tick_precipitation(self, pos);
+            return;
+        }
+        let start = std::time::Instant::now();
+        block::weather::tick_precipitation(self, pos);
+        if let Some(timings) = self.timings.as_mut() {
+            timings.record(pos, start, || BlockCost::Precipitation);
+        }
+    }
+
+    #[inline]
+    fn random_tick_untimed(&mut self, pos: BlockPos, state: BlockState) {
         if state.random_ticks()
             && let Some(random_tick) = self.behaviours.get(state.block()).random_tick
         {

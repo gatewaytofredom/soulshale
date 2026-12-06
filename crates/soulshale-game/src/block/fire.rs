@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use soulshale_abi::event::{BLOCK_BURN, BLOCK_FADE, BLOCK_SPREAD};
 use soulshale_abi::ignite_cause;
 use soulshale_base::random::RandomSource;
-use soulshale_base::{BlockPos, Direction};
+use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
 use soulshale_data::fluid::FluidState;
@@ -327,21 +327,31 @@ fn fire_tick_delay(level: &mut Level) -> i32 {
 }
 
 /// `ServerLevel.canSpreadFireAround`: the `fire_spread_radius_around_player` rule, -1 for
-/// everywhere, else a player (not a spectator) closer than the radius.
+/// everywhere, else a player (not a spectator) closer than the radius. Only players within
+/// the radius on X and Z can be closer, and the player regions find all of them
+/// (`players_around`); the answer does not depend on the order, so it is Vanilla's without a
+/// look at every player (lava's random ticks ask it twice each, #802).
 pub fn can_spread_fire_around(level: &Level, pos: BlockPos) -> bool {
     let radius = level.settings.fire_spread_radius;
     if radius == -1 {
         return true;
     }
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
-    level.entities.all_players().any(|(id, player)| {
-        player.game_mode != GameMode::Spectator
-            && level.entities.store.get(id).is_some_and(|e| {
-                let p = e.pos();
-                ((p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2)).sqrt()
-                    < f64::from(radius)
-            })
-    })
+    let ents = &level.entities;
+    let mut found = false;
+    ents.store
+        .players_around(Vec3::new(x, y, z), f64::from(radius), |id| {
+            found = ents
+                .player(id)
+                .is_some_and(|player| player.game_mode != GameMode::Spectator)
+                && ents.store.get(id).is_some_and(|e| {
+                    let p = e.pos();
+                    ((p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2)).sqrt()
+                        < f64::from(radius)
+                });
+            found
+        });
+    found
 }
 
 /// `FireBlock.isNearRain`.
@@ -581,4 +591,81 @@ fn ignited_by_lava(level: &Level, pos: BlockPos) -> bool {
 fn base_fire_state(level: &Level, pos: BlockPos) -> BlockState {
     let age = 0;
     fire_state_with_age(level, pos, age)
+}
+
+#[cfg(test)]
+mod tests {
+    use soulshale_base::{BlockPos, Vec3};
+    use soulshale_config::GameMode;
+
+    use super::can_spread_fire_around;
+    use crate::block::spawner_tests::add_player;
+    use crate::level::Level;
+    use crate::level::tests::flat_level;
+
+    /// The rule as Vanilla words it: any non-spectator player closer than the radius.
+    fn every_player(level: &Level, pos: BlockPos) -> bool {
+        let radius = level.settings.fire_spread_radius;
+        if radius == -1 {
+            return true;
+        }
+        let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+        level.entities.all_players().any(|(id, player)| {
+            player.game_mode != GameMode::Spectator
+                && level.entities.store.get(id).is_some_and(|e| {
+                    let p = e.pos();
+                    ((p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2)).sqrt()
+                        < f64::from(radius)
+                })
+        })
+    }
+
+    /// The player regions answer like a look at every player, for every radius, also after
+    /// players moved across regions.
+    #[test]
+    fn fire_spread_radius_matches_every_player() {
+        let mut level = flat_level();
+        let mut players = Vec::new();
+        for (i, (x, z)) in [(0.5, 0.5), (130.0, -7.0), (-260.2, 300.9), (127.9, 128.1)]
+            .into_iter()
+            .enumerate()
+        {
+            let mode = if i == 3 {
+                GameMode::Spectator
+            } else {
+                GameMode::Survival
+            };
+            players.push(add_player(&mut level, Vec3::new(x, -60.0, z), mode));
+        }
+        for radius in [-5, -1, 0, 1, 16, 128, 129, 400, 100_000] {
+            level.settings.fire_spread_radius = radius;
+            check_at(&level);
+        }
+        if let Some(mut e) = level.entities.store.get_mut(players[0]) {
+            e.set_pos(Vec3::new(-300.0, 10.0, 250.0));
+        }
+        if let Some(mut e) = level.entities.store.get_mut(players[1]) {
+            e.set_pos(Vec3::new(5.0, -60.0, 5.0));
+        }
+        for radius in [1, 128, 400] {
+            level.settings.fire_spread_radius = radius;
+            check_at(&level);
+        }
+    }
+
+    fn check_at(level: &Level) {
+        for x in (-400..=400).step_by(37) {
+            for z in (-400..=400).step_by(41) {
+                for y in [-64, -60, 70, 200] {
+                    let pos = BlockPos::new(x, y, z);
+                    assert_eq!(
+                        can_spread_fire_around(level, pos),
+                        every_player(level, pos),
+                        "radius {} at {pos:?}",
+                        level.settings.fire_spread_radius
+                    );
+                }
+            }
+        }
+    }
 }
