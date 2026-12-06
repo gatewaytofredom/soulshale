@@ -392,8 +392,8 @@ pub fn player_attack(
     attacker: EntityId,
     target: EntityId,
 ) {
-    // `cannotAttack`.
-    if attacker == target || !is_attackable(ents, target) {
+    // `cannotAttack` (a player may hit itself through the API; the packet handler refuses it).
+    if !is_attackable(ents, target) {
         return;
     }
     // `ArmorStand.skipAttackInteraction`: no hit where the player may not interact (spawn

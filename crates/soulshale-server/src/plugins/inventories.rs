@@ -120,7 +120,7 @@ pub(super) fn set_slot_stack(
     if !items::slot_put(entities, id, slot, stack, false) {
         return Err(Error::invalid("the slot does not take the stack"));
     }
-    items::sync_inventory(entities, id);
+    soulshale_game::player::send_inventory(entities, id);
     Ok(())
 }
 
