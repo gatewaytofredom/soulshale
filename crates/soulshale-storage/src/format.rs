@@ -218,11 +218,14 @@ fn finish(
 ) -> io::Result<()> {
     match to {
         WorldFormat::Soulshale => mark_own_format(level_dir)?,
-        WorldFormat::Anvil => match fs::remove_file(marker_path(level_dir)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        },
+        WorldFormat::Anvil => {
+            match fs::remove_file(marker_path(level_dir)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            sync_hint(level_dir, WorldFormat::Anvil)?;
+        }
     }
     let from = to.other();
     for dir in dimension_dirs {
@@ -519,7 +522,44 @@ fn region_files(dir: &Path, format: WorldFormat) -> Vec<(PathBuf, (i32, i32))> {
 /// its id table.
 pub fn mark_own_format(level_dir: &Path) -> io::Result<()> {
     write_id_table(level_dir)?;
-    write_marker(level_dir, &[])
+    write_marker(level_dir, &[])?;
+    sync_hint(level_dir, WorldFormat::Soulshale)
+}
+
+/// The plain-text note in the folder of an own-format world for whoever copies it into another
+/// server (#723); Vanilla, Paper and Spigot ignore it.
+pub const HINT_FILE: &str = "README-SOULSHALE.txt";
+
+const HINT_TEXT: &str = "\
+This world is stored in Soulshale's own world format (region files ending in .vwr).
+
+Vanilla, Paper, Spigot and other servers cannot read these files: copied there as it is, the
+world is generated anew. To open it in another server, first make a Vanilla (Anvil) copy:
+
+    soulshale export <folder>
+
+or convert this world in place with `soulshale convert --to anvil`.
+More: https://docs.soulshale.org/guides/move-a-world
+
+Soulshale writes this file itself and removes it when the world is stored in the Anvil format.
+";
+
+/// Writes [`HINT_FILE`] into an own-format world (only when its content differs, so backups see
+/// no change) and removes it from an Anvil world.
+pub fn sync_hint(level_dir: &Path, format: WorldFormat) -> io::Result<()> {
+    let path = level_dir.join(HINT_FILE);
+    match format {
+        WorldFormat::Soulshale => {
+            if fs::read(&path).is_ok_and(|old| old == HINT_TEXT.as_bytes()) {
+                return Ok(());
+            }
+            fs::write(&path, HINT_TEXT)
+        }
+        WorldFormat::Anvil => match fs::remove_file(&path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        },
+    }
 }
 
 /// Before an own-format world of an older data version is written to: writes this version's id
@@ -964,6 +1004,7 @@ fn copy_tree(from: &Path, to: &Path, format: WorldFormat) -> io::Result<()> {
         };
         if region_file
             || name == "session.lock"
+            || name == HINT_FILE
             || name.ends_with(".tmp")
             || (name == "soulshale" && path.join("format").exists())
         {

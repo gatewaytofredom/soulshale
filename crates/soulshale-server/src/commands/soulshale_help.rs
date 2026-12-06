@@ -35,7 +35,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 32] = [
+const SUBS: [Sub; 34] = [
     sub("version", "", &[""], "Server version"),
     sub("tps", "", &[""], "Ticks per second"),
     sub("mspt", "", &[""], "Tick times"),
@@ -149,6 +149,20 @@ const SUBS: [Sub; 32] = [
         "Backups",
     ),
     sub(
+        "schedule",
+        "[<action>]",
+        &[
+            "[list [<page>]]",
+            "add <name> restart|backup <when>",
+            "add <name> announce|command \"<when>\" <text>",
+            "remove <task>",
+            "run <task>",
+            "skip <task>",
+            "pause|resume <task>",
+        ],
+        "Scheduled tasks",
+    ),
+    sub(
         "pregen",
         "[<action>]",
         &[
@@ -201,6 +215,7 @@ const SUBS: [Sub; 32] = [
         ],
         "Test copies of worlds",
     ),
+    sub("voice", "[status]", &["[status]"], "Voice chat"),
 ];
 
 /// Help entries per page.

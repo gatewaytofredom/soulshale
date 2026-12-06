@@ -516,7 +516,14 @@ impl Inner {
         let mut ctx = CallCtx::new(crate::context::reborrow(world), &plugin);
         let nested = subscriber.flags & abi::subscribe_flag::NESTED != 0;
         // Events on no owner may run without a serialized plugin's lock when it asks for it.
-        let locked = kind != soulshale_abi::host_slot::PLAYER_PRE_LOGIN
+        let ownerless = matches!(
+            kind,
+            soulshale_abi::host_slot::PLAYER_PRE_LOGIN
+                | super::kinds::VOICE_CONNECTED
+                | super::kinds::VOICE_DISCONNECTED
+                | super::kinds::VOICE_SPEAK
+        );
+        let locked = !ownerless
             || subscriber.flags & soulshale_abi::v2::events::subscribe_flag::CONCURRENT == 0;
         plugin.call_event(kind, nested, locked, || {
             // SAFETY: the plugin's handler and user data live as long as its library (the data

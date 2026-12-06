@@ -10,6 +10,7 @@ pub(crate) mod generator_notices;
 pub(crate) mod maintenance;
 pub(crate) mod pregen;
 pub(crate) mod restart;
+pub(crate) mod schedule;
 pub(crate) mod vanish;
 
 use std::path::{Path, PathBuf};
@@ -45,6 +46,8 @@ pub(crate) struct OperatorState {
     pub(crate) blocklog: crate::blocklog::Slot,
     /// The forks of worlds (#717).
     pub(crate) forks: fork::Forks,
+    /// The scheduled tasks (`[schedule]`, #716).
+    pub(crate) schedule: schedule::Scheduler,
     /// What the players were told about failed plugin world generators.
     pub(crate) generator_notices: generator_notices::Notices,
 }
@@ -62,6 +65,7 @@ impl OperatorState {
             pregen: pregen::Jobs::default(),
             blocklog: crate::blocklog::Slot::new(),
             forks: fork::Forks::load(dir),
+            schedule: schedule::Scheduler::default(),
             generator_notices: generator_notices::Notices::default(),
         };
         let path = dir.join(STATE_FILE);
@@ -283,11 +287,12 @@ pub(crate) fn backup_finished(
     }
 }
 
-/// Runs once per tick on the server: the restart countdown, the block log's settings, the
-/// progress reports of running pregenerations, the notices of failed plugin world generators,
-/// and every five minutes the pregenerations' progress to their file.
+/// Runs once per tick on the server: the restart countdown, the scheduled tasks, the block
+/// log's settings, the progress reports of running pregenerations, the notices of failed plugin
+/// world generators, and every five minutes the pregenerations' progress to their file.
 pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     restart::tick(server, tick);
+    schedule::tick(server);
     generator_notices::tick(server.global(), tick);
     pregen::report(server.global(), tick);
     crate::blocklog::server_tick(server, tick);

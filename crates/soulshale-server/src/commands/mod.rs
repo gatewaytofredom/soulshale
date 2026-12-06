@@ -39,6 +39,7 @@ pub(crate) mod plugin_run;
 pub(crate) mod plugins_cmd;
 mod pregen_cmd;
 mod schedule;
+mod schedule_cmd;
 mod scores;
 mod select;
 mod slot_source;
@@ -53,6 +54,7 @@ pub(crate) mod teams;
 mod text;
 mod tracker;
 mod tunnel_cmd;
+mod voice_cmd;
 pub(crate) mod world_cmd;
 
 use std::collections::HashMap;

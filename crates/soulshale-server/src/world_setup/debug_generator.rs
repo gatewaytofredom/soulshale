@@ -1,4 +1,10 @@
-//! The debug world generator (`minecraft:debug`).
+//! The `minecraft:debug` world type.
+
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates and rounds like Java's primitive conversions"
+)]
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::slots::{ChunkGenerator, WorldInfo};

@@ -349,7 +349,7 @@
 "clippy::single_match_else" = 1
 
 [lints."crates/soulshale-config/src/catalogue.rs"]
-"clippy::doc_markdown" = 5
+"clippy::doc_markdown" = 4
 
 [lints."crates/soulshale-config/src/lib.rs"]
 "clippy::needless_pass_by_value" = 1
@@ -2357,7 +2357,6 @@
 
 [lints."crates/soulshale-server/src/world_setup.rs"]
 "clippy::assigning_clones" = 1
-"clippy::items_after_statements" = 1
 "clippy::map_unwrap_or" = 1
 "clippy::needless_pass_by_value" = 1
 

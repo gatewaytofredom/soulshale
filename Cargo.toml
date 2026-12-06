@@ -56,6 +56,9 @@ soulshale-worldgen = { path = "crates/soulshale-worldgen", version = "0.1.0-beta
 arc-swap = "1.7"
 bumpalo = { version = "3.20", features = ["collections"] }
 ctrlc = { version = "3.5", features = ["termination"] }
+# Time zones of the scheduled tasks (#716): the system's tz database, the bundled one where
+# there is none (Docker images from scratch, Windows).
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 libc = "0.2"
 libloading = "0.8"
 log = { version = "0.4", features = ["std"] }
