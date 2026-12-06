@@ -52,6 +52,8 @@ pub(crate) struct Zones {
     /// Entity ticks the tiles ran since the world started.
     pub(crate) ticks: u64,
     linked: FxHashSet<EntityId>,
+    /// The zones' path finders, kept from round to round.
+    finders: Vec<mob::path::PathFinder>,
 }
 
 impl Zones {
@@ -69,12 +71,18 @@ const MARGIN: i32 = 40;
 /// Entities a tile needs for a job of its own; smaller ones stay in the serial walk.
 const MIN_ENTITIES: usize = 16;
 
+/// Most zones of a round: tiles beyond are grouped into them. Each zone copies the world's
+/// slot table, so their number bounds that cost; it bounds the threads a round can use too.
+/// Fixed, so that the zones (and with them the random streams) do not depend on the threads.
+const MAX_ZONES: usize = 16;
+
 /// A cell's or a tile's coordinates.
 type Cell = (i32, i32);
 
-/// One tile's job.
+/// One zone's job.
 struct Job {
-    tile: Cell,
+    /// The zone's tiles, sorted.
+    tiles: Vec<Cell>,
     /// Its entities in the world's tick order.
     walk: Vec<EntityId>,
     ents: Entities,
@@ -93,6 +101,8 @@ struct Shared<'a> {
     global: &'a Global,
     activation: &'a activation::Activation,
     linked: &'a FxHashSet<EntityId>,
+    /// The world's entities (their slot table: each job copies it into its zone's).
+    world: &'a Entities,
     /// Edge of a tile in blocks.
     tile_blocks: i32,
 }
@@ -122,7 +132,7 @@ impl WorldMobs {
         if threads <= 1 || !ents.is_partitioned() || !run.global.plugins.region_safe() {
             return;
         }
-        let tiles = tiles_of(ents, rules.tile_size);
+        let tiles = zones_of(tiles_of(ents, rules.tile_size));
         if tiles.len() < 2 {
             return;
         }
@@ -139,7 +149,9 @@ impl WorldMobs {
             .flat_map(|(i, w)| w.iter().map(move |&id| (id, i)))
             .collect();
         let n = zones.len();
-        let cxs = self.cx.split_zones(n, |id| owner.get(&id).copied());
+        let cxs = self
+            .cx
+            .split_zones(n, |id| owner.get(&id).copied(), &mut self.zones.finders);
         let seeds = mob::zone_seeds(n);
         let mut level_random = level.lend_random();
         let budget = self.activation.budget();
@@ -149,9 +161,9 @@ impl WorldMobs {
             .zip(seeds)
             .zip(walks)
             .zip(&tiles)
-            .map(|((((ents, cx), seeds), walk), (tile, _))| {
+            .map(|((((ents, cx), seeds), walk), (zone_tiles, _))| {
                 Mutex::new(Job {
-                    tile: *tile,
+                    tiles: zone_tiles.clone(),
                     walk,
                     ents,
                     cx,
@@ -171,6 +183,7 @@ impl WorldMobs {
                 global: run.global,
                 activation: &self.activation,
                 linked: &linked,
+                world: ents,
                 tile_blocks: rules.tile_size * 16,
             };
             let job = |i: usize| {
@@ -192,7 +205,7 @@ impl WorldMobs {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.zones.ticks += job.ticked.len() as u64;
             self.zones.ticked.extend(job.ticked);
-            self.cx.absorb(job.cx);
+            self.cx.absorb(job.cx, &mut self.zones.finders);
             run.survival.effects.extend(job.effects);
             back.push(job.ents);
         }
@@ -210,7 +223,7 @@ impl WorldMobs {
 }
 
 /// The tiles with enough entities and their cells, in tile order.
-fn tiles_of(ents: &Entities, tile_size: i32) -> Vec<(Cell, Vec<Cell>)> {
+fn tiles_of(ents: &Entities, tile_size: i32) -> Vec<(Cell, Vec<Cell>, usize)> {
     let cells_per_tile = (tile_size >> CELL_SHIFT).max(1);
     // Per tile: its cells and their entities.
     let mut tiles: FxHashMap<Cell, (Vec<Cell>, usize)> = FxHashMap::default();
@@ -230,18 +243,50 @@ fn tiles_of(ents: &Entities, tile_size: i32) -> Vec<(Cell, Vec<Cell>)> {
     let mut tiles: Vec<_> = tiles
         .into_iter()
         .filter(|(_, (_, rows))| *rows >= MIN_ENTITIES)
-        .map(|(tile, (mut cells, _))| {
+        .map(|(tile, (mut cells, rows))| {
             cells.sort_unstable();
-            (tile, cells)
+            (tile, cells, rows)
         })
         .collect();
-    tiles.sort_unstable_by_key(|(tile, _)| *tile);
+    tiles.sort_unstable_by_key(|(tile, _, _)| *tile);
     tiles
+}
+
+/// The zones of a round: each tile its own, or with more than [`MAX_ZONES`] tiles, the tiles
+/// grouped into that many by their entities (the busiest first, each into the lightest zone).
+/// Per zone its tiles and their cells, sorted.
+fn zones_of(mut tiles: Vec<(Cell, Vec<Cell>, usize)>) -> Vec<(Vec<Cell>, Vec<Cell>)> {
+    if tiles.len() <= MAX_ZONES {
+        return tiles
+            .into_iter()
+            .map(|(tile, cells, _)| (vec![tile], cells))
+            .collect();
+    }
+    tiles.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+    let mut zones: Vec<(Vec<Cell>, Vec<Cell>, usize)> =
+        vec![(Vec::new(), Vec::new(), 0); MAX_ZONES];
+    for (tile, cells, rows) in tiles {
+        let Some(zone) = zones.iter_mut().min_by_key(|z| z.2) else {
+            break;
+        };
+        zone.0.push(tile);
+        zone.1.extend(cells);
+        zone.2 += rows;
+    }
+    zones
+        .into_iter()
+        .map(|(mut tiles, mut cells, _)| {
+            tiles.sort_unstable();
+            cells.sort_unstable();
+            (tiles, cells)
+        })
+        .collect()
 }
 
 /// One tile's job: ticks the mobs of its walk that may tick in the tile, in the world's
 /// order, with the tile's seed streams.
 fn tick_zone(job: &mut Job, shared: &Shared<'_>) {
+    job.ents.fill_zone_rows(shared.world);
     let saved = job.seeds.take().map(mob::swap_zone_seeds);
     let walk = std::mem::take(&mut job.walk);
     for &id in &walk {
@@ -249,7 +294,7 @@ fn tick_zone(job: &mut Job, shared: &Shared<'_>) {
         if job.ents.store.zone_room() < ZONE_MARGIN {
             break;
         }
-        if !eligible(&job.ents, shared, job.tile, id) {
+        if !eligible(&job.ents, shared, &job.tiles, id) {
             continue;
         }
         tick_mob(job, shared, id);
@@ -261,7 +306,7 @@ fn tick_zone(job: &mut Job, shared: &Shared<'_>) {
 }
 
 /// The island predicate: whether `id` may tick in tile `tile` (see the module docs).
-fn eligible(ents: &Entities, shared: &Shared<'_>, tile: Cell, id: EntityId) -> bool {
+fn eligible(ents: &Entities, shared: &Shared<'_>, tiles: &[Cell], id: EntityId) -> bool {
     let Some(e) = ents.store.get(id) else {
         return false;
     };
@@ -272,12 +317,20 @@ fn eligible(ents: &Entities, shared: &Shared<'_>, tile: Cell, id: EntityId) -> b
         return false;
     }
     let pos = e.pos();
-    let inside = |v: f64, tile: i32| {
-        let v = soulshale_base::math::floor(v);
-        let min = tile * shared.tile_blocks;
-        v - min >= MARGIN && min + shared.tile_blocks - v > MARGIN
+    let (x, z) = (
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.z),
+    );
+    let tile = (
+        x.div_euclid(shared.tile_blocks),
+        z.div_euclid(shared.tile_blocks),
+    );
+    // Inside one of the zone's tiles, far enough from its edges.
+    let inside = |v: i32| {
+        let v = v.rem_euclid(shared.tile_blocks);
+        v >= MARGIN && shared.tile_blocks - v > MARGIN
     };
-    inside(pos.x, tile.0) && inside(pos.z, tile.1)
+    tiles.binary_search(&tile).is_ok() && inside(x) && inside(z)
 }
 
 /// The kinds whose tick sees and touches only entities around them (no teleports, owners,

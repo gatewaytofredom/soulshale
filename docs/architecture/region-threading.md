@@ -73,10 +73,14 @@ These rules hold for this mode now and for any later extension of it:
   border) behaves exactly as in Vanilla with the rule on. Their share of a tick is small (a few
   percent with many spread players), so little is given up for it.
 - **Entities run per tile only where nothing reaches across a tile** (`entities` key). Before
-  the serial walk of the entity phase, each tile with enough entities gets its cells'
+  the serial walk of the entity phase, each tile with enough entities becomes a zone (with
+  more than 16 such tiles, the tiles are grouped into 16 zones by their entity counts; the
+  number is fixed so that the result does not depend on the threads). A zone gets its cells'
   partitions as entities of its own (`Entities::split_zones`; the players in its cells
-  included) and its own copy of the tick's state (mob context, random, effects, seed streams,
-  activation budget). A mob ticks in its tile only if the island predicate holds: a kind whose
+  included), a copy of the world's entity slot table in which every other entity is
+  invisible (made on the zone's job), and its own copy of the tick's state (mob context with
+  a path finder kept from round to round, random, effects, seed streams, activation
+  budget). A mob ticks in its tile only if the island predicate holds: a kind whose
   tick acts within its surroundings (no villagers, raiders, bosses, endermen, piglins, bees,
   golems or tameable animals), not riding, ridden, leashed, an NPC or with plugin goals, and at
   least 40 blocks from the tile's edge. A tile sees only its own entities; a write to another
@@ -179,6 +183,13 @@ The entity zones add one check per serial entity tick and keep the world's entit
 plain loads: a zone gets its own copy of the slot table instead of a flag the world's table
 would test. 300 mobs ticked 40 times (`mob_bench`, instruction counts of the step from 20 to
 60 ticks): 585.7 M before the zones, 580.4 M with them (-0.9 %, within the run-to-run noise).
+
+With the rule on, the entity phase is not faster yet. Spread players on 4 pinned cores,
+difficulty easy, profile `performance`, entity phase per tick with the rule off and on:
+500 players 13.2 and 19.0 ms, 1000 players 16.4 and 22.5 ms, 2000 players 23.8 and 27.8 ms.
+Most mobs stay in the serial walk (near tile edges, not an island kind), and the cell
+partitions, the split and the join cost more than the parallel zones save. That is why the
+key is off in every profile.
 
 ## Per-player work
 

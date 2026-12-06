@@ -1,7 +1,8 @@
 //! Where every entity of a world is ([`Locator`]): a generational slot table, `EntityId` →
 //! [`Loc`].
 //!
-//! A zone of a tiled round gets a copy of its own ([`Locator::zone_copy`]): its entities keep
+//! A zone of a tiled round gets a copy of its own ([`Locator::zone_lease`],
+//! [`Locator::fill_from`]): its entities keep
 //! their slots with the zone's partition numbers, every other entity is invisible (its slot's
 //! generation is marked foreign, so its id misses like a stale one), and a lease of vacant
 //! slots takes the zone's spawns. The join copies the zone's slots back
@@ -184,39 +185,15 @@ impl Locator {
         self.lease.as_ref().map_or(usize::MAX, |l| l.free.len())
     }
 
-    /// A zone's copy of the table with `count` vacant slots leased to it. `local` gives the
-    /// zone's partition of a world partition, `None` for partitions outside the zone (their
-    /// entities become invisible in the copy). The world's table must not add or remove
-    /// entries until the copy is back ([`Self::adopt`], [`Self::take_back`]).
-    pub(super) fn zone_copy(
-        &mut self,
-        count: usize,
-        local: impl Fn(u32) -> Option<u32>,
-    ) -> Locator {
+    /// A zone's table with `count` vacant slots of this one leased to it; empty until
+    /// [`Self::fill_from`]. This table must not add or remove entries until the zone's is
+    /// back ([`Self::adopt`], [`Self::take_back`]).
+    pub(super) fn zone_lease(&mut self, count: usize) -> Locator {
         let mut free: Vec<u32> = (0..count).map(|_| self.take_vacant()).collect();
         // Handed out in ascending order (the lease is popped from the back).
         free.sort_unstable_by(|a, b| b.cmp(a));
-        let slots = self
-            .slots
-            .iter()
-            .map(|s| {
-                if s.generation & 1 == 0 {
-                    return *s;
-                }
-                match local(s.loc.part) {
-                    Some(part) => Slot {
-                        generation: s.generation,
-                        loc: Loc { part, ..s.loc },
-                    },
-                    None => Slot {
-                        generation: s.generation ^ FOREIGN,
-                        loc: s.loc,
-                    },
-                }
-            })
-            .collect();
         Locator {
-            slots,
+            slots: Vec::new(),
             free_head: None,
             len: self.len,
             lease: Some(Box::new(Lease {
@@ -224,6 +201,27 @@ impl Locator {
                 ..Lease::default()
             })),
         }
+    }
+
+    /// Fills a zone's table from the world's: `local` gives the zone's partition of a world
+    /// partition, `None` for partitions outside the zone (their entities become invisible).
+    pub(super) fn fill_from(&mut self, world: &Locator, local: impl Fn(u32) -> Option<u32>) {
+        self.slots.clear();
+        self.slots.extend(world.slots.iter().map(|s| {
+            if s.generation & 1 == 0 {
+                return *s;
+            }
+            match local(s.loc.part) {
+                Some(part) => Slot {
+                    generation: s.generation,
+                    loc: Loc { part, ..s.loc },
+                },
+                None => Slot {
+                    generation: s.generation ^ FOREIGN,
+                    loc: s.loc,
+                },
+            }
+        }));
     }
 
     /// Takes the slot of `id` from a zone's copy, in world partition `part` (an entity of the

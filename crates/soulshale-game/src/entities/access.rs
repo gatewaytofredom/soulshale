@@ -14,6 +14,9 @@ use crate::mob::MobData;
 use crate::mob::boss::special::SpecialData;
 use crate::player::PlayerData;
 
+/// Most partitions [`Entities::any_part`] asks one by one.
+const ANY_PART_SCAN: usize = 8;
+
 /// Where a player's data is: its partition and its row in the player store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerSlot {
@@ -185,7 +188,7 @@ impl Entities {
     pub fn player_index(&self, id: EntityId) -> Option<u32> {
         let slot = self.player_slot(id)?;
         let before: usize = self
-            .parts
+            .player_parts()
             .get(..slot.part as usize)?
             .iter()
             .map(|p| p.players.len())
@@ -196,7 +199,7 @@ impl Entities {
     /// The player at `index` in [`Entities::all_players`] order.
     pub fn player_at_index(&self, index: u32) -> Option<&PlayerData> {
         let mut row = index;
-        for p in &self.parts {
+        for p in self.player_parts() {
             let n = u32::try_from(p.players.len()).ok()?;
             if row < n {
                 return p.players.get(row);
@@ -218,9 +221,15 @@ impl Entities {
     /// Takes the player data of all partitions out, to change some of it while the rest of
     /// the world is lent elsewhere; give it back with [`Entities::restore_players`].
     pub fn lend_players(&mut self) -> LentPlayers {
+        let count = if self.zone.is_some() {
+            self.parts.len()
+        } else {
+            1
+        };
         LentPlayers(
             self.parts
                 .iter_mut()
+                .take(count)
                 .map(|p| std::mem::take(&mut p.players))
                 .collect(),
         )
@@ -328,10 +337,12 @@ impl Entities {
         self.by_network_id.shrink_to_fit();
     }
 
-    /// Whether `f` holds for any partition (a fast "nobody has such state" check).
+    /// Whether `f` holds for any partition (a fast "nobody has such state" check). With many
+    /// partitions (tile mode) the answer is `true` without asking them: the check runs per
+    /// entity, and the caller's lookup by id costs less than visiting every partition.
     #[inline]
     pub fn any_part(&self, f: impl Fn(&KindPart) -> bool) -> bool {
-        self.parts.iter().any(f)
+        self.parts.len() > ANY_PART_SCAN || self.parts.iter().any(f)
     }
 
     /// The entities of a kind store with their data, in the order of one partition.
@@ -384,22 +395,38 @@ impl Entities {
 
     /// The players of all partitions with their data.
     pub fn all_players(&self) -> impl Iterator<Item = (EntityId, &PlayerData)> {
-        self.parts.iter().flat_map(|p| p.players.iter())
+        self.player_parts().iter().flat_map(|p| p.players.iter())
+    }
+
+    /// The partitions players can be in: a world's first (players never leave it outside a
+    /// tiled round), every partition of a zone's (it holds the players lent to it).
+    #[inline]
+    fn player_parts(&self) -> &[KindPart] {
+        if self.zone.is_some() {
+            &self.parts
+        } else {
+            self.parts.get(..1).unwrap_or_default()
+        }
     }
 
     /// The players of all partitions with their data, mutably.
     pub fn all_players_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut PlayerData)> {
-        self.parts.iter_mut().flat_map(|p| p.players.iter_mut())
+        let parts = if self.zone.is_some() {
+            &mut self.parts[..]
+        } else {
+            self.parts.get_mut(..1).unwrap_or_default()
+        };
+        parts.iter_mut().flat_map(|p| p.players.iter_mut())
     }
 
     /// Number of players.
     pub fn player_count(&self) -> usize {
-        self.parts.iter().map(|p| p.players.len()).sum()
+        self.player_parts().iter().map(|p| p.players.len()).sum()
     }
 
     /// Whether the world has no players.
     pub fn no_players(&self) -> bool {
-        self.parts.iter().all(|p| p.players.is_empty())
+        self.player_parts().iter().all(|p| p.players.is_empty())
     }
 
     /// The item entities of all partitions with their data.
