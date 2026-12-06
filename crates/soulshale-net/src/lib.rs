@@ -43,7 +43,7 @@ pub const PROXY_VANISH_CHANNEL: &str = "soulshale:proxy_vanish";
 pub use auth::{
     AuthResult, Authenticator, KeyPair, SessionServer, is_valid_player_name, off_io, server_hash,
 };
-pub use config::{IdleHook, NetConfig, RateLimit, ResourcePackInfo};
+pub use config::{HttpReceiver, HttpSender, IdleHook, NetConfig, RateLimit, ResourcePackInfo};
 pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
 pub use conn::rand_bytes;
 pub use connections::{ConnectionError, Connections};
@@ -746,6 +746,78 @@ fn serve(socket: tokio::net::TcpStream, addr: SocketAddr, shared: &Arc<Shared>) 
         // reading anything.
         return;
     };
-    let (read, out) = open_tcp(shared, socket, addr, guard.slot());
-    tokio::spawn(conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard).run());
+    let Some(http) = shared.config.http.clone() else {
+        let (read, out) = open_tcp(shared, socket, addr, guard.slot());
+        tokio::spawn(conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard).run());
+        return;
+    };
+    let shared = Arc::clone(shared);
+    tokio::spawn(async move {
+        if starts_with_http(&socket, shared.config.status_timeout).await {
+            // Over the HTTP listener's own limits; the Java slot is free again.
+            drop(guard);
+            if let Ok(socket) = socket.into_std() {
+                let _ = http.try_send((socket, addr));
+            }
+            return;
+        }
+        let (read, out) = open_tcp(&shared, socket, addr, guard.slot());
+        conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard)
+            .run()
+            .await;
+    });
+}
+
+/// Whether a connection starts with `GET ` or `POST`, without reading it. No Minecraft
+/// connection does: its second byte would be packet id 0x45 or 0x4f of the handshake (0x00) or
+/// of the legacy ping (0xfe). A client that sends nothing in time is left to the Minecraft
+/// timeouts.
+async fn starts_with_http(socket: &tokio::net::TcpStream, wait: std::time::Duration) -> bool {
+    let sniff = async {
+        let mut head = [0u8; 2];
+        loop {
+            match socket.peek(&mut head).await {
+                Ok(n) if n >= 2 => return matches!(&head, b"GE" | b"PO"),
+                Ok(1) if matches!(head[0], b'G' | b'P') => {
+                    // The second byte is still on its way.
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+                _ => return false,
+            }
+        }
+    };
+    tokio::time::timeout(wait, sniff).await.unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::io::AsyncWriteExt;
+
+    /// What a client sends first, and whether the game port hands it to [`NetConfig::http`].
+    #[tokio::test]
+    async fn http_is_told_apart_from_minecraft() {
+        let cases: [(&[u8], bool); 5] = [
+            (b"GET /v1/join HTTP/1.1\r\n", true),
+            (b"POST /v1/join/1 HTTP/1.1\r\n", true),
+            // A handshake of length 71 ('G') and the legacy ping.
+            (&[0x47, 0x00, 0xff, 0x05], false),
+            (&[0xfe, 0x01, 0xfa], false),
+            (b"PROXY TCP4 ", false),
+        ];
+        for (first, http) in cases {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut client = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+                .await
+                .unwrap();
+            let (server, _) = listener.accept().await.unwrap();
+            client.write_all(first).await.unwrap();
+            assert_eq!(
+                super::starts_with_http(&server, Duration::from_secs(5)).await,
+                http,
+                "{first:?}"
+            );
+        }
+    }
 }
