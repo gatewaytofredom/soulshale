@@ -28,6 +28,8 @@ load.on::<event::BlockBreak>()
 - **Context**: the handler runs on the owner of the event's subject; `ctx` owns it.
 - **Nested events**: by default a handler does not run for an event the plugin's own call
   caused on the same thread; `nested()` lets it.
+- **Later**: through the C ABI (`events.subscribe`, `soulshale.events` 2.14) a handler can also
+  be added while the plugin is enabled, from any thread; the next event of its kind reaches it.
 
 The kinds cover players (join, leave, login, chat, commands, movement, interaction, items,
 deaths, respawns, game modes, advancements, plugin messages, ...), entities (damage, death,
