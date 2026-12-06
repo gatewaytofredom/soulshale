@@ -33,7 +33,7 @@ use soulshale_nbt::Tag;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{SetHeldSlot, SwingAnimation};
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose, Rotation};
+use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Rotation};
 use std::sync::Arc;
 
 impl WorldPlayers {
@@ -83,6 +83,7 @@ impl WorldPlayers {
         let view_distance = effective_view_distance(&arrival.client, self.view_distance);
         let sink = arrival.sink;
         let name = arrival.profile.name.clone();
+        let resumed = arrival.details.as_ref().and_then(|d| d.resumed());
         let inventory = arrival
             .saved
             .as_ref()
@@ -252,7 +253,19 @@ impl WorldPlayers {
         }
         // With join listeners the message goes out after them (they may change it).
         let quiet = crate::operator::vanish::on_join(global, arrival.uuid, &mut player.connection);
-        if !quiet && !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
+        if let Some(pause) = resumed {
+            log::info!(
+                "{name} is back after the restart ({:.1}s)",
+                pause.as_secs_f64()
+            );
+            sink.send(
+                &soulshale_protocol::packets::play::clientbound::SystemChat {
+                    content: crate::operator::restart::resumed_message(pause),
+                    overlay: false,
+                },
+            );
+        }
+        if !quiet && resumed.is_none() && !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
             global.players.broadcast_system(
                 join::joined_message(crate::scoreboard::display_name(global, &name, arrival.uuid)),
                 false,
@@ -604,30 +617,10 @@ impl WorldPlayers {
             entity.set_flags(EntityFlags::ON_GROUND, body.on_ground);
             entity.set_flags(EntityFlags::SPRINTING, state.sprinting);
             player.survival.flying = state.flying;
-            if state.shift_key_down != before.shift_key_down || state.flying != before.flying {
-                // `setShiftKeyDown`, and the pose `Player.updatePlayerPose` picks (without the
-                // collision test, which needs blocks): flying players do not crouch.
+            if state.shift_key_down != before.shift_key_down {
+                // `setShiftKeyDown`; the pose follows in the player's tick
+                // (`Player.updatePlayerPose`, with Bukkit's `EntityPoseChangeEvent`).
                 entity.set_flags(EntityFlags::CROUCHING, state.shift_key_down);
-                let pose = if state.shift_key_down && !state.flying {
-                    Pose::Crouching
-                } else {
-                    Pose::Standing
-                };
-                if entity.as_ref().pose() != pose {
-                    // Bukkit's `EntityPoseChangeEvent`, before the pose changes.
-                    let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
-                    let world = soulshale_game::hooks::HookWorld::NONE;
-                    soulshale_game::gameplay_actions::player_pose_changed(
-                        &hooks, world, actor.uuid, pose,
-                    );
-                }
-                entity.set_pose(pose);
-                entity.set_dims(soulshale_game::player::scaled_dimensions(
-                    pose,
-                    soulshale_game::effect::attribute_map::scale_of(
-                        &player.survival.effects.modifiers,
-                    ),
-                ));
             }
             if let Some(client) = state.client {
                 if client.model_customisation != player.client.model_customisation

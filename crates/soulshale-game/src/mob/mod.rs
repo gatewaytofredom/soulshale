@@ -53,6 +53,7 @@ use crate::survival::damage::DamageKind;
 use crate::survival::player::Env;
 
 pub use fam::Family;
+pub use fam::undead::cubes::Archetypes as SulfurArchetypes;
 pub use kinds::Kind;
 pub use soulshale_world::entity::Dimensions;
 

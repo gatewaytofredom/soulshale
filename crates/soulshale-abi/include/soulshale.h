@@ -33,6 +33,7 @@ typedef struct SsPluginInfo SsPluginInfo;
 typedef struct SsHostRoot SsHostRoot;
 typedef struct SsPluginEntry SsPluginEntry;
 typedef struct SsServiceInfo SsServiceInfo;
+typedef struct SsRegistryModifierSpec SsRegistryModifierSpec;
 typedef struct SsEntityTypeInfo SsEntityTypeInfo;
 typedef struct SsAttributeInfo SsAttributeInfo;
 typedef struct SsBlockTypeInfo SsBlockTypeInfo;
@@ -748,6 +749,14 @@ typedef void (*SsTextSetFn)(void *state, SsStr text, uint32_t format);
 typedef void (*SsItemsSetFn)(void *state, SsItems_ItemStack items);
 
 /**
+ * Since 2.7. Changes an entry of a data-driven registry while the server loads its data
+ * packs (`modify_registry`): `json` is the entry as merged from every pack; a handler
+ * writes its replacement to `out` (an empty text: unchanged). An error status keeps
+ * the entry.
+ */
+typedef SsStatus (*SsRegistryEntryFn)(void *user, SsStr registry, SsStr entry, SsStr json, const SsTextOut *out);
+
+/**
  * An event handler; `event` points to the record of the event's kind.
  */
 typedef SsStatus (*SsEventFn)(void *user, SsContext *ctx, SsEventHeader *event);
@@ -1140,6 +1149,36 @@ struct SsServiceInfo {
      * The table (any `repr(C)` record the plugins agree on).
      */
     const void *table;
+};
+
+/**
+ * Since 2.7. A change of registry entries (`modify_registry`).
+ */
+struct SsRegistryModifierSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The data-driven registry (`minecraft:enchantment`).
+     */
+    SsStr registry;
+    /**
+     * The one entry it changes (`minecraft:sharpness`); empty for every entry.
+     */
+    SsStr entry;
+    /**
+     * Called once per entry.
+     */
+    SsRegistryEntryFn run;
+    /**
+     * Frees `user` when the plugin is unloaded.
+     */
+    SsDropFn drop;
+    /**
+     * Passed to `run` and `drop`.
+     */
+    void *user;
 };
 
 /**
@@ -9216,7 +9255,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 6
+#define SS_DATA_MINOR 7
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -9333,6 +9372,17 @@ struct SsData {
      * `status::NOT_FOUND` for an unknown attribute.
      */
     SsStatus (*attribute)(SsPluginId plugin, SsKey attribute, SsAttributeInfo *out);
+    /**
+     * Since 2.7. Changes entries of a data-driven registry before it is frozen (Paper's
+     * `RegistryEntryAddEvent`); in `load` only. Once per server start, after the data
+     * packs (with the plugins' own) are merged, the host calls `run` for the entry (or
+     * every entry) on the starting thread, plugins in load order, each seeing the change
+     * of the one before. A replacement is read like a pack file (broken JSON: a warning,
+     * the entry stays) and its whole data is sent to clients. `/reload` keeps the
+     * registries, like Vanilla, so `run` never runs again. `status::NOT_FOUND` for a
+     * registry that is not data-driven.
+     */
+    SsStatus (*modify_registry)(SsPluginId plugin, const SsRegistryModifierSpec *spec);
 };
 
 /**
@@ -9340,7 +9390,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 18
+#define SS_EVENTS_MINOR 19
 struct SsEvents {
     uint32_t size;
     uint16_t major;

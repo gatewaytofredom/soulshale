@@ -34,9 +34,16 @@ impl Server {
         });
         let package = (may_keep && self.global.operator.restart.keeps_players())
             .then(|| {
-                self.net
-                    .as_ref()
-                    .map(|n| n.network.hand_over(message.clone()))
+                self.net.as_ref().map(|n| {
+                    // First: the Bedrock players' connections end with the Java ones, and they
+                    // are sent back to reconnect instead.
+                    let bedrock = n.bedrock.as_ref().and_then(|(f, _)| f.hand_over());
+                    let mut package = n.network.hand_over(message.clone());
+                    if let Some(sockets) = bedrock {
+                        package.set_bedrock(sockets);
+                    }
+                    package
+                })
             })
             .flatten();
         if let Some(package) = &package {
