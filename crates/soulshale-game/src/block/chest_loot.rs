@@ -99,6 +99,10 @@ pub fn has_loot(level: &Level, pos: BlockPos) -> bool {
 /// loot table (once; the table is cleared first). `player` is the opening or breaking player
 /// (`this_entity`); `None` for every other access.
 pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
+    // Read first: a mutable access counts as a change of the block entity (sleeping hoppers).
+    if !has_loot(level, pos) {
+        return;
+    }
     let Some((table, seed, items)) = level.block_entity_mut(pos).and_then(|e| {
         let (table, seed, items) = loot_parts(e)?;
         Some((table.take()?, seed, items.to_vec()))

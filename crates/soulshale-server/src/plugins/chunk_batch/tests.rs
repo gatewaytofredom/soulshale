@@ -30,8 +30,8 @@ impl LightEngine for NoLight {
     }
 }
 
-/// A classic superflat level with the chunks around the origin loaded.
-fn flat_level() -> Level {
+/// A classic superflat level with the chunks around the origin loaded and block ticking.
+pub(in crate::plugins) fn flat_level() -> Level {
     soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
@@ -59,16 +59,20 @@ fn flat_level() -> Level {
     let mut chunks = Chunks::new(info, settings, slots);
     let level = chunks.player_ticket_level();
     chunks.add_ticket(ChunkPos::new(0, 0), level);
+    let simulation = chunks.player_simulation_level();
+    chunks.add_simulation_ticket(ChunkPos::new(0, 0), simulation);
     for _ in 0..4 {
         chunks.tick();
     }
-    Level::new(
+    let mut level = Level::new(
         chunks,
         LevelSettings::default(),
         Arc::new(soulshale_game::block::Behaviours::vanilla()),
         Arc::new(NetworkIds::new()),
         0,
-    )
+    );
+    level.tick_entity_manager();
+    level
 }
 
 /// Reads the bottom section of chunk `x`, `z` through `view`; the states it holds.

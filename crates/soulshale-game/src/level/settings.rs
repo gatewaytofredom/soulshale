@@ -186,6 +186,9 @@ pub struct LevelSettings {
     pub hopper_transfer_cooldown: i32,
     /// Ticks a hopper waits after finding nothing to move (Vanilla 1: every tick).
     pub hopper_check_cooldown: i32,
+    /// `performance.hoppers.sleep`: hoppers whose last attempt moved nothing skip the
+    /// attempts until something they read changes (results as in Vanilla).
+    pub hopper_sleep: bool,
     /// Radius of the experience orb merge scan (Vanilla 0.5).
     pub xp_merge_radius: f64,
     /// The difficulty is peaceful (set by the server every tick).
@@ -316,6 +319,7 @@ impl Default for LevelSettings {
             structure_searches: StructureSearchSettings::default(),
             hopper_transfer_cooldown: 8,
             hopper_check_cooldown: 1,
+            hopper_sleep: true,
             xp_merge_radius: 0.5,
             peaceful: false,
             spawn_wardens: true,

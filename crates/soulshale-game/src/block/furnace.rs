@@ -248,6 +248,15 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let Some(data) = crate::player::play::game_data() else {
         return;
     };
+    // Unlit, not cooking and missing input or fuel: the tick changes nothing. Read only, so
+    // it does not count as a change (hoppers at the furnace sleep on).
+    if let Some(BlockEntity::Furnace(f)) = level.block_entity(pos)
+        && f.lit_time_remaining <= 0
+        && f.cooking_timer <= 0
+        && (f.items[0].is_empty() || f.items[1].is_empty())
+    {
+        return;
+    }
     let recipes = &data.recipes;
     let burn_hooks = level.hooks_for(soulshale_abi::event::FURNACE_BURN);
     let smelt_hooks = level.hooks_for(soulshale_abi::event::FURNACE_SMELT);

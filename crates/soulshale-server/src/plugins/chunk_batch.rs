@@ -336,4 +336,4 @@ pub(super) fn write_chunk(w: &mut PluginWorld<'_>, write: &ChunkWrite<'_>) -> Re
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
