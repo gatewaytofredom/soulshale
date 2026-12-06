@@ -672,6 +672,16 @@ impl Level {
             nbt.insert("Age", data.age);
             nbt.insert("PickupDelay", data.pickup_delay);
             nbt.insert("fall_distance", Tag::Double(data.fall_distance));
+            match data
+                .custom_name
+                .as_deref()
+                .and_then(crate::mob::nbt::component_tag)
+            {
+                Some(name) => nbt.insert("CustomName", name),
+                None => {
+                    nbt.remove("CustomName");
+                }
+            }
             match data.thrower {
                 Some(thrower) => nbt.insert("Thrower", uuid_tag(thrower)),
                 None => {
@@ -1161,6 +1171,9 @@ fn create_entity_in(
         data.health = short("Health", 5);
         data.fire_ticks = i32::from(short("Fire", 0)).max(0);
         data.target = uuid_of(&nbt, "Owner");
+        data.custom_name = nbt
+            .get("CustomName")
+            .and_then(crate::mob::nbt::tag_component);
         data.fall_distance =
             crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
         ents.spawn_with(new, |part, id| part.items.push(id, data))

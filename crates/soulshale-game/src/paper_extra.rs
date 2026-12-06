@@ -316,6 +316,22 @@ impl Entities {
         self.paper(id).is_some_and(|p| p.no_physics)
     }
 
+    /// `Player.tick`'s `noPhysics = isSpectator()`: a plugin's `noPhysics` on a player lasts
+    /// until the player's next tick.
+    pub fn reset_players_no_physics(&mut self) {
+        if self.paper_empty() {
+            return;
+        }
+        let set: Vec<EntityId> = self
+            .all_players()
+            .map(|(id, _)| id)
+            .filter(|&id| self.no_physics(id))
+            .collect();
+        for id in set {
+            self.change_paper(id, |s| s.no_physics = false);
+        }
+    }
+
     /// Whether a plugin set the riptide flag of the entity.
     #[inline]
     pub fn plugin_riptide(&self, id: EntityId) -> bool {

@@ -59,6 +59,8 @@ pub struct ItemData {
     pub supporting: Option<BlockPos>,
     /// `onGroundNoBlocks`: on the ground without a block below (not saved).
     pub ground_no_blocks: bool,
+    /// `CustomName`, encoded as the network's text component.
+    pub custom_name: Option<Box<[u8]>>,
 }
 
 impl ItemData {
@@ -88,6 +90,7 @@ impl ItemData {
             no_physics: false,
             supporting: None,
             ground_no_blocks: false,
+            custom_name: None,
         }
     }
 

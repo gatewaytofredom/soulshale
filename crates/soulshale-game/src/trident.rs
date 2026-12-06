@@ -347,6 +347,10 @@ pub fn tick_spin_attacks(
         } else if !any && spin.horizontal_collision {
             ticks = 0;
         }
+        if ticks <= 0 && ents.plugin_riptide(player) {
+            // The living flag a plugin set ends with the spin too.
+            ents.change_paper(player, |s| s.riptide = false);
+        }
         let Some((mut entity, data)) = ents.player_entity_mut(player) else {
             continue;
         };
