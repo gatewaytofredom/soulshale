@@ -214,6 +214,7 @@ typedef struct SsSender SsSender;
 typedef struct SsCommandArg SsCommandArg;
 typedef struct SsCommandInvocation SsCommandInvocation;
 typedef struct SsCommandResult SsCommandResult;
+typedef struct SsServerCommand SsServerCommand;
 typedef struct SsSuggestRequest SsSuggestRequest;
 typedef struct SsTitleSpec SsTitleSpec;
 typedef struct SsSoundSpec SsSoundSpec;
@@ -674,6 +675,9 @@ typedef struct SsListSink_Recipe { uint32_t size; void *state; void (*push)(void
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_ScoreInfo { uint32_t size; void *state; void (*push)(void *state, const SsScoreInfo *item); } SsListSink_ScoreInfo;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_ServerCommand { uint32_t size; void *state; void (*push)(void *state, const SsServerCommand *item); } SsListSink_ServerCommand;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_Str { uint32_t size; void *state; void (*push)(void *state, const SsStr *item); } SsListSink_Str;
@@ -6334,6 +6338,33 @@ struct SsCommandResult {
 };
 
 /**
+ * (2.2) A top-level command of the server's own tree.
+ */
+struct SsServerCommand {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its name, e.g. `teleport`, `tp` or `minecraft:version`.
+     */
+    SsStr name;
+    /**
+     * The permission node a permission provider decides it by, e.g.
+     * `minecraft.command.teleport` (also for its alias `tp`); empty for none.
+     */
+    SsStr permission;
+    /**
+     * The permission level needed when no provider decides (0 = everyone .. 4 = owners).
+     */
+    uint32_t level;
+    /**
+     * Non-zero for an alias that redirects to another command.
+     */
+    SsBool alias;
+};
+
+/**
  * A request for suggestions of a custom provider.
  */
 struct SsSuggestRequest {
@@ -9217,7 +9248,7 @@ struct SsEvents {
  */
 #define SS_COMMANDS_NAME "soulshale.commands"
 #define SS_COMMANDS_MAJOR 2
-#define SS_COMMANDS_MINOR 1
+#define SS_COMMANDS_MINOR 2
 struct SsCommands {
     uint32_t size;
     uint16_t major;
@@ -9265,6 +9296,12 @@ struct SsCommands {
      * `status::NOT_FOUND` for a player or entity sender that is not in `world`.
      */
     SsStatus (*run)(SsContext *ctx, SsWorldHandle world, const SsSender *sender, SsStr line, SsCommandResult *out);
+    /**
+     * (2.2) The top-level commands of the server's command tree (Vanilla's, the
+     * server's and the plugins' added so far) in registration order, with the permission
+     * nodes they are checked by (Bukkit's `minecraft.command.<name>` for Vanilla's).
+     */
+    SsStatus (*server_commands)(SsPluginId plugin, const SsListSink_ServerCommand *out);
 };
 
 /**
