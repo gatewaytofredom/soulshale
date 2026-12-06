@@ -33,7 +33,7 @@
 //! cargo xtask docker [--push] [--in-docker] [--tag <tag>]...
 //! cargo xtask egg [--check] | egg smoke [--image <ref>]
 //! cargo xtask config-docs [--check]
-//! cargo xtask loadtest [--server soulshale|paper|both] [--steps <n,...>] [--hold <s>] ...
+//! cargo xtask loadtest [--server soulshale|paper|folia|both] [--steps <n,...>] [--hold <s>] ...
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]...
 //! cargo xtask bench all|<scenario>... [--servers <a,b>] [--publish] [--no-deploy] [--repeat <n>]
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
@@ -315,12 +315,12 @@ pub const USAGE: &str = "usage:
       Start the image (default $SOULSHALE_IMAGE:dev, see docker) like Pterodactyl's Wings does,
       with the egg's startup command and default variables (EULA accepted), on the Docker host
       of `docker`, and check that the server starts and answers a status ping on port 30950.
-  cargo xtask loadtest [--server soulshale|paper|both] [--steps 50,100@<movement>,...]
+  cargo xtask loadtest [--server soulshale|paper|folia|both] [--steps 50,100@<movement>,...]
                        [--movement <movement>] [--hold <s>] [--settle <s>]
                        [--join-rate <per s>] [--chat <s>]
                        [--view-distance <n>] [--release] [--no-deploy] [--no-gate]
-                       [--limits 4c8g|1c1g] [--rule <key>=<value>]...
-                       [--fresh-players] [--binary <file>]
+                       [--limits 4c8g|10c8g|1c1g] [--rule <key>=<value>]...
+                       [--fresh-players] [--fresh-world] [--binary <file>]
                        [--plugin <dir> [--plugin-set <toml line>]...]...
       Scaling benchmark: tools/loadbot bots against soulshale@30901 (deployed from this
       checkout) and the Paper reference paper-loadtest on 30900, both offline mode on the
@@ -328,7 +328,8 @@ pub const USAGE: &str = "usage:
       during the run; the bots run there too, on the CPUs the server's profile leaves free. Steps default to 50,100,250,500,1000,2000,5000,
       each held 60 s after --settle seconds (default 0); chat is off by default (--chat sets
       seconds between messages per bot). The server runs under the fixed hardware profile
-      --limits (default 4c8g: 4 pinned CPUs, 8 GiB; 1c1g: 1 CPU, 1 GiB); every result records
+      --limits (default 4c8g: 4 pinned CPUs, 8 GiB; 10c8g: 10 CPUs, 8 GiB; 1c1g: 1 CPU,
+      1 GiB); every result records
       the test server's hardware and the host load, and runs on an overloaded host (load per
       CPU above 1) are marked unreliable and neither gate nor serve as a baseline.
       Movement (default for all steps: --movement, per step: <players>@<movement>; counts
@@ -352,7 +353,12 @@ pub const USAGE: &str = "usage:
       folder's crate, e.g. tools/packet-bench) and config.toml with each --plugin-set line set (e.g. --plugin-set 'mode = \"receiver\"').
       Runs with --plugin or --binary are not kept in the results history. --fresh-players
       deletes the players soulshale@30901 saved, so the bots start at the spawn and not where
-      an earlier run (e.g. a bench spread scenario) left them.
+      an earlier run (e.g. a bench spread scenario) left them. --fresh-world deletes the
+      server's world first (a new world with the shared seed for every run).
+      --server folia runs the Folia reference folia-loadtest on 30900 (internal comparisons
+      only, never published or kept in the results history) with half the profile's CPUs as
+      tick threads; its MSPT is that of the busiest region from /tps every 5 s, plus the
+      lowest and median region TPS.
   cargo xtask loadtest report <run.json>...
       Writes report.md and chart.svg for earlier runs next to the first file.
   cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--release] [--cpu <n>]
