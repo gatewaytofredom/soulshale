@@ -954,6 +954,7 @@ impl PluginHost {
             });
             plugin.enabled.store(false, Ordering::Release);
         }
+        self.inner.tasks.report_slow(true);
         self.inner.tasks.clear(&self.inner);
     }
 
