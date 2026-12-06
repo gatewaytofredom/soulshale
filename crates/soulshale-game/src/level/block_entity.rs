@@ -166,6 +166,8 @@ struct Entry {
     /// What the block entity keeps without using it; boxed, so a block entity without any costs
     /// one pointer.
     kept: Option<Box<Kept>>,
+    /// [`BlockEntities::change_seq`] of the last mutable access or replacement.
+    changed: u64,
 }
 
 /// The saved data a live block entity keeps without using it.
@@ -233,6 +235,9 @@ pub struct BlockEntities {
     /// Bumped whenever a shulker box lid moves, which changes the box's collision shape
     /// without a block change.
     lid_epoch: u64,
+    /// Bumped by every mutable access to a block entity and every replacement: sleeping
+    /// hoppers wake when a block entity they depend on has a newer [`Entry::changed`].
+    change_seq: u64,
 }
 
 impl BlockEntities {
@@ -254,13 +259,36 @@ impl BlockEntities {
         self.entry(pos).map(|e| e.id)
     }
 
-    /// The block entity at `pos`, mutably.
+    /// The block entity at `pos`, mutably. Counts as a change ([`Self::changed`]).
     #[inline]
     pub fn get_mut(&mut self, pos: BlockPos) -> Option<&mut BlockEntity> {
+        let entry = self.chunks.get_mut(&pos.chunk())?.get_mut(&pos)?;
+        self.change_seq += 1;
+        entry.changed = self.change_seq;
+        Some(&mut entry.entity)
+    }
+
+    /// The block entity at `pos`, mutably, without counting as a change: only for data no
+    /// other block entity's behaviour reads (a hopper's own timing).
+    #[inline]
+    pub(crate) fn get_mut_unchanged(&mut self, pos: BlockPos) -> Option<&mut BlockEntity> {
         self.chunks
             .get_mut(&pos.chunk())?
             .get_mut(&pos)
             .map(|e| &mut e.entity)
+    }
+
+    /// The change sequence: grows with every mutable access to a block entity and every
+    /// replacement.
+    #[inline]
+    pub fn change_seq(&self) -> u64 {
+        self.change_seq
+    }
+
+    /// The [`Self::change_seq`] of the last change of the block entity at `pos`.
+    #[inline]
+    pub fn changed(&self, pos: BlockPos) -> Option<u64> {
+        self.entry(pos).map(|e| e.changed)
     }
 
     /// Number of live block entities.
@@ -320,6 +348,8 @@ impl BlockEntities {
             (false, _) => None,
         };
         let new_listener = listener_of(pos, &entity);
+        self.change_seq += 1;
+        let changed = self.change_seq;
         let gateway = matches!(entity, BlockEntity::EndGateway(_));
         let moving = matches!(entity, BlockEntity::MovingPiston(_));
         let old = entries.insert(
@@ -329,6 +359,7 @@ impl BlockEntities {
                 id,
                 ticker,
                 kept: None,
+                changed,
             },
         );
         let old_gateway = matches!(

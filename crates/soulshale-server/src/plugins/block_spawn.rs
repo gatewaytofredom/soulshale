@@ -32,8 +32,15 @@ pub(super) fn merge_block_entity_nbt(
     [x, y, z]: [i32; 3],
     nbt: &Compound,
 ) -> Result<()> {
-    let pos = BlockPos::new(x, y, z);
-    let level = w.0.level_mut();
+    merge_into(w.0.level_mut(), BlockPos::new(x, y, z), nbt)
+}
+
+/// [`merge_block_entity_nbt`] on the level.
+fn merge_into(
+    level: &mut soulshale_game::level::Level,
+    pos: BlockPos,
+    nbt: &Compound,
+) -> Result<()> {
     let old = level.block_entity_nbt(pos).ok_or(status::NOT_FOUND)?;
     let mut merged = old.clone();
     crate::commands::merge_compound(&mut merged, nbt);
@@ -177,6 +184,45 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A plugin filling the chest above a sleeping hopper wakes it: the hopper pulls in the
+    /// same tick as an awake one (#800).
+    #[test]
+    fn plugin_container_write_wakes_hopper() {
+        use soulshale_game::level::{BlockEntity, update};
+        let mut level = crate::plugins::chunk_batch::tests::flat_level();
+        let hopper = BlockPos::new(4, -59, 4);
+        let chest = BlockPos::new(4, -58, 4);
+        for (pos, name) in [(hopper, "minecraft:hopper"), (chest, "minecraft:chest")] {
+            let block = soulshale_data::block::BlockId::by_name(name).expect("block");
+            level.set_block(pos, block.default_state(), update::ALL);
+        }
+        let tick = |level: &mut soulshale_game::level::Level| {
+            level.tick_time();
+            level.tick_block_entities();
+        };
+        let items = |level: &soulshale_game::level::Level| match level.block_entity(hopper) {
+            Some(BlockEntity::Hopper(h)) => h.items.iter().map(|s| s.count).sum::<i32>(),
+            _ => -1,
+        };
+        for _ in 0..3 {
+            tick(&mut level);
+        }
+        assert!(
+            matches!(level.block_entity(hopper), Some(BlockEntity::Hopper(h)) if h.sleep.is_asleep())
+        );
+        let nbt = soulshale_nbt::snbt::parse_compound(
+            "{Items:[{Slot:0b,id:\"minecraft:stone\",count:2}]}",
+        )
+        .expect("snbt");
+        assert_eq!(merge_into(&mut level, chest, &nbt), Ok(()));
+        tick(&mut level);
+        assert_eq!(
+            items(&level),
+            1,
+            "the hopper pulled in the tick after the write"
+        );
+    }
 
     /// A plugin's Nether spawn goes into the dimension's level overrides beside Paper's other
     /// entries and is read back on the next start.

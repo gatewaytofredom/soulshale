@@ -834,6 +834,7 @@ pub fn apply_simulation_rules(
     };
     settings.hopper_transfer_cooldown = i32::from(rules.hoppers.transfer_cooldown);
     settings.hopper_check_cooldown = i32::from(rules.hoppers.check_cooldown);
+    settings.hopper_sleep = rules.hoppers.sleep;
     settings.xp_merge_radius = rules.items.xp_merge_radius;
     settings.structure_searches = crate::server::structure_searches(rules);
 }

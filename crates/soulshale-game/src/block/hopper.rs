@@ -16,6 +16,8 @@ use crate::inventory_events;
 use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level, update};
 
+mod sleep;
+
 /// A hopper block entity: its stacks and the transfer timing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hopper {
@@ -33,6 +35,8 @@ pub struct Hopper {
     pub loot_seed: i64,
     /// `lock` (`LockCode`).
     pub lock: Option<soulshale_nbt::Tag>,
+    /// What the hopper waits for while it sleeps (runtime only).
+    pub sleep: sleep::Sleep,
 }
 
 impl Default for Hopper {
@@ -45,6 +49,7 @@ impl Default for Hopper {
             loot_table: None,
             loot_seed: 0,
             lock: None,
+            sleep: sleep::Sleep::default(),
         }
     }
 }
@@ -131,14 +136,16 @@ fn check_powered_state(level: &mut Level, pos: BlockPos, state: BlockState) {
     }
 }
 
-/// `HopperBlockEntity.pushItemsTick`.
+/// `HopperBlockEntity.pushItemsTick`. A sleeping hopper ([`sleep`]) only counts down: its
+/// attempt would move nothing.
 pub fn push_items_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let game_time = level.game_time();
     let (move_item_speed, check_cooldown) = (
         level.settings.hopper_transfer_cooldown,
         level.settings.hopper_check_cooldown,
     );
-    let Some(BlockEntity::Hopper(hopper)) = level.block_entity_mut(pos) else {
+    // The hopper's own timing: no change other block entities read.
+    let Some(BlockEntity::Hopper(hopper)) = level.block_entities.get_mut_unchanged(pos) else {
         return;
     };
     hopper.cooldown_time -= 1;
@@ -148,18 +155,29 @@ pub fn push_items_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     }
     hopper.cooldown_time = 0;
     // `tryMoveItems`.
-    if state.flag("enabled") && transfer(level, pos, state) {
+    if state.flag("enabled") && !sleep::asleep(level, pos, state) && try_move(level, pos, state) {
         if let Some(BlockEntity::Hopper(hopper)) = level.block_entity_mut(pos) {
             hopper.cooldown_time = move_item_speed;
         }
         // `setChanged`: comparators re-read the hopper.
         level.update_neighbour_for_output_signal(pos, state.block());
     } else if check_cooldown > 1
-        && let Some(BlockEntity::Hopper(hopper)) = level.block_entity_mut(pos)
+        && let Some(BlockEntity::Hopper(hopper)) = level.block_entities.get_mut_unchanged(pos)
     {
         // `performance.hoppers.check-cooldown`: an idle hopper looks again later.
         hopper.cooldown_time = check_cooldown;
     }
+}
+
+/// The attempt of an awake hopper: whether an item moved. One that moved and changed nothing
+/// falls asleep.
+fn try_move(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
+    let mark = sleep::Mark::before(level);
+    let moved = transfer(level, pos, state);
+    if !moved {
+        mark.moved_nothing(level, pos, state);
+    }
+    moved
 }
 
 /// `ejectItems` and `suckInItems` of `tryMoveItems`: whether an item moved.

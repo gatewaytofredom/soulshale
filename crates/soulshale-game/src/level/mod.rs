@@ -416,6 +416,12 @@ impl Level {
         }
     }
 
+    /// Whether a plugin listens to `kind` ([`Self::hooks_for`] without taking the hooks).
+    #[inline]
+    pub fn wants_hook(&self, kind: u32) -> bool {
+        self.hooks.as_ref().is_some_and(|h| h.wants(kind))
+    }
+
     /// Installs the server's access to the full predicates of data pack loot conditions.
     pub fn set_loot_access(&mut self, access: Arc<dyn crate::loot::LootAccess>) {
         self.loot_access = Some(access);

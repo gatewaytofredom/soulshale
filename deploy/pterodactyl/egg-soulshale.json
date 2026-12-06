@@ -1833,6 +1833,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Hoppers › Sleep",
+      "description": "A hopper whose last attempt moved nothing sleeps until something it reads changes: its own stacks or state, the blocks and containers above and in front of it, entities in its pick-up area or where it looks for container entities, or a plugin listening to hopper events. A sleeping hopper only counts down its cooldown; every item still moves in the same tick as in Vanilla. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: true). soulshale.toml: performance.hoppers.sleep.",
+      "env_variable": "SOULSHALE_PERFORMANCE__HOPPERS__SLEEP",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Storage: Layout",
       "description": "Folder layout of the dimensions: `\"vanilla\"` keeps every dimension in `<level>/dimensions/` like Vanilla and Paper; `\"spigot\"` puts the nether into `<level>_nether/` and the end into `<level>_the_end/` like Spigot and CraftBukkit, so the world can be opened by Spigot without conversion. A world found in the other layout is moved into this one once at startup. default: soulshale.toml decides, else the profile (paper profile: vanilla). soulshale.toml: storage.layout.",
       "env_variable": "SOULSHALE_STORAGE__LAYOUT",
