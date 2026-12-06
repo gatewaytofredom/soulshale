@@ -390,8 +390,7 @@ impl ServerWorld {
         self.mobs.fresh_custom_spawners();
     }
 
-    /// The game state of this world, mutably (block changes go through
-    /// [`Level::set_block`]).
+    /// The game state of this world, mutably (block changes go through [`Level::set_block`]).
     pub fn level_mut(&mut self) -> &mut Level {
         &mut self.level
     }
@@ -961,6 +960,7 @@ impl ServerWorld {
             lap!(self, Plugins);
         }
         lap!(self, NetworkIn);
+        crate::plugins::chunks::report_saved(self, ctx.global);
         plugins.run_world_tasks(&mut crate::plugins::PluginWorld(self, ctx.global), ctx.tick);
         lap!(self, Plugins);
         self.survival
@@ -1212,7 +1212,7 @@ impl ServerWorld {
             &self.dimension,
         );
         // Where the players are, for the projectiles of the other worlds' next tick.
-        soulshale_game::presence::publish(&self.level.entities, ctx.tick);
+        soulshale_game::presence::publish(&self.level.entities, self.id.0, ctx.tick);
         self.mobs.tick_player_items(
             &mut self.level,
             &mut self.survival,

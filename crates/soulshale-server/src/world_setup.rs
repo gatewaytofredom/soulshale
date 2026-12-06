@@ -29,10 +29,14 @@ use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator}
 
 use crate::compute::Compute;
 
+mod debug_generator;
 mod nbt_json;
+mod spawn_table;
 use crate::server::StartError;
+use debug_generator::DebugGenerator;
 use nbt_json::json_to_nbt;
 pub(crate) use nbt_json::nbt_to_json;
+pub use spawn_table::spawn_table;
 
 /// Installs the per-state block facts the chunk format needs (once per process). Without data
 /// packs (tests) the heightmap tags are empty and there is one biome.
@@ -210,7 +214,7 @@ impl WorldGen {
         if let Some(world_gen) = Self::load(level_dir)? {
             return world_gen.bake(packs).with_own_seeds(level_dir);
         }
-        let seed = parse_seed(&properties.level_seed).unwrap_or_else(random_seed);
+        let seed = crate::world_format::new_world_seed(level_dir, &properties.level_seed);
         let preset = match properties.level_type.trim().to_lowercase().as_str() {
             "" | "default" | "minecraft:default" => "minecraft:normal".to_owned(),
             name if name.contains(':') => name.to_owned(),
@@ -594,74 +598,6 @@ fn flat_generator(world: &WorldInfo, settings: Option<&serde_json::Value>) -> Fl
         info.default_biome = biome;
     }
     FlatGenerator::new(&info, &states)
-}
-
-/// `DebugLevelSource`: every block state in a grid at y 70 over a barrier floor at y 60.
-#[derive(Debug)]
-struct DebugGenerator {
-    world: WorldInfo,
-}
-
-impl DebugGenerator {
-    /// `DebugLevelSource.GRID_WIDTH` and `GRID_HEIGHT`.
-    fn grid() -> (i32, i32) {
-        let count = soulshale_data::block::STATE_COUNT;
-        let width = (count as f32).sqrt().ceil() as i32;
-        let height = (count as f32 / width as f32).ceil() as i32;
-        (width, height)
-    }
-
-    fn new(world: &WorldInfo) -> Self {
-        DebugGenerator {
-            world: world.clone(),
-        }
-    }
-
-    /// `DebugLevelSource.getBlockStateFor`.
-    fn state_at(x: i32, z: i32) -> Option<u16> {
-        if x <= 0 || z <= 0 || x % 2 == 0 || z % 2 == 0 {
-            return None;
-        }
-        let (x, z) = (x / 2, z / 2);
-        let (width, height) = Self::grid();
-        if x > width || z > height {
-            return None;
-        }
-        let index = usize::try_from(x.wrapping_mul(width).wrapping_add(z).unsigned_abs()).ok()?;
-        (index < soulshale_data::block::STATE_COUNT)
-            .then(|| u16::try_from(index).ok())
-            .flatten()
-    }
-}
-
-impl ChunkGenerator for DebugGenerator {
-    fn new_chunk(&self, pos: ChunkPos) -> soulshale_chunk::ProtoChunk {
-        let mut proto = soulshale_chunk::ProtoChunk::empty(pos, &self.world);
-        let barrier = soulshale_data::block::ids::BARRIER.default_state().0;
-        for z in 0..16u32 {
-            for x in 0..16u32 {
-                proto.chunk.set_block(x, 60, z, barrier);
-                let world_x = pos.x.wrapping_mul(16).wrapping_add_unsigned(x);
-                let world_z = pos.z.wrapping_mul(16).wrapping_add_unsigned(z);
-                if let Some(state) = Self::state_at(world_x, world_z) {
-                    proto.chunk.set_block(x, 70, z, state);
-                }
-            }
-        }
-        proto
-    }
-
-    fn generate(
-        &self,
-        _: soulshale_chunk::ChunkStatus,
-        _: &mut [soulshale_chunk::ProtoChunk],
-        _: &mut soulshale_chunk::slots::Neighbours<'_>,
-    ) {
-    }
-
-    fn spawns_original_mobs(&self) -> bool {
-        false
-    }
 }
 
 /// The [`WorldInfo`] of a dimension stored in `dir`; its height and sky light come from its
@@ -1305,44 +1241,6 @@ pub(crate) fn climate(
     })
 }
 
-/// A `SpawnerData` (`type`, `weight`, `count`) of biome or structure spawns.
-fn spawn_entry(e: &serde_json::Value) -> Option<soulshale_game::mob::spawn::SpawnEntry> {
-    let type_id = e
-        .get("type")
-        .and_then(serde_json::Value::as_str)
-        .and_then(soulshale_data::entity::EntityTypeId::by_name)?;
-    let int = |v: Option<&serde_json::Value>| {
-        v.and_then(serde_json::Value::as_i64)
-            .and_then(|v| i32::try_from(v).ok())
-    };
-    let weight = int(e.get("weight")).unwrap_or(1);
-    // `IntProviders.CODEC`: a plain number or `constant` is a `ConstantInt`.
-    let (min, max, constant) = match e.get("count") {
-        Some(serde_json::Value::Object(o))
-            if o.get("type").and_then(serde_json::Value::as_str) == Some("minecraft:constant") =>
-        {
-            let n = int(o.get("value")).unwrap_or(1);
-            (n, n, true)
-        }
-        Some(serde_json::Value::Object(o)) => (
-            int(o.get("min_inclusive")).unwrap_or(1),
-            int(o.get("max_inclusive")).unwrap_or(1),
-            false,
-        ),
-        other => {
-            let n = int(other).unwrap_or(1);
-            (n, n, true)
-        }
-    };
-    Some(soulshale_game::mob::spawn::SpawnEntry {
-        type_id,
-        weight,
-        min,
-        max,
-        constant,
-    })
-}
-
 /// The trees saplings grow into, from the data packs; `None` without them.
 pub(crate) fn tree_features(
     packs: Option<&LoadedPacks>,
@@ -1357,144 +1255,4 @@ pub(crate) fn tree_features(
             None
         }
     }
-}
-
-/// The spawn settings of every biome from the data packs: `gameplay/natural_mob_spawns`,
-/// `gameplay/creature_world_gen_spawn_probability` and the farm animal climate tags. `None`
-/// without data packs.
-pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::spawn::SpawnTable> {
-    use soulshale_game::mob::kinds::FarmClimate;
-    use soulshale_game::mob::spawn::{BiomeSpawns, Category, SpawnTable};
-    let packs = packs?;
-    let registry = packs.registry("minecraft:worldgen/biome")?;
-    let tag = |name: &str| {
-        packs
-            .tag_ids("minecraft:worldgen/biome", name)
-            .unwrap_or_default()
-    };
-    // The tags of every biome, by protocol id.
-    let mut biome_tags: Vec<Vec<Box<str>>> = vec![Vec::new(); registry.entries().len()];
-    if let Some(all) = packs.tags("minecraft:worldgen/biome") {
-        for name in all.keys() {
-            for id in tag(name) {
-                if let Some(list) = usize::try_from(id).ok().and_then(|i| biome_tags.get_mut(i)) {
-                    list.push(name.as_str().into());
-                }
-            }
-        }
-    }
-    for list in &mut biome_tags {
-        list.sort();
-        list.dedup();
-    }
-    let warm = tag("minecraft:spawns_warm_variant_farm_animals");
-    let cold = tag("minecraft:spawns_cold_variant_farm_animals");
-    // An attribute value, directly or as the `argument` of a modifier.
-    fn attribute<'a>(attrs: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
-        let v = attrs.get(key)?;
-        Some(v.get("argument").unwrap_or(v))
-    }
-    let mut biomes = Vec::with_capacity(registry.entries().len());
-    for (index, entry) in registry.entries().iter().enumerate() {
-        let id = u32::try_from(index).unwrap_or(u32::MAX);
-        let json: serde_json::Value = serde_json::from_str(entry.json.get()).unwrap_or_default();
-        let attrs = json.get("attributes").cloned().unwrap_or_default();
-        let mut b = BiomeSpawns {
-            name: entry.id.as_str().into(),
-            tags: biome_tags.get(index).cloned().unwrap_or_default(),
-            temperature: json
-                .get("temperature")
-                .and_then(serde_json::Value::as_f64)
-                .unwrap_or(0.5) as f32,
-            creature_probability: 0.1,
-            patrol_spawn: attribute(&attrs, "minecraft:gameplay/can_pillager_patrol_spawn")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(true),
-            snow_golem_melts: attribute(&attrs, "minecraft:gameplay/snow_golem_melts")
-                .and_then(serde_json::Value::as_bool),
-            increased_fire_burnout: attribute(&attrs, "minecraft:gameplay/increased_fire_burnout")
-                .and_then(serde_json::Value::as_bool),
-            piglins_zombify: attribute(&attrs, "minecraft:gameplay/piglins_zombify")
-                .and_then(serde_json::Value::as_bool),
-            climate: if warm.contains(&id) {
-                FarmClimate::Warm
-            } else if cold.contains(&id) {
-                FarmClimate::Cold
-            } else {
-                FarmClimate::Temperate
-            },
-            ..BiomeSpawns::default()
-        };
-        if let Some(p) = attribute(
-            &attrs,
-            "minecraft:gameplay/creature_world_gen_spawn_probability",
-        )
-        .and_then(serde_json::Value::as_f64)
-        {
-            {
-                b.creature_probability = p as f32;
-            }
-        }
-        if let Some(costs) = attribute(&attrs, "minecraft:gameplay/natural_mob_spawns")
-            .and_then(|s| s.get("spawn_costs"))
-            .and_then(serde_json::Value::as_object)
-        {
-            for (name, cost) in costs {
-                let Some(type_id) = soulshale_data::entity::EntityTypeId::by_name(name) else {
-                    continue;
-                };
-                let num = |k: &str| cost.get(k).and_then(serde_json::Value::as_f64);
-                if let (Some(charge), Some(budget)) = (num("charge"), num("energy_budget")) {
-                    b.spawn_costs.push((type_id, charge, budget));
-                }
-            }
-        }
-        if let Some(by) = attribute(&attrs, "minecraft:gameplay/natural_mob_spawns")
-            .and_then(|s| s.get("spawns_by_category"))
-            .and_then(serde_json::Value::as_object)
-        {
-            for (category, list) in by {
-                let Some(c) = Category::by_name(category) else {
-                    continue;
-                };
-                let Some(list) = list.as_array() else {
-                    continue;
-                };
-                let slot = &mut b.by_category[c as usize];
-                slot.extend(list.iter().filter_map(spawn_entry));
-            }
-        }
-        biomes.push(b);
-    }
-    let mut structures = soulshale_base::hash::FxHashMap::default();
-    if let Some(registry) = packs.registry("minecraft:worldgen/structure") {
-        for entry in registry.entries() {
-            let json: serde_json::Value =
-                serde_json::from_str(entry.json.get()).unwrap_or_default();
-            let Some(overrides) = json
-                .get("spawn_overrides")
-                .and_then(serde_json::Value::as_object)
-            else {
-                continue;
-            };
-            let mut by_category: [Option<soulshale_game::mob::spawn::StructureOverride>; 7] =
-                Default::default();
-            for (category, o) in overrides {
-                let Some(c) = Category::by_name(category) else {
-                    continue;
-                };
-                let piece =
-                    o.get("bounding_box").and_then(serde_json::Value::as_str) == Some("piece");
-                let spawns = o
-                    .get("spawns")
-                    .and_then(serde_json::Value::as_array)
-                    .map(|l| l.iter().filter_map(spawn_entry).collect())
-                    .unwrap_or_default();
-                by_category[c as usize] =
-                    Some(soulshale_game::mob::spawn::StructureOverride { piece, spawns });
-            }
-            structures.insert(entry.id.as_str().into(), by_category);
-        }
-    }
-    Some(SpawnTable::new(biomes, structures))
 }

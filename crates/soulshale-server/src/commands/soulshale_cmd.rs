@@ -146,6 +146,7 @@ pub(crate) fn run(
         | SoulshaleOp::ConfigReset
         | SoulshaleOp::ConfigSearch => super::config_cmd::run(op, parsed, source, global),
         SoulshaleOp::Debug => super::soulshale_debug::debug(parsed, source, env),
+        SoulshaleOp::Schedule(op) => super::schedule_cmd::run(op, parsed, source, global),
         SoulshaleOp::Session => session(None, source, global),
         SoulshaleOp::SessionMark => {
             let note = parsed.args.string("note").map_or("", String::as_str);
@@ -169,6 +170,7 @@ pub(crate) fn run(
         | SoulshaleOp::TunnelOn
         | SoulshaleOp::TunnelOff
         | SoulshaleOp::TunnelName => super::tunnel_cmd::run(op, parsed, source, global),
+        SoulshaleOp::Voice => Ok(super::voice_cmd::run(source, global)),
         // The operator subcommands.
         _ => super::admin_cmd::run(op, parsed, source, env),
     }

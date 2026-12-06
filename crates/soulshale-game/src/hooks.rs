@@ -221,6 +221,11 @@ pub trait LentMenu {
     fn slots(&self) -> &dyn crate::menu::MenuSlots;
     /// The slots of the open menu, to change.
     fn slots_mut(&mut self) -> &mut dyn crate::menu::MenuSlots;
+    /// The player's level, when the lent menu holds it (an open container's view): what the
+    /// handlers read of the world besides [`HookWorld`].
+    fn level(&self) -> Option<&crate::level::Level> {
+        None
+    }
 }
 
 impl std::fmt::Debug for HookWorld<'_> {

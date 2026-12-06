@@ -702,6 +702,7 @@ impl ServerBuilder {
             ),
             handle: std::sync::OnceLock::new(),
             connections: std::sync::OnceLock::new(),
+            voice: std::sync::OnceLock::new(),
             bedrock: std::sync::OnceLock::new(),
             commands: std::sync::RwLock::new(Arc::new(commands)),
             online_mode: config.properties.online_mode,
@@ -978,6 +979,7 @@ impl ServerBuilder {
         global
             .plugins
             .enable_all(&mut lent::LentWorlds::new(&mut server));
+        crate::voice::start(&server.config, &global);
         phases.lap("extra worlds, plugins");
         let bots = server.config.server.debug.test_bots;
         if bots > 0
@@ -1049,8 +1051,7 @@ impl ServerHandle {
         let _ = self.sender.send(ServerMsg::Global(Box::new(task)));
     }
 
-    /// Runs work on a world between its ticks. Returns `false` for an unknown world or a
-    /// stopped server.
+    /// Runs work on a world between its ticks; `false` for an unknown world or a stopped server.
     pub fn run_in_world(
         &self,
         world: WorldId,
@@ -1438,8 +1439,7 @@ impl Server {
             .spawn_background(MEMORY_RELEASE_PRIORITY, move || budget.release_memory());
     }
 
-    /// G1: console commands and global tasks, with `&mut` to everything because no world is
-    /// ticking.
+    /// G1: console commands and global tasks, with `&mut` to everything (no world is ticking).
     fn global_pre_phase(&mut self) {
         while let Some(msg) = self.global_queue.pop_front() {
             match msg {
@@ -1670,6 +1670,7 @@ impl Server {
             .and_then(|d| self.global.dimensions.world(d))
             .unwrap_or(WorldId(0));
         players.add(PlayerEntry::joining(&arrival, world, ip));
+        crate::voice::join(&self.global, &arrival);
         let global = Arc::clone(&self.global);
         self.run_in_world(
             world,
@@ -1928,7 +1929,7 @@ impl Server {
 
     /// A console command: `soulshale plugin reload <id>` here, everything else (also
     /// `soulshale reload config`) through the command tree on the overworld.
-    fn run_console_command(&mut self, line: &str) {
+    pub(crate) fn run_console_command(&mut self, line: &str) {
         let command = line.trim().trim_start_matches('/');
         if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
             match self.global.plugins.reload(id.trim()) {
@@ -2772,8 +2773,7 @@ impl Server {
         (scores, storage)
     }
 
-    /// Sets the game time of the server and every world (`setGameTime` of the overworld's
-    /// data).
+    /// Sets the game time of the server and every world (the overworld data's `setGameTime`).
     pub fn set_game_time(&mut self, time: i64) {
         self.global
             .level

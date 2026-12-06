@@ -676,7 +676,8 @@ pub(crate) fn plugin_args(
     Ok(out)
 }
 
-/// Runs a plugin's command (no world access: the plugin schedules on the world for that).
+/// Runs a plugin's command with a read-only view of the world the execution owns (writes go
+/// through the plugin's tasks on that world).
 fn plugin_command(
     env: &mut Env<'_>,
     source: &CommandSource,
@@ -684,8 +685,16 @@ fn plugin_command(
     command: u32,
 ) -> Result<i32, CommandError> {
     let args = plugin_args(Some(env), source, &parsed.args, &parsed.input)?;
+    let hooks = crate::plugins::Hooks::of_world(env.global, env.world);
+    let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(env.level));
     env.global
         .plugins
-        .execute_command(command, &source.plugin_sender(), &parsed.input, &args, None)
+        .execute_command(
+            command,
+            &source.plugin_sender(),
+            &parsed.input,
+            &args,
+            Some(&mut view),
+        )
         .ok_or_else(|| CommandError::new("command.failed", vec![]))
 }

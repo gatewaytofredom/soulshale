@@ -26,6 +26,7 @@ mod status;
 pub mod tunnel;
 mod urgent;
 pub mod velocity;
+pub mod voice;
 
 /// The play plugin channel on which a server asks the `soulshale-proxy` in front of it to run
 /// one of the proxy's commands for the player (`portals.proxy-command`): the command line
@@ -290,6 +291,9 @@ pub struct SleepHandover {
     /// The protocol numbers of the accepted older versions: their clients get the status with
     /// their own number, so the server shows as compatible.
     pub protocols: Vec<i32>,
+    /// The Unix second the server wakes at by itself (a scheduled task); `None`: only for a
+    /// login or the console.
+    pub wake_at: Option<i64>,
 }
 
 impl std::fmt::Debug for Network {
@@ -586,6 +590,7 @@ impl Network {
                 .enable_status
                 .then(|| self.shared.status.get().to_string()),
             protocols: config.multiversion.protocols().collect(),
+            wake_at: None,
         })
     }
 

@@ -33,6 +33,8 @@ pub struct Global {
     /// The open connections by number (plugins talk to a connection in any state); set once
     /// the network runs.
     pub(crate) connections: OnceLock<soulshale_net::Connections>,
+    /// The built-in voice chat (`voice.enabled`); unset while it is off.
+    pub(crate) voice: OnceLock<crate::voice::VoiceState>,
     /// The command tree; replaced (append-only) when plugins add commands after the start.
     pub(crate) commands: std::sync::RwLock<Arc<crate::commands::CommandDispatcher>>,
     /// `online-mode`.

@@ -18,6 +18,7 @@ pub mod edit;
 pub mod migrate;
 pub mod properties;
 mod rule;
+pub mod schedule;
 
 pub use catalogue::*;
 pub use properties::{
@@ -78,6 +79,8 @@ pub struct Config {
     worlds: BTreeMap<String, WorldRules>,
     /// The extra worlds the server loads at startup (`[extra-worlds.<name>]`), by name.
     pub extra_worlds: Vec<ExtraWorld>,
+    /// The scheduled tasks (`[schedule]`); shared, so that a reload shows as a new pointer.
+    pub schedule: std::sync::Arc<schedule::Schedule>,
     /// Keys the operator set at the top level of the file or in an environment variable.
     explicit: BTreeSet<String>,
     /// Keys the operator set in a world's section, by dimension.
@@ -356,6 +359,8 @@ impl Config {
             Some(other) => return Err(format!("extra-worlds: expected a table, found {other}")),
             None => Vec::new(),
         };
+        let schedule =
+            std::sync::Arc::new(schedule::Schedule::from_toml(table.remove("schedule"))?);
         let world_sections = match table.remove("worlds") {
             Some(toml::Value::Table(worlds)) => worlds,
             Some(other) => return Err(format!("worlds: expected a table, found {other}")),
@@ -438,6 +443,7 @@ impl Config {
             world_defaults,
             worlds,
             extra_worlds,
+            schedule,
             explicit,
             explicit_worlds,
         })
@@ -640,24 +646,37 @@ fn flatten(table: &toml::Table) -> Vec<(String, &toml::Value)> {
 
 /// Loads `server.properties` and writes it back with every known key (Vanilla does the same).
 fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigError> {
-    let existing = match fs::read(path) {
-        // Java reads `.properties` as ISO-8859-1 unless escaped; accept UTF-8 as well.
-        Ok(bytes) => match String::from_utf8(bytes) {
-            Ok(text) => Some(text),
-            Err(e) => Some(e.into_bytes().into_iter().map(char::from).collect()),
-        },
+    let raw = match fs::read(path) {
+        Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(ConfigError::io(path, e)),
     };
-    let mut map = existing
+    // Java reads `.properties` as ISO-8859-1 unless escaped; accept UTF-8 as well.
+    let text_ok = raw.as_ref().is_none_or(|b| std::str::from_utf8(b).is_ok());
+    let existing: Option<String> = raw.as_ref().map(|bytes| match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().copied().map(char::from).collect(),
+    });
+    let read = existing
         .as_deref()
         .map(properties::parse)
         .unwrap_or_default();
+    let mut map = read.clone();
     let typed = ServerProperties::from_map(&map);
     typed.write_to_map(&mut map);
     let rendered = properties::render(&map);
     if write && existing.as_deref() != Some(rendered.as_str()) {
-        write_private(path, rendered).map_err(|e| ConfigError::io(path, e))?;
+        if let Some(raw) = &raw {
+            keep_damaged_properties(path, raw, &read, &map, text_ok);
+        }
+        // Like Vanilla, a file that cannot be written (read-only) is no reason not to start.
+        if let Err(e) = write_private(path, rendered) {
+            log::warn!(
+                "Cannot write {}: {e}. The server runs with its values; new keys and \
+                 corrections are not saved.",
+                path.display()
+            );
+        }
     }
     // `SOULSHALE_<KEY>` (e.g. `SOULSHALE_SERVER_PORT`) overrides a key for this run only; the
     // file keeps its own value. An empty variable is ignored.
@@ -675,6 +694,62 @@ fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigE
     } else {
         typed
     })
+}
+
+/// Before `server.properties` is written back: when it was damaged (not text, garbage keys)
+/// or held invalid values that are replaced by defaults, the original is kept next to it as
+/// `server.properties.<unix time>.bak` and the log says what was replaced.
+fn keep_damaged_properties(
+    path: &Path,
+    raw: &[u8],
+    read: &BTreeMap<String, String>,
+    written: &BTreeMap<String, String>,
+    text_ok: bool,
+) {
+    let replaced: Vec<String> = read
+        .iter()
+        .filter(|(k, _)| ServerProperties::KEYS.contains(&k.as_str()))
+        .filter_map(|(k, v)| {
+            let new = written.get(k)?;
+            (new != v).then(|| format!("{k}={v} -> {new}"))
+        })
+        .collect();
+    let garbage = read.keys().any(|k| {
+        !k.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    });
+    if replaced.is_empty() && !garbage && text_ok {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let name = path.file_name().map_or_else(
+        || "server.properties".to_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let copy = path.with_file_name(format!("{name}.{secs}.bak"));
+    let kept = write_private(&copy, raw);
+    let what = if replaced.is_empty() {
+        "is damaged (lines that are no key=value settings)".to_owned()
+    } else {
+        format!(
+            "has invalid values, replaced by their defaults: {}",
+            replaced.join(", ")
+        )
+    };
+    match kept {
+        Ok(()) => log::warn!(
+            "{} {what}. The original is kept as {}.",
+            path.display(),
+            copy.display()
+        ),
+        Err(e) => log::warn!(
+            "{} {what}. Could not keep a copy ({}: {e}).",
+            path.display(),
+            copy.display()
+        ),
+    }
 }
 
 /// `value` of the rule `key` as it may appear in the log: secrets are redacted.

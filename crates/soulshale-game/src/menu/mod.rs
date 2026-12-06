@@ -528,7 +528,8 @@ fn same_item(a: &ItemStack, b: &ItemStack) -> bool {
 }
 
 /// What a menu's plugin events name: the player, the menu type (`minecraft:inventory` for the
-/// player's own) and the `soulshale_abi::menu_flag` bits.
+/// player's own) and the `soulshale_abi::menu_flag` bits, with what their handlers may read of
+/// the player's world.
 #[derive(Clone, Copy, Debug)]
 pub struct MenuEventInfo<'a> {
     /// The player's UUID.
@@ -537,6 +538,9 @@ pub struct MenuEventInfo<'a> {
     pub key: &'a str,
     /// `soulshale_abi::menu_flag` bits.
     pub flags: u32,
+    /// The player's world, as far as the caller can lend it besides the menu
+    /// ([`crate::hooks::LentMenu::level`]).
+    pub world: crate::hooks::HookWorld<'a>,
 }
 
 /// The plugin event of a click before it runs: `INVENTORY_DRAG` for the end of a drag over
@@ -592,7 +596,7 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
     };
     // The handlers' changes to the player's slots, cursor and menu are made at once: the
     // click goes on with them (Bukkit's `setCurrentItem`, `setCursor`).
-    hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, info.player, s);
+    hooks.event_lent(info.world, &mut ev, info.player, s);
     if ev.cancelled && input == ContainerInput::QuickCraft {
         s.state().reset_quickcraft();
     }
@@ -659,7 +663,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
         flags: info.flags,
         ..crate::hooks::Event::new(soulshale_abi::event::CRAFT_ITEM)
     };
-    hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, info.player, lent);
+    hooks.event_lent(info.world, &mut ev, info.player, lent);
     !ev.cancelled
 }
 

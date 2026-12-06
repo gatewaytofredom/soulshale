@@ -26,6 +26,10 @@ impl crate::hooks::LentMenu for ContainerView<'_> {
     fn slots_mut(&mut self) -> &mut dyn MenuSlots {
         self
     }
+
+    fn level(&self) -> Option<&crate::level::Level> {
+        Some(self.level)
+    }
 }
 
 impl MenuSlots for ContainerView<'_> {

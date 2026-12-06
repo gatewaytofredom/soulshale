@@ -30,6 +30,8 @@ impl Server {
     /// Paper, which does not tick during a reload). Console commands and global tasks run.
     pub(super) fn held_tick(&mut self, started: u64, joins: bool) {
         self.global_pre_phase();
+        // Scheduled tasks run while paused too (a nightly backup of an empty server).
+        crate::operator::schedule::tick(self);
         if joins {
             self.joins_this_tick = 0;
             self.accept_joins();
@@ -235,7 +237,7 @@ impl Server {
         {
             return;
         }
-        let handover = match self.net.as_ref().map(|net| net.network.sleep_handover()) {
+        let mut handover = match self.net.as_ref().map(|net| net.network.sleep_handover()) {
             Some(Ok(handover)) => handover,
             Some(Err(e)) => {
                 log::warn!("Cannot go to sleep: {e}");
@@ -244,9 +246,22 @@ impl Server {
             }
             None => return,
         };
+        let schedule = std::sync::Arc::clone(&self.config.schedule);
+        if !schedule.tasks.is_empty() {
+            handover.wake_at = self
+                .global
+                .operator
+                .schedule
+                .wake_at(&schedule, self.global.operator.dir());
+        }
         log::info!(
-            "Server empty for {} seconds, going to sleep until a player joins",
-            self.empty_ticks / 20
+            "Server empty for {} seconds, going to sleep until a player joins{}",
+            self.empty_ticks / 20,
+            if handover.wake_at.is_some() {
+                " or a scheduled task wakes it"
+            } else {
+                ""
+            }
         );
         self.sleep.handover = Some(handover);
         self.running = false;

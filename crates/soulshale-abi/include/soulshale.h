@@ -178,6 +178,7 @@ typedef struct SsVehicleMoveEvent SsVehicleMoveEvent;
 typedef struct SsVehicleBlockEvent SsVehicleBlockEvent;
 typedef struct SsVehicleCollisionEvent SsVehicleCollisionEvent;
 typedef struct SsChunkEvent SsChunkEvent;
+typedef struct SsChunksSavedEvent SsChunksSavedEvent;
 typedef struct SsWorldEvent SsWorldEvent;
 typedef struct SsWeatherChangeEvent SsWeatherChangeEvent;
 typedef struct SsTimeSkipEvent SsTimeSkipEvent;
@@ -191,6 +192,7 @@ typedef struct SsBorderEvent SsBorderEvent;
 typedef struct SsLightningEvent SsLightningEvent;
 typedef struct SsRaidEvent SsRaidEvent;
 typedef struct SsFormResponseEvent SsFormResponseEvent;
+typedef struct SsVoiceEvent SsVoiceEvent;
 typedef struct SsClientOptionsEvent SsClientOptionsEvent;
 typedef struct SsClientLoadedEvent SsClientLoadedEvent;
 typedef struct SsInputEvent SsInputEvent;
@@ -224,6 +226,7 @@ typedef struct SsSignSpec SsSignSpec;
 typedef struct SsEquipmentItem SsEquipmentItem;
 typedef struct SsResourcePackSpec SsResourcePackSpec;
 typedef struct SsPlayTimes SsPlayTimes;
+typedef struct SsPlayerPosition SsPlayerPosition;
 typedef struct SsTeamInfo SsTeamInfo;
 typedef struct SsObjectiveInfo SsObjectiveInfo;
 typedef struct SsScoreInfo SsScoreInfo;
@@ -580,6 +583,9 @@ typedef struct SsItems_Uuid { const SsUuid *ptr; size_t len; } SsItems_Uuid;
 typedef struct SsItems_i32 { const int32_t *ptr; size_t len; } SsItems_i32;
 
 /** An array the caller passes. */
+typedef struct SsItems_i64 { const int64_t *ptr; size_t len; } SsItems_i64;
+
+/** An array the caller passes. */
 typedef struct SsItems_u32 { const uint32_t *ptr; size_t len; } SsItems_u32;
 
 /** A caller-owned array the callee fills. */
@@ -602,6 +608,9 @@ typedef struct SsItemsMut_u16 { uint16_t *ptr; size_t len; } SsItemsMut_u16;
 
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_u32 { uint32_t *ptr; size_t len; } SsItemsMut_u32;
+
+/** A caller-owned array the callee fills. */
+typedef struct SsItemsMut_u64 { uint64_t *ptr; size_t len; } SsItemsMut_u64;
 
 /** A caller-owned array the callee fills. */
 typedef struct SsItemsMut_u8 { uint8_t *ptr; size_t len; } SsItemsMut_u8;
@@ -650,6 +659,9 @@ typedef struct SsListSink_ObjectiveInfo { uint32_t size; void *state; void (*pus
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_PathPoint { uint32_t size; void *state; void (*push)(void *state, const SsPathPoint *item); } SsListSink_PathPoint;
+
+/** Receives a list one element after another. */
+typedef struct SsListSink_PlayerPosition { uint32_t size; void *state; void (*push)(void *state, const SsPlayerPosition *item); } SsListSink_PlayerPosition;
 
 /** Receives a list one element after another. */
 typedef struct SsListSink_PluginEntry { uint32_t size; void *state; void (*push)(void *state, const SsPluginEntry *item); } SsListSink_PluginEntry;
@@ -5381,6 +5393,26 @@ struct SsChunkEvent {
 };
 
 /**
+ * `CHUNKS_SAVED`. Since 2.12.
+ */
+struct SsChunksSavedEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The chunks, each packed as `x & 0xffffffff | z << 32` (Vanilla's
+     * `ChunkPos.toLong`). A capture (`chunks.capture`) taken in the handler reads
+     * them at least as new as they were saved.
+     */
+    SsItems_i64 chunks;
+};
+
+/**
  * `WORLD_SAVE`.
  */
 struct SsWorldEvent {
@@ -5725,6 +5757,24 @@ struct SsFormResponseEvent {
      * The client's answer as JSON text, as the Bedrock form protocol defines it.
      */
     SsStr data;
+};
+
+/**
+ * `VOICE_CONNECTED`, `VOICE_DISCONNECTED` and `VOICE_SPEAK`. Since 2.13.
+ */
+struct SsVoiceEvent {
+    /**
+     * Header; cancellable for `VOICE_SPEAK` only.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * `VOICE_SPEAK`: whether the player whispers (the shorter whisper distance).
+     */
+    SsBool whispering;
 };
 
 /**
@@ -6653,6 +6703,45 @@ struct SsPlayTimes {
      * offline one.
      */
     int64_t last_seen;
+};
+
+/**
+ * Since 2.9. Where an online player is (`position`, `positions`), as its world
+ * published it at the end of its last tick.
+ */
+struct SsPlayerPosition {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * Its world.
+     */
+    SsWorldHandle world;
+    /**
+     * Its position (feet).
+     */
+    SsVec3 pos;
+    /**
+     * Its eye position.
+     */
+    SsVec3 eye;
+    /**
+     * Yaw in degrees.
+     */
+    float yaw;
+    /**
+     * Pitch in degrees.
+     */
+    float pitch;
+    /**
+     * Bits of `position_flag`.
+     */
+    uint32_t flags;
 };
 
 /**
@@ -9094,13 +9183,15 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 11
+#define SS_EVENTS_MINOR 14
 struct SsEvents {
     uint32_t size;
     uint16_t major;
     uint16_t minor;
     /**
-     * Adds a handler (`load` only); writes its handle.
+     * Adds a handler; writes its handle. In `load`, and since 2.14 also while the plugin
+     * is enabled, from any thread: a dispatch that is running keeps its handlers, the
+     * next one of the kind calls the new handler too.
      */
     SsStatus (*subscribe)(SsPluginId plugin, const SsSubscribeSpec *spec, uint64_t *out);
     /**
@@ -9181,7 +9272,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 8
+#define SS_PLAYERS_MINOR 9
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -9401,6 +9492,18 @@ struct SsPlayers {
      * each as `x & 0xffffffff | z << 32` (Paper's `getSentChunkKeys`).
      */
     SsStatus (*sent_chunks)(SsContext *ctx, SsUuid player, const SsListSink_i64 *out);
+    /**
+     * Since 2.9. Where an online player is, from any thread and without waiting for its
+     * world: what the world published at the end of its last tick (at most one tick
+     * old). For threads off the tick such as a voice chat's audio or a web map's HTTP
+     * threads. `status::NOT_FOUND` for a player that is not online or not in a world
+     * yet.
+     */
+    SsStatus (*position)(SsPluginId plugin, SsUuid player, SsPlayerPosition *out);
+    /**
+     * Since 2.9. `position` of every online player that is in a world, in one call.
+     */
+    SsStatus (*positions)(SsPluginId plugin, const SsListSink_PlayerPosition *out);
 };
 
 /**
@@ -10427,7 +10530,7 @@ struct SsBlocks {
  */
 #define SS_CHUNKS_NAME "soulshale.chunks"
 #define SS_CHUNKS_MAJOR 2
-#define SS_CHUNKS_MINOR 3
+#define SS_CHUNKS_MINOR 4
 struct SsChunks {
     uint32_t size;
     uint16_t major;
@@ -10545,6 +10648,22 @@ struct SsChunks {
      * Since 2.3. The loaded (full) chunks, packed as `Chunks::force_loaded` packs them.
      */
     SsStatus (*loaded)(SsContext *ctx, SsWorldHandle world, const SsListSink_i64 *out);
+    /**
+     * Since 2.4. `capture` of many chunks from a thread that runs no plugin callback (a
+     * map renderer's threads): one task on the world's owner captures every chunk of
+     * `chunks` (packed as `Chunks::force_loaded` packs them) between its ticks, the
+     * call waits and writes one capture handle per chunk to `out`, which has the same
+     * length. Complete each with `capture_nbt` (on any thread, in parallel) or free it
+     * with `release_capture`. At most `chunk_limits::MAX_CAPTURE_BATCH` chunks
+     * (`status::LIMIT`); `status::INVALID_ARGUMENT` for a chunk outside the world's
+     * coordinate limits or `out` of another length; `status::WRONG_OWNER` from a
+     * callback (waiting there could deadlock). Nothing is captured when it fails.
+     */
+    SsStatus (*capture_queued)(SsPluginId plugin, SsWorldHandle world, SsItems_i64 chunks, SsItemsMut_u64 out);
+    /**
+     * Since 2.4. Frees a capture without completing it; nothing for an unknown handle.
+     */
+    SsStatus (*release_capture)(SsPluginId plugin, uint64_t capture);
 };
 
 /**
@@ -11431,6 +11550,9 @@ struct SsMaps {
 #define SS_EVENT_SERVER_COMMAND 306u
 #define SS_EVENT_UNKNOWN_COMMAND 307u
 #define SS_EVENT_PLAYER_PRE_LOGIN 308u
+#define SS_EVENT_VOICE_CONNECTED 309u
+#define SS_EVENT_VOICE_DISCONNECTED 310u
+#define SS_EVENT_VOICE_SPEAK 311u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u
@@ -11586,6 +11708,7 @@ struct SsMaps {
 #define SS_EVENT_LIGHTNING_STRIKE 1810u
 #define SS_EVENT_WORLD_PREGEN_START 1811u
 #define SS_EVENT_WORLD_PREGEN_FINISH 1812u
+#define SS_EVENT_CHUNKS_SAVED 1813u
 #define SS_EVENT_RAID_TRIGGER 2049u
 #define SS_EVENT_RAID_SPAWN_WAVE 2050u
 #define SS_EVENT_RAID_FINISH 2051u
@@ -12182,6 +12305,12 @@ struct SsMaps {
 #define SS_INPUT_MODE_MOTION_CONTROLLER 4u
 
 /**
+ * Since 2.9. Bits of `PlayerPosition::flags`.
+ */
+#define SS_POSITION_FLAG_ALIVE 1u
+#define SS_POSITION_FLAG_SPECTATOR 2u
+
+/**
  * Since 2.4. Bits of `SignSpec::flags`.
  */
 #define SS_SIGN_FLAG_GLOWING 1u
@@ -12769,6 +12898,11 @@ struct SsMaps {
  */
 #define SS_BATCH_FLAG_LOAD 1u
 #define SS_BATCH_FLAG_UPDATE 2u
+
+/**
+ * Since 2.4. Limits of the chunks interface.
+ */
+#define SS_CHUNK_LIMITS_MAX_CAPTURE_BATCH 4096u
 
 /**
  * Options of `request`.

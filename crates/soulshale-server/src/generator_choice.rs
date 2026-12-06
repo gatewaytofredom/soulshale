@@ -55,6 +55,14 @@ pub(crate) fn configured(
 /// `<level-name>`, `<level-name>_nether` and `<level-name>_the_end`).
 pub(crate) fn bukkit_yml(server_dir: &Path, world: &str) -> Option<String> {
     let text = std::fs::read_to_string(server_dir.join("bukkit.yml")).ok()?;
+    if let Some(error) = soulshale_config::migrate::yaml_error(&text) {
+        // As Paper: a broken bukkit.yml is read as empty; it is never written over.
+        log::error!(
+            "bukkit.yml is no valid YAML ({error}): it names no generator for world {world}, so \
+             the world's configured generator is used; the file is left as it is"
+        );
+        return None;
+    }
     let generator = format!("bukkit:{}", bukkit_yml_generator(&text, world)?);
     match plugin_generator(&generator) {
         Some(Ok(_)) => Some(generator),

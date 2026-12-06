@@ -152,6 +152,9 @@ pub struct NetConfig {
     pub resource_pack: Option<ResourcePackInfo>,
     /// Links sent in configuration (`bug-report-link`). Default none.
     pub server_links: Vec<soulshale_protocol::packets::common::ServerLink>,
+    /// Plugin channels the server receives, announced with `minecraft:register` in
+    /// configuration (the voice chat's). Default none.
+    pub channels: Vec<&'static str>,
     /// Codes of conduct by lower-case language (`enable-code-of-conduct`). Default none.
     pub code_of_conduct: std::collections::BTreeMap<String, String>,
     /// The packet tap: where plugins listen on packets. Default: no listeners.
@@ -213,6 +216,7 @@ impl Default for NetConfig {
             log_ips: true,
             resource_pack: None,
             server_links: Vec::new(),
+            channels: Vec::new(),
             code_of_conduct: std::collections::BTreeMap::new(),
             tap: std::sync::Arc::default(),
             on_idle: None,

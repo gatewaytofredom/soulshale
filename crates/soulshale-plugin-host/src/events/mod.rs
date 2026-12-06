@@ -263,18 +263,38 @@ impl PluginHost {
     }
 
     /// A player sends a chat message: whether a plugin cancelled it, and the text players
-    /// see instead (the message's unsigned content).
-    pub fn player_chat(&self, player: u128, name: &str, message: &str) -> TextDecision {
-        self.player_text(abi::event::PLAYER_CHAT, player, name, message)
+    /// see instead (the message's unsigned content). `world` is the player's world, lent by
+    /// its owner (handlers read it like Paper's).
+    pub fn player_chat(
+        &self,
+        world: Option<&mut dyn crate::v2::World>,
+        player: u128,
+        name: &str,
+        message: &str,
+    ) -> TextDecision {
+        self.player_text(abi::event::PLAYER_CHAT, world, player, name, message)
     }
 
     /// A player runs a command (without `/`): whether a plugin cancelled it, and the command
-    /// line to run instead (plain).
-    pub fn player_command(&self, player: u128, name: &str, command: &str) -> TextDecision {
-        self.player_text(abi::event::PLAYER_COMMAND, player, name, command)
+    /// line to run instead (plain). `world` is the player's world, lent by its owner.
+    pub fn player_command(
+        &self,
+        world: Option<&mut dyn crate::v2::World>,
+        player: u128,
+        name: &str,
+        command: &str,
+    ) -> TextDecision {
+        self.player_text(abi::event::PLAYER_COMMAND, world, player, name, command)
     }
 
-    fn player_text(&self, kind: u32, player: u128, name: &str, text: &str) -> TextDecision {
+    fn player_text(
+        &self,
+        kind: u32,
+        world: Option<&mut dyn crate::v2::World>,
+        player: u128,
+        name: &str,
+        text: &str,
+    ) -> TextDecision {
         if !self.wants(kind) {
             return TextDecision::default();
         }
@@ -283,7 +303,7 @@ impl PluginHost {
         let (name, text) = (abi::Str::new(name), abi::Str::new(text));
         let cancelled = self.inner.fire_kind(
             kind,
-            None,
+            world,
             false,
             &mut Both(
                 |c: &mut bool, h: bus::Handlers<'_>| {
@@ -376,6 +396,35 @@ impl PluginHost {
                         e2::PlayersMovedEvent {
                             world: conv.world(index),
                             moves: abi::v2::Items::new(&moves),
+                        }
+                    );
+                },
+            ),
+        );
+    }
+
+    /// Chunks of a world were handed to storage with changed blocks this tick
+    /// (`CHUNKS_SAVED`, ABI 2 only), each packed as `ChunkPos.toLong`.
+    pub fn chunks_saved(&self, world: &mut dyn crate::v2::World, chunks: &[i64]) {
+        let kind = abi::host_slot::CHUNKS_SAVED;
+        if chunks.is_empty() || !self.wants(kind) {
+            return;
+        }
+        let index = world.handle().index;
+        self.inner.fire_kind(
+            kind,
+            Some(world),
+            false,
+            &mut Both(
+                |_: &mut bool, _: bus::Handlers<'_>| {},
+                |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
+                    record!(
+                        h,
+                        c,
+                        e2::event::CHUNKS_SAVED,
+                        e2::ChunksSavedEvent {
+                            world: conv.world(index),
+                            chunks: abi::v2::Items::new(chunks),
                         }
                     );
                 },

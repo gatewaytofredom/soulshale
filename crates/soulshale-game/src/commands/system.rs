@@ -468,6 +468,10 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
             )
             .then(literal("export").then(backup_arg(SoulshaleOp::BackupExport))),
     ))
+    .then(guarded(
+        SoulshaleOp::Schedule(ScheduleOp::List),
+        schedule_node(),
+    ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
     .then(guarded(SoulshaleOp::TrimStatus, trim_node()))
     .then(guarded(SoulshaleOp::Config, config_node()))
@@ -501,6 +505,108 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
                 ),
             ),
     ))
+    .then(guarded(
+        SoulshaleOp::Voice,
+        status("voice", SoulshaleOp::Voice).then(status("status", SoulshaleOp::Voice)),
+    ))
+}
+
+/// The subcommands of `soulshale schedule` (#716).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScheduleOp {
+    /// `schedule [list [<page>]]`.
+    List,
+    /// `schedule add <name> restart <when>`.
+    AddRestart,
+    /// `schedule add <name> backup <when>`.
+    AddBackup,
+    /// `schedule add <name> announce "<when>" <text>`.
+    AddAnnounce,
+    /// `schedule add <name> command "<when>" <command>`.
+    AddCommand,
+    /// `schedule remove <task>`.
+    Remove,
+    /// `schedule run <task>`: now.
+    Run,
+    /// `schedule skip <task>`: its next run (again: not).
+    Skip,
+    /// `schedule pause <task>`.
+    Pause,
+    /// `schedule resume <task>`.
+    Resume,
+}
+
+/// `soulshale schedule [list [<page>]] | add <name> <type> <when> [<text>] | remove|run|skip|
+/// pause|resume <task>`: each action with its own permission node (default level 4).
+fn schedule_node() -> Builder<CommandId> {
+    let run = |op| CommandId::Soulshale(SoulshaleOp::Schedule(op));
+    let task = |name: &str, node: &'static str, op| {
+        literal(name).permission_or_level(node, level::OWNERS).then(
+            argument("task", ArgumentType::String(StringKind::SingleWord))
+                .suggests(suggest::SOULSHALE_SCHEDULE_TASKS)
+                .executes(run(op)),
+        )
+    };
+    let simple = |kind: &str, op| {
+        literal(kind).then(
+            argument("when", ArgumentType::String(StringKind::GreedyPhrase))
+                .suggests(suggest::SOULSHALE_SCHEDULE_WHEN)
+                .executes(run(op)),
+        )
+    };
+    let with_text = |kind: &str, op| {
+        literal(kind).then(
+            argument("when", ArgumentType::String(StringKind::QuotablePhrase))
+                .suggests(suggest::SOULSHALE_SCHEDULE_WHEN_QUOTED)
+                .then(
+                    argument("text", ArgumentType::String(StringKind::GreedyPhrase))
+                        .executes(run(op)),
+                ),
+        )
+    };
+    literal("schedule")
+        .executes(run(ScheduleOp::List))
+        .then(
+            literal("list")
+                .executes(run(ScheduleOp::List))
+                .then(page().executes(run(ScheduleOp::List))),
+        )
+        .then(
+            literal("add")
+                .permission_or_level("soulshale.command.schedule.add", level::OWNERS)
+                .then(
+                    argument("name", ArgumentType::String(StringKind::SingleWord))
+                        .then(simple("restart", ScheduleOp::AddRestart))
+                        .then(simple("backup", ScheduleOp::AddBackup))
+                        .then(with_text("announce", ScheduleOp::AddAnnounce))
+                        .then(with_text("command", ScheduleOp::AddCommand)),
+                ),
+        )
+        .then(task(
+            "remove",
+            "soulshale.command.schedule.remove",
+            ScheduleOp::Remove,
+        ))
+        .then(task(
+            "run",
+            "soulshale.command.schedule.run",
+            ScheduleOp::Run,
+        ))
+        .then(task(
+            "skip",
+            "soulshale.command.schedule.skip",
+            ScheduleOp::Skip,
+        ))
+        .then(task(
+            "pause",
+            "soulshale.command.schedule.pause",
+            ScheduleOp::Pause,
+        ))
+        .then(task(
+            "resume",
+            "soulshale.command.schedule.pause",
+            ScheduleOp::Resume,
+        ))
 }
 
 /// The `<filters>` of the block log (`user:`, `time:`, `radius:`, ...): greedy, parsed by

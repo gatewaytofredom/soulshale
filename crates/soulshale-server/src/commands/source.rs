@@ -291,6 +291,9 @@ impl soulshale_command::Source for CommandSource {
             suggest::PLUGINS => super::plugins_cmd::names(&self.global),
             suggest::PLUGIN_FILES => super::plugin_manager::files(&self.global),
             suggest::SOULSHALE_BACKUPS => super::backup_cmd::names(&self.global),
+            suggest::SOULSHALE_SCHEDULE_TASKS => super::schedule_cmd::names(&self.global),
+            suggest::SOULSHALE_SCHEDULE_WHEN => super::schedule_cmd::when_examples(false),
+            suggest::SOULSHALE_SCHEDULE_WHEN_QUOTED => super::schedule_cmd::when_examples(true),
             suggest::SOULSHALE_SECONDS | suggest::SOULSHALE_RADIUS | suggest::SOULSHALE_REPLAY => {
                 super::soulshale_help::suggestions(provider)
             }

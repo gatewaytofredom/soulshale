@@ -11,6 +11,41 @@ use crate::PluginHost;
 use crate::v2::events::convert::Conv;
 
 impl PluginHost {
+    /// A voice chat event of the built-in voice chat (`VOICE_CONNECTED`, `VOICE_DISCONNECTED`,
+    /// `VOICE_SPEAK`, ABI 2 kinds of ABI 2 only): whether a handler cancelled it (only
+    /// `VOICE_SPEAK` may be). Runs on the calling voice thread, on no owner; no plugin
+    /// listening costs one mask check.
+    pub fn voice_event(&self, kind: u32, player: u128, whispering: bool) -> bool {
+        let slot = kinds::host_kind(kind);
+        if !matches!(
+            slot,
+            kinds::VOICE_CONNECTED | kinds::VOICE_DISCONNECTED | kinds::VOICE_SPEAK
+        ) || !self.inner.events.wants(slot)
+        {
+            return false;
+        }
+        let cancelled = self.inner.fire_kind(
+            slot,
+            None,
+            false,
+            &mut Both(
+                |_: &mut bool, _: bus::Handlers<'_>| {},
+                |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
+                    record!(
+                        h,
+                        c,
+                        kind,
+                        e2::VoiceEvent {
+                            player: abi::v2::Uuid::from_u128(player),
+                            whispering: u32::from(whispering),
+                        }
+                    );
+                },
+            ),
+        );
+        cancelled && slot == kinds::VOICE_SPEAK
+    }
+
     /// A player who authenticated is about to log in, before the server's checks
     /// (`PLAYER_PRE_LOGIN`, Bukkit's `AsyncPlayerPreLoginEvent`). Runs on the calling login
     /// thread; handlers may block. `None` when no plugin listens.

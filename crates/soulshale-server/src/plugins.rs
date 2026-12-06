@@ -40,7 +40,7 @@ mod bukkit_setup;
 mod chunk_batch;
 mod chunk_requests;
 mod chunk_state;
-mod chunks;
+pub(crate) mod chunks;
 mod client_events;
 mod combat_props;
 mod commands;
@@ -413,6 +413,11 @@ impl<'a> LevelView<'a> {
         }
     }
 
+    /// The level the lent menu holds (an open container's view of its world).
+    fn lent_level(&self) -> Option<&Level> {
+        self.lent.as_ref().and_then(|(_, lent)| lent.level())
+    }
+
     /// The view of a plugin goal's call: the ticking mob's world, read through its tick.
     pub(crate) fn with_tick(mut self, tick: &'a mut (dyn goals::MobTick + 'a)) -> Self {
         self.tick = Some(tick);
@@ -443,6 +448,7 @@ impl ReadWorld for LevelView<'_> {
         world
             .entities
             .or(world.level.map(|l| &l.entities))
+            .or(self.lent_level().map(|l| &l.entities))
             .ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 
@@ -451,7 +457,10 @@ impl ReadWorld for LevelView<'_> {
             .tick
             .as_deref()
             .map_or(self.world, goals::MobTick::world);
-        world.level.ok_or(soulshale_abi::status::WRONG_OWNER)
+        world
+            .level
+            .or(self.lent_level())
+            .ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 }
 
