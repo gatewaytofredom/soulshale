@@ -86,7 +86,18 @@ fn performance_falls_back_to_paper() {
     // `performance` sets its own.
     assert_eq!(paper.spawning.monster_cap, VanillaOr::Vanilla);
     assert_eq!(performance.spawning.monster_cap, VanillaOr::Value(50));
-    assert!(!paper.region_threading.enabled && performance.region_threading.enabled);
+    assert!(paper.region_threading.enabled && performance.region_threading.enabled);
+    assert!(!vanilla.region_threading.enabled);
+    assert!(
+        !WorldRules::for_profile(Profile::Spigot)
+            .region_threading
+            .enabled
+    );
+    assert!(
+        !WorldRules::for_profile(Profile::Technical)
+            .region_threading
+            .enabled
+    );
     // `crowd` builds on `performance`, so on `paper` as well.
     let crowd = WorldRules::for_profile(Profile::Crowd);
     assert_eq!(crowd.exploits, paper.exploits);

@@ -747,9 +747,9 @@ impl Round for WorldRound<'_> {
 }
 
 /// A spawn round of one tile in tile region mode: it only reads the level, draws from the
-/// tile's random and collects its mobs; [`tick_tiled`] adds them afterwards. The counts of
-/// the tick's start come from the world, the tile's own spawns are added on top; what other
-/// tiles spawn in the same tick is not seen.
+/// tile's random and collects its mobs; [`tick_tiled`] adds them afterwards. What other tiles
+/// spawn in the same tick is not seen, so each tile only fills its share of every player's
+/// headroom below the local cap (`natural::split_headroom`).
 struct TileRound<'a> {
     level: &'a Level,
     random: LegacyRandom,
@@ -759,8 +759,9 @@ struct TileRound<'a> {
     world_potential: &'a Potential,
     potential: Potential,
     caps: &'a LocalCaps,
-    /// The mobs this tile spawned this tick, per player slot and category.
-    added: FxHashMap<u32, [i32; 7]>,
+    /// The mobs this tile may still spawn this tick, per player slot and category: its share
+    /// of the player's headroom, less what it spawned.
+    left: FxHashMap<u32, [i32; 7]>,
     out: Vec<NewMob>,
 }
 
@@ -803,11 +804,9 @@ impl Round for TileRound<'_> {
     }
 
     fn can_spawn_local(&self, c: Category, nearby: &NearbyPlayers, chunk: ChunkPos) -> bool {
-        let caps = self.caps;
-        caps.below[c.index()] > 0
+        self.caps.below[c.index()] > 0
             && nearby.around(chunk).iter().any(|&s| {
-                let added = self.added.get(&s).map_or(0, |a| a[c.index()]);
-                caps.counts[s as usize][c.index()] + added < caps.caps[c.index()]
+                self.left.get(&s).is_some_and(|l| l[c.index()] > 0)
                     && nearby.is_close_for_spawning(s, chunk)
             })
     }
@@ -821,7 +820,9 @@ impl Round for TileRound<'_> {
     ) -> Placed {
         self.potential.add(new.block, new.charge);
         for &slot in self.close.get(nearby, chunk) {
-            self.added.entry(slot).or_insert([0; 7])[c.index()] += 1;
+            if let Some(l) = self.left.get_mut(&slot) {
+                l[c.index()] -= 1;
+            }
         }
         self.out.push(new);
         Placed::Index(self.out.len() - 1)

@@ -11,7 +11,7 @@ use super::{
     surface_y_of, valid_position_for_mob, valid_position_for_type,
 };
 use crate::level::Level;
-use crate::level::tiles::{Phase, Phases, TileRun, sort_chunks, tile_seed};
+use crate::level::tiles::{Phase, Phases, TilePos, TileRun, sort_chunks, tile_seed};
 use distance::right_distance;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{LegacyRandom, RandomSource};
@@ -285,10 +285,12 @@ pub fn tick_tiled(
     } else {
         (SpawnState::default(), Vec::new())
     };
-    let mut jobs = Vec::new();
-    for (tile, chunks) in run.group(&chunks) {
+    let caps = (!categories.is_empty()).then_some(&state.local);
+    let groups = split_headroom(level, &spawner.nearby, &run.group(&chunks), caps, phases);
+    let mut jobs = Vec::with_capacity(groups.len());
+    for (tile, chunks, left) in groups {
         let own = spawner.tiles.remove(&tile).unwrap_or_default();
-        jobs.push((tile, (chunks, own)));
+        jobs.push((tile, (chunks, own, left)));
     }
     // Tiles that are no longer busy drop their caches.
     spawner.tiles.clear();
@@ -300,53 +302,62 @@ pub fn tick_tiled(
     let caps = &state.local;
     let categories = &categories;
     let no_flags = SpawnFlags::default();
-    let replies = run.map(Phase::Spawning, jobs, |tile, (mut spawning, mut own)| {
-        let mut random = LegacyRandom::new(tile_seed(seed, time, tile, Phase::Spawning));
-        // `collectSpawningChunks` of the tile, shuffled with its random.
-        spawning.retain(|&c| shared.is_block_ticking(c) && nearby.any_close_for_spawning(c));
-        sort_chunks(&mut spawning);
-        shuffle(&mut spawning, &mut random);
-        own.close.clear();
-        own.reach.prepare(reach, &spawning);
-        let mut round = TileRound {
-            level: shared,
-            random,
-            seeds: LegacyRandom::new(tile_seed(seed, time, tile, Phase::SpawnSeeds)),
-            structures: &mut own.structures,
-            close: &mut own.close,
-            world_potential,
-            potential: Potential::default(),
-            caps,
-            added: FxHashMap::default(),
-            out: Vec::new(),
-        };
-        if !categories.is_empty() {
-            for &chunk in &spawning {
-                if !can_spawn_entities_in_chunk(shared, chunk) {
-                    continue;
-                }
-                let mut here = None;
-                let unreachable = if reach.on {
-                    here = shared.chunks.chunk(chunk).cloned();
-                    let despawn = |c| input.limits.despawn_distance(c);
-                    own.reach
-                        .unreachable(reach, despawn, chunk, here.as_deref(), shared.min_y())
-                } else {
-                    0
-                };
-                for &c in categories {
-                    if unreachable & 1 << c.index() == 0 && round.can_spawn_local(c, nearby, chunk)
-                    {
-                        spawn_category_for_chunk(
-                            &mut round, table, nearby, &no_flags, input, c, chunk, &mut here,
-                        );
+    let replies = run.map(
+        Phase::Spawning,
+        jobs,
+        |tile, (mut spawning, mut own, left)| {
+            let mut random = LegacyRandom::new(tile_seed(seed, time, tile, Phase::Spawning));
+            // `collectSpawningChunks` of the tile, shuffled with its random.
+            sort_chunks(&mut spawning);
+            shuffle(&mut spawning, &mut random);
+            own.close.clear();
+            own.reach.prepare(reach, &spawning);
+            let mut round = TileRound {
+                level: shared,
+                random,
+                seeds: LegacyRandom::new(tile_seed(seed, time, tile, Phase::SpawnSeeds)),
+                structures: &mut own.structures,
+                close: &mut own.close,
+                world_potential,
+                potential: Potential::default(),
+                caps,
+                left,
+                out: Vec::new(),
+            };
+            if !categories.is_empty() {
+                for &chunk in &spawning {
+                    if !can_spawn_entities_in_chunk(shared, chunk) {
+                        continue;
+                    }
+                    let mut here = None;
+                    let unreachable = if reach.on {
+                        here = shared.chunks.chunk(chunk).cloned();
+                        let despawn = |c| input.limits.despawn_distance(c);
+                        own.reach.unreachable(
+                            reach,
+                            despawn,
+                            chunk,
+                            here.as_deref(),
+                            shared.min_y(),
+                        )
+                    } else {
+                        0
+                    };
+                    for &c in categories {
+                        if unreachable & 1 << c.index() == 0
+                            && round.can_spawn_local(c, nearby, chunk)
+                        {
+                            spawn_category_for_chunk(
+                                &mut round, table, nearby, &no_flags, input, c, chunk, &mut here,
+                            );
+                        }
                     }
                 }
             }
-        }
-        let mobs = round.out;
-        (own, spawning, mobs)
-    });
+            let mobs = round.out;
+            (own, spawning, mobs)
+        },
+    );
     for reply in replies {
         // The tile's changes: its spawning chunks and its new mobs. Its caches stay with it.
         let (own, spawning, mobs) = reply.changes;
@@ -389,6 +400,120 @@ pub fn tick_tiled(
         }
     }
     spawner.chunks = chunks;
+}
+
+/// Per tile the close players with their number of the tile's spawning chunks.
+type TileCount = (TilePos, Vec<ChunkPos>, Vec<(u32, u32)>);
+
+/// A tile with its spawning chunks and its share of the players' headroom per slot.
+type TileShare = (TilePos, Vec<ChunkPos>, FxHashMap<u32, [i32; 7]>);
+
+/// The pre-pass of [`tick_tiled`]: keeps the tiles' spawning chunks (block ticking, a player
+/// close enough for spawning), checked as a parallel phase, and with `caps` gives every tile
+/// its share of each close player's room below the local cap per category, in proportion to
+/// that player's spawning chunks in the tile ([`share`]). Each tile only sees its own spawns:
+/// without the split every tile would fill the whole room.
+fn split_headroom(
+    level: &Level,
+    nearby: &NearbyPlayers,
+    tiles: &[(TilePos, Vec<ChunkPos>)],
+    caps: Option<&LocalCaps>,
+    phases: &Phases<'_>,
+) -> Vec<TileShare> {
+    let slots = if caps.is_some() {
+        nearby.slot_count()
+    } else {
+        0
+    };
+    let counted: Vec<TileCount> = phases.map(tiles, 1, |part, out| {
+        let mut here = vec![0u32; slots];
+        for (tile, chunks) in part {
+            let mut touched = Vec::new();
+            let mut kept = Vec::with_capacity(chunks.len());
+            for &c in chunks {
+                if !level.is_block_ticking(c) {
+                    continue;
+                }
+                let mut any = false;
+                for &s in nearby.around(c) {
+                    if nearby.is_close_for_spawning(s, c) {
+                        any = true;
+                        let Some(n) = here.get_mut(s as usize) else {
+                            break;
+                        };
+                        if *n == 0 {
+                            touched.push(s);
+                        }
+                        *n += 1;
+                    }
+                }
+                if any {
+                    kept.push(c);
+                }
+            }
+            let counts = touched
+                .into_iter()
+                .map(|s| (s, std::mem::take(&mut here[s as usize])))
+                .collect();
+            out.push((*tile, kept, counts));
+        }
+    });
+    let Some(caps) = caps else {
+        return counted
+            .into_iter()
+            .map(|(tile, chunks, _)| (tile, chunks, FxHashMap::default()))
+            .collect();
+    };
+    let mut total = vec![0u32; slots];
+    for (_, _, counts) in &counted {
+        for &(s, n) in counts {
+            total[s as usize] += n;
+        }
+    }
+    // The shares in tile order; `before` is a player's spawning chunks in earlier tiles.
+    let time = level.game_time();
+    let mut before = vec![0u32; slots];
+    counted
+        .into_iter()
+        .map(|(tile, chunks, counts)| {
+            let left = counts
+                .into_iter()
+                .map(|(s, n)| {
+                    let (all, prior) = (total[s as usize], before[s as usize]);
+                    before[s as usize] += n;
+                    let count = &caps.counts[s as usize];
+                    let left = std::array::from_fn(|c| {
+                        let headroom = (caps.caps[c] - count[c]).max(0);
+                        share(headroom, prior, n, all, time)
+                    });
+                    (s, left)
+                })
+                .collect();
+            (tile, chunks, left)
+        })
+        .collect()
+}
+
+/// The mobs a share of the headroom is handed out in: `Mob.getMaxSpawnClusterSize` of most
+/// mobs, the most one chunk's spawn attempt usually adds. A tile spawns while its share is
+/// not used up, so its last pack overshoots it; whole lots keep the tiles that get a share
+/// (and overshoot) few, like Vanilla's one last pack per player.
+const LOT: i32 = 4;
+
+/// The part of `headroom` for `n` of a player's `all` spawning chunks that follow `prior`
+/// others. The headroom is handed out in [`LOT`]s, each part gets its proportional number of
+/// lots rounded down or up, and the parts of all chunks add up to `headroom` exactly (the
+/// last lot is short). Which parts round up turns with `time`, so a small headroom does not
+/// always go to the same tile.
+pub(super) fn share(headroom: i32, prior: u32, n: u32, all: u32, time: i64) -> i32 {
+    if all == 0 || headroom <= 0 {
+        return 0;
+    }
+    let h = i64::from(headroom);
+    let (lots, all) = ((h + i64::from(LOT) - 1) / i64::from(LOT), i64::from(all));
+    let offset = time.rem_euclid(all);
+    let upto = |k: u32| ((lots * i64::from(k) + offset) / all * i64::from(LOT)).min(h);
+    i32::try_from(upto(prior + n) - upto(prior)).unwrap_or(0)
 }
 
 /// `Util.shuffle`.
