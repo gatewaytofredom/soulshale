@@ -31,6 +31,9 @@ decl! {
             /// Since 2.2. Collides in some state (Vanilla's `hasCollision`: a block without
             /// `noCollision`), read from the states' collision shapes.
             COLLISION = 1024,
+            /// Since 2.4. Using it can do something: its class (or the class it extends)
+            /// declares `useWithoutItem` or `useItemOn` (Bukkit's `Material.isInteractable`).
+            INTERACTABLE = 2048,
         }
         /// Flags of [`ItemTypeInfo`].
         pub mod item_type_flag: u32 {
@@ -208,7 +211,7 @@ output_by_pointer!(
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (2, 3), export soulshale_data {
+    pub interface Data = "soulshale.data" (2, 4), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
