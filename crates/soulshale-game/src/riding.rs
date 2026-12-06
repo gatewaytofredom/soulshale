@@ -312,6 +312,7 @@ pub fn start_riding(
     }
     if !riding_event(
         ents,
+        env.hook_world.level,
         soulshale_abi::event::VEHICLE_ENTER,
         passenger,
         vehicle,
@@ -419,7 +420,14 @@ pub fn start_riding(
 
 /// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event (`soulshale_abi::event`) of
 /// `passenger` and `vehicle`: whether it may. Without listeners one branch.
-fn riding_event(ents: &Entities, kind: u32, passenger: EntityId, vehicle: EntityId) -> bool {
+/// `level`: the level whose blocks plugins read meanwhile (its entities are `ents`).
+fn riding_event(
+    ents: &Entities,
+    level: Option<&crate::level::Level>,
+    kind: u32,
+    passenger: EntityId,
+    vehicle: EntityId,
+) -> bool {
     let Some(hooks) = ents.hooks_for(kind) else {
         return true;
     };
@@ -433,7 +441,13 @@ fn riding_event(ents: &Entities, kind: u32, passenger: EntityId, vehicle: Entity
         other_type: v.kind().name().to_owned(),
         ..crate::hooks::Event::new(kind)
     };
-    hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
+    let world = crate::hooks::HookWorld {
+        level,
+        entities: Some(ents),
+        player: None,
+        attributes: None,
+    };
+    hooks.event(world, &mut ev);
     !ev.cancelled
 }
 
@@ -444,6 +458,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
     if let Some(vehicle) = level.entities.vehicle_of(passenger) {
         riding_event(
             &level.entities,
+            Some(level),
             soulshale_abi::event::VEHICLE_EXIT,
             passenger,
             vehicle,
@@ -517,7 +532,13 @@ pub fn stop_riding(
     passenger: EntityId,
 ) -> Option<EntityId> {
     let vehicle = ents.vehicle_of(passenger)?;
-    if !riding_event(ents, soulshale_abi::event::VEHICLE_EXIT, passenger, vehicle) {
+    if !riding_event(
+        ents,
+        env.hook_world.level,
+        soulshale_abi::event::VEHICLE_EXIT,
+        passenger,
+        vehicle,
+    ) {
         send_passengers(ents, env, vehicle);
         return None;
     }
@@ -588,7 +609,13 @@ pub fn eject_passengers_of_removed(ents: &mut Entities, env: &mut Env<'_>, vehic
 fn eject(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityId, removed: bool) {
     let list: Vec<EntityId> = ents.riding.passengers_of(vehicle).to_vec();
     for p in list.into_iter().rev() {
-        riding_event(ents, soulshale_abi::event::VEHICLE_EXIT, p, vehicle);
+        riding_event(
+            ents,
+            env.hook_world.level,
+            soulshale_abi::event::VEHICLE_EXIT,
+            p,
+            vehicle,
+        );
         dismount_from(ents, env, p, removed);
     }
 }

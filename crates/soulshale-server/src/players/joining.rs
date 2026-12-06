@@ -458,6 +458,7 @@ impl WorldPlayers {
                         uuid: player_uuid,
                         own: &player.survival.effects.modifiers,
                         equipment: &player.survival.equipment_modifiers,
+                        input: player.connection.vehicle.input,
                     }),
                 };
                 let handled = player.connection.handle_packets(
