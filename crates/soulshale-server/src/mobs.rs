@@ -1213,7 +1213,7 @@ impl WorldMobs {
     /// The magic damage block entities dealt this tick (conduits hunting mobs).
     /// What the items players use do to other entities, after the players' ticks: the
     /// kinetic weapons they hold out (`onUseTick` of `updatingUsingItem`) and their spin
-    /// attacks (`checkAutoSpinAttack`).
+    /// attacks (`checkAutoSpinAttack`); a plugin's `noPhysics` on a player ends with its tick.
     pub(crate) fn tick_player_items(
         &mut self,
         level: &mut Level,
@@ -1225,6 +1225,7 @@ impl WorldMobs {
             .entities
             .all_players()
             .any(|(_, p)| p.survival.using_item.is_some() || p.survival.spin_attack.is_some());
+        level.entities.reset_players_no_physics();
         if !busy {
             return;
         }

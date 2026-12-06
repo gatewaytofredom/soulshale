@@ -161,10 +161,16 @@ impl Entities {
         self.paper(id).and_then(|s| s.friction)
     }
 
+    /// Whether no entity has a plugin's Paper state.
+    #[inline]
+    pub(crate) fn paper_empty(&self) -> bool {
+        !self.any_part(|p| !p.paper.is_empty())
+    }
+
     /// The Paper state of an entity a plugin changed.
     #[inline]
     pub fn paper(&self, id: EntityId) -> Option<&PaperState> {
-        if !self.any_part(|p| !p.paper.is_empty()) {
+        if self.paper_empty() {
             return None;
         }
         self.part_of(id)?.paper.get(&id)
