@@ -1211,18 +1211,19 @@ mod tests {
     /// computes without the glass, not the cached one of the first explosion.
     #[test]
     fn exposure_cache_sees_blocks_the_first_explosion_destroyed() {
-        let push = |same_tick: bool, inexact: bool| {
+        let push = |same_tick: bool| {
             let mut level = crate::level::tests::flat_level();
-            level.settings.exposure_cache = inexact;
             let glass = BlockPos::new(6, 0, 8);
             level.set_block(glass, ids::GLASS.default_state(), update::CLIENTS);
             let tnt = tnt::spawn_primed(&mut level, Vec3::new(8.5, 0.0, 8.5), None, Some(|_| 80));
             if let Some(mut e) = level.entities.store.get_mut(tnt) {
                 e.set_velocity(Vec3::ZERO);
             }
+            let velocity = |level: &Level| level.entities.store.get(tnt).map(|e| e.velocity());
             let center = Vec3::new(4.5, 0.5, 8.5);
             level.explode(None, None, center, 4.0, BlockInteraction::Destroy);
             level.finish_explosion();
+            let first = velocity(&level);
             assert!(
                 level.block(glass).is_air(),
                 "the first explosion destroys the glass"
@@ -1231,12 +1232,12 @@ mod tests {
                 level.game_time += 1;
             }
             level.explode(None, None, center, 4.0, BlockInteraction::Keep);
-            level.entities.store.get(tnt).map(|e| e.velocity())
+            (first, velocity(&level))
         };
-        let vanilla = push(false, false);
-        assert_eq!(push(true, false), vanilla);
-        // The retired inexact rule reuses the exposure behind the glass.
-        assert_ne!(push(true, true), vanilla);
+        let (first, vanilla) = push(false);
+        assert_eq!(push(true).1, vanilla);
+        // A reused exposure from behind the glass would push the TNT the same again.
+        assert_ne!(vanilla, first.map(|v| v * 2.0));
     }
 
     #[test]

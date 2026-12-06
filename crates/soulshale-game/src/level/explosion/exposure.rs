@@ -42,22 +42,20 @@ pub(in crate::level) struct Exposures {
 impl Exposures {
     /// The cached exposure of `bb` to `center`, if it is still exact: same tick, no block
     /// change the cache did not see (`key` is the chunk table's read key now) and no block
-    /// change in the rays' box since it was computed. `inexact` is the retired
-    /// `performance.explosions.exposure-cache` rule, which only checks the tick.
+    /// change in the rays' box since it was computed.
     pub(in crate::level) fn get(
         &mut self,
         time: i64,
         key: (u64, u64),
         center: Vec3,
         bb: &Aabb,
-        inexact: bool,
     ) -> Option<f32> {
-        if self.time != time || (!inexact && self.key != key) {
+        if self.time != time || self.key != key {
             self.clear(time, key);
             return None;
         }
         let &(seen, at) = self.seen.get(&key_of(center, bb))?;
-        (inexact || self.unchanged_since(at, center, bb)).then_some(seen)
+        self.unchanged_since(at, center, bb).then_some(seen)
     }
 
     /// Stores the exposure of `bb` to `center`, computed under the read key `key` of

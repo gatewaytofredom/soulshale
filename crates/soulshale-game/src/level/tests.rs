@@ -1129,14 +1129,11 @@ mod hook_reads {
 /// Microbenchmark of a TNT chain like `cargo xtask bench`'s `tnt` scenario: a 16 × 10 × 16
 /// block of TNT ignited once; prints the tick times. Run with
 /// `cargo test --release -p soulshale-game tnt_chain_bench -- --ignored --nocapture`
-/// (`SOULSHALE_EXPOSURE_CACHE=1` with `performance.explosions.exposure-cache`;
-/// `SOULSHALE_BLOCKLOG=1` records the placing player and the explosions in the block log).
+/// (`SOULSHALE_BLOCKLOG=1` records the placing player and the explosions in the block log).
 #[test]
 #[ignore = "benchmark"]
 fn tnt_chain_bench() {
     let mut level = flat_level();
-    level.settings.exposure_cache =
-        std::env::var_os("SOULSHALE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
     let logged = std::env::var_os("SOULSHALE_BLOCKLOG").is_some_and(|v| !v.is_empty());
     if logged {
         level.set_block_log(Some(super::block_log::Kinds {
@@ -1208,8 +1205,6 @@ fn tnt_chain_bench() {
 #[ignore = "benchmark"]
 fn tnt_cannon_bench() {
     let mut level = flat_level();
-    level.settings.exposure_cache =
-        std::env::var_os("SOULSHALE_EXPOSURE_CACHE").is_some_and(|v| !v.is_empty());
     let at = soulshale_base::Vec3::new(8.5, -40.0, 8.5);
     // A cannon lines its charge up at one spot (water, walls): the same position and motion.
     for _ in 0..100 {

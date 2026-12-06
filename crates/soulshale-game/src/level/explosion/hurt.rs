@@ -319,13 +319,8 @@ impl Level {
     /// the rays ([`super::exposure`]).
     fn exposure(&mut self, shapes: &mut Shapes, center: Vec3, bb: Aabb) -> f32 {
         let key = self.chunks.view().read_key();
-        let inexact = self.settings.exposure_cache;
         let time = self.game_time;
-        if let Some(seen) = self
-            .explosion_scratch
-            .exposures
-            .get(time, key, center, &bb, inexact)
-        {
+        if let Some(seen) = self.explosion_scratch.exposures.get(time, key, center, &bb) {
             return seen;
         }
         let seen = self.seen_percent(shapes, center, bb);

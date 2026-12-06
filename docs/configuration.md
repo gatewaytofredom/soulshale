@@ -641,7 +641,7 @@ view-distance = 8
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|---|
 | `max-tnt-per-tick` | limit |  | `"disabled"` | `"disabled"` | `100` | `100` | `100` | `100` | Primed TNT entities ticked per world tick; the rest wait (their fuse pauses) until a later tick. Keeps huge TNT chains from stalling the server. Deviation: above the limit, TNT explodes later than in Vanilla. Integer from 1 to 100000. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__EXPLOSIONS__MAX_TNT_PER_TICK`. |
-| `exposure-cache` | performance |  | `false` | `false` | `false` | `false` | `true` | `true` | The explosions of one tick share the exposure of the entities they hit (the share of rays from an entity's box to the centre that no block stops, for damage and knockback) when centre and box are the same, as with many TNT exploding at one spot in TNT cannons. Deviation: a later explosion of the tick ignores the blocks an earlier one destroyed in between, so TNT cannons fly differently. Environment: `SOULSHALE_PERFORMANCE__EXPLOSIONS__EXPOSURE_CACHE`. |
+| `exposure-cache` | performance |  | `false` | `false` | `false` | `false` | `false` | `false` | Retired, no effect: the explosions of one tick always share the exposure of the entities they hit (the share of rays from an entity's box to the centre that no block stops) for the same centre and box, as long as no block changed between them, as with many TNT exploding at one spot in TNT cannons. The result is Vanilla's in every profile. The key is still accepted. Environment: `SOULSHALE_PERFORMANCE__EXPLOSIONS__EXPOSURE_CACHE`. |
 
 #### `[performance.overload]`
 

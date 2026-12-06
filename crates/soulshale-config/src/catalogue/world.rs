@@ -641,13 +641,12 @@ rules! {
             max_tnt_per_tick: DisabledOr<u32> = "max-tnt-per-tick", Limit, range = [1, 100_000],
                 vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(100),
                 spigot = DisabledOr::Value(100), performance = DisabledOr::Value(100);
-            /// The explosions of one tick share the exposure of the entities they hit (the
-            /// share of rays from an entity's box to the centre that no block stops, for damage
-            /// and knockback) when centre and box are the same, as with many TNT exploding at
-            /// one spot in TNT cannons. Deviation: a later explosion of the tick ignores the
-            /// blocks an earlier one destroyed in between, so TNT cannons fly differently.
-            exposure_cache: bool = "exposure-cache", Performance, vanilla = false,
-                performance = true;
+            /// Retired, no effect: the explosions of one tick always share the exposure of the
+            /// entities they hit (the share of rays from an entity's box to the centre that no
+            /// block stops) for the same centre and box, as long as no block changed between
+            /// them, as with many TNT exploding at one spot in TNT cannons. The result is
+            /// Vanilla's in every profile. The key is still accepted.
+            exposure_cache: bool = "exposure-cache", Performance, vanilla = false;
         }
         /// Overload regulator: while a world tick takes longer than `tick-millis` (smoothed),
         /// the world sheds load one level at a time, at most one level every `step-seconds`:
