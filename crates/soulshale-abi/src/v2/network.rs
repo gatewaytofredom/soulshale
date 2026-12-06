@@ -208,7 +208,7 @@ decl! {
 
 interface! {
     /// Packets, plugin channels and transactions.
-    pub interface Network = "soulshale.network" (2, 2), export soulshale_network {
+    pub interface Network = "soulshale.network" (2, 3), export soulshale_network {
         /// Adds a packet listener; writes its handle. At any time and from any thread. Packet
         /// types without a listener cost the server nothing.
         fn subscribe(plugin: PluginId, spec: In<PacketSpec>) -> u64 [host];
@@ -270,6 +270,18 @@ interface! {
         /// `hold_configuration` until it releases it. [`status::WRONG_PHASE`] for a player not
         /// in play, [`status::NOT_FOUND`] for one not online.
         fn reconfigure(plugin: PluginId, player: Uuid) [global];
+        /// Since 2.3. Gives a logging-in connection the profile it joins with (an identity
+        /// plugin such as Floodgate, from a serverbound handshake or login packet listener):
+        /// the server takes `uuid`, `name` (1 to 16 characters) and `properties` (a JSON array
+        /// of objects with `name`, `value` and optionally `signature`; empty for none) and
+        /// sends no encryption request. The profile bypasses Mojang's authentication: the
+        /// plugin is responsible for checking whom it vouches for. Whitelist, bans and the
+        /// login event apply as usual. A second call replaces the first.
+        /// [`status::WRONG_PHASE`] once the server has handled the login hello, and always
+        /// while proxy forwarding (Velocity, `BungeeCord`) gives identities;
+        /// [`status::INVALID_ARGUMENT`] for a bad name or properties; [`status::NOT_FOUND`]
+        /// for a closed connection.
+        fn set_login_profile(plugin: PluginId, connection: u64, uuid: Uuid, name: Str, properties: Str) [global];
     }
 }
 

@@ -11281,7 +11281,7 @@ struct SsScheduler {
  */
 #define SS_NETWORK_NAME "soulshale.network"
 #define SS_NETWORK_MAJOR 2
-#define SS_NETWORK_MINOR 2
+#define SS_NETWORK_MINOR 3
 struct SsNetwork {
     uint32_t size;
     uint16_t major;
@@ -11381,6 +11381,20 @@ struct SsNetwork {
      * in play, `status::NOT_FOUND` for one not online.
      */
     SsStatus (*reconfigure)(SsPluginId plugin, SsUuid player);
+    /**
+     * Since 2.3. Gives a logging-in connection the profile it joins with (an identity
+     * plugin such as Floodgate, from a serverbound handshake or login packet listener):
+     * the server takes `uuid`, `name` (1 to 16 characters) and `properties` (a JSON array
+     * of objects with `name`, `value` and optionally `signature`; empty for none) and
+     * sends no encryption request. The profile bypasses Mojang's authentication: the
+     * plugin is responsible for checking whom it vouches for. Whitelist, bans and the
+     * login event apply as usual. A second call replaces the first.
+     * `status::WRONG_PHASE` once the server has handled the login hello, and always
+     * while proxy forwarding (Velocity, `BungeeCord`) gives identities;
+     * `status::INVALID_ARGUMENT` for a bad name or properties; `status::NOT_FOUND`
+     * for a closed connection.
+     */
+    SsStatus (*set_login_profile)(SsPluginId plugin, uint64_t connection, SsUuid uuid, SsStr name, SsStr properties);
 };
 
 /**

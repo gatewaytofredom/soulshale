@@ -3,7 +3,7 @@
 
 use crate::Shared;
 use crate::auth::{AuthResult, is_valid_player_name, server_hash};
-use crate::connections::Holds;
+use crate::connections::{Holds, LoginProfile};
 use crate::limits::{ByteBudget, ConnectionGuard, RateLimiter};
 use crate::outbound::{Out, Outbound};
 use crate::player::{Injected, Joined, Latency, LoginAnswer, LoginCheck};
@@ -147,6 +147,8 @@ pub(crate) struct Conn {
     injected: Option<Arc<Injected>>,
     /// Plugins that keep the connection in configuration.
     holds: Arc<Holds>,
+    /// The profile an identity plugin gives the login (Floodgate).
+    login_profile: Arc<LoginProfile>,
     /// Protocol, brand and packet counts for `/soulshale debug`.
     details: Arc<crate::player::ClientDetails>,
     /// [`crate::Shared::detach`].
@@ -295,6 +297,10 @@ impl Conn {
         let connection = out.connection();
         let details = Arc::new(crate::player::ClientDetails::new(out.sent_log()));
         let detach = shared.detach.subscribe();
+        // Proxy forwarding gives the identities: plugins cannot override them.
+        let login_profile = LoginProfile::new(
+            shared.config.bungee_forwarding || shared.config.forwarding_secret.is_some(),
+        );
         Self {
             deadline: now.checked_add(shared.config.status_timeout),
             shared,
@@ -331,6 +337,7 @@ impl Conn {
             },
             injected: Some(Injected::new(shared_max_inbound)),
             holds: Holds::new(),
+            login_profile,
             details,
             detach,
             joined_with: None,
@@ -351,6 +358,7 @@ impl Conn {
             self.out.clone(),
             injector,
             Arc::clone(&self.holds),
+            Arc::clone(&self.login_profile),
         );
         let cleanup = crate::connections::Cleanup {
             connections,
@@ -900,6 +908,8 @@ impl Conn {
         }
         let shared = Arc::clone(&self.shared);
         let mut threshold = self.shared.config.compression_threshold;
+        // Set by a plugin while the hello passed the packet listeners; none after this.
+        let given = self.login_profile.close();
         let profile = if let Some(profile) = self.vouched.clone() {
             profile
         } else if let Some(f) = legacy {
@@ -916,6 +926,14 @@ impl Conn {
             }
             self.standing = f.standing;
             f.profile
+        } else if let Some(profile) = given {
+            // An identity plugin vouches for it (it checked its own data): no authentication.
+            log::debug!(
+                "{}: login of {} with a plugin's profile",
+                self.shown(),
+                profile.name
+            );
+            profile
         } else if let Some(keys) = shared.keys.as_ref() {
             let challenge: [u8; 4] = rand_bytes();
             self.out.send(&login::EncryptionRequest {
