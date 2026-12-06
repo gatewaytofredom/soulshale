@@ -833,7 +833,7 @@ impl WorldMobs {
         );
         let activation = self.activation.enabled();
         let in_end = dimension == END_DIMENSION;
-        let mut cursor = level.entities.store.tick_cursor();
+        let mut cursor = level.entities.tick_cursor();
         let mut tnt_left = self.settings.max_tnt_per_tick;
         let mut ents = std::mem::take(&mut level.entities);
         // `/soulshale profile`: the time of each entity by type and chunk.

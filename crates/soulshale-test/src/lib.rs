@@ -62,6 +62,13 @@ pub fn assert_vanilla_profile(profile: soulshale_config::Profile) {
     }
 }
 
+/// Whether scenario worlds keep their entities in cell partitions (tile mode's island mode,
+/// `SOULSHALE_ENTITY_ISLAND` set): the oracle of the entity partitions, whose worlds must
+/// behave exactly as with one partition.
+pub fn entity_island() -> bool {
+    std::env::var_os("SOULSHALE_ENTITY_ISLAND").is_some_and(|v| !v.is_empty())
+}
+
 /// The guard of every scenario world: panics when `SOULSHALE_PROFILE` selects another profile
 /// than `vanilla` (an empty variable is ignored, like the server does).
 pub fn assert_vanilla_environment() {

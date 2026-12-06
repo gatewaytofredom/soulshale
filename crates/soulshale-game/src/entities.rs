@@ -17,6 +17,7 @@ use crate::mob::projectile::ArrowData;
 use crate::player::PlayerData;
 
 mod access;
+mod cells;
 mod part;
 
 pub use access::{LentPlayers, PlayerSlot, Riding, SplitWorld};
@@ -210,9 +211,20 @@ pub struct Entities {
     hooks: EntityHooks,
     /// The players of the other worlds (projectile owners that went through a portal).
     pub elsewhere: crate::presence::Elsewhere,
+    /// Vehicles and their passengers (`Entity.vehicle`, `Entity.passengers`). World-wide:
+    /// ridden entities are tile mode couplers.
+    pub(crate) riding: Riding,
+    /// The leashed entities and what holds them (`leashHolder`): a player, mob or leash knot.
+    /// World-wide like [`Entities::riding`].
+    leashes: FxHashMap<EntityId, EntityId>,
     /// The goals plugins added to mobs, out of line: mobs without any keep Vanilla's goals
     /// (see [`crate::mob::goals::plugin`]). World-wide: plugin goal ids are.
     pub plugin_goals: crate::mob::goals::plugin::PluginGoals,
+    /// While the entities live in cell partitions: the row order of every kind store in a
+    /// world with one partition (see [`Entities::set_partitioned`]).
+    kind_orders: Option<Box<[soulshale_world::entity::RowOrder]>>,
+    /// Reused id buffer of [`Entities::rehome`].
+    rehome_scratch: Vec<EntityId>,
 }
 
 impl Default for Entities {
@@ -239,6 +251,10 @@ impl Default for Entities {
             hooks: EntityHooks::default(),
             elsewhere: crate::presence::Elsewhere::default(),
             plugin_goals: crate::mob::goals::plugin::PluginGoals::default(),
+            riding: Riding::default(),
+            leashes: FxHashMap::default(),
+            kind_orders: None,
+            rehome_scratch: Vec::new(),
         }
     }
 }
@@ -976,21 +992,7 @@ impl Entities {
     /// Whether entities of `kind` have a kind store (a bare core entity of such a kind would
     /// alias another entity's data).
     pub fn has_kind_store(kind: EntityTypeId) -> bool {
-        kind == ids::PLAYER
-            || kind == ids::ITEM
-            || kind == ids::FALLING_BLOCK
-            || crate::mob::projectile::is_arrow_kind(kind)
-            || is_mob_kind(kind)
-            || crate::mob::missile::is_missile_kind(kind)
-            || kind == ids::AREA_EFFECT_CLOUD
-            || is_special_kind(kind)
-            || kind == ids::TNT
-            || kind == ids::EXPERIENCE_ORB
-            || crate::vehicle::BoatKind::of(kind).is_some()
-            || kind == ids::LEASH_KNOT
-            || crate::minecart::MinecartKind::of(kind).is_some()
-            || kind == ids::LIGHTNING_BOLT
-            || crate::decoration::is_decor_kind(kind)
+        part::KindStore::of(kind).is_some()
     }
 
     /// Adds a lightning bolt.
@@ -1084,6 +1086,9 @@ impl Entities {
         }
         self.unlink(id);
         let removed = self.store.despawn(id)?;
+        if self.kind_orders.is_some() {
+            self.order_removed(id, removed.kind);
+        }
         self.parts[p].forget(id);
         if !self.plugin_goals.is_empty() {
             // Dropping them frees the plugins' data.
@@ -1115,6 +1120,9 @@ impl Entities {
         let uuid = entity.uuid();
         self.unlink(id);
         let removed = self.store.despawn(id)?;
+        if self.kind_orders.is_some() {
+            self.order_removed(id, removed.kind);
+        }
         self.parts[p].forget_player(id);
         if self.by_network_id.get(&removed.network_id.0) == Some(&id) {
             self.by_network_id.remove(&removed.network_id.0);

@@ -236,31 +236,32 @@ impl ScenarioWorld for GameWorld {
     }
 
     fn entities(&self, min: BlockPos, max: BlockPos, out: &mut Vec<EntityObs>) {
-        for part in self.level.entities.store.parts() {
-            let core = part.columns();
-            for row in 0..core.id.len() {
-                let pos = core.pos[row];
-                let block = BlockPos::new(
-                    pos.x.floor() as i32,
-                    pos.y.floor() as i32,
-                    pos.z.floor() as i32,
-                );
-                if !inside(block, min, max) {
-                    continue;
-                }
-                // A player moves by its client: its server-side motion is not part of the trace.
-                let v = if core.kind[row] == ids::PLAYER {
-                    Vec3::ZERO
-                } else {
-                    core.velocity[row]
-                };
-                out.push(EntityObs {
-                    kind: core.kind[row].name().to_owned(),
-                    pos: [pos.x, pos.y, pos.z],
-                    motion: [v.x, v.y, v.z],
-                    detail: self.detail(core.id[row]),
-                });
+        let store = &self.level.entities.store;
+        for id in store.ids() {
+            let Some(e) = store.get(id) else {
+                continue;
+            };
+            let pos = e.pos();
+            let block = BlockPos::new(
+                pos.x.floor() as i32,
+                pos.y.floor() as i32,
+                pos.z.floor() as i32,
+            );
+            if !inside(block, min, max) {
+                continue;
             }
+            // A player moves by its client: its server-side motion is not part of the trace.
+            let v = if e.kind() == ids::PLAYER {
+                Vec3::ZERO
+            } else {
+                e.velocity()
+            };
+            out.push(EntityObs {
+                kind: e.kind().name().to_owned(),
+                pos: [pos.x, pos.y, pos.z],
+                motion: [v.x, v.y, v.z],
+                detail: self.detail(id),
+            });
         }
     }
 

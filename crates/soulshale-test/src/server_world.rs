@@ -405,6 +405,17 @@ impl ServerWorld {
         world
             .server
             .command(&format!("difficulty {}", spec.difficulty));
+        if crate::entity_island() {
+            let worlds: Vec<WorldId> = world.server.global().dimensions.worlds().collect();
+            for id in worlds {
+                world
+                    .server
+                    .world(id)
+                    .level_mut()
+                    .entities
+                    .set_partitioned(true);
+            }
+        }
         let overworld = world_id(&world.server, OVERWORLD)?;
         let predecorated = if spec.snapshot.is_some() && world.selected == overworld {
             crate::snapshot::predecorate(world.server.world(overworld).level_mut(), &spec.forced)?

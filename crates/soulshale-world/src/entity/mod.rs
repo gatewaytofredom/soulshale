@@ -14,7 +14,9 @@
 //! Mutations go through [`EntityMut`] so that the bounding box, the section index and the
 //! dirty flags stay consistent with the columns.
 
+mod cells;
 mod dense;
+mod row_order;
 mod sections;
 mod store;
 mod tick_order;
@@ -24,7 +26,9 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use soulshale_base::{Aabb, BlockPos, SectionPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
 
+pub use cells::pair_mut;
 pub use dense::Dense;
+pub use row_order::RowOrder;
 pub use sections::{EntityClass, KindSet, SectionIndex};
 pub use store::{CorePart, EntityStore, FlatRows, FlatScratch, Loc};
 pub use tick_order::TickCursor;
@@ -362,23 +366,26 @@ impl CoreColumns {
         self.tick_seq.clear();
     }
 
-    /// Appends the rows of `other`.
-    fn extend_from(&mut self, other: &CoreColumns) {
-        self.id.extend_from_slice(&other.id);
-        self.network_id.extend_from_slice(&other.network_id);
-        self.uuid.extend_from_slice(&other.uuid);
-        self.kind.extend_from_slice(&other.kind);
-        self.kind_row.extend_from_slice(&other.kind_row);
-        self.pos.extend_from_slice(&other.pos);
-        self.old_pos.extend_from_slice(&other.old_pos);
-        self.velocity.extend_from_slice(&other.velocity);
-        self.rot.extend_from_slice(&other.rot);
-        self.dims.extend_from_slice(&other.dims);
-        self.aabb.extend_from_slice(&other.aabb);
-        self.flags.extend_from_slice(&other.flags);
-        self.pose.extend_from_slice(&other.pose);
-        self.section.extend_from_slice(&other.section);
-        self.tick_seq.extend_from_slice(&other.tick_seq);
+    /// Appends row `row` of `other` (no-op for a row out of range).
+    fn push_row_of(&mut self, other: &CoreColumns, row: usize) {
+        if row >= other.len() {
+            return;
+        }
+        self.id.push(other.id[row]);
+        self.network_id.push(other.network_id[row]);
+        self.uuid.push(other.uuid[row]);
+        self.kind.push(other.kind[row]);
+        self.kind_row.push(other.kind_row[row]);
+        self.pos.push(other.pos[row]);
+        self.old_pos.push(other.old_pos[row]);
+        self.velocity.push(other.velocity[row]);
+        self.rot.push(other.rot[row]);
+        self.dims.push(other.dims[row]);
+        self.aabb.push(other.aabb[row]);
+        self.flags.push(other.flags[row]);
+        self.pose.push(other.pose[row]);
+        self.section.push(other.section[row]);
+        self.tick_seq.push(other.tick_seq[row]);
     }
 
     /// Whether there are no rows.
