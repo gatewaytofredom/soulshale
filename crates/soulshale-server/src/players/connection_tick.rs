@@ -33,7 +33,14 @@ impl WorldPlayers {
             }
         }
         self.tick_players(level, global, blocks);
-        crate::progress::tick(level, global, world, self.level.dimension.as_str(), compute);
+        crate::progress::tick(
+            level,
+            global,
+            world,
+            self.level.dimension.as_str(),
+            compute,
+            &self.structures,
+        );
         let entities = &mut level.entities;
         let (store, parts) = entities.split_parts();
         let mut floating = Vec::new();

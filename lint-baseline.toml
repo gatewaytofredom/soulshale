@@ -8,7 +8,7 @@
 "crates/soulshale-server/src/mobs.rs" = 1973
 "crates/soulshale-server/src/server.rs" = 2885
 "crates/soulshale-server/src/world.rs" = 1829
-"crates/soulshale-world/src/chunks/mod.rs" = 4018
+"crates/soulshale-world/src/chunks/mod.rs" = 4000
 "crates/soulshale-worldgen/src/generator.rs" = 1536
 
 [lints."crates/soulshale-base/src/aabb.rs"]
@@ -2612,7 +2612,7 @@
 
 [lints."crates/soulshale-world/src/chunks/mod.rs"]
 "clippy::cast_lossless" = 1
-"clippy::cast_possible_truncation" = 24
+"clippy::cast_possible_truncation" = 23
 "clippy::cast_possible_wrap" = 19
 "clippy::cast_sign_loss" = 13
 "clippy::inline_always" = 2
