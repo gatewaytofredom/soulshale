@@ -814,13 +814,13 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
     if requests.is_empty() {
         return;
     }
-    let mut players = std::mem::take(&mut level.entities.players);
+    let mut players = level.entities.lend_players();
     let mut drops: Vec<(Vec3, Drop)> = Vec::new();
     for request in requests {
         let Some(player) = request.player else {
             continue;
         };
-        let Some(row) = level.entities.store.get(player).map(|e| e.kind_row()) else {
+        let Some(row) = level.entities.player_slot(player) else {
             continue;
         };
         let pos = level
@@ -849,7 +849,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
         );
         drops.extend(out.into_iter().map(|d| (pos, d)));
     }
-    level.entities.players = players;
+    level.entities.restore_players(players);
     for (pos, drop) in drops {
         crate::block::drops::spawn_item(level, pos, drop.stack, Vec3::default(), 40, None);
     }
@@ -863,12 +863,9 @@ fn with_player<R>(
     player: EntityId,
     f: impl FnOnce(&mut PlayerInventory, &mut Level, Opener, Vec3, &mut Vec<Drop>, &dyn PacketSink) -> R,
 ) -> Option<R> {
-    let (row, pos) = level
-        .entities
-        .store
-        .get(player)
-        .map(|e| (e.kind_row(), e.pos()))?;
-    let mut players = std::mem::take(&mut level.entities.players);
+    let row = level.entities.player_slot(player)?;
+    let pos = level.entities.store.get(player).map(|e| e.pos())?;
+    let mut players = level.entities.lend_players();
     let mut drops = Vec::new();
     let result = players.get_mut(row).map(|p| {
         let who = Opener {
@@ -880,7 +877,7 @@ fn with_player<R>(
         let sink = std::sync::Arc::clone(&p.connection.sink);
         f(&mut p.inventory, level, who, pos, &mut drops, sink.as_ref())
     });
-    level.entities.players = players;
+    level.entities.restore_players(players);
     for drop in drops {
         crate::block::drops::spawn_item(level, pos, drop.stack, Vec3::default(), 40, None);
     }

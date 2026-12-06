@@ -440,8 +440,8 @@ impl WorldMobs {
     ) {
         let mut pending: Vec<(EntityId, EntityAction)> = Vec::new();
         let mut inputs: Vec<(EntityId, VehicleInput)> = Vec::new();
-        let riding = !level.entities.riding.is_empty();
-        for (id, p) in level.entities.players.iter_mut() {
+        let riding = !level.entities.riding_is_empty();
+        for (id, p) in level.entities.all_players_mut() {
             for action in p.connection.entity_actions.drain(..) {
                 pending.push((id, action));
             }
@@ -662,8 +662,7 @@ impl WorldMobs {
         );
         let patrol_players: Vec<(Vec3, bool)> = level
             .entities
-            .players
-            .iter()
+            .all_players()
             .filter_map(|(id, p)| {
                 let e = level.entities.store.get(id)?;
                 Some((e.pos(), p.game_mode == GameMode::Spectator))
@@ -712,8 +711,7 @@ impl WorldMobs {
             // `getRandomPlayer`: the alive players.
             let alive: Vec<Vec3> = level
                 .entities
-                .players
-                .iter()
+                .all_players()
                 .filter(|(_, p)| !p.survival.is_dead_or_dying())
                 .filter_map(|(id, _)| level.entities.store.get(id).map(|e| e.pos()))
                 .collect();
@@ -765,8 +763,7 @@ impl WorldMobs {
         // `getNearestPlayer` skips spectators.
         let has_players = level
             .entities
-            .players
-            .iter()
+            .all_players()
             .any(|(_, p)| p.game_mode != GameMode::Spectator);
         let env = environment(global, dimension, survival, self.seed, level);
         // `performance.mobs.parallel-pathfinding`: with one core or one tick thread the
@@ -836,7 +833,7 @@ impl WorldMobs {
         );
         let activation = self.activation.enabled();
         let in_end = dimension == END_DIMENSION;
-        let mut cursor = level.entities.store.tick_cursor();
+        let mut cursor = level.entities.tick_cursor();
         let mut tnt_left = self.settings.max_tnt_per_tick;
         let mut ents = std::mem::take(&mut level.entities);
         // `/soulshale profile`: the time of each entity by type and chunk.
@@ -1419,8 +1416,7 @@ impl WorldMobs {
     ) {
         let busy = level
             .entities
-            .players
-            .iter()
+            .all_players()
             .any(|(_, p)| p.survival.using_item.is_some() || p.survival.spin_attack.is_some());
         if !busy {
             return;

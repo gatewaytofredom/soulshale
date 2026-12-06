@@ -254,15 +254,17 @@ impl Entities {
         }
         let origin = Some(e.pos());
         let reason = u8::try_from(reason).unwrap_or(0);
-        self.spawn_info.insert(id, SpawnInfo { reason, origin });
+        if let Some(part) = self.part_of_mut(id) {
+            part.spawn_info.insert(id, SpawnInfo { reason, origin });
+        }
     }
 
     /// Why and where an entity was added, when known.
     pub fn spawn_info(&self, id: EntityId) -> Option<SpawnInfo> {
-        if self.spawn_info.is_empty() {
+        if !self.any_part(|p| !p.spawn_info.is_empty()) {
             return None;
         }
-        self.spawn_info.get(&id).copied()
+        self.part_of(id)?.spawn_info.get(&id).copied()
     }
 
     /// Writes Paper's keys of the spawn info of `id` to its saved data.
@@ -303,7 +305,9 @@ impl Entities {
         if origin.is_some() {
             foreign.remove(ORIGIN_KEY);
         }
-        self.spawn_info.insert(id, SpawnInfo { reason, origin });
+        if let Some(part) = self.part_of_mut(id) {
+            part.spawn_info.insert(id, SpawnInfo { reason, origin });
+        }
     }
 
     /// Whether a plugin set `noPhysics` on the entity.

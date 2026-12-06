@@ -108,20 +108,18 @@ impl FanOut {
             return;
         }
         let threshold = entities
-            .players
-            .iter()
+            .all_players()
             .next()
             .and_then(|(_, player)| player.connection.sink.frame_threshold());
 
         // Viewer slots: the players of this world with their sinks.
         let sinks: Vec<&Arc<dyn PacketSink>> = entities
-            .players
-            .iter()
+            .all_players()
             .map(|(_, player)| &player.connection.sink)
             .collect();
         let viewers_n = sinks.len();
         self.slot_of.fill((0, u32::MAX));
-        for (slot, (id, _)) in entities.players.iter().enumerate() {
+        for (slot, (id, _)) in entities.all_players().enumerate() {
             let index = id.raw().index() as usize;
             if self.slot_of.len() <= index {
                 self.slot_of.resize(index + 1, (0, u32::MAX));
@@ -441,8 +439,7 @@ impl WorldPlayers {
         }
         let operators = level
             .entities
-            .players
-            .iter()
+            .all_players()
             .map(|(id, _)| id)
             .filter(|&id| {
                 level
@@ -460,7 +457,7 @@ impl WorldPlayers {
 
     /// The player part of the entity tick (`ServerPlayer.tick`).
     pub(crate) fn tick_entities(&mut self, entities: &mut Entities) {
-        for (_, player) in entities.players.iter_mut() {
+        for (_, player) in entities.all_players_mut() {
             player.connection.movement.tick_client_load_timeout();
         }
         crate::spectator::tick(entities);
@@ -474,8 +471,7 @@ impl WorldPlayers {
         compute: &Compute,
     ) {
         let mut players: Vec<(_, &dyn PacketSink)> = entities
-            .players
-            .iter_mut()
+            .all_players_mut()
             .map(|(_, player)| {
                 let connection = &mut player.connection;
                 (&mut connection.chunks, connection.sink.as_ref())

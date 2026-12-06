@@ -76,7 +76,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
     }
     // `!isVehicle() && isPushable()`: climbing counts for the kinds without an override.
     let kind = t.mob_ref().kind;
-    let pushable_self = t.ents.riding.passengers_of(id).is_empty()
+    let pushable_self = t.ents.passengers_of(id).is_empty()
         && crate::entities::mob_pushable(&level.chunks, t.ents, id, t.mob_ref())
         && (kind == super::super::Kind::Parrot || kind.is_abstract_horse() || !on_climbable(t));
     let root = super::super::root_vehicle(t.ents, id);
@@ -161,7 +161,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
             .is_none_or(|p| p.survival.simulate_movement);
         // `Entity.push(entity)`: each side moves only if it is pushable and carries nobody (a
         // dying mob pushes but stays where it is).
-        if t.ents.riding.passengers_of(other).is_empty()
+        if t.ents.passengers_of(other).is_empty()
             && let Some(mut e) = t.ents.store.get_mut(other)
         {
             let v = e.as_ref().velocity();
@@ -310,7 +310,7 @@ pub fn player_push_entities(
             .is_none_or(|p| p.survival.simulate_movement);
         // Each side moves only if it carries nobody (`!isVehicle()`).
         for (id, x, z, sync) in [(other, -xa, -za, synced), (player, xa, za, true)] {
-            if ents.riding.passengers_of(id).is_empty()
+            if ents.passengers_of(id).is_empty()
                 && let Some(mut e) = ents.store.get_mut(id)
             {
                 let v = e.as_ref().velocity();

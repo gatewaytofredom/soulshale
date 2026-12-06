@@ -1362,8 +1362,7 @@ fn run_server_command_at(
 /// (`ServerCommandSuggestionsProvider`).
 pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world: WorldId) {
     let pending: Vec<(EntityId, i32, String)> = entities
-        .players
-        .iter_mut()
+        .all_players_mut()
         .filter_map(|(id, p)| {
             p.connection
                 .chat

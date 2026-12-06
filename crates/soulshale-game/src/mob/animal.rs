@@ -131,10 +131,10 @@ pub fn free_partner(t: &mut super::Tick<'_, '_>) -> Option<EntityId> {
         }
         // `AbstractHorse.canParent`: neither parent carries a rider or rides.
         if super::fam::companion::is_horse(kind) {
-            let riding = &t.ents.riding;
+            let ents = &*t.ents;
             if [t.id, id]
                 .iter()
-                .any(|&a| !riding.passengers_of(a).is_empty() || riding.vehicle_of(a).is_some())
+                .any(|&a| !ents.passengers_of(a).is_empty() || ents.vehicle_of(a).is_some())
             {
                 continue;
             }
@@ -401,8 +401,7 @@ pub fn filled_bucket(ents: &mut Entities, player: EntityId, bucket: &ItemStack) 
 /// The entity of a UUID in this world, players first (`level.getEntity(uuid)`).
 pub fn entity_by_uuid(ents: &Entities, uuid: u128) -> Option<EntityId> {
     ents.players_by_uuid.get(&uuid).copied().or_else(|| {
-        ents.mobs
-            .iter()
+        ents.all_mobs()
             .map(|(id, _)| id)
             .find(|&id| ents.store.get(id).is_some_and(|e| e.uuid() == uuid))
     })
@@ -457,8 +456,7 @@ pub fn award_summoned(ents: &mut Entities, players: &[EntityId], entity: EntityI
 
 /// The players whose box intersects `aabb` (`getEntitiesOfClass(ServerPlayer.class, aabb)`).
 pub fn players_in(ents: &Entities, aabb: &soulshale_base::Aabb) -> Vec<EntityId> {
-    ents.players
-        .iter()
+    ents.all_players()
         .map(|(id, _)| id)
         .filter(|&id| {
             ents.store
@@ -600,7 +598,7 @@ pub fn interact_on(
         }
         // `AbstractChestBoat.interact`: sneaking, or a full boat, opens the chest.
         if let Some(b) = ents.boat(target).filter(|b| b.kind.chest) {
-            let room = ents.riding.passengers_of(target).len() < b.kind.max_passengers();
+            let room = ents.passengers_of(target).len() < b.kind.max_passengers();
             if room && !sneaking {
                 return Interaction::Pass;
             }
@@ -840,7 +838,7 @@ fn own_interact(
         }
         Kind::Pig => {
             let food = is_food(kind, stack.item);
-            let ridden = !ents.riding.passengers_of(target).is_empty();
+            let ridden = !ents.passengers_of(target).is_empty();
             let saddled = ents.mob(target).is_some_and(|m| m.saddled);
             if !food && saddled && !ridden && !sneaking {
                 crate::riding::start_riding(ents, env, player, target, false);

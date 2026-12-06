@@ -199,7 +199,7 @@ fn can_sniff(t: &Tick<'_, '_>) -> bool {
         && !t.mob_ref().fluids.in_water()
         && t.mob_ref().in_love <= 0
         && t.on_ground()
-        && t.ents.riding.vehicle_of(t.id).is_none()
+        && t.ents.vehicle_of(t.id).is_none()
         && crate::mob::tame::leash_holder(t.ents, t.id).is_none()
 }
 
@@ -244,7 +244,7 @@ fn can_dig(t: &mut Tick<'_, '_>) -> bool {
         || t.mob_ref().baby
         || t.mob_ref().fluids.in_water()
         || !t.on_ground()
-        || t.ents.riding.vehicle_of(t.id).is_some()
+        || t.ents.vehicle_of(t.id).is_some()
     {
         return false;
     }

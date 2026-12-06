@@ -68,8 +68,7 @@ fn spawned(ticks: usize, run: Option<&TileRun<'_>>) -> (Vec<(EntityTypeId, [i64;
     crate::mob::set_entity_seed_stream(None);
     let mobs = level
         .entities
-        .mobs
-        .iter()
+        .all_mobs()
         .filter_map(|(id, _)| level.entities.store.get(id))
         .map(|entity| {
             let p = entity.pos();

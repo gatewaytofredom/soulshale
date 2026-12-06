@@ -390,7 +390,6 @@ pub fn tick_mob(t: &mut Tick<'_, '_>) {
 /// the players riding it.
 fn send_to_passengers(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     let riders: Vec<EntityId> = ents
-        .riding
         .passengers_of(id)
         .iter()
         .copied()
@@ -761,11 +760,18 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     }
     let Entities {
         store,
-        mobs,
+        parts,
         waypoint_mobs,
         waypoint_retrack,
         ..
     } = ents;
+    let Some(mobs) = store
+        .loc(id)
+        .and_then(|loc| parts.get_mut(loc.part as usize))
+        .map(|p| &mut p.mobs)
+    else {
+        return;
+    };
     let Some(mut entity) = store.get_mut(id) else {
         return;
     };
@@ -970,15 +976,15 @@ pub fn with_host_from<R>(
             }
         }
     }
-    let Entities {
+    let crate::entities::SplitWorld {
         store,
-        players,
+        part,
         players_by_uuid,
         ..
-    } = ents;
+    } = ents.split_world(target)?;
     let mut entity = store.get_mut(target)?;
     let row = entity.as_ref().kind_row();
-    let data = players.get_mut(row)?;
+    let data = part.players.get_mut(row)?;
     let r = {
         let mut host = PlayerHost {
             entity: &mut entity,

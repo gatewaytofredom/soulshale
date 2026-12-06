@@ -662,7 +662,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
     // `playerIsTooFarAwayToEdit`: `isWithinBlockInteractionRange(pos, 4)`, the eyes to the
     // block's box within the player's reach plus 4.
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
-    let near = level.entities.players.iter().any(|(id, player)| {
+    let near = level.entities.all_players().any(|(id, player)| {
         level.entities.store.get(id).is_some_and(|e| {
             if e.uuid() != editor {
                 return false;
