@@ -1149,13 +1149,76 @@ fn click_handler_writes_before_the_click() {
     let mut drops = Vec::new();
     // Menu slot 36 is the first hotbar slot.
     inv.set(0, stack("stone", 5));
-    assert!(inv.click_events(&SetCurrentItem, 1, 36, 0, ContainerInput::Pickup));
+    assert!(inv.click_events(
+        &SetCurrentItem,
+        crate::hooks::HookWorld::NONE,
+        1,
+        36,
+        0,
+        ContainerInput::Pickup
+    ));
     inv.click(36, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(
         (inv.menu.carried.item, inv.menu.carried.count),
         (item("diamond"), 1)
     );
     assert!(inv.get(0).is_empty());
+}
+
+/// A plugin that reads a block of the player's world in its click handler: through the hook
+/// world, or through the lent menu (an open container's view holds the level).
+struct ReadsBlock(
+    BlockPos,
+    std::sync::Mutex<Option<soulshale_data::block::BlockState>>,
+);
+
+impl crate::hooks::GameHooks for ReadsBlock {
+    fn wants(&self, kind: u32) -> bool {
+        kind == soulshale_abi::event::INVENTORY_CLICK
+    }
+
+    fn event_lent(
+        &self,
+        world: crate::hooks::HookWorld<'_>,
+        _: &mut crate::hooks::Event,
+        _: u128,
+        lent: &mut dyn crate::hooks::LentMenu,
+    ) {
+        let level = world.level.or(lent.level());
+        *self
+            .1
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = level.map(|l| l.block(self.0));
+    }
+}
+
+/// Click handlers read the player's world (#689): of the own inventory through the hook world
+/// the caller lends, of an open container through its view.
+#[test]
+fn click_handlers_read_the_world() {
+    install_data();
+    let pos = BlockPos::new(0, 0, 0);
+    let furnace = blocks::FURNACE.default_state();
+    let mut level = level_with(pos, furnace);
+    let hooks = ReadsBlock(pos, std::sync::Mutex::default());
+    let mut inv = PlayerInventory::default();
+    let world = crate::hooks::HookWorld::of(&level);
+    assert!(inv.click_events(&hooks, world, 1, 36, 0, ContainerInput::Pickup));
+    assert_eq!(hooks.1.lock().unwrap().take(), Some(furnace));
+    open(
+        &mut inv,
+        &mut level,
+        request(
+            MenuKind::Furnace(CookingKind::Smelting),
+            Storage::Block(pos),
+            pos,
+            blocks::FURNACE,
+        ),
+    );
+    super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
+        assert!(view.click_events(&hooks, 1, 0, 0, ContainerInput::Pickup));
+    });
+    assert_eq!(hooks.1.lock().unwrap().take(), Some(furnace));
 }
 
 /// A client that counts the packets it gets.

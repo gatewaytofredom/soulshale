@@ -1,15 +1,18 @@
 //! The built-in voice chat (`[voice]`, [`soulshale_net::voice`]): started once the plugins are
 //! enabled, fed with the players' joins, leaves and voice plugin messages. Off, nothing runs and
-//! nothing is checked beyond one `OnceLock` read per join, leave and plugin message.
+//! nothing is checked beyond one `OnceLock` read per join, leave and plugin message. Plugins see
+//! it through the events `VOICE_CONNECTED`, `VOICE_DISCONNECTED` and `VOICE_SPEAK` ([`Hooks`]).
 
 use std::sync::Arc;
 
+use soulshale_abi::v2::events::event;
 use soulshale_config::Config;
 use soulshale_game::player::sink::PacketSink;
 use soulshale_game::presence::Presence;
 use soulshale_net::voice::{
-    NoHooks, Voice, VoiceBody, VoiceLink, VoiceSettings, bind_address, codec_id, wire,
+    Voice, VoiceBody, VoiceHooks, VoiceLink, VoiceSettings, bind_address, codec_id, wire,
 };
+use soulshale_plugin_host::PluginHost;
 use soulshale_protocol::packets::play::clientbound::{CustomPayload, SystemChat};
 use soulshale_protocol::text::Component;
 use soulshale_protocol::types::{Identifier, RawBytes};
@@ -75,7 +78,7 @@ pub(crate) fn start(config: &Config, global: &Global) {
         allow_recording: rules.allow_recording,
         spectator_interaction: rules.spectator_interaction,
     };
-    match Voice::start(settings, Arc::new(NoHooks)) {
+    match Voice::start(settings, Arc::new(Hooks(global.plugins.clone()))) {
         Ok(voice) => {
             log::info!(
                 "Voice chat (Simple Voice Chat 2.6 clients) on UDP {}:{}",
@@ -134,6 +137,24 @@ pub(crate) fn plugin_message(global: &Global, uuid: u128, channel: &str, data: &
             true
         }
         _ => false,
+    }
+}
+
+/// The voice chat's events for plugins, fired on the voice thread; one mask check each while
+/// no plugin listens.
+struct Hooks(PluginHost);
+
+impl VoiceHooks for Hooks {
+    fn connected(&self, player: u128) {
+        self.0.voice_event(event::VOICE_CONNECTED, player, false);
+    }
+
+    fn disconnected(&self, player: u128) {
+        self.0.voice_event(event::VOICE_DISCONNECTED, player, false);
+    }
+
+    fn speak(&self, player: u128, whispering: bool) -> bool {
+        !self.0.voice_event(event::VOICE_SPEAK, player, whispering)
     }
 }
 

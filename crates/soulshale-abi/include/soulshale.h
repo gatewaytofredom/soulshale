@@ -192,6 +192,7 @@ typedef struct SsBorderEvent SsBorderEvent;
 typedef struct SsLightningEvent SsLightningEvent;
 typedef struct SsRaidEvent SsRaidEvent;
 typedef struct SsFormResponseEvent SsFormResponseEvent;
+typedef struct SsVoiceEvent SsVoiceEvent;
 typedef struct SsClientOptionsEvent SsClientOptionsEvent;
 typedef struct SsClientLoadedEvent SsClientLoadedEvent;
 typedef struct SsInputEvent SsInputEvent;
@@ -5759,6 +5760,24 @@ struct SsFormResponseEvent {
 };
 
 /**
+ * `VOICE_CONNECTED`, `VOICE_DISCONNECTED` and `VOICE_SPEAK`. Since 2.13.
+ */
+struct SsVoiceEvent {
+    /**
+     * Header; cancellable for `VOICE_SPEAK` only.
+     */
+    SsEventHeader header;
+    /**
+     * The player.
+     */
+    SsUuid player;
+    /**
+     * `VOICE_SPEAK`: whether the player whispers (the shorter whisper distance).
+     */
+    SsBool whispering;
+};
+
+/**
  * `PLAYER_CLIENT_OPTIONS`. Since 2.3.
  */
 struct SsClientOptionsEvent {
@@ -9164,13 +9183,15 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 12
+#define SS_EVENTS_MINOR 14
 struct SsEvents {
     uint32_t size;
     uint16_t major;
     uint16_t minor;
     /**
-     * Adds a handler (`load` only); writes its handle.
+     * Adds a handler; writes its handle. In `load`, and since 2.14 also while the plugin
+     * is enabled, from any thread: a dispatch that is running keeps its handlers, the
+     * next one of the kind calls the new handler too.
      */
     SsStatus (*subscribe)(SsPluginId plugin, const SsSubscribeSpec *spec, uint64_t *out);
     /**
@@ -11529,6 +11550,9 @@ struct SsMaps {
 #define SS_EVENT_SERVER_COMMAND 306u
 #define SS_EVENT_UNKNOWN_COMMAND 307u
 #define SS_EVENT_PLAYER_PRE_LOGIN 308u
+#define SS_EVENT_VOICE_CONNECTED 309u
+#define SS_EVENT_VOICE_DISCONNECTED 310u
+#define SS_EVENT_VOICE_SPEAK 311u
 #define SS_EVENT_ENTITY_DAMAGE 513u
 #define SS_EVENT_ENTITY_DEATH 514u
 #define SS_EVENT_ENTITY_SPAWN 515u

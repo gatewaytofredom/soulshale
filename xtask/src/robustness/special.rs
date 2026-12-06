@@ -626,6 +626,12 @@ fn java_round(
 fn to_vanilla(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
     let v = dir.join("vanilla");
     copy_worlds(&ctx.base, &v)?;
+    let hint = v.join("world").join(HINT_FILE);
+    if !hint.is_file() {
+        o.find(format!(
+            "the own-format world has no {HINT_FILE} that names `soulshale export`"
+        ));
+    }
     java_round(
         ctx,
         Java::Vanilla,
@@ -633,8 +639,17 @@ fn to_vanilla(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
         &dir.join("vanilla.log"),
         "Vanilla on the copied world",
         o,
-    )
+    )?;
+    if hint.is_file() {
+        o.note(format!(
+            "{HINT_FILE} is in the world folder and Vanilla left it alone"
+        ));
+    }
+    Ok(())
 }
+
+/// The note Soulshale keeps in the folder of an own-format world (#723).
+const HINT_FILE: &str = "README-SOULSHALE.txt";
 
 fn to_vanilla_export(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
     let srv = dir.join("server");
@@ -656,6 +671,9 @@ fn to_vanilla_export(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
     if !out.status.success() {
         o.find(format!("soulshale export failed: {}", out.status));
         return Ok(());
+    }
+    if v.join("world").join(HINT_FILE).exists() {
+        o.find(format!("the exported Anvil copy has {HINT_FILE}"));
     }
     java_round(
         ctx,

@@ -112,6 +112,11 @@ pub(crate) fn to_v2(kind: u32) -> Option<u32> {
 /// The host's slot of `PLAYER_CUSTOM_CLICK`, an event of ABI 2 only.
 pub(crate) const PLAYER_CUSTOM_CLICK: u32 = 160;
 
+/// The host's slots of the voice chat's events (ABI 2 only), which run on no owner.
+pub(crate) const VOICE_CONNECTED: u32 = 266;
+pub(crate) const VOICE_DISCONNECTED: u32 = 267;
+pub(crate) const VOICE_SPEAK: u32 = 268;
+
 /// The built-in events of ABI 2 only as (host slot, ABI 2 kind). Their slots lie between the
 /// ABI 1 kinds and ABI 1's plugin events (192 on) and have a bit in the subscription mask; ABI 1
 /// cannot subscribe them ([`to_v2`] knows only [`KINDS`]). The server's hook points name them
@@ -142,6 +147,9 @@ const V2_ONLY: &[(u32, u32)] = &[
     (263, v2::PLAYER_SPAWN_LOCATION),
     (264, v2::SERVER_COMMAND),
     (265, v2::UNKNOWN_COMMAND),
+    (VOICE_CONNECTED, v2::VOICE_CONNECTED),
+    (VOICE_DISCONNECTED, v2::VOICE_DISCONNECTED),
+    (VOICE_SPEAK, v2::VOICE_SPEAK),
     // Gameplay and entities: 320 to 383.
     (320, v2::ENTITY_EXHAUSTION),
     (321, v2::ITEM_DAMAGE),
@@ -291,9 +299,22 @@ mod tests {
             host_slot::LIGHTNING_STRIKE
         );
         assert_eq!(super::host_kind(v2::CHUNKS_SAVED), host_slot::CHUNKS_SAVED);
+        assert_eq!(super::host_kind(v2::VOICE_SPEAK), super::VOICE_SPEAK);
+        assert_eq!(
+            super::v2_of_slot(super::VOICE_CONNECTED),
+            Some(v2::VOICE_CONNECTED)
+        );
         assert_eq!(
             super::to_v1(v2::CHUNKS_SAVED),
             Some(host_slot::CHUNKS_SAVED)
         );
+    }
+
+    #[test]
+    fn voice_events_cost_a_mask_check_without_listeners() {
+        let host = crate::PluginHost::empty();
+        assert!(!host.wants(v2::VOICE_SPEAK));
+        assert!(!host.voice_event(v2::VOICE_SPEAK, 1, true));
+        assert!(!host.voice_event(v2::PLAYER_JOIN, 1, false));
     }
 }

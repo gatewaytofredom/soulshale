@@ -22,8 +22,13 @@ const SLEEP: &str = "SOULSHALE_SLEEP";
 const SLEEP_STATUS: &str = "SOULSHALE_SLEEP_STATUS";
 /// The server's protocol number, then those of the accepted older versions, comma-separated.
 const SLEEP_PROTOCOLS: &str = "SOULSHALE_SLEEP_PROTOCOLS";
-/// `<listener>[,<connection>]`: set for the server that a login or the console woke.
+/// `<listener>[,<connection>|,schedule]`: set for the server that a login, the console or a
+/// scheduled task woke.
 const WAKE: &str = "SOULSHALE_WAKE";
+/// The Unix second the sleeping listener wakes the server at (a scheduled task with `wake`).
+const SLEEP_WAKE_AT: &str = "SOULSHALE_SLEEP_WAKE_AT";
+/// The marker of a wake for a scheduled task in [`WAKE`].
+const BY_SCHEDULE: &str = "schedule";
 
 /// Connections the listener serves at once; a new one past it closes the oldest.
 const MAX_CONNECTIONS: usize = 64;
@@ -51,6 +56,10 @@ pub fn enter(handover: SleepHandover) -> ExitCode {
         Some(status) => command.env(SLEEP_STATUS, status),
         None => command.env_remove(SLEEP_STATUS),
     };
+    match handover.wake_at {
+        Some(at) => command.env(SLEEP_WAKE_AT, at.to_string()),
+        None => command.env_remove(SLEEP_WAKE_AT),
+    };
     let err = match inheritable(listener) {
         Ok(()) => command.exec(),
         Err(e) => e,
@@ -71,11 +80,16 @@ pub fn sleeping() -> Option<ExitCode> {
         .split(',')
         .filter_map(|p| p.parse().ok())
         .collect();
+    let wake_at = std::env::var(SLEEP_WAKE_AT)
+        .ok()
+        .and_then(|at| at.parse::<u64>().ok())
+        .map(|at| std::time::UNIX_EPOCH + Duration::from_secs(at));
     // SAFETY: the first thing `main` does, while the process has one thread.
     unsafe {
         std::env::remove_var(SLEEP);
         std::env::remove_var(SLEEP_STATUS);
         std::env::remove_var(SLEEP_PROTOCOLS);
+        std::env::remove_var(SLEEP_WAKE_AT);
     }
     // SAFETY: the server handed this descriptor of its listening socket over across `exec`;
     // nothing else in this process owns it.
@@ -87,6 +101,7 @@ pub fn sleeping() -> Option<ExitCode> {
         connections: Vec::new(),
         console: watch_console(),
         scratch: vec![0; MAX_HANDSHAKE],
+        wake_at,
     };
     if let Err(e) = sleeper.listener.set_nonblocking(true) {
         eprintln!("Sleep mode failed: {e}");
@@ -94,15 +109,17 @@ pub fn sleeping() -> Option<ExitCode> {
     }
     install_signals();
     let wake = sleeper.run();
+    let by_schedule = matches!(wake, Wake::Schedule);
     let connection = match wake {
         Wake::Stop => return Some(ExitCode::SUCCESS),
         Wake::Login(connection) => Some(connection),
-        Wake::Console => None,
+        Wake::Console | Wake::Schedule => None,
     };
     let listener = sleeper.listener.into_raw_fd();
     let connection = connection.map(IntoRawFd::into_raw_fd);
     let value = match connection {
         Some(connection) => format!("{listener},{connection}"),
+        None if by_schedule => format!("{listener},{BY_SCHEDULE}"),
         None => listener.to_string(),
     };
     let err = match inheritable(listener).and_then(|()| connection.map_or(Ok(()), inheritable)) {
@@ -136,6 +153,8 @@ pub fn woken() -> Option<(Inherited, &'static str)> {
     }
     let why = if inherited.connection.is_some() {
         "a player logs in"
+    } else if value.ends_with(BY_SCHEDULE) {
+        "a scheduled task"
     } else {
         "console input"
     };
@@ -215,6 +234,8 @@ enum Wake {
     Login(TcpStream),
     /// A console line waits.
     Console,
+    /// A scheduled task with `wake` is due.
+    Schedule,
     /// SIGINT or SIGTERM.
     Stop,
 }
@@ -227,6 +248,8 @@ struct Sleeper {
     connections: Vec<Connection>,
     console: bool,
     scratch: Vec<u8>,
+    /// When a scheduled task wakes the server.
+    wake_at: Option<std::time::SystemTime>,
 }
 
 struct Connection {
@@ -258,6 +281,12 @@ impl Sleeper {
         loop {
             if STOP.load(Ordering::SeqCst) {
                 return Wake::Stop;
+            }
+            if self
+                .wake_at
+                .is_some_and(|at| std::time::SystemTime::now() >= at)
+            {
+                return Wake::Schedule;
             }
             let now = Instant::now();
             self.connections.retain(|c| c.deadline > now);

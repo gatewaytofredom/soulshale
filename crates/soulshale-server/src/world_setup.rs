@@ -29,10 +29,12 @@ use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator}
 
 use crate::compute::Compute;
 
+mod debug_generator;
 mod flat_settings;
 mod nbt_json;
 mod spawn_table;
 use crate::server::StartError;
+use debug_generator::DebugGenerator;
 use nbt_json::json_to_nbt;
 pub(crate) use nbt_json::nbt_to_json;
 pub use spawn_table::spawn_table;
@@ -220,19 +222,7 @@ impl WorldGen {
         if let Some(world_gen) = Self::load(level_dir)? {
             return world_gen.bake(packs).with_own_seeds(level_dir);
         }
-        let seed = parse_seed(&properties.level_seed).unwrap_or_else(random_seed);
-        // An existing world that lost its settings: say so, Vanilla stays silent (#713).
-        if level_dir.join("dimensions").is_dir() || level_dir.join("region").is_dir() {
-            log::warn!(
-                "{} is missing, but the world has saved chunks: it gets new world generation \
-                 settings with seed {seed}, and new chunks will not match the existing terrain. \
-                 Restore the file from a backup, or stop the server, delete it again and set \
-                 level-seed in server.properties to the world's old seed.",
-                level_dir
-                    .join("data/minecraft/world_gen_settings.dat")
-                    .display()
-            );
-        }
+        let seed = crate::world_format::new_world_seed(level_dir, &properties.level_seed);
         let preset = match properties.level_type.trim().to_lowercase().as_str() {
             "" | "default" | "minecraft:default" => "minecraft:normal".to_owned(),
             name if name.contains(':') => name.to_owned(),
@@ -626,74 +616,6 @@ fn flat_generator(world: &WorldInfo, settings: Option<&serde_json::Value>) -> Fl
         info.default_biome = biome;
     }
     FlatGenerator::new(&info, &states)
-}
-
-/// `DebugLevelSource`: every block state in a grid at y 70 over a barrier floor at y 60.
-#[derive(Debug)]
-struct DebugGenerator {
-    world: WorldInfo,
-}
-
-impl DebugGenerator {
-    /// `DebugLevelSource.GRID_WIDTH` and `GRID_HEIGHT`.
-    fn grid() -> (i32, i32) {
-        let count = soulshale_data::block::STATE_COUNT;
-        let width = (count as f32).sqrt().ceil() as i32;
-        let height = (count as f32 / width as f32).ceil() as i32;
-        (width, height)
-    }
-
-    fn new(world: &WorldInfo) -> Self {
-        DebugGenerator {
-            world: world.clone(),
-        }
-    }
-
-    /// `DebugLevelSource.getBlockStateFor`.
-    fn state_at(x: i32, z: i32) -> Option<u16> {
-        if x <= 0 || z <= 0 || x % 2 == 0 || z % 2 == 0 {
-            return None;
-        }
-        let (x, z) = (x / 2, z / 2);
-        let (width, height) = Self::grid();
-        if x > width || z > height {
-            return None;
-        }
-        let index = usize::try_from(x.wrapping_mul(width).wrapping_add(z).unsigned_abs()).ok()?;
-        (index < soulshale_data::block::STATE_COUNT)
-            .then(|| u16::try_from(index).ok())
-            .flatten()
-    }
-}
-
-impl ChunkGenerator for DebugGenerator {
-    fn new_chunk(&self, pos: ChunkPos) -> soulshale_chunk::ProtoChunk {
-        let mut proto = soulshale_chunk::ProtoChunk::empty(pos, &self.world);
-        let barrier = soulshale_data::block::ids::BARRIER.default_state().0;
-        for z in 0..16u32 {
-            for x in 0..16u32 {
-                proto.chunk.set_block(x, 60, z, barrier);
-                let world_x = pos.x.wrapping_mul(16).wrapping_add_unsigned(x);
-                let world_z = pos.z.wrapping_mul(16).wrapping_add_unsigned(z);
-                if let Some(state) = Self::state_at(world_x, world_z) {
-                    proto.chunk.set_block(x, 70, z, state);
-                }
-            }
-        }
-        proto
-    }
-
-    fn generate(
-        &self,
-        _: soulshale_chunk::ChunkStatus,
-        _: &mut [soulshale_chunk::ProtoChunk],
-        _: &mut soulshale_chunk::slots::Neighbours<'_>,
-    ) {
-    }
-
-    fn spawns_original_mobs(&self) -> bool {
-        false
-    }
 }
 
 /// The [`WorldInfo`] of a dimension stored in `dir`; its height and sky light come from its

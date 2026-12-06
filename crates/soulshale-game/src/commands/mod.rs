@@ -25,6 +25,7 @@ mod world;
 mod world_state;
 
 pub use sound::SOUND_SOURCES;
+pub use system::ScheduleOp;
 
 pub use soulshale_command::Dispatcher;
 
@@ -115,6 +116,12 @@ pub mod suggest {
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
     /// The backups of the server (`/soulshale backup restore|export`).
     pub const SOULSHALE_BACKUPS: &str = "soulshale.backups";
+    /// The scheduled tasks (`/soulshale schedule run|skip|pause|resume|remove`).
+    pub const SOULSHALE_SCHEDULE_TASKS: &str = "soulshale.schedule.tasks";
+    /// Examples of `<when>` (`/soulshale schedule add`).
+    pub const SOULSHALE_SCHEDULE_WHEN: &str = "soulshale.schedule.when";
+    /// The same quoted, for a `<when>` followed by a text.
+    pub const SOULSHALE_SCHEDULE_WHEN_QUOTED: &str = "soulshale.schedule.when.quoted";
     /// The actions of `/soulshale replay`.
     pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
     /// The filters of the block log (`/soulshale blocklog lookup`, `rollback`, `restore`).
@@ -639,6 +646,8 @@ pub enum SoulshaleOp {
     BackupRestoreCancel,
     /// `soulshale backup export <backup>`: an incremental backup as one zip archive.
     BackupExport,
+    /// `soulshale schedule ...`: the scheduled tasks (#716).
+    Schedule(ScheduleOp),
     /// `soulshale save [status]`: what the worlds still have to write.
     SaveStatus,
     /// `soulshale players [<page>]`.
@@ -707,7 +716,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 32] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 33] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -850,6 +859,12 @@ impl SoulshaleOp {
             SoulshaleOp::BackupStatus,
             "backup",
             "soulshale.command.backup",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Schedule(ScheduleOp::List),
+            "schedule",
+            "soulshale.command.schedule",
             level::OWNERS,
         ),
         (
