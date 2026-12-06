@@ -38,7 +38,7 @@ fn scene(name: &str) -> (Vec<String>, i32) {
         for x in 0..side {
             for z in 0..side {
                 if (x + z) % 2 == 0 {
-                    c.push(format!("setblock {x} {} {z} minecraft:barrel", y));
+                    c.push(format!("setblock {x} {y} {z} minecraft:barrel"));
                     c.push(format!("setblock {x} {} {z} minecraft:hopper", y + 1));
                     c.push(format!("setblock {x} {} {z} minecraft:barrel", y + 2));
                 } else {
@@ -126,13 +126,13 @@ fn hopper_bench() {
     };
     let total: f64 = times.iter().sum();
     times.sort_by(f64::total_cmp);
-    let p = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+    let p = |percent: usize| times[(times.len() - 1) * percent / 100];
     println!(
         "hoppers {name} (sleep {sleep}): {} block entities (state {state:016x}), {ticks} ticks, \
          total {total:.1} ms, p50 {:.3} ms, p99 {:.3} ms",
         obs.len(),
-        p(0.5),
-        p(0.99)
+        p(50),
+        p(99)
     );
 }
 
