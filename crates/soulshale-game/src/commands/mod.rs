@@ -1130,6 +1130,32 @@ fn register_vanilla(d: &mut Dispatcher<CommandId>, version: &str) {
     server::register_stop(d);
     admin::register_transfer(d);
     server::register_whitelist(d);
+    permission_nodes(d);
+}
+
+/// Gives every Vanilla command the permission node Bukkit names it by,
+/// `minecraft.command.<name>` (an alias the node of the command it redirects to): a permission
+/// provider can grant or deny it, without its answer the Vanilla level decides as before.
+fn permission_nodes(d: &mut Dispatcher<CommandId>) {
+    let roots = d
+        .node(Dispatcher::<CommandId>::ROOT)
+        .map(|root| root.children.clone())
+        .unwrap_or_default();
+    for id in roots {
+        let Some(node) = d.node(id) else { continue };
+        let target = node.redirect.and_then(|r| d.node(r)).unwrap_or(node);
+        let name = target.name();
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        // Built once per command tree (at start and on reload): a few dozen short strings.
+        let permission: &'static str =
+            Box::leak(format!("minecraft.command.{name}").into_boxed_str());
+        let requirement = soulshale_command::tree::Requirement {
+            level: node.requirement.level,
+            permission: Some(permission),
+            node_decides: true,
+        };
+        d.set_requirement(id, requirement);
+    }
 }
 
 /// A dispatcher with all commands.
