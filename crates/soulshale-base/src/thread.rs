@@ -32,7 +32,9 @@ pub fn set_nice(nice: i32) -> std::io::Result<()> {
 pub fn set_idle_class() -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
     {
-        let param = libc::sched_param { sched_priority: 0 };
+        // Zeroed instead of a struct literal: musl's `sched_param` has more fields than glibc's.
+        // SAFETY: `sched_param` is plain integers; all zeroes is a valid value (priority 0).
+        let param: libc::sched_param = unsafe { std::mem::zeroed() };
         // SAFETY: a plain syscall on the calling thread (pid 0) with a valid parameter.
         if unsafe { libc::sched_setscheduler(0, libc::SCHED_IDLE, &raw const param) } != 0 {
             return Err(std::io::Error::last_os_error());
