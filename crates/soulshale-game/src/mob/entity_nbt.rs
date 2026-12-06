@@ -680,6 +680,16 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         brain.insert("memories", Compound::new());
         out.insert("Brain", brain);
         out.insert("current_impulse_context_reset_grace_time", Tag::Int(0));
+        // `LivingEntity.addAdditionalSaveData`: the mob that hurt the player last.
+        if let Some((attacker, tick)) = p.survival.last_hurt_by_mob
+            && let Some(attacker) = entities.store.get(attacker)
+        {
+            out.insert("last_hurt_by_mob", uuid_tag(attacker.uuid()));
+            out.insert(
+                "ticks_since_last_hurt_by_mob",
+                Tag::Int(p.survival.tick_count.wrapping_sub(tick)),
+            );
+        }
         out.insert(
             "post_effects",
             Tag::List(List(
