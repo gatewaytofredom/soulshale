@@ -1864,7 +1864,7 @@ fn in_reach_bordered(
 /// `handleAttack`'s checks: the target is inside the world border and within the main hand's
 /// `attack_range` (`isWithinAttackRange(mainHand, box, 3)`), the main hand holds no
 /// `piercing_weapon` and its `minimum_attack_charge` is reached (`cannotAttackWithItem(5)`);
-/// items, experience orbs and arrows that cannot be attacked are refused.
+/// the player itself, items, experience orbs and arrows that cannot be attacked are refused.
 fn attack_target(
     level: &Level,
     ents: &Entities,
@@ -1872,7 +1872,7 @@ fn attack_target(
     network_id: i32,
 ) -> Option<EntityId> {
     let (target, target_box) = entity_or_part(ents, player, network_id)?;
-    if !in_border(level, ents, target) {
+    if target == player || !in_border(level, ents, target) {
         return None;
     }
     let p = ents.player(player)?;
