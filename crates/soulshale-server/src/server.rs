@@ -358,7 +358,7 @@ impl ServerBuilder {
         crash::install_hook();
         let started = Instant::now();
         let mut phases = crate::startup::StartupPhases::new();
-        log::info!("Starting {}", self.version);
+        crate::startup::log_starting(&self.version);
         let dir = self.dir;
         fs::create_dir_all(&dir).map_err(|e| StartError::io(&dir, e))?;
         log::info!("Loading properties");
@@ -815,7 +815,7 @@ impl ServerBuilder {
         }));
         phases.lap("network");
 
-        log::info!("Preparing level \"{level_name}\"");
+        crate::startup::log_preparing(&level_name);
         let factory = crate::worlds::WorldFactory {
             trees: {
                 let trees = crate::world_setup::tree_features(packs.as_deref(), seed);
@@ -984,10 +984,7 @@ impl ServerBuilder {
         }
         phases.lap("finish");
         phases.log();
-        log::info!(
-            "Done ({:.3}s)! For help, type \"help\"",
-            started.elapsed().as_secs_f64()
-        );
+        crate::startup::log_done(started);
         // Loading the data packs and worlds peaks well above what stays.
         server.release_memory_soon();
         Ok(server)
@@ -2394,7 +2391,7 @@ impl Server {
         self.global.dimensions.set_loaded(id, true);
         self.extra_locks.insert(id, lock);
         let name = self.global.dimensions.folder(id).unwrap_or(key).to_owned();
-        log::info!("Loaded world {name} ({key})");
+        crate::startup::log_loaded_world(&name, key);
         Ok(id)
     }
 

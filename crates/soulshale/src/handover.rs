@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use soulshale_net::handover::{self, Package};
+use soulshale_protocol::text::style;
 
 /// The program file this process runs, taken at the start.
 pub fn program() -> Option<PathBuf> {
@@ -76,7 +77,8 @@ fn update(program: &Path) -> bool {
         );
         return true;
     }
-    log::info!("Updated {}: {}", program.display(), checked.version);
+    let updated = format!("Updated {}: {}", program.display(), checked.version);
+    log::info!("{}", style::console(style::SUCCESS, updated));
     if !checked.takes_players {
         log::warn!(
             "{} cannot take the players over (another handover format); they join again",

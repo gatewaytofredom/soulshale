@@ -25,7 +25,7 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{
     BlockChangedAck, SetEquipment, TakeItemEntity,
 };
-use soulshale_protocol::text::Component;
+use soulshale_protocol::text::{Component, style};
 use soulshale_storage::player_data::JsonFile;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
@@ -485,10 +485,14 @@ impl WorldPlayers {
         crate::progress::apply_scores(global, vec![(name.clone(), uuid, changes)]);
         match reason {
             Some(reason) => {
-                log::info!("{name} lost connection: {}", reason.plain());
+                let shown = style::console(style::NAME, &name);
+                log::info!("{shown} lost connection: {}", reason.plain());
                 player.connection.sink.kick(*reason);
             }
-            None => log::info!("{name} lost connection: Disconnected"),
+            None => log::info!(
+                "{} lost connection: Disconnected",
+                style::console(style::NAME, &name)
+            ),
         }
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.

@@ -46,6 +46,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 
 use soulshale_abi::{self as abi, Status, status};
+use soulshale_protocol::text::style;
 
 pub use commands::{Arg, ArgValue, SUGGEST_PREFIX, Sender};
 pub use events::{
@@ -756,7 +757,7 @@ impl PluginHost {
         }
         log::info!(
             "Loading plugin {} {} (SHA-256 {})",
-            manifest.id,
+            style::console(style::NAME, &manifest.id),
             manifest.version,
             package.sha256
         );
@@ -916,7 +917,12 @@ impl PluginHost {
                 unsafe { (plugin.info.enable)(ctx.as_raw()) }
             });
             if result == status::OK {
-                log::info!("Enabled plugin {} {}", plugin.id(), plugin.manifest.version);
+                log::info!(
+                    "{} plugin {} {}",
+                    style::console(style::SUCCESS, "Enabled"),
+                    style::console(style::NAME, plugin.id()),
+                    plugin.manifest.version
+                );
             } else if result != status::DISABLED {
                 log::error!(
                     "Enabling plugin {} failed (status {result}); it is disabled",
