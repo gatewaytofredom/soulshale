@@ -443,7 +443,17 @@ impl NetState {
             AutoOr::Auto => (NetConfig::default().compression_level, io_threads > 1),
             AutoOr::Value(level) => (i32::from(level), false),
         };
+        // Bedrock on the Java port: TCP belongs to the Java listener, which hands the Bedrock
+        // clients' NetherNet signaling (HTTP) over to the Bedrock frontend.
+        let b = &config.server.bedrock;
+        let (http, signaling) = if b.enabled && listen && b.port == p.server_port {
+            let (tx, rx) = tokio::sync::mpsc::channel(256);
+            (Some(tx), Some(rx))
+        } else {
+            (None, None)
+        };
         let net = NetConfig {
+            http,
             bind,
             io_threads,
             compression_level,
@@ -540,7 +550,7 @@ impl NetState {
             .and_then(soulshale_net::handover::Package::take_bedrock);
         let adoption = handed.map(|handed| network.adopt(handed));
         let bedrock = if config.server.bedrock.enabled {
-            let start = (ip, listen, bedrock_sockets);
+            let start = (ip, listen, bedrock_sockets, signaling);
             Some(start_bedrock(config, &network, start, language)?)
         } else {
             None
@@ -648,10 +658,11 @@ impl NetState {
 fn start_bedrock(
     config: &Config,
     network: &Network,
-    (ip, listen, inherited): (
+    (ip, listen, inherited, java): (
         std::net::IpAddr,
         bool,
         Option<soulshale_net::handover::BedrockSockets>,
+        Option<soulshale_net::HttpReceiver>,
     ),
     language: Arc<soulshale_protocol::text::Language>,
 ) -> Result<(soulshale_bedrock::Frontend, Arc<soulshale_bedrock::Status>), StartError> {
@@ -691,6 +702,7 @@ fn start_bedrock(
         Arc::clone(&status),
         usize::from(b.threads),
         inherited,
+        java,
     )
     .map_err(|e| StartError::Io(format!("cannot listen on UDP {bind} for Bedrock: {e}")))?;
     Ok((frontend, status))

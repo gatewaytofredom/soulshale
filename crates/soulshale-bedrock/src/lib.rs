@@ -252,17 +252,21 @@ impl Frontend {
         status: Arc<Status>,
         threads: usize,
     ) -> std::io::Result<Self> {
-        Self::start_inherited(config, connector, status, threads, None)
+        Self::start_inherited(config, connector, status, threads, None, None)
     }
 
     /// [`Frontend::start`] on the sockets a previous server process handed over
-    /// ([`Frontend::hand_over`]) when they are bound to the configured address.
+    /// ([`Frontend::hand_over`]) when they are bound to the configured address. With `java`,
+    /// Bedrock shares the port with the Java listener, which owns TCP: the `NetherNet`
+    /// signaling comes from it ([`soulshale_net::NetConfig::http`]) instead of a listener of
+    /// its own.
     pub fn start_inherited(
         config: BedrockConfig,
         connector: Connector,
         status: Arc<Status>,
         threads: usize,
         inherited: Option<soulshale_net::handover::BedrockSockets>,
+        java: Option<soulshale_net::HttpReceiver>,
     ) -> std::io::Result<Self> {
         login::check_name_prefix(&config.name_prefix)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
@@ -290,16 +294,19 @@ impl Frontend {
                 TcpListener::from_std(l).ok()
             });
         // NetherNet signaling on the same port over TCP (clients since 1.26.60 need it).
-        let signaling = match inherited_signaling
-            .map_or_else(|| runtime.block_on(TcpListener::bind(local_addr)), Ok)
-        {
-            Ok(l) => Some(l),
-            Err(e) => {
-                log::warn!(
-                    "Bedrock NetherNet signaling cannot listen on TCP {local_addr}: {e}; Bedrock 1.26.60 and newer cannot join"
-                );
-                None
-            }
+        let signaling = match java {
+            Some(java) => Some(nethernet::Incoming::Java(java)),
+            None => match inherited_signaling
+                .map_or_else(|| runtime.block_on(TcpListener::bind(local_addr)), Ok)
+            {
+                Ok(l) => Some(nethernet::Incoming::Listener(l)),
+                Err(e) => {
+                    log::warn!(
+                        "Bedrock NetherNet signaling cannot listen on TCP {local_addr}: {e}; Bedrock 1.26.60 and newer cannot join"
+                    );
+                    None
+                }
+            },
         };
         // A RakNet session's address, or `None` when a NetherNet session ended.
         let (closed_tx, closed_rx) = mpsc::unbounded_channel::<Option<SocketAddr>>();
@@ -320,10 +327,10 @@ impl Frontend {
             .collect();
         log::info!(
             "Bedrock listening on UDP {local_addr}{} for {}",
-            if signaling.is_some() {
-                " and TCP (NetherNet)"
-            } else {
-                ""
+            match &signaling {
+                Some(nethernet::Incoming::Listener(_)) => " and TCP (NetherNet)",
+                Some(nethernet::Incoming::Java(_)) => " and TCP (NetherNet, shared with Java)",
+                None => "",
             },
             accepted.join(", ")
         );
@@ -350,10 +357,13 @@ impl Frontend {
             restarting: std::sync::atomic::AtomicBool::new(false),
         });
         let socket = Arc::new(socket);
-        let signaling = signaling.map(|l| {
-            let copy = second_descriptor(&l);
+        let signaling = signaling.map(|incoming| {
+            let copy = match &incoming {
+                nethernet::Incoming::Listener(l) => second_descriptor(l),
+                nethernet::Incoming::Java(_) => None,
+            };
             let task = runtime.spawn(nethernet::serve(
-                l,
+                incoming,
                 Arc::clone(&shared),
                 Arc::clone(&hub),
                 Arc::clone(&socket),
