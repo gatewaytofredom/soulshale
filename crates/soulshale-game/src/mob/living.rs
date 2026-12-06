@@ -102,9 +102,20 @@ pub fn tick(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
+    let rot = t.core().rot();
+    let start = (t.pos(), rot.y_rot, rot.x_rot);
     ai_step(t);
     if t.mob_ref().removed || !t.exists() {
         return;
+    }
+    // Paper's `EntityMoveEvent` at the end of `aiStep`: a cancelled move goes back.
+    if let Some((pos, y_rot, x_rot)) = crate::gameplay_actions::entity_move(t.ents, t.id, start) {
+        let mut rot = t.core().rot();
+        rot.y_rot = y_rot;
+        rot.x_rot = x_rot;
+        let mut e = t.core_mut();
+        e.set_pos(pos);
+        e.set_rot(rot);
     }
     // `tickHeadTurn` → `BodyRotationControl.clientTick` (`CamelBodyRotationControl`, the
     // armadillo's: none while it is scared; `ShulkerBodyRotationControl`: never).
@@ -472,8 +483,13 @@ fn ai_step(t: &mut Tick<'_, '_>) {
                 if (on_ground || in_water_with_height && height <= threshold)
                     && t.mob_ref().no_jump_delay == 0
                 {
-                    jump_from_ground(t);
-                    t.mob().no_jump_delay = 10;
+                    // Paper's `EntityJumpEvent`: a cancelled jump stops jumping.
+                    if crate::gameplay_actions::entity_jump(t.ents, t.id) {
+                        jump_from_ground(t);
+                        t.mob().no_jump_delay = 10;
+                    } else {
+                        t.mob().jumping = false;
+                    }
                 }
             } else {
                 jump_in_liquid(t);
@@ -821,7 +837,7 @@ fn check_fall_damage(
         // Paper's `EntityLandEvent`: cancelled, the landing does nothing.
         if distance > 0.0
             && let Some(distance) =
-                crate::gameplay_actions::entity_land(t.ents, t.id, on_pos, distance)
+                crate::gameplay_actions::entity_land(t.level, t.ents, t.id, on_pos, distance)
         {
             // `TurtleEggBlock.fallOn`: zombies land on eggs without breaking them.
             if on_state.block() == soulshale_data::block::ids::TURTLE_EGG
@@ -1078,6 +1094,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
         && despawns_in_peaceful(t.ents, t.id, t.mob_ref().kind)
     {
         t.mob().removed = true;
+        t.mob().despawned = true;
         return;
     }
     if !t.cx.has_players {
@@ -1116,6 +1133,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
     let far_away_ok = super::fam::remove_when_far_away_mob(t.mob_ref(), nearest);
     if !persistent && nearest > hard * hard && far_away_ok {
         t.mob().removed = true;
+        t.mob().despawned = true;
         return;
     }
     let m = t.mob();
@@ -1126,6 +1144,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
         && far_away_ok
     {
         m.removed = true;
+        m.despawned = true;
     } else if nearest < soft * soft {
         m.no_action_time = 0;
     }

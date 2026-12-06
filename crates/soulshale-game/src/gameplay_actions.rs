@@ -17,6 +17,9 @@ use crate::item::ItemStack;
 
 /// The event kind an action is fired as.
 pub fn kind_of(action: u32) -> u32 {
+    if let Some(kind) = kind_of_2_16(action) {
+        return kind;
+    }
     match action {
         action::AIR_CHANGE => v2::ENTITY_AIR_CHANGE,
         action::ADD_TO_WORLD | action::REMOVE_FROM_WORLD => v2::ENTITY_WORLD_CHANGE,
@@ -413,15 +416,13 @@ pub fn air(
 }
 
 /// Paper's `EntityKnockbackEvent` of a player (`uuid`) whose hooks are at hand, about to go
-/// from `velocity` to `v` with `power` for `cause` (`knockback_cause`): the velocity it gets,
-/// `None` when cancelled.
-#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
+/// from `velocity` to `v` with `power`, pushed by the damage of the entity `by`
+/// (`EntityKnockbackByEntityEvent`) or of none: the velocity it gets, `None` when cancelled.
 pub fn player_knockback(
     hooks: &dyn GameHooks,
     world: HookWorld<'_>,
     uuid: u128,
-    by: u128,
-    cause: u32,
+    by: Option<soulshale_world::entity::EntityId>,
     power: f64,
     velocity: Vec3,
     v: Vec3,
@@ -429,8 +430,23 @@ pub fn player_knockback(
     if !wants(hooks, action::KNOCKBACK) {
         return Some(v);
     }
+    let cause = if by.is_some() {
+        knockback_cause::ENTITY_ATTACK
+    } else {
+        knockback_cause::DAMAGE
+    };
+    let by = by
+        .and_then(|by| {
+            world
+                .entities
+                .or(world.level.map(|l| &l.entities))?
+                .store
+                .get(by)
+        })
+        .map(|e| (e.uuid(), e.kind().name()));
+    let (by, by_kind) = by.unwrap_or((0, ""));
     let f = Action::new(action::KNOCKBACK, uuid, "minecraft:player")
-        .other(by, "")
+        .other(by, by_kind)
         .cause(cause)
         .amount(power)
         .to(v - velocity, 0.0, 0.0)
@@ -561,14 +577,20 @@ pub fn attack_cooldown_reset(
 /// blocks: the fall its landing counts (a plugin may change it), `None` when a plugin
 /// cancelled the landing (it does nothing).
 pub fn entity_land(
+    level: &crate::level::Level,
     entities: &crate::entities::Entities,
     id: soulshale_world::entity::EntityId,
     on: BlockPos,
     distance: f64,
 ) -> Option<f64> {
-    match fire(entities, action::ENTITY_LAND, id, |a| {
-        a.pos(on).amount(distance)
-    }) {
+    // The handlers read the block it lands on: the world with its blocks.
+    let fired = entities.hooks_for(v2::GAMEPLAY_ACTION).and_then(|hooks| {
+        let a = Action::of(entities, action::ENTITY_LAND, id)?
+            .pos(on)
+            .amount(distance);
+        Some(a.fire(&*hooks, HookWorld::split(level, entities)))
+    });
+    match fired {
         None => Some(distance),
         Some(f) if f.cancelled => None,
         Some(f) => Some(f.amount),
@@ -643,4 +665,174 @@ pub fn player_jump(
         .from(from, rot.y_rot, rot.x_rot)
         .to(to, rot.y_rot, rot.x_rot)
         .fire(hooks, world);
+}
+
+/// The event kinds of the actions of 2.16 that come too often to share `GAMEPLAY_ACTION`.
+pub(crate) fn kind_of_2_16(action: u32) -> Option<u32> {
+    Some(match action {
+        action::CLIENT_TICK_END => v2::CLIENT_TICK_END,
+        action::ENTITY_MOVE => v2::ENTITY_MOVE,
+        action::PLAYER_CHUNK_LOAD | action::PLAYER_CHUNK_UNLOAD => v2::PLAYER_CHUNK_SEND,
+        action::ENTITY_COLLIDE => v2::ENTITY_COLLIDE,
+        action::EFFECT_TICK => v2::ENTITY_EFFECT_TICK,
+        action::ENTITY_JUMP => v2::ENTITY_JUMP,
+        action::ENTITY_PATHFIND => v2::ENTITY_PATHFIND,
+        _ => return None,
+    })
+}
+
+/// Paper's `ClientTickEndEvent` of the player `uuid`.
+pub fn client_tick_end(hooks: &dyn GameHooks, world: HookWorld<'_>, uuid: u128) {
+    if wants(hooks, action::CLIENT_TICK_END) {
+        Action::new(action::CLIENT_TICK_END, uuid, "minecraft:player").fire(hooks, world);
+    }
+}
+
+/// Paper's `PlayerChunkLoadEvent` (`loaded`) or `PlayerChunkUnloadEvent` of the player `uuid`
+/// for each chunk of `chunks`.
+pub fn player_chunks(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    uuid: u128,
+    chunks: &[(soulshale_base::ChunkPos, bool)],
+) {
+    if chunks.is_empty() || !hooks.wants(v2::PLAYER_CHUNK_SEND) {
+        return;
+    }
+    for &(pos, loaded) in chunks {
+        let a = if loaded {
+            action::PLAYER_CHUNK_LOAD
+        } else {
+            action::PLAYER_CHUNK_UNLOAD
+        };
+        Action::new(a, uuid, "minecraft:player")
+            .pos(BlockPos::new(pos.x, 0, pos.z))
+            .fire(hooks, world);
+    }
+}
+
+/// Paper's `EntityMoveEvent` of the mob `id` that moved or turned from `from` (with its yaw
+/// and pitch) in its tick: where it ends up (`None`: where it is).
+pub fn entity_move(
+    entities: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+    from: (Vec3, f32, f32),
+) -> Option<(Vec3, f32, f32)> {
+    let e = entities.store.get(id)?;
+    let (pos, rot) = (e.pos(), e.rot());
+    let same = |a: (Vec3, f32, f32), b: (Vec3, f32, f32)| {
+        a.0 == b.0 && a.1.to_bits() == b.1.to_bits() && a.2.to_bits() == b.2.to_bits()
+    };
+    let now = (pos, rot.y_rot, rot.x_rot);
+    if same(now, from) {
+        return None;
+    }
+    let f = fire(entities, action::ENTITY_MOVE, id, |a| {
+        a.from(from.0, from.1, from.2).to(pos, rot.y_rot, rot.x_rot)
+    })?;
+    if f.cancelled {
+        return Some(from);
+    }
+    let (y, x) = f.rotation;
+    (!same((f.to, y, x), now)).then_some((f.to, y, x))
+}
+
+/// Paper's `EntityCollideWithEntityEvent` of the mob `id` about to push `other`: whether
+/// they push each other.
+pub fn collide(
+    entities: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+    other: soulshale_world::entity::EntityId,
+) -> bool {
+    allowed(entities, action::ENTITY_COLLIDE, id, |a| {
+        a.other_of(entities, Some(other))
+    })
+}
+
+/// Paper's `EntityJumpEvent` of the mob `id` about to jump: whether it may.
+pub fn entity_jump(
+    entities: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+) -> bool {
+    allowed(entities, action::ENTITY_JUMP, id, |a| a)
+}
+
+/// Paper's `EntityPathfindEvent` of the mob `id` about to search a path to `target`
+/// (following `follows`): whether it may.
+pub fn entity_pathfind(
+    level: &crate::level::Level,
+    entities: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+    target: BlockPos,
+    follows: Option<soulshale_world::entity::EntityId>,
+) -> bool {
+    let Some(hooks) = entities.hooks_for(v2::ENTITY_PATHFIND) else {
+        return true;
+    };
+    let Some(a) = Action::of(entities, action::ENTITY_PATHFIND, id) else {
+        return true;
+    };
+    !a.pos(target)
+        .other_of(entities, follows)
+        .fire(&*hooks, HookWorld::split(level, entities))
+        .cancelled
+}
+
+/// Paper's `EntityEffectTickEvent` of the entity `uuid` (of type `kind`) whose `effect` with
+/// `amplifier` is about to apply its tick: whether it applies.
+pub fn effect_tick(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    uuid: u128,
+    kind: &str,
+    effect: crate::effect::MobEffect,
+    amplifier: i32,
+) -> bool {
+    if !wants(hooks, action::EFFECT_TICK) {
+        return true;
+    }
+    !Action::new(action::EFFECT_TICK, uuid, kind)
+        .key(&effect.key())
+        .value(i64::from(amplifier))
+        .fire(hooks, world)
+        .cancelled
+}
+
+/// Bukkit's `PlayerVelocityEvent` of the player `uuid` about to be sent `velocity`: the
+/// velocity it gets, `None` when cancelled.
+pub fn player_velocity(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    uuid: u128,
+    velocity: Vec3,
+) -> Option<Vec3> {
+    if !wants(hooks, action::PLAYER_VELOCITY) {
+        return Some(velocity);
+    }
+    let f = Action::new(action::PLAYER_VELOCITY, uuid, "minecraft:player")
+        .to(velocity, 0.0, 0.0)
+        .fire(hooks, world);
+    (!f.cancelled).then_some(f.to)
+}
+
+/// Paper's `PlayerFailMoveEvent` of the player `uuid` whose move from `from` to `to` failed
+/// for `cause` (0 too quickly, 1 wrongly): whether it goes through after all, and whether the
+/// warning is logged.
+pub fn fail_move(
+    hooks: &dyn GameHooks,
+    uuid: u128,
+    cause: u32,
+    from: Vec3,
+    to: Vec3,
+) -> (bool, bool) {
+    if !wants(hooks, action::FAIL_MOVE) {
+        return (false, true);
+    }
+    let f = Action::new(action::FAIL_MOVE, uuid, "minecraft:player")
+        .cause(cause)
+        .from(from, 0.0, 0.0)
+        .to(to, 0.0, 0.0)
+        .flags(2)
+        .fire(hooks, HookWorld::NONE);
+    (f.flags & 1 != 0, f.flags & 2 != 0)
 }

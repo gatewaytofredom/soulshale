@@ -57,6 +57,11 @@ pub fn add_queued_from(
     add_bare(ents, id, new, source, active::effect_cause::COMMAND)
 }
 
+/// [`add_queued`] for a plugin's call (Bukkit's cause `PLUGIN`).
+pub fn add_queued_by_plugin(ents: &mut Entities, id: EntityId, new: EffectInstance) -> bool {
+    add_bare(ents, id, new, None, active::effect_cause::PLUGIN)
+}
+
 pub(super) fn add_bare(
     ents: &mut Entities,
     id: EntityId,

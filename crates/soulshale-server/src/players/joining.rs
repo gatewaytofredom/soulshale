@@ -355,6 +355,7 @@ impl WorldPlayers {
             may_fly: false,
             chunks: None,
             sleeping: false,
+            fail_move: None,
         };
         let protection = self.spawn_protection(global, level);
         let dimension_name = self.level.dimension.clone();

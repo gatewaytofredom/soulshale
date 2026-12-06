@@ -1084,6 +1084,8 @@ impl Entities {
         let dead = self.mob(id).is_some_and(|m| m.health <= 0.0);
         let cause = if dead {
             crate::gameplay_actions::remove_cause::DEATH
+        } else if self.mob(id).is_some_and(|m| m.despawned) {
+            crate::gameplay_actions::remove_cause::DESPAWN
         } else {
             crate::gameplay_actions::remove_cause::DISCARD
         };

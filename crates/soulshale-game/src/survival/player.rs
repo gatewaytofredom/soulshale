@@ -70,6 +70,7 @@ use body::exhaustion_events;
 use body::hurt_armor;
 use body::update_swimming;
 mod totem;
+mod velocity;
 
 pub mod entity_event {
     pub const DEATH: i8 = 3;
@@ -1524,17 +1525,11 @@ fn hurt_apply(
                 &mut player.survival.random,
             )
             .and_then(|v| {
-                let cause = if source.cause.is_some() {
-                    crate::gameplay_actions::knockback_cause::ENTITY_ATTACK
-                } else {
-                    crate::gameplay_actions::knockback_cause::DAMAGE
-                };
                 crate::gameplay_actions::player_knockback(
                     env.hooks,
                     env.hook_world,
                     entity.as_ref().uuid(),
-                    0,
-                    cause,
+                    source.cause,
                     f64::from(0.4_f32),
                     velocity,
                     v,
@@ -1560,6 +1555,7 @@ fn hurt_apply(
                 });
             }
         }
+        velocity::hurt_marked(entity, env);
     }
     Some((
         HurtTail {

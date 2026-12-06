@@ -117,6 +117,10 @@ pub struct MoveContext<'a> {
     pub chunks: Option<&'a super::chunks::PlayerChunks>,
     /// The player sleeps (`isSleeping`): its moves only turn it back to its bed.
     pub sleeping: bool,
+    /// Paper's `PlayerFailMoveEvent` of a move from the first to the second position that
+    /// failed a check (0 too quickly, 1 wrongly): whether it goes through after all, and
+    /// whether the warning is logged (`None`: no plugin asks).
+    pub fail_move: Option<&'a (dyn Fn(u32, Vec3, Vec3) -> (bool, bool) + Sync)>,
 }
 
 impl std::fmt::Debug for MoveContext<'_> {
@@ -656,13 +660,20 @@ impl Movement {
                 let limit = f64::from(
                     meters_per_tick * f32::from(i16::try_from(delta_packets).unwrap_or(1)),
                 );
-                if moved - expected > limit {
+                let failed = moved - expected > limit;
+                let (allowed, warn) = match ctx.fail_move {
+                    Some(f) if failed => f(0, body.pos, target),
+                    _ => (false, true),
+                };
+                if failed && !allowed {
                     let d = Vec3::new(
                         target.x - self.first_good.x,
                         target.y - self.first_good.y,
                         target.z - self.first_good.z,
                     );
-                    log::warn!("Player moved too quickly! {},{},{}", d.x, d.y, d.z);
+                    if warn {
+                        log::warn!("Player moved too quickly! {},{},{}", d.x, d.y, d.z);
+                    }
                     let (pos, y, x) = (body.pos, body.y_rot, body.x_rot);
                     self.teleport(body, pos, y, x, sink);
                     return;
@@ -684,7 +695,11 @@ impl Movement {
         );
         let moved_upwards = delta.y > 0.0;
         let stands_on_something = self.floating.player_below;
-        let (allowed, moved_to) = self.collision_allows(body, target, delta, ctx);
+        let (mut allowed, moved_to) = self.collision_allows(body, target, delta, ctx);
+        let mut warn = true;
+        if !allowed && let Some(f) = ctx.fail_move {
+            (allowed, warn) = f(1, from, target);
+        }
         if let Some(to) = moved_to {
             // `Entity.move(MoverType.PLAYER, delta)` records its way.
             crate::survival::inside::record(
@@ -697,7 +712,9 @@ impl Movement {
             );
         }
         if !allowed {
-            self.warn_moved_wrongly();
+            if warn {
+                self.warn_moved_wrongly();
+            }
             let (y, x) = (y_rot, x_rot);
             self.teleport(body, from, y, x, sink);
             self.moves.push(crate::survival::player::MoveRecord {

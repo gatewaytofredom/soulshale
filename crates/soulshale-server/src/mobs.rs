@@ -1072,9 +1072,7 @@ impl WorldMobs {
             if ents.mob(id).is_some_and(|m| m.removed) {
                 ents.despawn_removed_mob(id);
             }
-            for d in std::mem::take(&mut self.cx.discarded) {
-                ents.despawn(d);
-            }
+            self.cx.despawn_removed(&mut ents);
         }
         self.ride_walk = walk;
         self.cx.ai_throttled = false;
@@ -1564,9 +1562,7 @@ impl WorldMobs {
 
     /// Despawns the entities removed outside their own tick.
     fn finish_removals(&mut self, level: &mut Level) {
-        for d in std::mem::take(&mut self.cx.discarded) {
-            level.entities.despawn(d);
-        }
+        self.cx.despawn_removed(&mut level.entities);
     }
 }
 

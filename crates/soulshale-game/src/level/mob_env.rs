@@ -136,7 +136,5 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
             action.apply_to_level(level);
         }
     }
-    for id in std::mem::take(&mut cx.discarded) {
-        level.entities.despawn(id);
-    }
+    cx.despawn_removed(&mut level.entities);
 }

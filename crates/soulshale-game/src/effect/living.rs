@@ -33,6 +33,7 @@ pub use add::add_detached;
 pub use add::add_detached_by;
 pub use add::add_detached_from;
 pub use add::add_queued;
+pub use add::add_queued_by_plugin;
 pub use add::add_queued_from;
 pub use add::add_to_entity;
 pub use add::add_to_entity_by;
@@ -79,6 +80,17 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
         self.env
             .hooks
             .wants(soulshale_abi::v2::events::event::ENTITY_POTION_EFFECT)
+    }
+    fn effect_tick(&mut self, effect: MobEffect, amplifier: i32) -> bool {
+        let uuid = self.entity.as_ref().uuid();
+        crate::gameplay_actions::effect_tick(
+            self.env.hooks,
+            self.env.hook_world,
+            uuid,
+            "minecraft:player",
+            effect,
+            amplifier,
+        )
     }
     fn effect_change(
         &mut self,
@@ -271,6 +283,24 @@ impl EffectHost for MobHost<'_, '_, '_> {
             .ents
             .hooks_for(soulshale_abi::v2::events::event::ENTITY_POTION_EFFECT)
             .is_some()
+    }
+    fn effect_tick(&mut self, effect: MobEffect, amplifier: i32) -> bool {
+        let ents = &*self.t.ents;
+        let Some(hooks) = ents.hooks_for(soulshale_abi::v2::events::event::ENTITY_EFFECT_TICK)
+        else {
+            return true;
+        };
+        let Some(e) = ents.store.get(self.t.id) else {
+            return true;
+        };
+        crate::gameplay_actions::effect_tick(
+            &*hooks,
+            crate::hooks::HookWorld::split(self.t.level, ents),
+            e.uuid(),
+            e.kind().name(),
+            effect,
+            amplifier,
+        )
     }
     fn effect_change(
         &mut self,

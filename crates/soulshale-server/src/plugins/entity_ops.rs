@@ -125,7 +125,7 @@ pub(super) fn remove_entity(w: &mut PluginWorld<'_>, entity: u128) -> Result<()>
     if entities.player(id).is_some() {
         return Err(status::INVALID_ARGUMENT);
     }
-    entities.despawn(id);
+    entities.despawn_for(id, soulshale_game::gameplay_actions::remove_cause::PLUGIN);
     Ok(())
 }
 
@@ -316,7 +316,7 @@ pub(super) fn add_effect(
         flags & effect_flag::HIDE_PARTICLES == 0,
         flags & effect_flag::HIDE_ICON == 0,
     );
-    soulshale_game::effect::living::add_queued(entities, id, instance);
+    soulshale_game::effect::living::add_queued_by_plugin(entities, id, instance);
     Ok(())
 }
 

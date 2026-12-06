@@ -590,7 +590,12 @@ impl Connection {
         play: &mut PlayContext<'_>,
     ) -> Result<(), Kick> {
         let sink = self.sink.as_ref();
+        let (hooks, uuid) = (play.hooks, play.actor.uuid);
+        let fail_move = move |cause: u32, from: Vec3, to: Vec3| {
+            crate::gameplay_actions::fail_move(hooks, uuid, cause, from, to)
+        };
         let ctx = MoveContext {
+            fail_move: Some(&fail_move),
             blocks: play
                 .level
                 .level()
@@ -631,7 +636,14 @@ impl Connection {
                 self.movement
                     .accept_teleport(&p, &mut state.body, ctx, sink)?;
             }
-            ServerboundPlay::ClientTickEnd(_) => self.movement.client_tick_end(),
+            ServerboundPlay::ClientTickEnd(_) => {
+                self.movement.client_tick_end();
+                crate::gameplay_actions::client_tick_end(
+                    play.hooks,
+                    play.hook_world(),
+                    play.actor.uuid,
+                );
+            }
             ServerboundPlay::ClientCommand(p) => match p.action {
                 ClientCommandAction::PerformRespawn => state.respawn = true,
                 // `sendStats`.

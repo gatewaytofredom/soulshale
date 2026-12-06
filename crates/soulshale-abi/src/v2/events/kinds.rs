@@ -275,6 +275,42 @@ decl! {
             /// or [`gameplay_action::REMOVE_FROM_WORLD`](crate::v2::events::gameplay_action::REMOVE_FROM_WORLD)).
             /// Its own kind: it comes for every entity of a chunk that loads or unloads.
             ENTITY_WORLD_CHANGE = 0x220,
+            /// Since 2.16. A player's client ended a tick (`client_tick_end`)
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::CLIENT_TICK_END`](crate::v2::events::gameplay_action::CLIENT_TICK_END)).
+            /// Its own kind: it comes every tick of every player.
+            CLIENT_TICK_END = 0x221,
+            /// Since 2.16. A mob moved or turned in its tick
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ENTITY_MOVE`](crate::v2::events::gameplay_action::ENTITY_MOVE));
+            /// cancellable. Its own kind: it comes every tick of every moving mob.
+            ENTITY_MOVE = 0x222,
+            /// Since 2.16. A chunk was sent to a player or forgotten by it
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::PLAYER_CHUNK_LOAD`](crate::v2::events::gameplay_action::PLAYER_CHUNK_LOAD)
+            /// or [`gameplay_action::PLAYER_CHUNK_UNLOAD`](crate::v2::events::gameplay_action::PLAYER_CHUNK_UNLOAD)).
+            /// Its own kind: it comes for every chunk of a view.
+            PLAYER_CHUNK_SEND = 0x223,
+            /// Since 2.16. Two entities are about to push each other
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ENTITY_COLLIDE`](crate::v2::events::gameplay_action::ENTITY_COLLIDE));
+            /// cancellable. Its own kind: it comes every tick for every crowded mob.
+            ENTITY_COLLIDE = 0x224,
+            /// Since 2.16. A status effect is about to apply its tick
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::EFFECT_TICK`](crate::v2::events::gameplay_action::EFFECT_TICK));
+            /// cancellable. Its own kind: some effects apply every tick.
+            ENTITY_EFFECT_TICK = 0x225,
+            /// Since 2.16. A mob is about to jump
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ENTITY_JUMP`](crate::v2::events::gameplay_action::ENTITY_JUMP));
+            /// cancellable. Its own kind: mobs in water jump every few ticks.
+            ENTITY_JUMP = 0x226,
+            /// Since 2.16. A mob is about to search a path
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ENTITY_PATHFIND`](crate::v2::events::gameplay_action::ENTITY_PATHFIND));
+            /// cancellable. Its own kind: mobs search paths all the time.
+            ENTITY_PATHFIND = 0x227,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::v2::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::v2::events::ProjectileHitEvent)); cancellable.

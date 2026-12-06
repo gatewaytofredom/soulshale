@@ -864,7 +864,10 @@ fn destroy_minecart(
     let drop = m.kind.drop_item();
     let name = m.custom_name.clone();
     crate::riding::eject_passengers_of_removed(ents, env, id);
-    discard(cx, id);
+    // `kill`: Bukkit's removal cause `DEATH`.
+    if !cx.killed.contains(&id) {
+        cx.killed.push(id);
+    }
     let mut stack = ItemStack::new(drop.0, 1);
     if let Some(n) = name {
         stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
