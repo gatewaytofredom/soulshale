@@ -726,6 +726,9 @@ impl Connection {
                     state.shift_key_down = p.0.shift;
                     Self::input_event(play, p.0);
                     self.vehicle.input = p.0;
+                    if let Some(lent) = play.attributes.as_mut() {
+                        lent.input = p.0;
+                    }
                 }
             }
             ServerboundPlay::SpectatorAction(p) => {

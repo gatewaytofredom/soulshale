@@ -622,22 +622,29 @@ pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> 
         state.fall_distance = p.survival.fall_distance;
         state.attack_strength =
             soulshale_game::mob::attack::attack_strength_scale(entities, id, 0.5);
-        let keys = p.connection.vehicle.input;
-        for (on, bit) in [
-            (keys.forward, input_key::FORWARD),
-            (keys.backward, input_key::BACKWARD),
-            (keys.left, input_key::LEFT),
-            (keys.right, input_key::RIGHT),
-            (keys.jump, input_key::JUMP),
-            (keys.shift, input_key::SHIFT),
-            (keys.sprint, input_key::SPRINT),
-        ] {
-            if on {
-                state.input |= bit;
-            }
-        }
+        state.input = input_bits(p.connection.vehicle.input);
+    } else if let Some(lent) = w.lent_attributes(player.to_u128()) {
+        // The acting player, its data out of the level while its packets are handled: its
+        // keys come with the hook (anti-cheats read them in its move events).
+        state.input = input_bits(lent.input);
     }
     Ok(state)
+}
+
+/// A player's movement keys as `input_key` bits.
+fn input_bits(keys: soulshale_protocol::packets::play::serverbound::Input) -> u32 {
+    [
+        (keys.forward, input_key::FORWARD),
+        (keys.backward, input_key::BACKWARD),
+        (keys.left, input_key::LEFT),
+        (keys.right, input_key::RIGHT),
+        (keys.jump, input_key::JUMP),
+        (keys.shift, input_key::SHIFT),
+        (keys.sprint, input_key::SPRINT),
+    ]
+    .into_iter()
+    .filter(|&(on, _)| on)
+    .fold(0, |bits, (_, bit)| bits | bit)
 }
 
 /// A statistic of a player by its criterion name (`minecraft.mined:minecraft.stone`).

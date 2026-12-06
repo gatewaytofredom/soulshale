@@ -162,6 +162,8 @@ pub struct LentAttributes<'a> {
     pub own: &'a crate::effect::attribute::Modifiers,
     /// The modifiers of its equipment.
     pub equipment: &'a crate::effect::attribute::Modifiers,
+    /// Its movement keys (`getCurrentInput`), kept current as its input packets come.
+    pub input: soulshale_protocol::packets::play::serverbound::Input,
 }
 
 impl<'a> HookWorld<'a> {

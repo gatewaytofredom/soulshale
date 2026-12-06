@@ -112,6 +112,7 @@ impl WorldPlayers {
                         uuid,
                         own: &player.survival.effects.modifiers,
                         equipment: &player.survival.equipment_modifiers,
+                        input: player.connection.vehicle.input,
                     }),
                 };
                 player.connection.play.tick(&mut play, sink.as_ref());
