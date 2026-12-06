@@ -324,7 +324,7 @@ impl Entities {
             self.record_spawn(id, reason);
             return true;
         }
-        self.despawn(id);
+        self.despawn_unspawned(id);
         false
     }
 
@@ -403,7 +403,7 @@ impl Entities {
         };
         hooks.event(world, &mut ev);
         if ev.cancelled {
-            self.despawn(id);
+            self.despawn_unspawned(id);
             return false;
         }
         true
@@ -1044,6 +1044,17 @@ impl Entities {
             self.destroyed.push(e.uuid());
         }
         crate::gameplay_actions::removed_from_world(self, id, cause);
+        self.take_out(id)
+    }
+
+    /// [`Entities::despawn`] of an entity whose spawn a plugin cancelled: it never was in the
+    /// world, so plugins see no removal (as on Paper).
+    pub fn despawn_unspawned(&mut self, id: EntityId) -> Option<Removed> {
+        if let Some(e) = self.store.get(id)
+            && e.kind() != ids::PLAYER
+        {
+            self.destroyed.push(e.uuid());
+        }
         self.take_out(id)
     }
 

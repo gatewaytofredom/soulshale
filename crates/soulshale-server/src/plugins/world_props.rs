@@ -39,8 +39,9 @@ pub(super) fn get(w: &impl ReadWorld, prop: u32) -> Result<Value> {
         world_prop::TICKING_BLOCK_ENTITIES => {
             int(i64::try_from(level.block_entities.ticking()).unwrap_or(i64::MAX))
         }
-        // Kept with the world's players, which a view while the world ticks does not reach.
-        world_prop::HARDCORE => return Err(Error::wrong_owner()),
+        // Kept with the world's players and the server, which a view while the world ticks
+        // does not reach.
+        world_prop::HARDCORE | world_prop::DIFFICULTY => return Err(Error::wrong_owner()),
         _ => return Err(invalid()),
     })
 }
@@ -67,6 +68,9 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
     if prop == world_prop::HARDCORE {
         return super::world_queries::set_hardcore(w, value);
     }
+    if prop == world_prop::DIFFICULTY {
+        return set_difficulty(w, value);
+    }
     let mut v = w.0.level().settings.void_damage;
     match prop {
         world_prop::VOID_DAMAGE => {
@@ -82,6 +86,38 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
     }
     w.0.level_mut().settings.void_damage = v;
     w.0.survival.void_damage = v;
+    Ok(())
+}
+
+/// Bukkit's `World.setDifficulty` (`MinecraftServer.setDifficulty` without a command): the
+/// difficulty, sent to the players, with `DIFFICULTY_CHANGE` of this world.
+fn set_difficulty(w: &mut PluginWorld<'_>, value: &Value) -> Result<()> {
+    let id = number(value)?;
+    if !(0.0..=3.0).contains(&id) || id.fract() != 0.0 {
+        return Err(Error::invalid("not a difficulty"));
+    }
+    #[allow(clippy::cast_possible_truncation, reason = "checked to be 0 to 3")]
+    let difficulty = soulshale_game::survival::rules::Difficulty::from_id(id as i32);
+    let global = w.1;
+    let previous = global.level.difficulty();
+    if previous == difficulty {
+        return Ok(());
+    }
+    global.level.set_difficulty(difficulty);
+    global
+        .players
+        .broadcast(&crate::survival::change_difficulty(&global.level), None);
+    if global
+        .plugins
+        .wants(soulshale_abi::host_slot::DIFFICULTY_CHANGE)
+    {
+        let mut ev = soulshale_game::hooks::Event {
+            value: i64::from(difficulty.id()),
+            extra: i64::from(previous.id()),
+            ..soulshale_game::hooks::Event::new(soulshale_abi::host_slot::DIFFICULTY_CHANGE)
+        };
+        crate::plugins::fire_detached(global, w.0.id(), &mut ev);
+    }
     Ok(())
 }
 

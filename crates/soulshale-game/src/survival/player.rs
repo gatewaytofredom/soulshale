@@ -64,7 +64,7 @@ use client_travel::{handle_on_climbable, server_step, travel_motion};
 use freeze::{player_can_freeze, tick_freezing};
 mod lend;
 pub use lend::{LendSpares, PlayerLend, regain, with_player};
-use lend::{event_world, lend_world};
+use lend::{event_world, exhaust_now, fire_stats, lend_world};
 mod body;
 use body::exhaustion_events;
 use body::hurt_armor;
@@ -1693,12 +1693,8 @@ fn actually_hurt(
         player.stats.award(custom::DAMAGE_ABSORBED, v);
     }
     if remaining != 0.0 {
-        let exhaustion = types.get(kind).exhaustion;
-        cause_food_exhaustion(
-            player,
-            exhaustion,
-            crate::gameplay_events::exhaustion_reason::DAMAGED,
-        );
+        let reason = crate::gameplay_events::exhaustion_reason::DAMAGED;
+        exhaust_now(entity, player, env, types.get(kind).exhaustion, reason);
         let s = &mut player.survival;
         let entry = CombatEntry {
             source,
@@ -1717,6 +1713,7 @@ fn actually_hurt(
         set_health(entity, s, health);
         if let Some(v) = damage_stat(remaining) {
             player.stats.award(custom::DAMAGE_TAKEN, v);
+            fire_stats(entity, player, env);
         }
         crate::survival::game_event(
             env.out,
@@ -2236,6 +2233,7 @@ fn die_end(
     let s = &mut player.survival;
     s.last_death = Some((env.dimension.to_owned(), block_pos(entity.as_ref().pos())));
     player.stats.award(custom::DEATHS, 1);
+    fire_stats(entity, player, env);
     player.stats.reset(custom::TIME_SINCE_DEATH);
     player.stats.reset(custom::TIME_SINCE_REST);
     player.connection.movement.mark_client_unloaded();

@@ -446,19 +446,24 @@ pub(super) fn difficulty_set(
     global
         .players
         .broadcast(&crate::survival::change_difficulty(&global.level), None);
-    // `DIFFICULTY_CHANGE` (Paper's `WorldDifficultyChangeEvent`) for every world.
+    // `DIFFICULTY_CHANGE` (Paper's `WorldDifficultyChangeEvent`) of the source's world, by a
+    // command.
     if global
         .plugins
         .wants(soulshale_abi::host_slot::DIFFICULTY_CHANGE)
     {
-        for world in global.dimensions.worlds() {
-            let mut ev = soulshale_game::hooks::Event {
-                value: i64::from(difficulty.id()),
-                extra: i64::from(previous.id()),
-                ..soulshale_game::hooks::Event::new(soulshale_abi::host_slot::DIFFICULTY_CHANGE)
-            };
-            crate::plugins::fire_detached(global, world, &mut ev);
-        }
+        let player = match &source.kind {
+            crate::commands::source::SourceKind::Player { uuid, .. } => *uuid,
+            _ => 0,
+        };
+        let mut ev = soulshale_game::hooks::Event {
+            value: i64::from(difficulty.id()),
+            extra: i64::from(previous.id()),
+            flags: 1,
+            player,
+            ..soulshale_game::hooks::Event::new(soulshale_abi::host_slot::DIFFICULTY_CHANGE)
+        };
+        crate::plugins::fire_detached(global, source.world, &mut ev);
     }
     source.send_success(
         global,

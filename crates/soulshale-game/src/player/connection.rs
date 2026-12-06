@@ -732,6 +732,8 @@ impl Connection {
             }
             ServerboundPlay::PlayerInput(p) => {
                 if self.movement.has_client_loaded() {
+                    // Paper: `PlayerInputEvent` first, then the sneak it toggles.
+                    Self::input_event(play, p.0);
                     if p.0.shift != state.shift_key_down {
                         super::player_event(
                             play.hooks,
@@ -742,7 +744,6 @@ impl Connection {
                         );
                     }
                     state.shift_key_down = p.0.shift;
-                    Self::input_event(play, p.0);
                     self.vehicle.input = p.0;
                     if let Some(lent) = play.attributes.as_mut() {
                         lent.input = p.0;

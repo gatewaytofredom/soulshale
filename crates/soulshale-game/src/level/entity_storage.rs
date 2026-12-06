@@ -209,7 +209,7 @@ impl Level {
             .item(placing.item)
             .fire(&*hooks, crate::hooks::HookWorld::of(self));
         if fired.cancelled {
-            self.entities.despawn(id);
+            self.entities.despawn_unspawned(id);
         }
         !fired.cancelled
     }
@@ -225,7 +225,7 @@ impl Level {
             self.entities.record_spawn(id, reason);
             return true;
         }
-        self.entities.despawn(id);
+        self.entities.despawn_unspawned(id);
         false
     }
 

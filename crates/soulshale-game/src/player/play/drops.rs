@@ -228,7 +228,7 @@ pub fn throw_item_event(
         &mut ev,
     );
     if ev.cancelled {
-        level.entities.despawn(id);
+        level.entities.despawn_unspawned(id);
         return Err(stack);
     }
     level.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);

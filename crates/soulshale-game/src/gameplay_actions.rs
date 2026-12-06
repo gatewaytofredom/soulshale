@@ -307,6 +307,17 @@ fn effect_bits(e: &EffectInstance) -> u32 {
     f
 }
 
+/// The event's `isOverride` before plugins: as Paper's `addEffect`, a new effect overrides
+/// nothing and a changed one only when it updates the active one (`MobEffectInstance.update`
+/// on a copy); a removal is an override.
+fn initial_override(change: &EffectChange<'_>) -> bool {
+    match (change.old, change.new) {
+        (None, Some(_)) => false,
+        (Some(old), Some(new)) => old.clone().update(new),
+        _ => true,
+    }
+}
+
 /// Bukkit's `EntityPotionEffectEvent`: a status effect of the living `entity` (of type `kind`)
 /// is about to change.
 pub fn effect_change(
@@ -346,7 +357,7 @@ pub fn effect_change(
         pos: BlockPos::new(old_pos.x, old_pos.y, old_flags),
         value,
         extra,
-        flags: new_flags | (change.action << 12) | (1 << 16),
+        flags: new_flags | (change.action << 12) | (u32::from(initial_override(&change)) << 16),
         ..Event::new(v2::ENTITY_POTION_EFFECT)
     };
     hooks.event(world, &mut ev);

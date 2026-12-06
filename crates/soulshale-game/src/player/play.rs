@@ -377,9 +377,31 @@ impl PlayContext<'_> {
     }
 
     /// `ServerPlayer.awardStat`.
+    /// Bukkit's `PlayerStatisticIncrementEvent` fires at once, as Paper fires it.
     pub fn award_stat(&mut self, stat: Stat, count: i32) {
         if let Some(stats) = self.stats.as_deref_mut() {
             stats.award(stat, count);
+            if self.hooks.wants(soulshale_abi::event::PLAYER_STATISTIC) {
+                stats.fire_new(self.hooks, self.actor.uuid);
+            }
+        }
+    }
+
+    /// `causeFoodExhaustion` with Bukkit's reason (`exhaustion_reason`): `EntityExhaustionEvent`
+    /// fires at once, as Paper fires it.
+    pub fn exhaust(&mut self, reason: u32, amount: f32) {
+        if self.actor.creative() || self.food.is_none() {
+            return;
+        }
+        let amount = crate::gameplay_events::exhaustion(
+            self.hooks,
+            self.hook_world(),
+            self.actor.uuid,
+            reason,
+            amount,
+        );
+        if let (Some(amount), Some(food)) = (amount, self.food.as_deref_mut()) {
+            food.add_exhaustion(amount);
         }
     }
 
