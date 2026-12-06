@@ -41,7 +41,6 @@
 //! (Vanilla's `SimulationChunkTracker`) decide which chunks tick.
 
 mod cold;
-mod flyers;
 mod guard;
 mod holders;
 mod idle;
@@ -53,11 +52,12 @@ mod save;
 mod scheduled;
 pub mod simulation;
 mod spawn_counter;
+#[cfg(test)]
+mod step_tests;
 
 use std::collections::{BTreeSet, VecDeque};
 
 use cold::{Slot, ThawLog};
-pub use flyers::Flyer;
 use holders::Holders;
 pub use light_change::LightChange;
 use light_change::note_light;
@@ -714,8 +714,6 @@ pub struct Chunks {
     check: BTreeSet<(bool, u8, u8, u8, ChunkPos)>,
     /// Points the players' views move towards ([`Chunks::set_focus`]).
     focus: Vec<ChunkPos>,
-    /// Fast flyers under overload ([`Chunks::set_flyers`]).
-    flyers: flyers::Flyers,
     /// Centres and reaches of the areas whose work goes first ([`Chunks::set_urgent`]).
     urgent: Vec<(ChunkPos, u8)>,
     /// Chunks parked on a neighbour.
@@ -922,7 +920,6 @@ impl Chunks {
             level_changes: Vec::new(),
             check: BTreeSet::new(),
             focus: Vec::new(),
-            flyers: flyers::Flyers::default(),
             urgent: Vec::new(),
             waiters: FxHashMap::default(),
             in_flight: 0,
@@ -1776,7 +1773,6 @@ impl Chunks {
                 break;
             }
         }
-        self.update_flyers();
         if start_ticking {
             self.start_ticking();
         }
@@ -2478,10 +2474,7 @@ impl Chunks {
             match self.check_chunk(pos) {
                 Check::Done => {}
                 Check::Progress => progress = true,
-                Check::Blocked(on) => {
-                    self.unpark(on);
-                    self.waiters.entry(on).or_default().push(pos);
-                }
+                Check::Blocked(on) => self.waiters.entry(on).or_default().push(pos),
                 Check::Full => {
                     self.enqueue(pos);
                     break;
@@ -2508,7 +2501,7 @@ impl Chunks {
         let next = status.next().filter(|_| status < required);
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.
-        let (plan, scan_from) = (holder.planned != next, holder.scan_from);
+        let plan = holder.planned != next;
         let unpromoted = holder.unpromoted && required == ChunkStatus::Full;
         let Some(next) = next else {
             self.set_generation_ticket(pos, None);
@@ -2534,9 +2527,6 @@ impl Chunks {
             }
             return Check::Done;
         }
-        let Some(own) = self.flyer_step(pos, next) else {
-            return Check::Done;
-        };
         // Requirements by radius. A later check resumes at the neighbour the last one was
         // blocked on and wraps around, so every neighbour is still checked once before the
         // step runs, but a chunk woken by each of its neighbours in turn does not scan the
@@ -2547,7 +2537,7 @@ impl Chunks {
         let resume = if plan {
             0
         } else {
-            usize::from(scan_from).min(cells)
+            usize::from(holder.scan_from).min(cells)
         };
         let mut needs = [None; 16];
         for (distance, need) in needs.iter_mut().enumerate().take(radius as usize + 1) {
@@ -2572,14 +2562,10 @@ impl Chunks {
                 continue;
             }
             match other_holder {
-                None => self.add_dependency(pos, other, own),
+                None => self.add_dependency(pos, other),
                 // Kept only by a generation ticket that is gone: this chunk's own
                 // ticket keeps it.
-                Some(holder)
-                    if own
-                        && (required_status(holder.level) < Some(needed)
-                            || self.flyers.is_parked(other)) =>
-                {
+                Some(other) if required_status(other.level) < Some(needed) => {
                     self.add_generation_ticket(pos);
                 }
                 Some(_) => {}
@@ -2635,12 +2621,9 @@ impl Chunks {
         }
     }
 
-    /// Adds the holder of a chunk that a step of `of` needs but no ticket reaches (and the
-    /// generation ticket of `of` if it may place its `own`, [`Chunks::flyer_step`]).
-    fn add_dependency(&mut self, of: ChunkPos, pos: ChunkPos, own: bool) {
-        if own {
-            self.add_generation_ticket(of);
-        }
+    /// Adds the holder of a chunk that a step of `of` needs but no ticket reaches.
+    fn add_dependency(&mut self, of: ChunkPos, pos: ChunkPos) {
+        self.add_generation_ticket(of);
         let level = self.levels.level(pos).min(self.generation.level(pos));
         if level > MAX_LEVEL {
             return;
