@@ -199,8 +199,8 @@ fn sulfur_contact(t: &mut Tick<'_, '_>, other: EntityId) {
     }
 }
 
-/// The end of `Player.aiStep` after [`crate::survival::player::do_tick_ai`]: `pushEntities`
-/// and `touch` (the cubes, then what `touch_more` touches) from where the player's
+/// The end of `Player.aiStep` after [`crate::survival::player::do_tick_ai`]: the riptide hit,
+/// `pushEntities` and `touch` (the cubes, then what `touch_more` touches) from where the player's
 /// server-side travel took it ([`crate::survival::player::Survival::server_step`]), then the
 /// player goes back where it was (`ServerGamePacketListenerImpl.tickPlayer` puts it back
 /// where its client's validated movement has it).
@@ -226,6 +226,8 @@ pub fn player_ai_step_end(
     {
         e.set_pos(home + step);
     }
+    // `autoSpinAttackTicks`: `checkAutoSpinAttack` before `pushEntities`.
+    crate::trident::check_spin_attack(level, ents, env, cx, player);
     // `Entity.push` does nothing for a spectator (`noPhysics`).
     if !spectator {
         player_push_entities(&level.chunks, ents, cx.team_push.as_ref(), player);
