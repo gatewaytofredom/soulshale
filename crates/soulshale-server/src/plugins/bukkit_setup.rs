@@ -1,8 +1,9 @@
 //! One-step setup of Paper and Spigot plugins (`plugins.bukkit.auto-setup`): when `plugins/`
 //! holds Bukkit plugin jars, the Bukkit layer (soulshale-bukkit, a native plugin that hosts a
-//! JVM) and a Java 25 runtime are installed into `plugins/bukkit/` before the plugins load.
+//! JVM) and a Java runtime are installed into `plugins/bukkit/` before the plugins load.
 //! The layer release is pinned with its SHA-256 per target (`bukkit-layer.txt`), and so is the
-//! runtime, Eclipse Temurin from Adoptium (`java-runtime.txt`). An installed layer older than
+//! runtime, Eclipse Temurin from Adoptium (`java-runtime.txt`, the newest feature release; a
+//! runtime in `plugins/bukkit/runtime/` older than that is replaced). An installed layer older than
 //! the pinned release is replaced by it (`plugins.bukkit.auto-update`), as a whole: a start
 //! after an interrupted update finds the old layer. Without Bukkit jars nothing happens; with
 //! `plugins.bukkit.pins` set, the layer only starts when every jar is pinned.
@@ -27,7 +28,7 @@ pub(crate) const LAYER_ID: &str = "bukkit";
 const PREVIOUS_LAYER: &str = ".cache/bukkit-previous";
 /// Where the layer releases are published.
 const RELEASES: &str = "https://github.com/hthoene/soulshale-bukkit/releases";
-/// Java release the layer needs.
+/// Oldest Java release the layer runs on (an operator's Java of at least this is used as it is).
 const JAVA: u32 = 25;
 
 type Result<T> = std::result::Result<T, String>;
@@ -139,7 +140,11 @@ pub(crate) fn prepare(plugins: &Path, rules: &BukkitRules) {
     // The layer's archive holds no runtime and no `config.toml`: a layer installed now finds
     // the same Java as before.
     let java = java_found(&layer);
-    if installed && java && outdated.is_none() {
+    let runtime = layer.join("runtime");
+    let pinned_java = pinned_runtime(RUNTIME_PINS, loader::TARGET)
+        .map_or_else(|_| JAVA.to_string(), |(version, ..)| version);
+    let stale = rules.auto_setup && java && runtime_outdated(&layer, &pinned_java);
+    if installed && java && !stale && outdated.is_none() {
         return;
     }
     let names = jars
@@ -153,12 +158,20 @@ pub(crate) fn prepare(plugins: &Path, rules: &BukkitRules) {
     );
     let pinned = pinned(loader::TARGET);
     let will_have_layer = installed || (rules.auto_setup && pinned.is_some());
-    let runtime = layer.join("runtime");
-    let java_job = (!java && will_have_layer && rules.auto_setup).then(|| {
-        log::info!(
-            "No Java {JAVA} runtime found: downloading Eclipse Temurin {JAVA} into {} (once) ...",
-            runtime.display()
-        );
+    let java_job = ((!java || stale) && will_have_layer && rules.auto_setup).then(|| {
+        if stale {
+            log::info!(
+                "The Java runtime in {} is older than Eclipse Temurin {pinned_java}: updating \
+                 it, so plugins built for newer Java run ...",
+                runtime.display()
+            );
+        } else {
+            log::info!(
+                "No Java {JAVA} runtime found: downloading Eclipse Temurin {pinned_java} into {} \
+                 (once) ...",
+                runtime.display()
+            );
+        }
         let staging = plugins.join(".cache").join("java-runtime");
         let (done, fetched) = std::sync::mpsc::channel();
         let job = std::thread::Builder::new()
@@ -178,7 +191,7 @@ pub(crate) fn prepare(plugins: &Path, rules: &BukkitRules) {
     } else if !installed {
         install(plugins, rules, pinned);
     }
-    if java {
+    if java && !stale {
         return;
     }
     let Some(job) = java_job else {
@@ -212,6 +225,10 @@ pub(crate) fn prepare(plugins: &Path, rules: &BukkitRules) {
     match fetched {
         Ok(Some(name)) => log::info!("Java runtime {name} installed in {}.", runtime.display()),
         Ok(None) => {}
+        Err(e) if stale => log::warn!(
+            "Cannot update the Java runtime in {}: {e}. Plugins run on the one there.",
+            runtime.display()
+        ),
         Err(e) => log::error!(
             "Cannot download a Java {JAVA} runtime: {e}. Unpack a Java {JAVA} runtime into {}, \
              or set JAVA_HOME.",
@@ -510,18 +527,7 @@ fn fetch_java(staging: &Path, downloaded: impl FnOnce()) -> Result<String> {
 /// Whether the layer in `layer` finds a Java runtime the way it searches: `jvm.java-home` of
 /// its `config.toml` (trusted as set), `runtime/`, `$JAVA_HOME`, then `java` on the `PATH`.
 fn java_found(layer: &Path) -> bool {
-    let configured = fs::read_to_string(layer.join("config.toml"))
-        .ok()
-        .and_then(|text| text.parse::<soulshale_config::toml::Table>().ok())
-        .and_then(|table| {
-            table
-                .get("jvm")?
-                .get("java-home")?
-                .as_str()
-                .map(str::to_owned)
-        })
-        .is_some_and(|home| !home.is_empty());
-    if configured || runtime_home(&layer.join("runtime")).is_some() {
+    if configured_java_home(layer) || runtime_home(&layer.join("runtime")).is_some() {
         return true;
     }
     if std::env::var_os("JAVA_HOME").is_some_and(|home| usable_java(Path::new(&home))) {
@@ -551,6 +557,54 @@ fn runtime_home(runtime: &Path) -> Option<PathBuf> {
         .flatten()
         .flat_map(|e| [e.path().join("Contents/Home"), e.path()])
         .find(|home| usable_java(home))
+}
+
+/// Whether the layer runs on the runtime in `<layer>/runtime/` (no `jvm.java-home` set) and
+/// that is older than the pinned release `pinned` (by `JAVA_RUNTIME_VERSION` of its `release`
+/// file; a runtime without one is kept).
+fn runtime_outdated(layer: &Path, pinned: &str) -> bool {
+    if configured_java_home(layer) {
+        return false;
+    }
+    let Some(home) = runtime_home(&layer.join("runtime")) else {
+        return false;
+    };
+    let Ok(release) = fs::read_to_string(home.join("release")) else {
+        return false;
+    };
+    let field = |key: &str| {
+        release
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .map(|v| v.trim_matches('"').to_owned())
+    };
+    field("JAVA_RUNTIME_VERSION=")
+        .or_else(|| field("JAVA_VERSION="))
+        .is_some_and(|installed| version_numbers(&installed) < version_numbers(pinned))
+}
+
+/// The numbers of a Java version (`27.0.1.1+4` → `[27, 0, 1, 1, 4]`), up to the first part
+/// that is none.
+fn version_numbers(version: &str) -> Vec<u64> {
+    version
+        .split(['.', '_', '-', '+'])
+        .map_while(|part| part.parse().ok())
+        .collect()
+}
+
+/// Whether the layer's `config.toml` sets `jvm.java-home`.
+fn configured_java_home(layer: &Path) -> bool {
+    fs::read_to_string(layer.join("config.toml"))
+        .ok()
+        .and_then(|text| text.parse::<soulshale_config::toml::Table>().ok())
+        .and_then(|table| {
+            table
+                .get("jvm")?
+                .get("java-home")?
+                .as_str()
+                .map(str::to_owned)
+        })
+        .is_some_and(|home| !home.is_empty())
 }
 
 /// Whether `home` is a Java home with `libjvm` (`bin/server/jvm.dll` on Windows) of at least
@@ -760,6 +814,38 @@ mod tests {
         assert!(pinned_runtime(&line("https://example.invalid/a/.."), "t").is_err());
         assert!(pinned_runtime(&line("https://example.invalid/a%2F..%2Fx.zip"), "t").is_err());
         assert!(pinned_runtime(&line("https://example.invalid/jre.zip"), "other").is_err());
+    }
+
+    #[test]
+    fn an_older_runtime_in_runtime_is_replaced() {
+        let layer = temp_dir("runtime-age");
+        write(
+            &layer
+                .join("runtime/jdk/lib/server")
+                .join(loader::library_file("jvm")),
+            "",
+        );
+        if cfg!(windows) {
+            write(
+                &layer
+                    .join("runtime/jdk/bin/server")
+                    .join(loader::library_file("jvm")),
+                "",
+            );
+        }
+        let release = |v: &str| write(&layer.join("runtime/jdk/release"), v);
+        release("JAVA_VERSION=\"25.0.5\"\nJAVA_RUNTIME_VERSION=\"25.0.5.1+2\"\n");
+        assert!(runtime_outdated(&layer, "27.0.1.1+4"));
+        assert!(!runtime_outdated(&layer, "25.0.5.1+2"));
+        release("JAVA_VERSION=\"27.0.1.1\"\nJAVA_RUNTIME_VERSION=\"27.0.1.1+4\"\n");
+        assert!(!runtime_outdated(&layer, "26.0.2.1+1"));
+        release("JAVA_VERSION=\"25.0.5\"\nJAVA_RUNTIME_VERSION=\"25.0.5.1+2\"\n");
+        write(
+            &layer.join("config.toml"),
+            "[jvm]\njava-home = \"/opt/java\"\n",
+        );
+        assert!(!runtime_outdated(&layer, "27.0.1.1+4"));
+        let _ = fs::remove_dir_all(&layer);
     }
 
     #[test]

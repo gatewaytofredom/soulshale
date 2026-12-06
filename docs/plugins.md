@@ -137,12 +137,17 @@ native plugin (`plugins/bukkit/`) that hosts a Java virtual machine. Put the jar
    SHA-256; it is unpacked into `plugins/bukkit/` (the layer's `config.toml` and downloaded
    libraries stay). Layer releases are built for Linux (x86_64, aarch64), Windows (x86_64) and
    macOS (aarch64, x86_64).
-2. If the layer would find no Java 25 runtime (`jvm.java-home` in `plugins/bukkit/config.toml`,
-   `plugins/bukkit/runtime/`, `JAVA_HOME`, `java` on the `PATH`), Eclipse Temurin 25 (JRE) for
-   the machine is downloaded from Adoptium into `plugins/bukkit/runtime/` (`.zip` on Windows,
-   `.tar.gz` elsewhere). The release and its SHA-256 per platform are pinned for this Soulshale
-   version (`crates/soulshale-server/java-runtime.txt`); an archive with another hash is not
-   unpacked. The downloads run one after another and the unpacking beside them: the runtime
+2. If the layer would find no Java 25 or newer runtime (`jvm.java-home` in
+   `plugins/bukkit/config.toml`, `plugins/bukkit/runtime/`, `JAVA_HOME`, `java` on the `PATH`),
+   Eclipse Temurin (JRE) of the newest Java release (Java 27; Java 26 on macOS x86_64, for which
+   there is no newer build) for the machine is downloaded from Adoptium into
+   `plugins/bukkit/runtime/` (`.zip` on Windows, `.tar.gz` elsewhere), so plugins built for a
+   newer Java than 25 run. A runtime in `plugins/bukkit/runtime/` that is older than that is
+   replaced the same way at startup (unless `jvm.java-home` is set); a Java of your own
+   (`JAVA_HOME`, `java` on the `PATH`, `jvm.java-home`) of Java 25 or newer is used as it is.
+   The release and its SHA-256 per platform are pinned for this Soulshale version
+   (`crates/soulshale-server/java-runtime.txt`, written by `scripts/java-runtime-pin.py`); an
+   archive with another hash is not unpacked. The downloads run one after another and the unpacking beside them: the runtime
    unpacks while the layer downloads, and Minecraft's data downloads while the plugins load.
    The log shows each download's size and, for long ones, its progress every few seconds.
 3. The layer loads with the other plugins and loads the jars.

@@ -685,9 +685,10 @@ rules! {
         bukkit: BukkitRules = "plugins.bukkit" {
             /// When `plugins/` holds Paper or Spigot plugins and the layer is not installed,
             /// download the layer release made for this Soulshale version into
-            /// `plugins/bukkit/` and, without a Java 25 runtime, Eclipse Temurin into
-            /// `plugins/bukkit/runtime/` (both checked by SHA-256). Off (offline servers): the
-            /// log says what to download and where to put it.
+            /// `plugins/bukkit/` and, without a Java 25 or newer runtime, Eclipse Temurin of the
+            /// newest Java release into `plugins/bukkit/runtime/` (both checked by SHA-256); a
+            /// runtime there that is older than that is replaced. Off (offline servers): the log
+            /// says what to download and where to put it.
             auto_setup: bool = "auto-setup", Setting, restart = true, vanilla = true;
             /// When the installed layer (`plugins/bukkit/`) is older than the release made for
             /// this Soulshale version, replace it at startup with that release (checked by
