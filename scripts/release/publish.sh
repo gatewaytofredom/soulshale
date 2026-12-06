@@ -81,11 +81,11 @@ step "3. Release workflow"
 run=""
 for _ in $(seq 1 30); do
     run="$(gh run list -R "$REPO" --workflow release.yml --branch "$TAG" --event push \
-        --json databaseId,conclusion -q 'map(select(.conclusion != "cancelled"))[0].databaseId // empty')"
+        --commit "$target" --json databaseId,conclusion -q 'map(select(.conclusion != "cancelled"))[0].databaseId // empty')"
     [[ -n "$run" ]] && break
     sleep 10
 done
-[[ -n "$run" ]] || fail "no release workflow run for $TAG"
+[[ -n "$run" ]] || fail "no release workflow run for $TAG on $target"
 gh run watch -R "$REPO" "$run" --interval 60 --exit-status >/dev/null \
     || fail "release workflow run $run failed: gh run view -R $REPO $run --log-failed"
 name="soulshale-${VERSION}-mc${MC}"
