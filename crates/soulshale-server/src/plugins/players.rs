@@ -882,7 +882,8 @@ impl PlayersWrite for PluginWorld<'_> {
             .and_then(|id| entities.player(id))
             .map(|p| p.profile.name.clone())
             .ok_or_else(|| Error::not_found("no such player in this world"))?;
-        crate::chat::plugin_chat(self.1, &name, uuid, text);
+        let global = self.1;
+        crate::chat::plugin_chat(global, self, &name, uuid, text);
         Ok(())
     }
 

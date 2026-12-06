@@ -263,6 +263,8 @@ impl ContainerView<'_> {
             } else {
                 0
             },
+            // The level is read through the lent view itself.
+            world: crate::hooks::HookWorld::NONE,
         };
         if !super::click_event(self, hooks, info, slot, button, input) {
             return false;
@@ -492,7 +494,7 @@ impl ContainerView<'_> {
                 value: rewards.iter().map(|&x| i64::from(x)).sum(),
                 ..crate::hooks::Event::new(soulshale_abi::event::FURNACE_EXTRACT)
             };
-            hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
+            hooks.event(crate::hooks::HookWorld::of(self.level), &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
             let at = self.player_pos;
             for xp in rewards {
