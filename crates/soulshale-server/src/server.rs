@@ -663,7 +663,7 @@ impl ServerBuilder {
         plugins.register_commands(&mut commands, soulshale_game::commands::CommandId::Plugin);
         phases.lap("commands");
         let game = Arc::new(crate::blocks::game_data(packs.as_deref()));
-        soulshale_game::player::play::install_game_data(Arc::clone(&game));
+        let game_slot = crate::global::GameSlot::new(Arc::clone(&game), self.harness);
         phases.lap("game data");
         let recipes_packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
         phases.lap("recipe packet");
@@ -709,7 +709,7 @@ impl ServerBuilder {
             level,
             seed,
             registries: prepared.registries.clone(),
-            game_data: std::sync::RwLock::new(game),
+            game_data: game_slot,
             recipes_packet: std::sync::RwLock::new(recipes_packet),
             spawn_protection: config.properties.spawn_protection.into(),
             allow_flight: config.properties.allow_flight,
