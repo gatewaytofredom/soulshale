@@ -657,6 +657,8 @@ pub struct MoveRecord {
     /// The move passed the collision checks; a rejected move ("moved wrongly", into a block)
     /// sent the player back to `from` (`to == from`).
     pub accepted: bool,
+    /// `isSprinting` when the packet came (not after a later `STOP_SPRINTING` of the batch).
+    pub sprinting: bool,
 }
 
 pub(crate) fn block_pos(v: Vec3) -> BlockPos {

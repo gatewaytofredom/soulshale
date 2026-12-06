@@ -328,6 +328,24 @@ pub(crate) fn attracts_bees(state: soulshale_data::block::BlockState) -> bool {
     state.block() != soulshale_data::block::ids::SUNFLOWER || state.value("half") == Some("upper")
 }
 
+/// `Bee.tick` after `super.tick()`: a bee with nectar drips it now and then. The server
+/// shows no particles, but the draws stay: the bee's random, and two draws of the level's
+/// random per drop (`spawnFluidParticle`); `nextInt(2)` is drawn again for every loop test.
+pub(crate) fn nectar_tick(t: &mut Tick<'_, '_>) {
+    if !flag(t.mob_ref(), FLAG_HAS_NECTAR) || st(t.mob_ref()).crops_grown >= 10 {
+        return;
+    }
+    if t.mob().random.next_float() >= 0.05 {
+        return;
+    }
+    let mut i = 0;
+    while i < t.mob().random.next_int_bounded(2) + 1 {
+        t.env.random.next_double();
+        t.env.random.next_double();
+        i += 1;
+    }
+}
+
 /// `Bee.aiStep` after `super.aiStep()`: cooldowns and the roll animation flag.
 pub(super) fn ai_step(t: &mut Tick<'_, '_>) {
     {
@@ -871,9 +889,10 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
     }
 }
 
-/// `BeeGrowCropGoal.tick`: crops, stems, berries and cave vines below the bee grow a stage.
+/// `BeeGrowCropGoal.tick`: crops, stems, berries and cave vines below the bee grow a stage
+/// (`adjustedTickDelay(30)`: the goal is not ticked every tick).
 fn grow_crop(t: &mut Tick<'_, '_>) {
-    if t.mob().random.next_int_bounded(30) != 0 {
+    if t.mob().random.next_int_bounded(reduced(30)) != 0 {
         return;
     }
     let b = t.block_pos();
