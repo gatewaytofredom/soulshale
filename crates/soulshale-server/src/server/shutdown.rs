@@ -24,6 +24,7 @@ impl Server {
         self.watch.progress.store(0, Ordering::Relaxed);
         log::info!("Stopping server");
         self.global.operator.pregen.save(self.global.operator.dir());
+        crate::operator::trim::stop(&self.global);
         self.global.plugins.disable_all();
         let message = crate::operator::restart::kick_message(&self.global).unwrap_or_else(|| {
             soulshale_protocol::text::Component::translatable(

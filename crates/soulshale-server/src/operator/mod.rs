@@ -10,6 +10,7 @@ pub(crate) mod maintenance;
 pub(crate) mod pregen;
 pub(crate) mod restart;
 pub(crate) mod schedule;
+pub(crate) mod trim;
 pub(crate) mod vanish;
 
 use std::path::{Path, PathBuf};
@@ -47,6 +48,8 @@ pub(crate) struct OperatorState {
     pub(crate) schedule: schedule::Scheduler,
     /// What the players were told about failed plugin world generators.
     pub(crate) generator_notices: generator_notices::Notices,
+    /// Trims of barely visited chunks (#715).
+    pub(crate) trim: trim::Trims,
 }
 
 impl OperatorState {
@@ -63,6 +66,7 @@ impl OperatorState {
             blocklog: crate::blocklog::Slot::new(),
             schedule: schedule::Scheduler::default(),
             generator_notices: generator_notices::Notices::default(),
+            trim: trim::Trims::default(),
         };
         let path = dir.join(STATE_FILE);
         let text = match std::fs::read_to_string(&path) {
@@ -283,6 +287,12 @@ pub(crate) fn backup_finished(
     }
 }
 
+/// At the start: goes on with the pregenerations and trims of the last run.
+pub(crate) fn resume(server: &mut crate::server::Server) {
+    pregen::resume(server);
+    trim::resume(server);
+}
+
 /// Runs once per tick on the server: the restart countdown, the scheduled tasks, the block
 /// log's settings, the progress reports of running pregenerations, the notices of failed plugin
 /// world generators, and every five minutes the pregenerations' progress to their file.
@@ -291,6 +301,7 @@ pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     schedule::tick(server);
     generator_notices::tick(server.global(), tick);
     pregen::report(server.global(), tick);
+    trim::tick(server, tick);
     crate::blocklog::server_tick(server, tick);
     if tick.is_multiple_of(6000) {
         let operator = &server.global().operator;

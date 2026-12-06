@@ -299,8 +299,13 @@ impl WorldFactory {
             .create(&info, DimensionId(index)),
             _ => self.storage.create(&info, DimensionId(index)),
         };
+        // Trims (#715) watch what the world writes while they work.
+        let (store, watch) = soulshale_storage::trim::WatchedStore::wrap(
+            store.map_err(|e| StartError::io(&info.dir, e))?,
+        );
+        global.operator.trim.register(id, watch);
         let slots = ChunkSlots {
-            store: store.map_err(|e| StartError::io(&info.dir, e))?,
+            store,
             // Records that fail to decode are copied aside before the chunk is generated
             // again and saved over them (#142).
             codec: match place.format {
