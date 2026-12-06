@@ -2316,7 +2316,6 @@
 [lints."crates/soulshale-server/src/survival.rs"]
 "clippy::default_trait_access" = 1
 "clippy::doc_markdown" = 1
-"clippy::items_after_statements" = 1
 "clippy::unused_self" = 1
 
 [lints."crates/soulshale-server/src/test_bot.rs"]

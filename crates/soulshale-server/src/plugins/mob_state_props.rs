@@ -99,26 +99,26 @@ fn optional_block(pos: Option<soulshale_base::BlockPos>) -> Value {
 fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
     let id = mob_of(ents, entity, p)?;
     let m = ents.mob(id).ok_or(status::NOT_FOUND)?;
-    let c = companion::st(m);
-    let i = illager::st(m);
+    let comp = companion::st(m);
+    let ill = illager::st(m);
     let wl = wildlife::st(m);
     Ok(match p {
-        prop::FOX_INTERESTED..=prop::FOX_DEFENDING => flag(c.fox_flags & fox_bit(p) != 0),
-        prop::PANDA_UNHAPPY_TICKS => int(i64::from(c.unhappy)),
-        prop::PANDA_SNEEZE_TICKS => int(i64::from(c.sneeze)),
-        prop::PANDA_EAT_TICKS => int(i64::from(c.eat)),
-        prop::CAT_LYING => flag(c.lying),
-        prop::CAT_HEAD_UP => flag(c.relax_one),
-        prop::WOLF_INTERESTED => flag(c.interested),
-        prop::WOLF_WET => flag(c.wet),
-        prop::POLAR_BEAR_STANDING => flag(c.standing),
-        prop::LLAMA_CARAVAN_HEAD => uuid_of(ents, c.caravan_head),
-        prop::LLAMA_CARAVAN_TAIL => uuid_of(ents, c.caravan_tail),
-        prop::WITCH_DRINKING => flag(i.drinking),
-        prop::WITCH_POTION_TICKS => int(i64::from(i.using_time)),
-        prop::WOLOLO_TARGET => uuid_of(ents, i.wololo_target),
-        prop::RAIDER_CELEBRATING => flag(i.celebrating),
-        prop::RAIDER_TICKS_OUTSIDE_RAID => int(i64::from(i.ticks_outside_raid)),
+        prop::FOX_INTERESTED..=prop::FOX_DEFENDING => flag(comp.fox_flags & fox_bit(p) != 0),
+        prop::PANDA_UNHAPPY_TICKS => int(i64::from(comp.unhappy)),
+        prop::PANDA_SNEEZE_TICKS => int(i64::from(comp.sneeze)),
+        prop::PANDA_EAT_TICKS => int(i64::from(comp.eat)),
+        prop::CAT_LYING => flag(comp.lying),
+        prop::CAT_HEAD_UP => flag(comp.relax_one),
+        prop::WOLF_INTERESTED => flag(comp.interested),
+        prop::WOLF_WET => flag(comp.wet),
+        prop::POLAR_BEAR_STANDING => flag(comp.standing),
+        prop::LLAMA_CARAVAN_HEAD => uuid_of(ents, comp.caravan_head),
+        prop::LLAMA_CARAVAN_TAIL => uuid_of(ents, comp.caravan_tail),
+        prop::WITCH_DRINKING => flag(ill.drinking),
+        prop::WITCH_POTION_TICKS => int(i64::from(ill.using_time)),
+        prop::WOLOLO_TARGET => uuid_of(ents, ill.wololo_target),
+        prop::RAIDER_CELEBRATING => flag(ill.celebrating),
+        prop::RAIDER_TICKS_OUTSIDE_RAID => int(i64::from(ill.ticks_outside_raid)),
         prop::CHARGING_CROSSBOW => flag(brainy::state(m).charging_crossbow),
         prop::BEE_ROLLING => flag(wl.bee_flags & BEE_ROLL != 0),
         prop::BEE_TIME_SINCE_STING => int(i64::from(wl.time_since_sting)),
@@ -142,17 +142,17 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
                 .and_then(|s| s.targets.get(head).copied().flatten());
             uuid_of(ents, target.map(|(t, _)| t))
         }
-        prop::HORSE_EATING => flag(c.horse_flags & HORSE_EATING != 0),
-        prop::HORSE_REARING => flag(c.horse_flags & HORSE_STANDING != 0),
+        prop::HORSE_EATING => flag(comp.horse_flags & HORSE_EATING != 0),
+        prop::HORSE_REARING => flag(comp.horse_flags & HORSE_STANDING != 0),
         prop::COPPER_GOLEM_STATE => int(golem_state_id(copper_golem::golem(m).state)),
         prop::CREAKING_ACTIVE => flag(mount::creaking::creaking(m).active),
         prop::FISH_SCHOOL_LEADER => uuid_of(ents, wl.leader),
         prop::FISH_SCHOOL_SIZE => int(i64::from(wl.school_size)),
         prop::FISH_MAX_SCHOOL_SIZE => int(i64::from(wildlife::fish::max_school_size(m.kind))),
         prop::DRAGON_DEATH_TICKS => int(i64::from(m.boss.dragon().map_or(0, |d| d.death_time))),
-        _ => match i.owner_id {
-            Some(o) => uuid_of(ents, Some(o)),
-            None => uuid(i.owner.unwrap_or(0)),
+        _ => match ill.owner_id {
+            Some(owner) => uuid_of(ents, Some(owner)),
+            None => uuid(ill.owner.unwrap_or(0)),
         },
     })
 }
@@ -263,13 +263,13 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
             let net = target
                 .and_then(|t| ents.store.get(t))
                 .map_or(0, |e| e.network_id().0);
-            let m = mob_mut(ents, id)?;
+            let mob = mob_mut(ents, id)?;
             if p == prop::FROG_TONGUE_TARGET {
-                let s = brainy::state_mut(m);
-                s.tongue_target = target;
-                s.tongue_net_id = if target.is_some() { net + 1 } else { 0 };
+                let state = brainy::state_mut(mob);
+                state.tongue_target = target;
+                state.tongue_net_id = if target.is_some() { net + 1 } else { 0 };
             } else {
-                m.boss
+                mob.boss
                     .guardian_mut()
                     .ok_or(status::INVALID_ARGUMENT)?
                     .attack_target = net;
