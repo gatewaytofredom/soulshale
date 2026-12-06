@@ -150,7 +150,9 @@ impl Conn {
             .borrow()
             .clone()
             .unwrap_or_else(|| Component::text(""));
+        // A client on its way back to configuration cannot be resumed in play.
         let detachable = self.state == State::Play
+            && !self.back_to_configuration()
             && matches!(self.source, Source::Tcp { .. })
             && self.joined_with.is_some();
         match self.state {
@@ -273,11 +275,11 @@ impl Conn {
             }
         }
         // The client does not send its information again.
-        let info = self.configure(info).await?;
+        let info = self.configure(info, false).await?;
         self.details
             .set_resumed(Duration::from_millis(unix_millis().saturating_sub(started)));
         drop(adopting);
-        self.play(profile, info, overridden, false).await
+        self.play_on(profile, info, overridden, false).await
     }
 
     /// A play packet of a handed-over player before it is sent back to configuration: only

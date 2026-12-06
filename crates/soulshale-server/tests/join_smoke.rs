@@ -1188,3 +1188,81 @@ fn command_feedback_reaches_only_the_source_and_other_operators() {
     thread.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A plugin sends a player in play back to configuration (`network.reconfigure`, Paper's
+/// `reenterConfiguration`): the player leaves the world without its connection closing, waits
+/// in configuration while the plugin holds it, and joins again with what it carried.
+#[test]
+fn player_goes_back_to_configuration_and_joins_again() {
+    use soulshale_protocol::packets::play::serverbound::ConfigurationAcknowledged;
+    const HOLDER: u32 = 7;
+    let dir = std::env::temp_dir().join(format!("soulshale-reconfigure-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
+    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let opener = server.virtual_opener().expect("network");
+    let connections = server.connections().expect("network");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+
+    let mut p = connect(&opener, "Erin");
+    join(&mut p);
+    let diamond = soulshale_data::registry::ITEM
+        .id("minecraft:diamond")
+        .expect("diamond");
+    let (tx, rx) = std::sync::mpsc::channel();
+    handle.run_in_world(soulshale_server::WorldId(0), move |w| {
+        let mut asked = Vec::new();
+        for (_, player) in w.level_mut().entities.all_players_mut() {
+            player
+                .inventory
+                .set(0, soulshale_game::item::ItemStack::new(diamond, 5));
+            asked.push(player.connection.sink.request_reconfigure(HOLDER));
+        }
+        let _ = tx.send(asked);
+    });
+    assert_eq!(rx.recv_timeout(TIMEOUT).unwrap(), vec![true]);
+
+    p.until("start_configuration", |packet| {
+        matches!(packet, ClientboundPlay::StartConfiguration(_)).then_some(())
+    });
+    p.send(&ConfigurationAcknowledged);
+    // The plugin's hold keeps the client in configuration; it learns the connection's number
+    // from its packets (the packet tap). Releasing every connection's hold of the holder
+    // releases this one.
+    std::thread::sleep(Duration::from_millis(200));
+    for connection in 0..64 {
+        let _ = connections.release_configuration(HOLDER, connection);
+    }
+    p.client
+        .configure()
+        .expect("configuration after start_configuration");
+    let first = p.recv();
+    assert!(
+        matches!(first, ClientboundPlay::Login(_)),
+        "first play packet after the configuration is not login: {first:?}"
+    );
+    let count = p.until("inventory", |packet| match packet {
+        ClientboundPlay::ContainerSetContent(c) if c.container_id == 0 => Some(
+            c.items
+                .iter()
+                .filter(|s| s.item == diamond)
+                .map(|s| s.count)
+                .sum::<i32>(),
+        ),
+        _ => None,
+    });
+    assert_eq!(
+        count, 5,
+        "the player joins again with exactly what it carried"
+    );
+
+    handle.stop();
+    thread.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

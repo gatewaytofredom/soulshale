@@ -1,0 +1,142 @@
+//! The play read loop, and the way back to configuration when the world sends the player there
+//! (Vanilla's `switchToConfig`).
+
+use super::{Conn, End, Result, exceeded_rate, kick};
+use crate::player::{Injected, Joined};
+use soulshale_protocol::Inbound;
+use soulshale_protocol::State;
+use soulshale_protocol::packets::common::ClientInfo;
+use soulshale_protocol::packets::play;
+use soulshale_protocol::sets::ServerboundPlay;
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::GameProfile;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use tokio::time::Instant;
+
+impl Conn {
+    /// Play, and back through configuration into play as often as the world sends the player
+    /// back ([`crate::Outbound::start_configuration`]).
+    pub(super) async fn play_on(
+        &mut self,
+        profile: GameProfile,
+        mut info: ClientInfo,
+        login_overridden: bool,
+        mut transferred: bool,
+    ) -> Result<()> {
+        loop {
+            info = self
+                .play(profile.clone(), info, login_overridden, transferred)
+                .await?;
+            // The client does not send its information again.
+            info = self.configure(info, true).await?;
+            transferred = false;
+        }
+    }
+
+    /// The player in play: its packets go to the world until the world ends the session and
+    /// the client acknowledges `start_configuration`; then returns its information.
+    async fn play(
+        &mut self,
+        profile: GameProfile,
+        client_info: ClientInfo,
+        login_overridden: bool,
+        transferred: bool,
+    ) -> Result<ClientInfo> {
+        self.enter(State::Play, None);
+        if self.joined.is_none() {
+            self.shared.in_play.fetch_add(1, Ordering::AcqRel);
+        }
+        self.joined = Some((Instant::now(), profile.name.clone()));
+        self.joined_with = Some(Box::new((profile.clone(), client_info.clone())));
+        self.sessions = self.sessions.wrapping_add(1).max(1);
+        let (outbound, session) = self.out.session(self.sessions, Arc::clone(&self.holds));
+        self.session = Some(Arc::clone(&session));
+        let (tx, rx) = soulshale_protocol::inbound_queue(self.shared.config.max_inbound_packets);
+        let joined = Joined {
+            profile,
+            client_info: client_info.clone(),
+            address: self.addr,
+            is_virtual: self.vouched.is_some(),
+            memory: self.memory,
+            inbound: rx,
+            outbound,
+            latency: self.keepalive.latency.clone(),
+            details: Arc::clone(&self.details),
+            injector: self
+                .injected
+                .as_ref()
+                .map(Injected::injector)
+                .unwrap_or_default(),
+            login_overridden,
+            transferred,
+        };
+        if self.shared.joins.try_send(joined).is_err() {
+            return Err(kick(Component::translatable(
+                "multiplayer.disconnect.server_full",
+                vec![],
+            )));
+        }
+        self.shared.wake_server();
+        if let Some(g) = self.guard.as_mut() {
+            g.joined();
+        }
+        let mut seq: u64 = 0;
+        loop {
+            let packet = self.recv(ServerboundPlay::decode).await?;
+            if self.out.is_closed() {
+                return Err(End::Closed(None));
+            }
+            self.rate(packet.cost())?;
+            if session.has_ended() {
+                // `shouldHandleMessage` after `switchToConfig`: only the acknowledgement; the
+                // world took the player out already.
+                match packet {
+                    ServerboundPlay::ConfigurationAcknowledged(_) => {
+                        self.session = None;
+                        return Ok(client_info);
+                    }
+                    ServerboundPlay::KeepAlive(k)
+                        if self.keepalive.pending.is_some_and(|(id, _)| id == k.id) =>
+                    {
+                        self.keepalive_answer(k.id)?;
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            match packet {
+                ServerboundPlay::KeepAlive(k) => self.keepalive_answer(k.id)?,
+                // `handlePingRequest` answers on the network thread, like Vanilla.
+                ServerboundPlay::PingRequest(p) => {
+                    self.out
+                        .send(&play::clientbound::PongResponse { time: p.time });
+                }
+                ServerboundPlay::Unhandled { .. } => {}
+                packet => {
+                    // Resource pack statuses are answered here; the world still gets them
+                    // for the plugins' resource pack events.
+                    if let ServerboundPlay::ResourcePack(p) = &packet {
+                        self.resource_pack_answer(p.action)?;
+                    }
+                    seq = seq.wrapping_add(1);
+                    if !tx.try_send(Inbound { seq, packet }) {
+                        // The world is not draining this connection fast enough (SEC-17).
+                        log::warn!(
+                            "{} sent more packets than the server handles: {} wait",
+                            self.who(),
+                            self.shared.config.max_inbound_packets
+                        );
+                        return Err(exceeded_rate());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the world ended the player's play session: the client is sent back to
+    /// configuration and gets no play keepalives any more.
+    pub(super) fn back_to_configuration(&self) -> bool {
+        self.state == State::Play && self.session.as_ref().is_some_and(|s| s.has_ended())
+    }
+}
