@@ -13,9 +13,9 @@ use crate::player::{ClientInformation, MainHand};
 impl Connection {
     /// Bukkit's `PlayerMoveEvent` after a movement packet that moved or turned the player
     /// (not while a teleport waits for its confirmation, nor for passengers): cancelled, the
-    /// player goes back to where it was (the move counts for nothing, as on Paper also not
-    /// for `clientIsFloating`: `floating` is the state before the packet); a changed
-    /// destination teleports it there.
+    /// player goes back to the event's `from` (where it was unless a handler moved it there;
+    /// the move counts for nothing, as on Paper also not for `clientIsFloating`: `floating`
+    /// is the state before the packet); a changed destination teleports it there.
     #[allow(
         clippy::float_cmp,
         reason = "any change of the client's exact angles is a turn"
@@ -60,8 +60,11 @@ impl Connection {
         if ev.cancelled {
             self.movement.moves.truncate(moves);
             self.movement.floating = floating;
-            self.movement
-                .teleport(body, before.pos, before.y_rot, before.x_rot, sink);
+            let (pos, y_rot, x_rot) = (ev.from != from && ev.from.world.is_none())
+                .then(|| super::super::movement::checked_place(&ev.from))
+                .flatten()
+                .unwrap_or((before.pos, before.y_rot, before.x_rot));
+            self.movement.teleport(body, pos, y_rot, x_rot, sink);
         } else if ev.to != to
             && ev.to.world.is_none()
             && let Some((pos, y_rot, x_rot)) = super::super::movement::checked_place(&ev.to)

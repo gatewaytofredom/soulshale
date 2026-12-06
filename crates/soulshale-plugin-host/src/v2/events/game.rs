@@ -90,6 +90,7 @@ fn player(e: &mut GameEvent<'_>, text: &TextSlot, c: &mut bool, conv: &mut Conv,
                     flags: e.flags
                 }
             );
+            e.from = from_location(r.from);
             e.to = from_location(r.to);
         }
         k::PLAYER_TELEPORT => {
