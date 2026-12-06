@@ -59,6 +59,7 @@ pub use soulshale_world::entity::Dimensions;
 mod seeds;
 mod tick_access;
 mod world_action;
+mod zone_context;
 pub use seeds::*;
 pub use world_action::*;
 

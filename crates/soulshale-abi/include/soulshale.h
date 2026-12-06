@@ -1,4 +1,4 @@
-/* The Soulshale plugin ABI 2.0, generated from soulshale-abi. Do not edit. */
+/* The Soulshale plugin ABI 2.1, generated from soulshale-abi. Do not edit. */
 /* SPDX-License-Identifier: Apache-2.0 */
 #ifndef SOULSHALE_H
 #define SOULSHALE_H
@@ -11509,6 +11509,7 @@ struct SsMaps {
  * Flags of `PluginInfo::flags`.
  */
 #define SS_PLUGIN_FLAG_EXCLUSIVE_LIFECYCLE 1u
+#define SS_PLUGIN_FLAG_REGION_SAFE 2u
 
 /**
  * Log levels.

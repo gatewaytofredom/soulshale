@@ -255,9 +255,15 @@ impl ServerWorld {
         Self::with_scheduler(spec, Box::new(soulshale_server::InlineScheduler))
     }
 
+    /// The tiled rounds of the selected world's entity phase, their entity ticks and their
+    /// escapes.
+    pub fn zone_rounds(&mut self) -> (u64, u64, u64) {
+        self.server.world(self.selected).entity_zones()
+    }
+
     /// [`ServerWorld::new`] with the server's jobs on `scheduler` instead of inline (the
     /// stream-identity check runs the tick phases on threads).
-    pub(crate) fn with_scheduler(
+    pub fn with_scheduler(
         spec: &WorldSpec,
         scheduler: Box<dyn soulshale_server::Scheduler>,
     ) -> Result<Self, String> {
@@ -290,6 +296,7 @@ impl ServerWorld {
         if spec.profile != "vanilla" {
             toml.push_str("\n[performance.tick]\nparallel-dimensions = false\n");
         }
+        toml.push_str(&spec.config);
         std::fs::write(dir.join("soulshale.toml"), toml).map_err(io)?;
         std::fs::write(
             dir.join("server.properties"),

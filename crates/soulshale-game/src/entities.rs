@@ -19,6 +19,7 @@ use crate::player::PlayerData;
 mod access;
 mod cells;
 mod part;
+mod zone;
 
 pub use access::{LentPlayers, PlayerSlot, Riding, SplitWorld};
 pub use part::KindPart;
@@ -218,7 +219,7 @@ pub struct Entities {
     pub(crate) riding: Riding,
     /// The leashed entities and what holds them (`leashHolder`): a player, mob or leash knot.
     /// World-wide like [`Entities::riding`].
-    leashes: FxHashMap<EntityId, EntityId>,
+    pub(crate) leashes: FxHashMap<EntityId, EntityId>,
     /// The goals plugins added to mobs, out of line: mobs without any keep Vanilla's goals
     /// (see [`crate::mob::goals::plugin`]). World-wide: plugin goal ids are.
     pub plugin_goals: crate::mob::goals::plugin::PluginGoals,
@@ -227,6 +228,10 @@ pub struct Entities {
     kind_orders: Option<Box<[soulshale_world::entity::RowOrder]>>,
     /// Reused id buffer of [`Entities::rehome`].
     rehome_scratch: Vec<EntityId>,
+    /// A zone's link to its world while split off ([`Entities::split_zones`]).
+    zone: Option<Box<zone::KindZone>>,
+    /// The players lent to the zones of a tiled round (back to partition 0 at the join).
+    zone_players: Vec<EntityId>,
 }
 
 impl Default for Entities {
@@ -258,6 +263,8 @@ impl Default for Entities {
             leashes: FxHashMap::default(),
             kind_orders: None,
             rehome_scratch: Vec::new(),
+            zone: None,
+            zone_players: Vec::new(),
         }
     }
 }
@@ -1102,13 +1109,16 @@ impl Entities {
         }
         self.unlink(id);
         let removed = self.store.despawn(id)?;
-        if self.kind_orders.is_some() {
+        if self.is_partitioned() {
             self.order_removed(id, removed.kind);
         }
         self.parts[p].forget(id);
         if !self.plugin_goals.is_empty() {
             // Dropping them frees the plugins' data.
             self.plugin_goals.remove_mob(id);
+        }
+        if let Some(zone) = &mut self.zone {
+            zone.network_gone(removed);
         }
         if self.by_network_id.get(&removed.network_id.0) == Some(&id) {
             self.by_network_id.remove(&removed.network_id.0);
@@ -1136,7 +1146,7 @@ impl Entities {
         let uuid = entity.uuid();
         self.unlink(id);
         let removed = self.store.despawn(id)?;
-        if self.kind_orders.is_some() {
+        if self.is_partitioned() {
             self.order_removed(id, removed.kind);
         }
         self.parts[p].forget_player(id);

@@ -52,15 +52,13 @@ impl EntityStore {
         dst.order_slot.push(slot);
         src.core.swap_remove(row);
         src.order_slot.swap_remove(row);
-        if let Some(&moved) = src.core.id.get(row)
-            && let Some(l) = self.rows.get_mut(moved)
-        {
-            l.row = from.row;
+        if let Some(&moved) = src.core.id.get(row) {
+            self.rows.update(moved, |l| l.row = from.row);
         }
-        if let Some(l) = self.rows.get_mut(id) {
+        self.rows.update(id, |l| {
             l.part = to;
             l.row = new_row;
-        }
+        });
         Some(from)
     }
 
@@ -88,10 +86,10 @@ impl EntityStore {
             );
         }
         for (row, &id) in one.core.id.iter().enumerate() {
-            if let Some(l) = self.rows.get_mut(id) {
+            self.rows.update(id, |l| {
                 l.part = 0;
                 l.row = u32::try_from(row).unwrap_or(u32::MAX);
-            }
+            });
         }
         self.parts = vec![one];
         self.cells.clear();

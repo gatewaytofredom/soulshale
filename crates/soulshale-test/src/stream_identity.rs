@@ -366,7 +366,8 @@ pub fn check(players: usize) -> Result<String, String> {
 /// A scheduler with `helpers` threads for the urgent jobs of the tick phases and every
 /// background job inline (chunks generate and load in the tick that asks, as with
 /// [`soulshale_server::InlineScheduler`]).
-struct PhaseThreads {
+#[allow(missing_debug_implementations, reason = "threads and a job queue")]
+pub struct PhaseThreads {
     queue: Arc<(Mutex<Queue>, Condvar)>,
     helpers: usize,
     threads: Mutex<Vec<JoinHandle<()>>>,
@@ -379,7 +380,8 @@ struct Queue {
 }
 
 impl PhaseThreads {
-    fn new(helpers: usize) -> PhaseThreads {
+    /// `helpers` threads besides the calling one.
+    pub fn new(helpers: usize) -> PhaseThreads {
         let queue: Arc<(Mutex<Queue>, Condvar)> = Arc::default();
         let threads = (0..helpers)
             .map(|_| {

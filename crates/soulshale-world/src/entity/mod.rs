@@ -16,10 +16,12 @@
 
 mod cells;
 mod dense;
+mod locator;
 mod row_order;
 mod sections;
 mod store;
 mod tick_order;
+mod zone;
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -30,8 +32,9 @@ pub use cells::pair_mut;
 pub use dense::Dense;
 pub use row_order::RowOrder;
 pub use sections::{EntityClass, KindSet, SectionIndex};
-pub use store::{CorePart, EntityStore, FlatRows, FlatScratch, Loc};
+pub use store::{CELL_SHIFT, CorePart, EntityStore, FlatRows, FlatScratch, Loc};
 pub use tick_order::TickCursor;
+pub use zone::{ZONE_LEASE, ZONE_MARGIN};
 
 soulshale_base::define_slot_key!(
     /// A generational entity id within one world. Stale ids fail lookups; plugin handles map to

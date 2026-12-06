@@ -54,11 +54,14 @@ impl BlockAccess for NoBlocks {
 
 mod bosses;
 mod entity_phase;
+mod environment;
 mod gravity;
 mod player_events;
 mod plugin_spawns;
 mod saved;
 mod vehicle_input;
+pub(crate) mod zones;
+use environment::environment;
 
 use player_events::{player_entity_event, unknown_entity_event};
 use saved::{FightData, RaidsData, TraderSavedData};
@@ -110,6 +113,8 @@ pub(crate) struct WorldMobs {
     trader_data: Option<Arc<TraderSavedData>>,
     /// Reused buffers of the item entities' tick.
     item_scratch: crate::blocks::ItemScratch,
+    /// The tiled rounds of the entity phase (`performance.region-threading.entities`).
+    pub(crate) zones: zones::Zones,
     /// The entity walk's step stack, reused (`tickNonPassenger`/`tickPassenger`).
     ride_walk: riding::TickWalk,
     /// World changes entity ticks queued and that were applied after their tick, since the
@@ -145,6 +150,7 @@ impl WorldMobs {
             fight: None,
             fight_data: None,
             item_scratch: crate::blocks::ItemScratch::default(),
+            zones: zones::Zones::default(),
             ride_walk: riding::TickWalk::default(),
             deferred_actions: 0,
             cx: MobContext::default(),
@@ -741,6 +747,7 @@ impl WorldMobs {
         global: &Global,
         dimension: &str,
         items: ItemTick,
+        tiles: Option<zones::ZoneRules>,
     ) {
         self.ticks += 1;
         level.flush_poi_changes();
@@ -850,9 +857,11 @@ impl WorldMobs {
         };
         // Passengers tick right after their vehicle ([`riding::TickWalk`]); they belong to the
         // tile of their root vehicle.
+        self.tick_zones(level, &mut run, &mut ents, tiles);
         let mut walk = std::mem::take(&mut self.ride_walk);
         while let Some(step) = walk.next(&mut ents, &mut cursor) {
             let id = match step {
+                riding::Walk::Tick { id, .. } if self.zones.skips(id) => continue,
                 riding::Walk::Tick { id, .. } => id,
                 riding::Walk::StopRiding(id) => {
                     stop_riding_in_walk(
@@ -1510,75 +1519,6 @@ pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
     .unwrap_or(0);
     let phase = usize::try_from((moon / 24000).rem_euclid(8)).unwrap_or(0);
     MOON_BRIGHTNESS.get(phase).copied().unwrap_or(1.0)
-}
-
-/// This tick's environment from the dimension type: its light rules, and the dimension values
-/// of the environment attributes from its layers (the timelines at the clocks, the weather),
-/// whose inputs the level keeps for the attributes read at a position.
-fn environment(
-    global: &Global,
-    dimension: &str,
-    survival: &WorldSurvival,
-    seed: i64,
-    level: &mut Level,
-) -> Environment {
-    let facts = dimension_facts(global, dimension);
-    let (day, day_count) = {
-        let clocks = global.level.clocks();
-        let inputs = &mut level.attribute_inputs;
-        inputs.set_clocks(clocks.clocks.iter().map(|c| c.total_ticks));
-        let day = clocks.timeline("minecraft:day").and_then(|t| {
-            let c = clocks.clocks.get(t.clock)?;
-            // `Timelines.OVERWORLD_DAY` period count (villagers' restock days).
-            Some((
-                t.current_ticks(c.total_ticks),
-                t.period_count(c.total_ticks),
-            ))
-        });
-        (day.map_or(6000, |d| d.0), day.map_or(0, |d| d.1))
-    };
-    let world = global.dimensions.world(dimension);
-    let kind = world
-        .and_then(|w| global.dimensions.kind(w))
-        .unwrap_or(dimension);
-    if level.attribute_inputs.dimension_type != kind {
-        kind.clone_into(&mut level.attribute_inputs.dimension_type);
-    }
-    // `canHaveWeather`.
-    let w = survival.weather;
-    level.attribute_inputs.weather =
-        (facts.has_sky_light && !facts.has_ceiling && dimension != "minecraft:the_end")
-            .then(|| (w.rain(), w.thunder()));
-    let mut env = Environment {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "Java's float to int cast of the sky light level"
-        )]
-        sky_darken: (15.0 - facts.sky_light_level) as i32,
-        monsters_burn: false,
-        turtle_egg_hatch_chance: 0.002,
-        nether_portal_spawns_piglins: facts.nether_portal_spawns_piglins,
-        ..Environment::default()
-    };
-    env.set_attributes(&level.attribute_inputs);
-    env.has_sky_light = facts.has_sky_light;
-    env.has_fixed_time = facts.has_fixed_time;
-    env.has_ceiling = facts.has_ceiling;
-    env.ambient_light = facts.ambient_light;
-    env.monster_block_light_limit = facts.monster_block_light_limit;
-    env.monster_light_test = facts.monster_light_test;
-    env.world_seed = seed;
-    env.day_time = day;
-    env.day_count = day_count;
-    env.sea_level = level.climate().map_or(
-        match dimension {
-            "minecraft:the_nether" => 32,
-            "minecraft:the_end" => 0,
-            _ => 63,
-        },
-        |c| c.sea_level,
-    );
-    env
 }
 
 /// `summon_entity` with `join_team`: the summoned entity joins the team of the entity the

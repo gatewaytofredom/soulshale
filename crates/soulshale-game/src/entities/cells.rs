@@ -15,7 +15,7 @@ impl Entities {
     /// Whether the entities live in cell partitions.
     #[inline]
     pub fn is_partitioned(&self) -> bool {
-        self.kind_orders.is_some()
+        self.kind_orders.is_some() || self.zone.is_some()
     }
 
     /// Puts the entities into cell partitions (`on`) or back into one. Either way the world
@@ -75,6 +75,14 @@ impl Entities {
         let Some(to) = self.store.home_of(id) else {
             return;
         };
+        self.move_to_part(id, to);
+    }
+
+    /// Moves `id` with its kind data into partition `to`.
+    pub(super) fn move_to_part(&mut self, id: EntityId, to: u32) {
+        let Some(loc) = self.store.loc(id) else {
+            return;
+        };
         if to == loc.part || self.store.move_row(id, to).is_none() {
             return;
         }
@@ -116,6 +124,8 @@ impl Entities {
             && let Some(order) = KindStore::of(kind).and_then(|s| orders.get_mut(s as usize))
         {
             order.push(id);
+        } else if let Some(zone) = &mut self.zone {
+            zone.spawned.push((id, kind));
         }
     }
 
@@ -130,6 +140,8 @@ impl Entities {
             && let Some(order) = KindStore::of(kind).and_then(|s| orders.get_mut(s as usize))
         {
             order.remove(id);
+        } else if let Some(zone) = &mut self.zone {
+            zone.despawned.push((id, kind));
         }
     }
 }

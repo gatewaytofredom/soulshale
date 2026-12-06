@@ -1086,6 +1086,22 @@ impl PluginHost {
         Ok(())
     }
 
+    /// Whether a world's entity phase may run tiled (`performance.region-threading.entities`):
+    /// every plugin with an event handler is region-safe
+    /// ([`abi::v2::plugin_flag::REGION_SAFE`]); otherwise it runs serially. Read once per tick.
+    pub fn region_safe(&self) -> bool {
+        let plugins = self
+            .inner
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.inner.events.all_subscribers(|plugin| {
+            plugins
+                .iter()
+                .any(|p| p.local == plugin && p.info.region_safe())
+        })
+    }
+
     /// Whether any plugin listens to an event kind ([`abi::event`], or the ABI 2 kind of an
     /// event of ABI 2 only); hook points check this before they build an event.
     #[inline]

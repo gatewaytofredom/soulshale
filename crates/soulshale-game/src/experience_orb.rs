@@ -103,6 +103,11 @@ thread_local! {
     static ORB_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
 }
 
+/// Exchanges this thread's orb random (a tiled zone's job runs with its own).
+pub(crate) fn swap_entity_random(random: LegacyRandom) -> LegacyRandom {
+    ORB_RANDOM.replace(random)
+}
+
 /// Runs `f` with the random of entities that is not the level random (`Entity.random` of
 /// orbs and players: pickup choice and Mending).
 pub fn with_entity_random<R>(f: impl FnOnce(&mut LegacyRandom) -> R) -> R {
