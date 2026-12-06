@@ -4,10 +4,10 @@ jar_sha1 = "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
 harness = 2
 
 [entries]
-ancient_city_sculk_vibrations = "78042419fc63623d79327e31662855d59acdb55b"
+ancient_city_sculk_vibrations = "fae3eea6d44722c6a15c31a38e56419595cdd55a"
 ancient_city_warden_dig = "014e304b992b67a65c89ec612b7cdf364b724df4"
-ancient_city_warden_fight = "adaa039a2a418f60c53beccacf28658d77aa7f41"
-ancient_city_warden_summon = "2f254df39bb50512941b3afc42f6bba42136d9c6"
+ancient_city_warden_fight = "fcd621fe7f1dfab9a525d72dcdf289e44a521505"
+ancient_city_warden_summon = "dafb5a74bcc7d959d0e48356c02717721c3b9780"
 block_anvil_enchant_player_random = "1cc5bfd4e4596668e172f20d0dbd2b2670f7d086"
 block_beacon_removed_sound = "ff3392b670d3b398946fb00a595c137742d9371a"
 block_bed_world_border_head = "3c1031562c35d21df2564e361047760ce49ae111"
