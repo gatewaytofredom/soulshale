@@ -8,6 +8,18 @@ use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
+/// `IronGolem.doPush`: now and then turns on the enemy it bumps into.
+fn golem_push(t: &mut Tick<'_, '_>, other: EntityId) {
+    if t.mob_ref().kind == super::super::Kind::IronGolem
+        && t.ents
+            .mob(other)
+            .is_some_and(|m| m.kind.is_monster() && m.kind != super::super::Kind::Creeper)
+        && t.mob().random.next_int_bounded(20) == 0
+    {
+        super::super::goals::set_target(t, Some(other));
+    }
+}
+
 /// `pushEntities`: pushes and is pushed by the entities in its box; too many hurt
 /// (`maxEntityCramming`).
 pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
@@ -86,15 +98,11 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
             .max_entity_collisions
             .map_or(usize::MAX, |n| usize::try_from(n).unwrap_or(usize::MAX));
     for &other in ids.iter().take(limit) {
-        // `IronGolem.doPush`: now and then turns on the enemy it bumps into.
-        if t.mob_ref().kind == super::super::Kind::IronGolem
-            && t.ents
-                .mob(other)
-                .is_some_and(|m| m.kind.is_monster() && m.kind != super::super::Kind::Creeper)
-            && t.mob().random.next_int_bounded(20) == 0
-        {
-            super::super::goals::set_target(t, Some(other));
+        // Paper's `EntityCollideWithEntityEvent`: cancelled, neither pushes.
+        if !crate::gameplay_actions::collide(t.ents, id, other) {
+            continue;
         }
+        golem_push(t, other);
         if t.ents.minecart(other).is_some() {
             // `AbstractMinecart.push(this)`.
             crate::minecart::push_by(t.ents, other, id);

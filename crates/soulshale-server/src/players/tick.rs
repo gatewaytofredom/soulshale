@@ -80,6 +80,20 @@ impl WorldPlayers {
             let uuid = entity.uuid();
             let op = actor.permission_level > 0;
             let protected = |pos: BlockPos| protection.protects(pos, op);
+            // Paper's `PlayerChunkLoadEvent` and `PlayerChunkUnloadEvent` of the chunks sent
+            // and forgotten since the last tick.
+            let chunks = player.connection.chunks.take_reported();
+            let hooks = crate::plugins::Hooks::of(global, dimension_name);
+            if !chunks.is_empty() {
+                soulshale_game::gameplay_actions::player_chunks(
+                    &hooks,
+                    soulshale_game::hooks::HookWorld::of(level),
+                    uuid,
+                    &chunks,
+                );
+            }
+            // Bukkit's `PrepareItemCraftEvent` of a 2 × 2 grid a plugin changed.
+            player.inventory.craft_prepare_event(&hooks, uuid);
             let logged = level.log_cause_begin(|_| Cause::Player(uuid));
             {
                 let mut level = WorldLevel {

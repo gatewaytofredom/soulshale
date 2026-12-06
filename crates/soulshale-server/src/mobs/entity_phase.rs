@@ -266,8 +266,6 @@ impl WorldMobs {
         if ents.mob(id).is_some_and(|m| m.removed) {
             ents.despawn_removed_mob(id);
         }
-        for d in std::mem::take(&mut self.cx.discarded) {
-            ents.despawn(d);
-        }
+        self.cx.despawn_removed(&mut *ents);
     }
 }

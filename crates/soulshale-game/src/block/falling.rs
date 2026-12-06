@@ -420,7 +420,7 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
         // Paper's `EntityLandEvent`: cancelled, the landing does nothing.
         if distance > 0.0
             && let Some(distance) =
-                crate::gameplay_actions::entity_land(&level.entities, id, on_pos, distance)
+                crate::gameplay_actions::entity_land(level, &level.entities, id, on_pos, distance)
         {
             let on_state = level.block(on_pos);
             if on_state.is(ids::HONEY_BLOCK) {
@@ -616,9 +616,12 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
         time,
         keep,
     } = l;
+    // Bukkit's removal cause of a landed falling block: `DESPAWN`.
     let remove = |level: &mut Level| {
         if !keep {
-            level.entities.despawn(id);
+            level
+                .entities
+                .despawn_for(id, crate::gameplay_actions::remove_cause::DESPAWN);
         }
     };
     let Some(data) = level.entities.falling_block(id).cloned() else {

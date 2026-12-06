@@ -209,6 +209,8 @@ pub struct MobData {
     pub dead: bool,
     /// Removed during its own tick (`isRemoved`); the world despawns it after the tick.
     pub removed: bool,
+    /// Removed by `checkDespawn` (Bukkit's removal cause `DESPAWN`).
+    pub despawned: bool,
     pub no_action_time: i32,
     pub fall_distance: f64,
     pub fire_ticks: i32,
@@ -394,6 +396,7 @@ impl MobData {
             death_time: 0,
             dead: false,
             removed: false,
+            despawned: false,
             no_action_time: 0,
             fall_distance: 0.0,
             fire_ticks: 0,
@@ -863,6 +866,13 @@ pub struct MobContext {
 }
 
 impl MobContext {
+    /// Despawns the entities the tick discarded.
+    pub fn despawn_removed(&mut self, ents: &mut crate::entities::Entities) {
+        for d in std::mem::take(&mut self.discarded) {
+            ents.despawn(d);
+        }
+    }
+
     /// `ServerLevel.sendParticles(particle, x, y, z, count, xDist, yDist, zDist, speed)`.
     pub fn send_particles(
         &mut self,
