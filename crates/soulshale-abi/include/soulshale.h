@@ -9941,7 +9941,8 @@ struct SsEntities {
      */
     SsStatus (*vehicle)(SsContext *ctx, SsUuid entity, SsUuid *out);
     /**
-     * Mounts the entity on a vehicle as `/ride mount` (it leaves its old vehicle).
+     * Mounts the entity on a vehicle as `/ride mount` (it leaves its old vehicle); a
+     * player may be the vehicle too.
      */
     SsStatus (*mount)(SsContext *ctx, SsUuid entity, SsUuid vehicle);
     /**

@@ -604,7 +604,9 @@ pub(super) fn mount(w: &mut PluginWorld<'_>, passenger: u128, vehicle: u128) -> 
     let entities = w.0.entities();
     let t = any_entity(entities, passenger)?;
     let v = any_entity(entities, vehicle)?;
-    if crate::commands::mount_refusal(entities, t, v).is_some() {
+    // Plugins may seat entities on players (`startRiding(vehicle, true)`); only `/ride` refuses
+    // player vehicles.
+    if entities.player(v).is_none() && crate::commands::mount_refusal(entities, t, v).is_some() {
         return Err(status::INVALID_ARGUMENT);
     }
     let dimension = w.0.dimension().to_owned();
