@@ -980,6 +980,14 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   lock <owner>                   waits for the benchmark lock (/run/soulshale-bench.lock), prints
 #                                  "busy <owner>" while another run holds it, then "locked", and
 #                                  holds it until stdin closes (xtask bench and loadtest take it)
+#   forceload <target> <radius> <timeout s>
+#                                  pre-generation with Vanilla commands over RCON (paper, vanilla):
+#                                  `tick freeze`, then `forceload add` over the chunks within
+#                                  <radius> - 2 of chunk 0, 0 (in pieces of 16 x 16 chunks), until
+#                                  `execute if loaded` passes for all of them (forced chunks are
+#                                  entity ticking once every chunk within 2 of them is generated:
+#                                  the (2 radius + 1)^2 chunks around 0, 0); prints
+#                                  {"seconds", "chunks"} from the first `forceload add`
 #   pregen <radius> <threads> <repetitions>
 #                                  runs bin/chunk_bench (generate, save, load) under the hardware
 #                                  profile 4c8g and prints its JSON
@@ -1509,6 +1517,65 @@ print(json.dumps({"chunks": n}))
         exec systemd-run --quiet --wait --pipe --collect --uid=soulshale --gid=soulshale \
             -p AllowedCPUs="$(bot_cpus)" -p LimitNOFILE=1048576 -p MemoryMax=3G -p MemorySwapMax=0 \
             /opt/soulshale/bench/bin/loadbot --host 127.0.0.1 "$@"
+        ;;
+    forceload)
+        radius=${2:?usage: soulshale-bench forceload <target> <radius> <timeout s>}
+        timeout=${3:?usage: soulshale-bench forceload <target> <radius> <timeout s>}
+        rcon=$(rcon_of "$target")
+        [ -n "$rcon" ] || { echo "$target has no RCON" >&2; exit 2; }
+        python3 -c '
+import json, socket, struct, sys, time
+port, radius, timeout = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
+pw = open("/root/.paper-rcon").read().strip()
+def pkt(i, t, body):
+    b = body.encode() + b"\x00\x00"
+    return struct.pack("<iii", len(b) + 8, i, t) + b
+def read(s, n):
+    data = b""
+    while len(data) < n:
+        chunk = s.recv(n - len(data))
+        if not chunk:
+            sys.exit("RCON connection closed (server stopped?)")
+        data += chunk
+    return data
+def recv(s):
+    data = read(s, struct.unpack("<i", read(s, 4))[0])
+    return struct.unpack("<ii", data[:8]), data[8:-2].decode(errors="replace")
+s = socket.create_connection(("127.0.0.1", port), timeout=600)
+s.sendall(pkt(1, 3, pw))
+if recv(s)[0][0] == -1:
+    sys.exit("RCON auth failed")
+def cmd(line):
+    s.sendall(pkt(2, 2, line))
+    return recv(s)[1]
+inner = radius - 2
+cmd("tick freeze")
+starts = range(-inner, inner + 1, 16)
+pieces = [(x, z, min(x + 15, inner), min(z + 15, inner)) for x in starts for z in starts]
+chunks = [(x, z) for x in range(-inner, inner + 1) for z in range(-inner, inner + 1)]
+# A few dozen positions per check: an RCON request holds at most 1460 bytes.
+checks = ["execute " + " ".join("if loaded %d 0 %d" % (x * 16 + 8, z * 16 + 8) for x, z in chunks[i:i + 40])
+          for i in range(0, len(chunks), 40)]
+t0 = time.monotonic()
+for x0, z0, x1, z1 in pieces:
+    reply = cmd("forceload add %d %d %d %d" % (x0 * 16, z0 * 16, x1 * 16 + 15, z1 * 16 + 15))
+    if not reply.startswith("Marked"):
+        sys.exit("forceload add: " + reply[:200])
+    # Vanilla generates each newly forced chunk before the command returns. Back-to-back
+    # commands would run without a tick in between, until its watchdog stops the server.
+    time.sleep(0.1)
+pending = checks
+while pending:
+    if time.monotonic() - t0 > timeout:
+        sys.exit("%d of %d checks still failing after %d s" % (len(pending), len(checks), timeout))
+    pending = [c for c in pending if "Test passed" not in cmd(c)]
+    if pending:
+        time.sleep(0.2)
+seconds = time.monotonic() - t0
+cmd("forceload remove all")
+cmd("tick unfreeze")
+print(json.dumps({"seconds": round(seconds, 3), "chunks": (2 * radius + 1) ** 2}))
+' "$rcon" "$radius" "$timeout"
         ;;
     pregen)
         radius=${1:?radius}
