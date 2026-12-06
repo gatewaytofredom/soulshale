@@ -267,7 +267,7 @@ fn cursor_handle(stacks: &Stacks, w: &impl ReadWorld, uuid: Uuid) -> Result<Hand
 /// `ServerPlayer.closeContainer` of a player's open container menu.
 pub(super) fn close_menu(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
     let id = player(w.0.entities(), uuid)?;
-    if container::close_for(w.0.level_mut(), id) {
+    if container::close_any_for(w.0.level_mut(), id) {
         Ok(())
     } else {
         Err(Error::not_found("the player has no open menu"))
