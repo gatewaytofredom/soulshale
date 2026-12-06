@@ -324,6 +324,9 @@ pub struct Connection {
     pub paper: crate::paper_extra::PaperPlayer,
     /// The block log's inspector mode (`/soul inspect`).
     pub inspector: inspect::Inspector,
+    /// Where the player stood and looked when the packets of this tick dropped stacks: the
+    /// first index into the tick's drops with that pose (Vanilla throws them right away).
+    drop_poses: Vec<(usize, Vec3, f32, f32)>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -395,6 +398,7 @@ impl Connection {
             presence: Arc::default(),
             paper: crate::paper_extra::PaperPlayer::default(),
             inspector: inspect::Inspector::default(),
+            drop_poses: Vec::new(),
         }
     }
 
@@ -417,6 +421,7 @@ impl Connection {
             }
         };
         self.guard.tick();
+        self.drop_poses.clear();
         let mut packets = taken.drain(..);
         while let Some(inbound) = packets.next() {
             if let Some(recorded) = &mut self.recorded {
@@ -428,8 +433,13 @@ impl Connection {
             play.actor.on_ground = state.body.on_ground;
             play.actor.sneaking = state.shift_key_down;
             let deferred = play.hooks.deferred_writes();
+            let dropped = play.drops.len();
             if let Err(Kick(reason)) = self.handle(inbound.packet, state, ctx, chat, play) {
                 return Handled::Kick(reason);
+            }
+            if play.drops.len() > dropped {
+                let a = &play.actor;
+                self.drop_poses.push((dropped, a.pos, a.y_rot, a.x_rot));
             }
             // A plugin deferred a change in this packet's events (it could not write while
             // the packets are handled): the next packets wait for it until the next tick, so
@@ -450,6 +460,23 @@ impl Connection {
         } else {
             Handled::Ok
         }
+    }
+
+    /// `actor` as it stood and looked when the packet that dropped the stack `index` of this
+    /// tick's drops was handled ([`Connection::handle_packets`]).
+    pub fn drop_actor(&self, actor: &super::play::Actor, index: usize) -> super::play::Actor {
+        let mut at = *actor;
+        if let Some(&(_, pos, y_rot, x_rot)) = self
+            .drop_poses
+            .iter()
+            .rev()
+            .find(|(first, ..)| *first <= index)
+        {
+            at.pos = pos;
+            at.y_rot = y_rot;
+            at.x_rot = x_rot;
+        }
+        at
     }
 
     /// Takes this tick's packets (at most `budget`) before [`Connection::handle_packets`]

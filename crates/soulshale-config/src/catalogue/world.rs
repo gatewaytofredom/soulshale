@@ -312,20 +312,28 @@ rules! {
         /// attempts and the shuffled chunk order draw from a random stream per tile and tick
         /// instead of the world's one stream (same rates, other positions than a seeded
         /// Vanilla run); tiles tick in tile order instead of the world's chunk order; a tile
-        /// does not see the mobs other tiles spawn in the same tick, so a player's mob cap can
-        /// be exceeded by one tick's spawns at a tile border; thunder and inhabited time of a
+        /// does not see the mobs other tiles spawn in the same tick, so each tile only fills
+        /// its share of a player's room below the mob cap (in proportion to the player's
+        /// spawning chunks in the tile, in lots of 4 mobs) and the cap can be exceeded by one
+        /// pack per tile with a share instead of one pack; thunder and inhabited time of a
         /// tile's chunks run after its spawn attempts. While all ticking chunks lie in one
         /// tile or are fewer than 512, or a tick phase has one thread (one core,
         /// `performance.threads.tick-phases = 1`), the world ticks in Vanilla's exact order.
         region_threading: RegionThreadingRules = "performance.region-threading" {
             /// Turns the tile region mode on: natural mob spawning and random ticks of a world
             /// are worked out per tile (a fixed square of chunks) on several cores. Faster when
-            /// players are spread out; no gain for a crowd in one place. Deviation: these
-            /// phases draw their random numbers per tile, so a seeded world differs from
-            /// Vanilla (same rates), and a player's mob cap can be exceeded by one tick's
-            /// spawns at a tile border. On in the performance profile; `false` keeps Vanilla's
-            /// exact serial order at no cost.
-            enabled: bool = "enabled", Performance, vanilla = false, performance = true;
+            /// players are spread out; no gain for a crowd in one place or on one core, where
+            /// the world ticks in Vanilla's exact order. Deviation: these phases draw their
+            /// random numbers per tile, so a seeded world gets other spawn and random tick
+            /// positions than Vanilla (same rates); each tile fills only its share of a
+            /// player's room below the mob cap (by the player's spawning chunks in the tile,
+            /// in lots of 4 mobs), so the cap can be exceeded by one pack per tile with a share
+            /// instead of one pack, and what a tile's share finds no place for this tick
+            /// spawns in the next ticks. On in
+            /// the paper, performance and crowd profiles; `false` (vanilla, technical, spigot)
+            /// keeps Vanilla's exact serial order at no cost. A `soulshale.toml` that sets
+            /// the key keeps its value.
+            enabled: bool = "enabled", Performance, vanilla = false, paper = true;
             /// Edge of a tile in chunks. Smaller tiles balance better over the cores, larger
             /// ones cost less bookkeeping.
             tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16;
