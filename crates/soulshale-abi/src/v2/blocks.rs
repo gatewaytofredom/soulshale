@@ -69,7 +69,7 @@ decl! {
             /// A jukebox drops its disc as `popOutTheItem` and stops. Writes whether it had
             /// one.
             JUKEBOX_EJECT = 2,
-            /// A decorated pot wobbles (`wobble`, the block event and the sound): `arg` 0
+            /// A decorated pot wobbles (`wobble`: the block event, no sound): `arg` 0
             /// positive (a hit it took), 1 negative (it is full). Writes true.
             POT_WOBBLE = 3,
             /// A sculk catalyst blooms as after a death near it: `charges` at `at` go to its

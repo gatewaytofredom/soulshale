@@ -639,6 +639,9 @@ mod v2_fakes {
         }
     }
     impl v2::NetworkGlobal for FakeServer {
+        fn reconfigure(&self, _: &v2::Caller<'_>, _: soulshale_abi::Uuid) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
         fn send_connection(&self, _: &v2::Caller<'_>, _: u64, _: &[u8], _: u32) -> v2::Result<()> {
             Err(v2::Error::unsupported())
         }
@@ -712,6 +715,12 @@ mod v2_fakes {
         FakeServer
     );
     impl v2::ServerGlobal for FakeServer {
+        fn next_entity_id(&self, _: &v2::Caller<'_>) -> v2::Result<i32> {
+            Err(v2::Error::unsupported())
+        }
+        fn frozen_ticks_to_run(&self, _: &v2::Caller<'_>) -> v2::Result<i32> {
+            Err(v2::Error::unsupported())
+        }
         fn set_max_players(&self, _: &v2::Caller<'_>, _: i32) -> v2::Result<()> {
             Err(v2::Error::unsupported())
         }
