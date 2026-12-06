@@ -300,6 +300,12 @@ jobs:
         run: cargo xtask golden check
       - name: Doc tests
         run: cargo test --workspace --all-features --locked --doc
+      # The Rust SDK and the conformance plugin build for the WebAssembly plugin layer's guests
+      # (#505); a few seconds, only the ABI and the SDK are compiled.
+      - name: Plugin SDK for wasm32-wasip2
+        run: |
+          rustup target add wasm32-wasip2
+          cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-v2-conformance
 
   test-worldgen:
     name: Tests (world generation ${{ matrix.part }})

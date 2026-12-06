@@ -301,6 +301,7 @@ typedef struct SsGenChunk SsGenChunk;
 typedef struct SsGeneratorSpec SsGeneratorSpec;
 typedef struct SsPopulatorSpec SsPopulatorSpec;
 typedef struct SsHostedPlugin SsHostedPlugin;
+typedef struct SsChildPlugin SsChildPlugin;
 typedef struct SsBedrockPlayer SsBedrockPlayer;
 typedef struct SsLootParams SsLootParams;
 typedef struct SsRaidInfo SsRaidInfo;
@@ -9123,6 +9124,53 @@ struct SsHostedPlugin {
 };
 
 /**
+ * Since 2.1. A plugin a plugin runs inside itself (`add_child`). The host copies
+ * every string, with the limits of `HostedPlugin`.
+ */
+struct SsChildPlugin {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id: unique among all plugins, `a-z`, `0-9`, `_` and `-`, at most 64 bytes.
+     */
+    SsStr id;
+    /**
+     * Its name.
+     */
+    SsStr name;
+    /**
+     * Its version.
+     */
+    SsStr version;
+    /**
+     * Its description; may be empty.
+     */
+    SsStr description;
+    /**
+     * Its authors, separated by `, `; may be empty.
+     */
+    SsStr authors;
+    /**
+     * Its website; may be empty.
+     */
+    SsStr website;
+    /**
+     * The section `/plugins` lists it under (`WASM`); empty: with the native plugins.
+     */
+    SsStr group;
+    /**
+     * Bits of `plugin_flag` for its calls (`REGION_SAFE`).
+     */
+    uint32_t flags;
+    /**
+     * The SHA-256 of its code as lowercase hex, for crash reports; may be empty.
+     */
+    SsStr sha256;
+};
+
+/**
  * What the Bedrock frontend knows about a player (`player`).
  */
 struct SsBedrockPlayer {
@@ -11145,7 +11193,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 4
+#define SS_INVENTORIES_MINOR 5
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -11266,6 +11314,26 @@ struct SsInventories {
      * Nothing changed: no events. `status::NOT_FOUND` for a player not in the world.
      */
     SsStatus (*broadcast_changes)(SsContext *ctx, SsUuid player);
+    /**
+     * Since 2.5. Moves up to `count` items from slot `from` to slot `to` of an entity in
+     * one step and writes how many moved: into an empty slot, or onto a stack of the same
+     * item and components up to its maximum stack size; 0 when nothing fits. Nothing can
+     * see or interrupt a state between the two slots, so items are never copied or lost
+     * (prefer it to `slot` and `set_slot`, which a failure between the calls can turn into
+     * a copy). `status::INVALID_ARGUMENT` for one slot twice or a slot the entity lacks.
+     */
+    SsStatus (*move_slot)(SsContext *ctx, SsUuid holder, SsStr from, SsStr to, uint32_t count, uint32_t *out);
+    /**
+     * Since 2.5. Swaps the stacks of two slots of an entity in one step.
+     */
+    SsStatus (*swap_slots)(SsContext *ctx, SsUuid holder, SsStr a, SsStr b);
+    /**
+     * Since 2.5. Moves up to `count` items from a slot of an entity into a slot of a
+     * container of `create_container` in one step, as `move_slot` does, and writes how many
+     * moved. The container is locked meanwhile: no click of a menu over it sees a state
+     * between the two.
+     */
+    SsStatus (*take_into)(SsContext *ctx, SsUuid holder, SsStr slot, uint64_t container, uint32_t container_slot, uint32_t count, uint32_t *out);
 };
 
 /**
@@ -11544,10 +11612,17 @@ struct SsSlots {
 
 /**
  * For plugins that host other plugins.
+ *
+ * Since 2.1 a plugin can run plugins inside itself as **child plugins** of their own
+ * identity: the host treats a child as a plugin for everything it attributes (time in
+ * `/soulshale profile`, crash and error state, `/plugins`, the registrations it makes with
+ * its id) and drops what it registered when it is removed. The hosting plugin calls into
+ * the host with the child's id and passes the contexts the host hands to the child's
+ * callbacks; it runs the child's lifecycle itself.
  */
 #define SS_HOSTING_NAME "soulshale.hosting"
 #define SS_HOSTING_MAJOR 2
-#define SS_HOSTING_MINOR 0
+#define SS_HOSTING_MINOR 1
 struct SsHosting {
     uint32_t size;
     uint16_t major;
@@ -11571,6 +11646,24 @@ struct SsHosting {
      * sends, so they never collide with the server's own. From any thread.
      */
     SsStatus (*reserve_entity_ids)(SsPluginId plugin, uint32_t count, int32_t *out);
+    /**
+     * Since 2.1. Adds a child plugin in the state `child_state::LOADING` and writes its
+     * id; at most `hosting_limits::MAX_HOSTED_PLUGINS` per plugin, from any thread. Its
+     * data folder is `<data_dir>/<id>/` of the hosting plugin. `status::INVALID_ARGUMENT`
+     * for a bad or used id.
+     */
+    SsStatus (*add_child)(SsPluginId plugin, const SsChildPlugin *child, SsPluginId *out);
+    /**
+     * Since 2.1. Removes a child: calls that are running finish first, then its handlers,
+     * tasks, packet listeners, services and commands are dropped as at an unload (queued
+     * tasks never run) and its id is refused from then on. The hosting plugin's removal
+     * removes its children.
+     */
+    SsStatus (*remove_child)(SsPluginId plugin, SsPluginId child);
+    /**
+     * Since 2.1. Changes the state of a child (`child_state`).
+     */
+    SsStatus (*set_child_state)(SsPluginId plugin, SsPluginId child, uint32_t state);
 };
 
 /**
@@ -13633,6 +13726,13 @@ struct SsWorldgen {
  * Limits of hosting.
  */
 #define SS_HOSTING_LIMITS_MAX_HOSTED_PLUGINS 4096u
+
+/**
+ * Since 2.1. States of a child plugin (`set_child_state`).
+ */
+#define SS_CHILD_STATE_LOADING 0u
+#define SS_CHILD_STATE_ENABLED 1u
+#define SS_CHILD_STATE_DISABLED 2u
 
 /**
  * Limits of forms.

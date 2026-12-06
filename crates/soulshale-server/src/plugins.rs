@@ -86,6 +86,7 @@ pub(crate) mod region_readers;
 mod scheduler;
 mod scoreboard;
 mod server;
+mod slot_moves;
 mod world_effects;
 mod world_extras;
 mod world_props;

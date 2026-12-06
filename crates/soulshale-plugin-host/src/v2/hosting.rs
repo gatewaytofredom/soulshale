@@ -57,6 +57,18 @@ impl HostingHost for HostCall<'_> {
                 Error::new(status::ERROR, e)
             })
     }
+
+    fn add_child(&self, child: &ChildPlugin) -> Result<PluginId> {
+        self.inner.add_child(self.plugin, child)
+    }
+
+    fn remove_child(&self, child: PluginId) -> Result<()> {
+        self.inner.remove_child(self.plugin, child)
+    }
+
+    fn set_child_state(&self, child: PluginId, state: u32) -> Result<()> {
+        self.inner.set_child_state(self.plugin, child, state)
+    }
 }
 
 const _: () = assert!(

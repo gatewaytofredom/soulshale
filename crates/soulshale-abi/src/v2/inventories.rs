@@ -75,7 +75,7 @@ interface! {
     /// Items of entities and menus. Slots of entities are named as `/item` names them
     /// (`container.0`, `weapon.mainhand`, `armor.head`, `enderchest.3`, ...); slots of menus
     /// are numbered as click events report them.
-    pub interface Inventories = "soulshale.inventories" (2, 4), export soulshale_inventories {
+    pub interface Inventories = "soulshale.inventories" (2, 5), export soulshale_inventories {
         /// A copy of the stack in a slot of an entity (the empty stack for an empty slot).
         fn slot(ctx: Ctx, holder: Uuid, slot: Str) -> ItemStack [read(holder)];
         /// Puts a copy of a stack into a slot of an entity ([`item_stack::EMPTY`] clears it).
@@ -144,6 +144,20 @@ interface! {
         /// instead of with the player's next tick, which then does not report them again.
         /// Nothing changed: no events. [`status::NOT_FOUND`] for a player not in the world.
         fn broadcast_changes(ctx: Ctx, player: Uuid) [write(player)];
+        /// Since 2.5. Moves up to `count` items from slot `from` to slot `to` of an entity in
+        /// one step and writes how many moved: into an empty slot, or onto a stack of the same
+        /// item and components up to its maximum stack size; 0 when nothing fits. Nothing can
+        /// see or interrupt a state between the two slots, so items are never copied or lost
+        /// (prefer it to `slot` and `set_slot`, which a failure between the calls can turn into
+        /// a copy). [`status::INVALID_ARGUMENT`] for one slot twice or a slot the entity lacks.
+        fn move_slot(ctx: Ctx, holder: Uuid, from: Str, to: Str, count: u32) -> u32 [write(holder)];
+        /// Since 2.5. Swaps the stacks of two slots of an entity in one step.
+        fn swap_slots(ctx: Ctx, holder: Uuid, a: Str, b: Str) [write(holder)];
+        /// Since 2.5. Moves up to `count` items from a slot of an entity into a slot of a
+        /// container of `create_container` in one step, as `move_slot` does, and writes how many
+        /// moved. The container is locked meanwhile: no click of a menu over it sees a state
+        /// between the two.
+        fn take_into(ctx: Ctx, holder: Uuid, slot: Str, container: u64, container_slot: u32, count: u32) -> u32 [write(holder)];
     }
 }
 

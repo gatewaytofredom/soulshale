@@ -19,6 +19,7 @@
 //! the handler allows nesting (to a limited depth),
 //! and a contained panic disables the plugin.
 
+mod children;
 mod commands;
 mod context;
 pub mod crash;
@@ -284,6 +285,14 @@ pub(crate) struct Plugin {
     refused: Mutex<std::collections::HashSet<(crash::Refused, u32)>>,
     /// The time of its calls while the server measures.
     timing: timing::Timing,
+    /// The plugin that runs this one inside itself, for a child plugin (`hosting.add_child`).
+    pub(crate) parent: Option<Arc<Plugin>>,
+    /// The `/plugins` section of a child plugin.
+    pub(crate) group: Option<String>,
+    /// A child plugin in [`abi::v2::hosting::child_state::LOADING`]: it may register.
+    pub(crate) child_loading: AtomicBool,
+    /// A removed child plugin: its id is refused, `/plugins` no longer lists it.
+    pub(crate) removed: AtomicBool,
 }
 
 // SAFETY: `info` points to static data and functions of the plugin's library, which is never
@@ -307,10 +316,19 @@ impl Plugin {
         &self.manifest.id
     }
 
+    /// Whether the plugin takes calls: it is enabled, and so is its hosting plugin.
+    fn takes_calls(&self) -> bool {
+        self.enabled.load(Ordering::Acquire)
+            && self
+                .parent
+                .as_ref()
+                .is_none_or(|p| p.enabled.load(Ordering::Acquire))
+    }
+
     /// Calls into the plugin: records it for crash reports, holds its lock in serialized mode,
     /// refuses re-entrant calls and disables it when it panicked. `what` names the call in logs.
     pub(crate) fn call(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        if !self.enabled.load(Ordering::Acquire) {
+        if !self.takes_calls() {
             return status::DISABLED;
         }
         self.enter(what, None, true, f)
@@ -320,7 +338,7 @@ impl Plugin {
     /// [`abi::packet_listen::CONCURRENT`]). Holding no lock, the call adds no edge to the wait
     /// graph of the deadlock check; calls back into the plugin from it lock as usual.
     pub(crate) fn call_unlocked(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        if !self.enabled.load(Ordering::Acquire) {
+        if !self.takes_calls() {
             return status::DISABLED;
         }
         self.enter(what, None, false, f)
@@ -335,7 +353,7 @@ impl Plugin {
         locked: bool,
         f: impl FnOnce() -> Status,
     ) -> Status {
-        if !self.enabled.load(Ordering::Acquire) {
+        if !self.takes_calls() {
             return status::DISABLED;
         }
         self.enter("an event handler", Some((kind, nested)), locked, f)
@@ -344,7 +362,7 @@ impl Plugin {
     /// [`Plugin::call`] of a pure query (the permission provider's check): it may nest into a
     /// call of the plugin running on this thread.
     pub(crate) fn call_query(&self, what: &str, f: impl FnOnce() -> Status) -> Status {
-        if !self.enabled.load(Ordering::Acquire) {
+        if !self.takes_calls() {
             return status::DISABLED;
         }
         self.enter(what, Some((u32::MAX, true)), true, f)
@@ -354,7 +372,7 @@ impl Plugin {
     /// this thread, which ran the command line itself (`commands.run`, Paper's synchronous
     /// `dispatchCommand`, e.g. `execute as @a run <its command>`).
     pub(crate) fn call_command(&self, f: impl FnOnce() -> Status) -> Status {
-        if !self.enabled.load(Ordering::Acquire) {
+        if !self.takes_calls() {
             return status::DISABLED;
         }
         self.enter("a command", Some((u32::MAX, true)), true, f)
@@ -530,6 +548,9 @@ impl Inner {
             .get(host)?
             .upgrade()?;
         let plugin = inner.plugin(id & 0xffff)?;
+        if plugin.removed.load(Ordering::Acquire) {
+            return None;
+        }
         Some((inner, plugin))
     }
 
@@ -544,6 +565,7 @@ impl Inner {
     /// Whether `plugin` may register now: during `load`, or its own development reload.
     pub(crate) fn may_register(&self, plugin: &Plugin) -> bool {
         self.phase.load(Ordering::Acquire) == LOADING
+            || plugin.child_loading.load(Ordering::Acquire)
             || self.reloading.load(Ordering::Acquire) == plugin.local + 1
             || self.is_restarting(plugin)
     }
@@ -792,6 +814,10 @@ impl PluginHost {
                 refused: Mutex::default(),
                 timing: timing::Timing::default(),
                 config: Mutex::new(None),
+                parent: None,
+                group: None,
+                child_loading: AtomicBool::new(false),
+                removed: AtomicBool::new(false),
             }));
             local
         };
@@ -858,14 +884,15 @@ impl PluginHost {
         };
         let mut list: Vec<PluginEntry> = plugins
             .iter()
+            .filter(|p| !p.removed.load(Ordering::Acquire))
             .map(|p| PluginEntry {
-                group: None,
+                group: p.group.clone(),
                 name: p.manifest.name.clone(),
                 version: p.manifest.version.clone(),
                 description: p.manifest.description.clone(),
                 authors: p.manifest.authors.clone(),
                 website: p.manifest.website.clone(),
-                enabled: p.enabled.load(Ordering::Acquire),
+                enabled: p.takes_calls(),
                 reason: String::new(),
             })
             .collect();
@@ -910,7 +937,8 @@ impl PluginHost {
         if !plugins.is_empty() {
             worlds.lend();
         }
-        for plugin in plugins {
+        // Child plugins: their hosting plugin runs their lifecycle.
+        for plugin in plugins.into_iter().filter(|p| p.parent.is_none()) {
             let mut ctx = context::CallCtx::lifecycle(worlds, &plugin);
             let result = plugin.call("enable", || {
                 // SAFETY: validated entry; the context lives for the call.
@@ -943,7 +971,7 @@ impl PluginHost {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         for plugin in plugins.iter().rev() {
-            if !plugin.enabled.load(Ordering::Acquire) {
+            if !plugin.enabled.load(Ordering::Acquire) || plugin.parent.is_some() {
                 continue;
             }
             let mut ctx = context::CallCtx::new(None, plugin);
@@ -1039,6 +1067,10 @@ impl PluginHost {
             refused: Mutex::default(),
             timing: timing::Timing::default(),
             config: Mutex::new(None),
+            parent: None,
+            group: None,
+            child_loading: AtomicBool::new(false),
+            removed: AtomicBool::new(false),
         });
         if let Some(slot) = self
             .inner
@@ -1173,6 +1205,7 @@ impl Inner {
 
     /// Removes everything a plugin registered (after a failed load or enable).
     pub(crate) fn forget(&self, local: u32) {
+        self.remove_children(local);
         if let (Some(server), Some(plugin)) = (self.server(), self.plugin(local)) {
             server.plugin_disabled(plugin.id());
         }

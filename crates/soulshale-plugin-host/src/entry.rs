@@ -42,6 +42,21 @@ impl Entry {
         }
     }
 
+    /// The entry of a child plugin (`hosting.add_child`): its hosting plugin runs its
+    /// lifecycle, so the host's calls do nothing.
+    pub(crate) fn child(flags: u32) -> Entry {
+        Entry {
+            abi_major: v2::ABI_MAJOR,
+            abi_minor: v2::ABI_MINOR,
+            flags: flags & v2::plugin_flag::REGION_SAFE,
+            load: Load::V2(child_load),
+            enable: child_lifecycle,
+            disable: child_lifecycle,
+            save_state: None,
+            restore_state: None,
+        }
+    }
+
     /// Whether the plugin runs `enable` and `disable` on the exclusive owner (every world):
     /// always for ABI 1, on request for ABI 2.
     pub(crate) fn exclusive_lifecycle(&self) -> bool {
@@ -53,6 +68,14 @@ impl Entry {
     pub(crate) fn region_safe(&self) -> bool {
         self.abi_major >= 2 && self.flags & v2::plugin_flag::REGION_SAFE != 0
     }
+}
+
+unsafe extern "C" fn child_load(_root: *const v2::HostRoot, _plugin: abi::PluginId) -> Status {
+    abi::status::OK
+}
+
+unsafe extern "C" fn child_lifecycle(_ctx: v2::Ctx) -> Status {
+    abi::status::OK
 }
 
 /// Loads a plugin library. On Windows the DLLs it imports come only from the application
