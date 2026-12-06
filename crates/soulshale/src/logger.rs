@@ -505,3 +505,60 @@ pub fn take_printer() -> Option<Printer> {
         .unwrap_or_else(PoisonError::into_inner)
         .take()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A message through [`Codes`] in one piece and split at every character.
+    fn render(message: &str, color: bool) -> String {
+        let mut whole = String::new();
+        let mut codes = Codes {
+            out: &mut whole,
+            color,
+            base: "",
+            state: State::Text,
+            styled: false,
+        };
+        let _ = codes.write_str(message);
+        let mut split = String::new();
+        let mut codes = Codes {
+            out: &mut split,
+            color,
+            base: "",
+            state: State::Text,
+            styled: false,
+        };
+        for c in message.chars() {
+            let _ = codes.write_char(c);
+        }
+        assert_eq!(whole, split);
+        whole
+    }
+
+    #[test]
+    fn section_codes_become_terminal_colours() {
+        assert_eq!(
+            render("§2[P] §lbold§r plain §cred", true),
+            "\x1b[0;32m[P] \x1b[1mbold\x1b[0m plain \x1b[0;91mred"
+        );
+        assert_eq!(render("§Aup §q", true), "\x1b[0;92mup §q");
+    }
+
+    #[test]
+    fn hex_colours_become_true_colour() {
+        assert_eq!(
+            render("§x§a§b§c§d§e§fhex §x§1§2zz", true),
+            "\x1b[0;38;2;171;205;239mhex zz"
+        );
+    }
+
+    #[test]
+    fn codes_are_stripped_without_colours() {
+        assert_eq!(
+            render("§2[P] §lbold §x§a§b§c§d§e§fhex §rend", false),
+            "[P] bold hex end"
+        );
+        assert_eq!(render("no codes", false), "no codes");
+    }
+}

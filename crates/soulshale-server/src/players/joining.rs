@@ -467,7 +467,9 @@ impl WorldPlayers {
                     PACKETS_PER_TICK,
                 );
                 actor = play.actor;
-                for mut drop in drops {
+                for (i, mut drop) in drops.into_iter().enumerate() {
+                    // Thrown from where the player was when its packet dropped it.
+                    let actor = player.connection.drop_actor(&actor, i);
                     // `LivingEntity.drop`: a stack to drop swings the main hand.
                     if !drop.stack.is_empty() {
                         hands.push((
