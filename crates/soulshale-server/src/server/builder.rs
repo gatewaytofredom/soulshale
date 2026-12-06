@@ -349,6 +349,9 @@ impl ServerBuilder {
         } else {
             format_plan.format
         };
+        if world_format == WorldFormat::Soulshale && config.server.plugins.enabled {
+            crate::plugins::region_readers::warn_own_format(&dir.join("plugins"), &level_name);
+        }
         let own_level = i32::from(config.server.storage.compression_level);
         let upgrades = match world_format {
             WorldFormat::Soulshale => {
