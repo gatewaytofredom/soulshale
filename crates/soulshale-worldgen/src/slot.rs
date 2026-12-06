@@ -251,6 +251,8 @@ pub struct VanillaChunkGenerator {
     starts: Mutex<FxHashMap<ChunkPos, ChunkStarts>>,
     /// Whether the settings allow mobs at generation, read once.
     original_mobs: std::sync::OnceLock<bool>,
+    /// The plugins' structure hook of the world, set once when it starts.
+    structure_hook: std::sync::OnceLock<Arc<dyn slots::StructureHook>>,
 }
 
 impl VanillaChunkGenerator {
@@ -263,6 +265,7 @@ impl VanillaChunkGenerator {
             structures: true,
             starts: Mutex::default(),
             original_mobs: std::sync::OnceLock::new(),
+            structure_hook: std::sync::OnceLock::new(),
         }
     }
 
@@ -770,6 +773,10 @@ impl ChunkGenerator for VanillaChunkGenerator {
         self.terrain_step(targets, neighbours, Some((steps, hook)));
     }
 
+    fn set_structure_hook(&self, hook: Arc<dyn slots::StructureHook>) {
+        let _ = self.structure_hook.set(hook);
+    }
+
     fn generate_features_steps(
         &self,
         targets: &mut [slots::ProtoChunk],
@@ -899,7 +906,7 @@ impl VanillaChunkGenerator {
             [a0, a1, a2, a3, a4, a5, a6, a7, a8],
             &structures,
             steps,
-            Some(&far),
+            (Some(&far), self.structure_hook.get().map(|h| &**h)),
         );
         for (i, proto) in area.into_iter().enumerate() {
             if i == 4 {

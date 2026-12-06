@@ -528,7 +528,8 @@ impl Inside {
     }
 }
 
-/// [`inside_blocks`] worked out ahead: what it gives and the blocks `each` sees.
+/// [`inside_blocks`] worked out ahead: what it gives and every cell of the walk (the blocks
+/// `each` sees are those `in_block`; [`inside_of_cells`] collects them again).
 pub type InsideAhead = super::inside::WalkAhead<(Inside, Vec<super::inside::Cell>)>;
 
 /// [`inside_blocks`] of `movements` finished at `pos` ([`super::inside::finish`]) into `out`,
@@ -544,9 +545,8 @@ pub fn inside_blocks_ahead(
 ) {
     if let Some((path, (inside, cells))) = out.start(blocks, dims, fast_fall, movements, pos) {
         cells.clear();
-        *inside = inside_blocks(blocks, facts, dims, fast_fall, path, |cell| {
-            cells.push(*cell)
-        });
+        walk_cells(blocks, facts, dims, fast_fall, path, cells);
+        *inside = inside_of_cells(facts, cells, None, |_| {});
     }
 }
 
@@ -566,66 +566,167 @@ pub fn inside_blocks(
         dims,
         fast_fall,
     };
-    let mut out = Inside::default();
-    let mut step = StepEffects::default();
-    // `advanceStep`: effects of one step apply together.
-    let mut last_step = -1;
+    let mut fold = Fold::default();
     walker.walk(movements, |cell| {
-        if cell.step != last_step {
-            last_step = cell.step;
-            out.flush(std::mem::take(&mut step));
+        fold.cell(facts, cell, true, &mut each);
+        true
+    });
+    fold.finish()
+}
+
+/// Whether the block of `state` has an `entityInside` of its own that [`inside_blocks`] works
+/// out rather than a `Level` behaviour: fire, cactus, cobwebs, sweet berry bushes, powder
+/// snow, honey, bubble columns, wither roses, campfires, eyeblossoms and crops. Paper's
+/// `EntityInsideBlockEvent` of these fires in [`inside_blocks_vetoed`], of the others in
+/// `Level::entity_inside`.
+pub fn acts_inside(state: BlockState) -> bool {
+    use soulshale_data::block::BlockKind as K;
+    use soulshale_worldgen::behaviour::{Class, class_of_block};
+    matches!(
+        state.block().info().kind,
+        K::FireBlock
+            | K::SoulFireBlock
+            | K::CactusBlock
+            | K::WebBlock
+            | K::SweetBerryBushBlock
+            | K::PowderSnowBlock
+            | K::HoneyBlock
+            | K::BubbleColumnBlock
+            | K::WitherRoseBlock
+            | K::CampfireBlock
+            | K::EyeblossomBlock
+    ) || matches!(
+        class_of_block(state.block()),
+        Class::Crop | Class::PitcherCrop
+    )
+}
+
+/// [`inside_blocks`] behind Paper's `EntityInsideBlockEvent`: the way is walked first, then
+/// `veto` decides, in the order the entity meets them, about every block of [`acts_inside`]
+/// (`false`: cancelled), and only then are the effects collected. A cancelled block adds no
+/// effect and is not passed to `each`; its fluid still acts. Blocks `veto` changes count from
+/// the next walk on. Unlike Vanilla, where some blocks act at once, every decision of the
+/// way comes before its effects.
+pub fn inside_blocks_vetoed(
+    blocks: &dyn BlockAccess,
+    facts: &BlockFacts,
+    dims: soulshale_world::entity::Dimensions,
+    fast_fall: bool,
+    movements: &[super::inside::Movement],
+    veto: &mut dyn FnMut(&super::inside::Cell) -> bool,
+    each: impl FnMut(&super::inside::Cell),
+) -> Inside {
+    let mut cells = Vec::new();
+    walk_cells(blocks, facts, dims, fast_fall, movements, &mut cells);
+    inside_of_cells(facts, &cells, Some(veto), each)
+}
+
+/// The walk of a tick for an entity of the size `dims` and its fall (`fast_fall`): the one
+/// worked out `ahead` where it stands for this walk ([`super::inside::WalkAhead::get`]), else
+/// walked now; behind `veto` where it is set ([`inside_blocks_vetoed`]).
+pub fn inside_walk(
+    blocks: &dyn BlockAccess,
+    facts: &BlockFacts,
+    (dims, fast_fall): (soulshale_world::entity::Dimensions, bool),
+    movements: &[super::inside::Movement],
+    ahead: Option<&(Inside, Vec<super::inside::Cell>)>,
+    mut veto: Option<impl FnMut(&super::inside::Cell) -> bool>,
+    mut each: impl FnMut(&super::inside::Cell),
+) -> Inside {
+    let veto = veto
+        .as_mut()
+        .map(|v| v as &mut dyn FnMut(&super::inside::Cell) -> bool);
+    match (ahead, veto) {
+        (Some((inside, cells)), None) => {
+            cells.iter().filter(|c| c.in_block).for_each(&mut each);
+            *inside
         }
-        let (state, pos) = (cell.state, cell.pos);
-        if cell.in_block {
-            let block = state.block();
-            if block == soulshale_data::block::ids::LAVA_CAULDRON {
-                // `LavaCauldronBlock.entityInside`: `LAVA_IGNITE` and `lavaHurt`.
-                step.clear_freeze = true;
-                step.lava_blocks = step.lava_blocks.saturating_add(1);
-                step.lava_pos.get_or_insert(pos);
-            } else if block == soulshale_data::block::ids::WATER_CAULDRON
-                || block == soulshale_data::block::ids::POWDER_SNOW_CAULDRON
-            {
-                step.extinguish = true;
-                step.cauldron.get_or_insert(pos);
+        (Some((_, cells)), veto) => inside_of_cells(facts, cells, veto, each),
+        (None, Some(veto)) => {
+            inside_blocks_vetoed(blocks, facts, dims, fast_fall, movements, veto, each)
+        }
+        (None, None) => inside_blocks(blocks, facts, dims, fast_fall, movements, each),
+    }
+}
+
+/// Every cell of the walk of `movements` ([`super::inside::Walker::walk`]) into `out`.
+fn walk_cells(
+    blocks: &dyn BlockAccess,
+    facts: &BlockFacts,
+    dims: soulshale_world::entity::Dimensions,
+    fast_fall: bool,
+    movements: &[super::inside::Movement],
+    out: &mut Vec<super::inside::Cell>,
+) {
+    let walker = super::inside::Walker {
+        blocks,
+        facts: Some(facts),
+        dims,
+        fast_fall,
+    };
+    walker.walk(movements, |cell| {
+        out.push(*cell);
+        true
+    });
+}
+
+/// The effects of the cells of a walk ([`InsideAhead`]); with a `veto`, it decides about
+/// every block of [`acts_inside`] first ([`inside_blocks_vetoed`]).
+pub fn inside_of_cells(
+    facts: &BlockFacts,
+    cells: &[super::inside::Cell],
+    veto: Option<&mut dyn FnMut(&super::inside::Cell) -> bool>,
+    mut each: impl FnMut(&super::inside::Cell),
+) -> Inside {
+    let mut fold = Fold::default();
+    match veto {
+        None => {
+            for cell in cells {
+                fold.cell(facts, cell, true, &mut each);
             }
-            match block.info().kind {
-                soulshale_data::block::BlockKind::CactusBlock => out.cactus = true,
-                soulshale_data::block::BlockKind::SweetBerryBushBlock => {
-                    let grown = state.int("age").unwrap_or(0) != 0;
-                    out.berry_bush = Some(out.berry_bush.unwrap_or(false) || grown);
-                }
-                soulshale_data::block::BlockKind::CampfireBlock if state.flag("lit") => {
-                    let damage = if block == soulshale_data::block::ids::SOUL_CAMPFIRE {
-                        2.0
-                    } else {
-                        1.0
-                    };
-                    out.campfire.get_or_insert(damage);
-                }
-                soulshale_data::block::BlockKind::WitherRoseBlock => out.wither_rose = true,
-                soulshale_data::block::BlockKind::EyeblossomBlock => {
-                    out.eyeblossom |= crate::mob::fam::wildlife::bee::attracts_bees(state);
-                }
-                soulshale_data::block::BlockKind::PowderSnowBlock => {
-                    out.powder_snow.get_or_insert(pos);
-                    step.melt_snow.get_or_insert(pos);
-                    step.freeze = true;
-                    step.extinguish = true;
-                }
-                soulshale_data::block::BlockKind::WebBlock => out.cobweb = true,
-                _ => {}
+        }
+        Some(veto) => {
+            let allowed: Vec<bool> = cells
+                .iter()
+                .map(|c| !(c.in_block && acts_inside(c.state)) || veto(c))
+                .collect();
+            for (cell, ok) in cells.iter().zip(allowed) {
+                fold.cell(facts, cell, ok, &mut each);
             }
-            if let Some(damage) = facts.fire_damage(state) {
-                step.clear_freeze = true;
-                step.fire = Some(step.fire.map_or(damage, |d| d.max(damage)));
-                step.fire_blocks = step.fire_blocks.saturating_add(1);
-                step.fire_pos.get_or_insert(pos);
-            }
+        }
+    }
+    fold.finish()
+}
+
+/// [`Inside`] being collected over the cells of a walk.
+#[derive(Default)]
+struct Fold {
+    out: Inside,
+    step: StepEffects,
+    /// `advanceStep`: effects of one step apply together.
+    last_step: Option<i32>,
+}
+
+impl Fold {
+    /// The effects of `cell`; those of its block only if `block_acts`.
+    fn cell(
+        &mut self,
+        facts: &BlockFacts,
+        cell: &super::inside::Cell,
+        block_acts: bool,
+        each: &mut impl FnMut(&super::inside::Cell),
+    ) {
+        if self.last_step != Some(cell.step) {
+            self.last_step = Some(cell.step);
+            self.out.flush(std::mem::take(&mut self.step));
+        }
+        if cell.in_block && block_acts {
+            self.block(facts, cell);
             each(cell);
         }
         if cell.in_fluid {
-            let fluid = state.fluid_state();
+            let step = &mut self.step;
+            let fluid = cell.state.fluid_state();
             if facts.is_lava(fluid) {
                 // `LavaFluid.entityInside`.
                 step.clear_freeze = true;
@@ -635,10 +736,64 @@ pub fn inside_blocks(
                 step.extinguish = true;
             }
         }
-        true
-    });
-    out.flush(step);
-    out
+    }
+
+    /// `entityInside` of the block of `cell`.
+    fn block(&mut self, facts: &BlockFacts, cell: &super::inside::Cell) {
+        let (out, step) = (&mut self.out, &mut self.step);
+        let (state, pos) = (cell.state, cell.pos);
+        let block = state.block();
+        if block == soulshale_data::block::ids::LAVA_CAULDRON {
+            // `LavaCauldronBlock.entityInside`: `LAVA_IGNITE` and `lavaHurt`.
+            step.clear_freeze = true;
+            step.lava_blocks = step.lava_blocks.saturating_add(1);
+            step.lava_pos.get_or_insert(pos);
+        } else if block == soulshale_data::block::ids::WATER_CAULDRON
+            || block == soulshale_data::block::ids::POWDER_SNOW_CAULDRON
+        {
+            step.extinguish = true;
+            step.cauldron.get_or_insert(pos);
+        }
+        match block.info().kind {
+            soulshale_data::block::BlockKind::CactusBlock => out.cactus = true,
+            soulshale_data::block::BlockKind::SweetBerryBushBlock => {
+                let grown = state.int("age").unwrap_or(0) != 0;
+                out.berry_bush = Some(out.berry_bush.unwrap_or(false) || grown);
+            }
+            soulshale_data::block::BlockKind::CampfireBlock if state.flag("lit") => {
+                let damage = if block == soulshale_data::block::ids::SOUL_CAMPFIRE {
+                    2.0
+                } else {
+                    1.0
+                };
+                out.campfire.get_or_insert(damage);
+            }
+            soulshale_data::block::BlockKind::WitherRoseBlock => out.wither_rose = true,
+            soulshale_data::block::BlockKind::EyeblossomBlock => {
+                out.eyeblossom |= crate::mob::fam::wildlife::bee::attracts_bees(state);
+            }
+            soulshale_data::block::BlockKind::PowderSnowBlock => {
+                out.powder_snow.get_or_insert(pos);
+                step.melt_snow.get_or_insert(pos);
+                step.freeze = true;
+                step.extinguish = true;
+            }
+            soulshale_data::block::BlockKind::WebBlock => out.cobweb = true,
+            _ => {}
+        }
+        if let Some(damage) = facts.fire_damage(state) {
+            step.clear_freeze = true;
+            step.fire = Some(step.fire.map_or(damage, |d| d.max(damage)));
+            step.fire_blocks = step.fire_blocks.saturating_add(1);
+            step.fire_pos.get_or_insert(pos);
+        }
+    }
+
+    /// The collected effects.
+    fn finish(mut self) -> Inside {
+        self.out.flush(self.step);
+        self.out
+    }
 }
 
 /// The first portal block of each kind an entity's box touches on its way (`entityInside` of

@@ -530,6 +530,7 @@ impl Inner {
         let ownerless = matches!(
             kind,
             soulshale_abi::host_slot::PLAYER_PRE_LOGIN
+                | soulshale_abi::host_slot::STRUCTURE_GENERATE
                 | super::kinds::VOICE_CONNECTED
                 | super::kinds::VOICE_DISCONNECTED
                 | super::kinds::VOICE_SPEAK

@@ -95,6 +95,10 @@ impl ChunkGenerator for Populating {
     fn failed(&self) -> bool {
         self.inner.failed()
     }
+
+    fn set_structure_hook(&self, hook: Arc<dyn soulshale_chunk::slots::StructureHook>) {
+        self.inner.set_structure_hook(hook);
+    }
 }
 
 impl Populating {

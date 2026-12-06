@@ -828,6 +828,12 @@ impl ChunkGenerator for PluginGenerator {
     fn failed(&self) -> bool {
         self.broken.load(Ordering::Acquire)
     }
+
+    fn set_structure_hook(&self, hook: Arc<dyn soulshale_chunk::slots::StructureHook>) {
+        if let Some(built_in) = &self.built_in {
+            built_in.set_structure_hook(hook);
+        }
+    }
 }
 
 /// [`PluginHost::missing_generator`].

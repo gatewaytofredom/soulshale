@@ -749,7 +749,11 @@ mod tests {
         assert!(inside.berry_bush.is_some());
         let (ahead_inside, ahead_cells) = ahead.get(&blocks, dims, false, &way).unwrap();
         assert_eq!(*ahead_inside, inside);
-        let ahead_cells: Vec<_> = ahead_cells.iter().map(|c| (c.pos, c.step)).collect();
+        let ahead_cells: Vec<_> = ahead_cells
+            .iter()
+            .filter(|c| c.in_block)
+            .map(|c| (c.pos, c.step))
+            .collect();
         assert_eq!(ahead_cells, cells);
         // Another fall, size or way: walked anew.
         assert!(ahead.get(&blocks, dims, true, &way).is_none());

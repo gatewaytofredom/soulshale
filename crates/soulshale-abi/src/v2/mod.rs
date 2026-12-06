@@ -83,6 +83,7 @@ pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
 pub mod slots;
+pub mod worldgen;
 pub mod worlds;
 
 /// Major version of ABI 2 (the root table and the info record).
@@ -657,6 +658,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("loot", &loot::LAYOUT),
     ("raids", &raids::LAYOUT),
     ("maps", &maps::LAYOUT),
+    ("worldgen", &worldgen::LAYOUT),
 ];
 
 /// A unit of one interface: its records and constants (the `declared` module of its file) and

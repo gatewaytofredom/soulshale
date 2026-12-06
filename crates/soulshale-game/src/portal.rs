@@ -323,8 +323,9 @@ pub fn ready(
     kind != PortalKind::Nether || portal_event(hooks, world, slot, entity, kind, entry, at)
 }
 
-/// `ENTITY_PORTAL_ENTER` (Bukkit's `EntityPortalEnterEvent`) of a player inside `portals`: the
-/// cancelled ones are dropped (the portal ignores the player).
+/// `INSIDE_BLOCK` (Paper's `EntityInsideBlockEvent`), then `ENTITY_PORTAL_ENTER` (Bukkit's
+/// `EntityPortalEnterEvent`) of a player inside `portals`: the cancelled ones are dropped (the
+/// portal ignores the player).
 pub fn entered(
     hooks: &dyn crate::hooks::GameHooks,
     world: crate::hooks::HookWorld<'_>,
@@ -332,6 +333,7 @@ pub fn entered(
     at: Vec3,
     portals: &mut crate::survival::blocks::InsidePortals,
 ) {
+    crate::gameplay_actions::veto_portals(hooks, world, entity, "minecraft:player", portals);
     let slot = soulshale_abi::host_slot::ENTITY_PORTAL_ENTER;
     if !hooks.wants(slot) {
         return;
@@ -385,13 +387,16 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
     };
     // No portal block in the sections: the reads are left out, what they do to the chunk
     // cache is kept (#422).
-    let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
+    let mut inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
         crate::survival::blocks::inside_portals(&LevelBlocks(level), swept)
     } else {
         let (min, max) = crate::survival::blocks::portal_cells(swept);
         level.chunks.note_box_reads(min, max, true);
         crate::survival::blocks::InsidePortals::default()
     };
+    if inside != crate::survival::blocks::InsidePortals::default() {
+        crate::gameplay_actions::veto_portals_of(level, ents, id, &mut inside);
+    }
     for (kind, pos) in [
         (PortalKind::Nether, inside.nether),
         (PortalKind::End, inside.end),
@@ -450,13 +455,17 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
 pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb) {
     // No portal block in the sections: the reads are left out, what they do to the chunk
     // cache is kept (#422).
-    let inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
+    let mut inside = if crate::survival::blocks::portal_may_be_in(&level.chunks.view(), swept) {
         crate::survival::blocks::inside_portals(&LevelBlocks(level), swept)
     } else {
         let (min, max) = crate::survival::blocks::portal_cells(swept);
         level.chunks.note_box_reads(min, max, true);
         crate::survival::blocks::InsidePortals::default()
     };
+    if inside != crate::survival::blocks::InsidePortals::default() {
+        let level: &Level = level;
+        crate::gameplay_actions::veto_portals_of(level, &level.entities, id, &mut inside);
+    }
     for (kind, pos) in [
         (PortalKind::Nether, inside.nether),
         (PortalKind::End, inside.end),

@@ -302,7 +302,10 @@ decl! {
             SPIN_ATTACK = 50,
             /// Since 2.22. Paper's `EntityInsideBlockEvent` (`ENTITY_INSIDE_BLOCK`): the block at
             /// `pos` is about to act on `entity` inside it (`entityInside`). Cancellable: it
-            /// does nothing to the entity this time.
+            /// does nothing to the entity this time. Since 2.24 for every block that acts on
+            /// entities inside it; the events of all blocks of an entity's way in a tick come
+            /// before the effects of any of them (Vanilla applies some at once, e.g. cactus
+            /// damage).
             INSIDE_BLOCK = 51,
             /// Since 2.23. Paper's `SlimeSwimEvent` (`SLIME_PATHFIND`): the slime, magma cube or
             /// sulfur cube `entity` in water or lava is about to swim up (its float goal starts or

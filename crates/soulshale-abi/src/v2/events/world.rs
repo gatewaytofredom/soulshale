@@ -72,6 +72,21 @@ decl! {
             /// Whether it was generated now (loading).
             pub generated: Bool,
         }
+        /// `STRUCTURE_GENERATE`. Since 2.24.
+        pub struct StructureGenerateEvent {
+            /// Header; cancellable: the structure leaves this chunk out.
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The structure, e.g. `minecraft:village_plains`.
+            pub structure: Key,
+            /// X of the chunk being generated.
+            pub chunk_x: i32,
+            /// Z of the chunk being generated.
+            pub chunk_z: i32,
+            /// The box of the whole structure.
+            pub bounds: BlockBox,
+        }
         /// `CHUNKS_SAVED`. Since 2.12.
         pub struct ChunksSavedEvent {
             /// Header (not cancellable).

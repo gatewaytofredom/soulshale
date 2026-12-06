@@ -661,6 +661,15 @@ decl! {
             /// unloading; batched, once per tick for the chunks since the last. For maps and
             /// indexes that follow the world's changes. Runs on the world's owner.
             CHUNKS_SAVED = 0x715,
+            /// Since 2.24. A structure is about to place its part in a chunk that generates
+            /// ([`StructureGenerateEvent`](crate::v2::events::StructureGenerateEvent)), once per
+            /// structure and chunk (Paper's `AsyncStructureSpawnEvent`, Bukkit's
+            /// `AsyncStructureGenerateEvent`); cancellable: that part is left out. Runs on a
+            /// world generation thread, on many at once, with no world in the context: world,
+            /// chunk, block and entity calls are refused (one that waited for generation would
+            /// hang the server). A handler may add block and entity transformers to the part
+            /// (`soulshale.worldgen`).
+            STRUCTURE_GENERATE = 0x716,
             /// Since 2.7. A raid is about to start ([`RaidEvent`](crate::v2::events::RaidEvent)); cancellable.
             RAID_TRIGGER = 0x801,
             /// Since 2.7. A raid's wave spawned ([`RaidEvent`](crate::v2::events::RaidEvent)).
@@ -703,7 +712,8 @@ decl! {
             NESTED = 2,
             /// Since 2.10. For a `serialized` plugin: the handler of an event that runs on no
             /// owner ([`event::PLAYER_PRE_LOGIN`]; since 2.13 also [`event::VOICE_CONNECTED`],
-            /// [`event::VOICE_DISCONNECTED`] and [`event::VOICE_SPEAK`]) runs without the
+            /// [`event::VOICE_DISCONNECTED`] and [`event::VOICE_SPEAK`]; since 2.24 also
+            /// [`event::STRUCTURE_GENERATE`]) runs without the
             /// plugin's lock, at the same time as its other calls; it and what it touches must
             /// be thread-safe. No effect on other kinds.
             CONCURRENT = 4,

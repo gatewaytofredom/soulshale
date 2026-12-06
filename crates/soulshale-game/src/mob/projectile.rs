@@ -696,15 +696,15 @@ fn in_rain(level: &Level, pos: Vec3) -> bool {
 
 /// The fire part of an arrow's `applyEffectsFromBlocks` on the way `from` → `to`: fire blocks
 /// (`BaseFireBlock.fireIgnite`) and lava (`lavaIgnite`) set it burning, water and powder snow
-/// (`EXTINGUISH`) and rain put it out with the extinguish sound (from the arrow's random).
+/// (`EXTINGUISH`) and rain put it out with the extinguish sound (from the arrow's random);
+/// behind Paper's `EntityInsideBlockEvent` where `veto` is set.
 fn fire_effects(
     level: &Level,
     a: &mut ArrowData,
     random: &mut LegacyRandom,
     env: &mut Env<'_>,
-    start_box: Aabb,
-    from: Vec3,
-    to: Vec3,
+    (start_box, from, to): (Aabb, Vec3, Vec3),
+    veto: Option<impl Fn(&crate::survival::inside::Cell) -> bool>,
 ) {
     let facts = crate::survival::blocks::fluid_facts();
     let dims = soulshale_world::entity::Dimensions {
@@ -712,8 +712,9 @@ fn fire_effects(
         height: (start_box.max_y - start_box.min_y) as f32,
     };
     let way = [crate::survival::inside::Movement::plain(from, to)];
+    let view = level.view();
     let inside =
-        crate::survival::blocks::inside_blocks(&level.view(), facts, dims, false, &way, |_| {});
+        crate::survival::blocks::inside_walk(&view, facts, (dims, false), &way, None, veto, |_| {});
     if !inside.burns() && a.fire == 0 {
         return;
     }

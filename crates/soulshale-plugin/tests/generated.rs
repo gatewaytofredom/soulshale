@@ -10,13 +10,14 @@ use std::path::Path;
 use soulshale_abi::layout::{FieldLayout, StructLayout};
 use soulshale_abi::v2::events::LAYOUT;
 
-const COPY: [&str; 15] = [
+const COPY: [&str; 16] = [
     "Uuid",
     "WorldHandle",
     "BlockPos",
     "Vec3",
     "Location",
     "Aabb",
+    "BlockBox",
     "Key",
     "BlockState",
     "u32",

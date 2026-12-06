@@ -80,6 +80,8 @@ pub struct WorldGenRegion<'a> {
     live_changes: Vec<(BlockPos, BlockState)>,
     /// The chunks up to [`FAR_RADIUS`] away, for reads.
     far: Option<&'a dyn FarBlocks>,
+    /// The plugins' transformers of the structure part being placed ([`Self::set_transform`]).
+    transform: Option<Box<dyn soulshale_chunk::slots::StructureTransform>>,
 }
 
 impl<'a> WorldGenRegion<'a> {
@@ -119,6 +121,7 @@ impl<'a> WorldGenRegion<'a> {
             live: None,
             live_changes: Vec::new(),
             far: None,
+            transform: None,
         }
     }
 
@@ -480,6 +483,11 @@ impl<'a> WorldGenRegion<'a> {
         if !self.ensure_can_write(pos) {
             return false;
         }
+        let state = if self.transform.is_some() {
+            self.transformed(pos, state)
+        } else {
+            state
+        };
         let chunk = self.chunk_mut(pos);
         let old = chunk.set_block(pos.x, pos.y, pos.z, state);
         let outside = chunk.is_outside(pos.y);
@@ -532,10 +540,35 @@ impl<'a> WorldGenRegion<'a> {
     /// `addFreshEntity(entity)`: stores the entity (its saved NBT with `id` and `Pos`, see
     /// [`entity_tag`]) in the chunk holding its block position.
     pub fn add_fresh_entity(&mut self, entity: Compound) -> bool {
+        let entity = match self.transform.as_mut() {
+            Some(transform) => match transformed_entity(&mut **transform, entity) {
+                Some(entity) => entity,
+                None => return false,
+            },
+            None => entity,
+        };
         let [x, _, z] = entity_pos(&entity);
         let pos = BlockPos::new(x.floor() as i32, 0, z.floor() as i32);
         self.chunk_mut(pos).add_entity(entity);
         true
+    }
+
+    /// Lets the writes of a structure part go through the plugins' transformers
+    /// ([`soulshale_chunk::slots::StructureTransform`]) until it is taken away again (`None`).
+    pub fn set_transform(
+        &mut self,
+        transform: Option<Box<dyn soulshale_chunk::slots::StructureTransform>>,
+    ) {
+        self.transform = transform;
+    }
+
+    /// The block the transformers place at `pos` instead of `state`.
+    fn transformed(&mut self, pos: BlockPos, state: BlockState) -> BlockState {
+        let world = self.block(pos);
+        match self.transform.as_mut() {
+            Some(transform) => transform.block(pos, state, world),
+            None => state,
+        }
     }
 
     /// `ChunkAccess.markPosForPostProcessing(pos)` on the chunk holding `pos`.
@@ -622,4 +655,21 @@ pub fn entity_pos(entity: &Compound) -> [f64; 3] {
         }
     }
     out
+}
+
+/// An entity a structure part adds as the transformers leave it (its SNBT through them);
+/// `None` when they keep it out. An SNBT they made unreadable keeps the entity as it was.
+fn transformed_entity(
+    transform: &mut dyn soulshale_chunk::slots::StructureTransform,
+    entity: Compound,
+) -> Option<Compound> {
+    let before = soulshale_nbt::snbt::to_string(&Tag::Compound(entity.clone()));
+    let mut data = before.clone();
+    if !transform.entity(&mut data) {
+        return None;
+    }
+    if data == before {
+        return Some(entity);
+    }
+    Some(soulshale_nbt::snbt::parse_compound(&data).unwrap_or(entity))
 }

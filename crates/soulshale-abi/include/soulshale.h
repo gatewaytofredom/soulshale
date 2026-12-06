@@ -179,6 +179,7 @@ typedef struct SsVehicleMoveEvent SsVehicleMoveEvent;
 typedef struct SsVehicleBlockEvent SsVehicleBlockEvent;
 typedef struct SsVehicleCollisionEvent SsVehicleCollisionEvent;
 typedef struct SsChunkEvent SsChunkEvent;
+typedef struct SsStructureGenerateEvent SsStructureGenerateEvent;
 typedef struct SsChunksSavedEvent SsChunksSavedEvent;
 typedef struct SsWorldEvent SsWorldEvent;
 typedef struct SsWeatherChangeEvent SsWeatherChangeEvent;
@@ -304,6 +305,7 @@ typedef struct SsBedrockPlayer SsBedrockPlayer;
 typedef struct SsLootParams SsLootParams;
 typedef struct SsRaidInfo SsRaidInfo;
 typedef struct SsMapInfo SsMapInfo;
+typedef struct SsStructureTransformer SsStructureTransformer;
 typedef struct SsLifecycle SsLifecycle;
 typedef struct SsData SsData;
 typedef struct SsEvents SsEvents;
@@ -329,6 +331,7 @@ typedef struct SsBedrock SsBedrock;
 typedef struct SsLoot SsLoot;
 typedef struct SsRaids SsRaids;
 typedef struct SsMaps SsMaps;
+typedef struct SsWorldgen SsWorldgen;
 
 typedef int32_t SsStatus;
 typedef uint32_t SsPluginId;
@@ -864,6 +867,20 @@ typedef SsStatus (*SsPopulateFn)(void *user, const SsGenWorld *world, SsItems_Ge
  * A permission provider: writes one of `commands::permission` to `out`.
  */
 typedef SsStatus (*SsPermissionFn)(void *user, SsUuid player, SsStr node, uint32_t *out);
+
+/**
+ * A block transformer: the block `current` (the structure's, or what an earlier
+ * transformer made of it) is about to be placed at `pos`, where `world` is now; writes
+ * the block to place to `out` (pre-filled with `current`).
+ */
+typedef SsStatus (*SsTransformBlockFn)(void *user, SsBlockPos pos, SsBlockState current, SsBlockState world, SsBlockState *out);
+
+/**
+ * An entity transformer: the structure is about to add an entity, `data` its SNBT
+ * with `id` and `Pos`; writes to `keep` (pre-filled with true) whether it is added,
+ * and may replace its SNBT through `data_out` (an unreadable one keeps the old).
+ */
+typedef SsStatus (*SsTransformEntityFn)(void *user, SsStr data, const SsTextOut *data_out, SsBool *keep);
 
 /**
  * A world: its index and the generation of that index. A handle of a world that was
@@ -5468,6 +5485,36 @@ struct SsChunkEvent {
 };
 
 /**
+ * `STRUCTURE_GENERATE`. Since 2.24.
+ */
+struct SsStructureGenerateEvent {
+    /**
+     * Header; cancellable: the structure leaves this chunk out.
+     */
+    SsEventHeader header;
+    /**
+     * The world.
+     */
+    SsWorldHandle world;
+    /**
+     * The structure, e.g. `minecraft:village_plains`.
+     */
+    SsKey structure;
+    /**
+     * X of the chunk being generated.
+     */
+    int32_t chunk_x;
+    /**
+     * Z of the chunk being generated.
+     */
+    int32_t chunk_z;
+    /**
+     * The box of the whole structure.
+     */
+    SsBlockBox bounds;
+};
+
+/**
  * `CHUNKS_SAVED`. Since 2.12.
  */
 struct SsChunksSavedEvent {
@@ -9233,6 +9280,32 @@ struct SsMapInfo {
 };
 
 /**
+ * Transformers of one structure part (`Worldgen`'s `transform`).
+ */
+struct SsStructureTransformer {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Passed to the functions.
+     */
+    void *user;
+    /**
+     * The block transformer; none: blocks are placed as they are.
+     */
+    SsTransformBlockFn block;
+    /**
+     * The entity transformer; none: entities are added as they are.
+     */
+    SsTransformEntityFn entity;
+    /**
+     * Called once with `user` when the part is placed or its placing is given up.
+     */
+    SsDropFn drop;
+};
+
+/**
  * The plugin's folder, the other plugins and services.
  */
 #define SS_LIFECYCLE_NAME "soulshale.lifecycle"
@@ -9406,7 +9479,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 23
+#define SS_EVENTS_MINOR 24
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -11597,6 +11670,25 @@ struct SsMaps {
 };
 
 /**
+ * Callbacks into a plugin while chunks generate.
+ */
+#define SS_WORLDGEN_NAME "soulshale.worldgen"
+#define SS_WORLDGEN_MAJOR 2
+#define SS_WORLDGEN_MINOR 0
+struct SsWorldgen {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * Adds transformers to the structure part whose `STRUCTURE_GENERATE` event the
+     * calling handler runs for, after those added before (each gets what the earlier
+     * made); `status::WRONG_PHASE` outside such a handler. The part is placed with them
+     * unless the event ends cancelled; `drop` is called either way.
+     */
+    SsStatus (*transform)(SsPluginId plugin, const SsStructureTransformer *spec);
+};
+
+/**
  * Result codes (`Status`).
  */
 #define SS_STATUS_OK 0
@@ -12029,6 +12121,7 @@ struct SsMaps {
 #define SS_EVENT_WORLD_PREGEN_START 1811u
 #define SS_EVENT_WORLD_PREGEN_FINISH 1812u
 #define SS_EVENT_CHUNKS_SAVED 1813u
+#define SS_EVENT_STRUCTURE_GENERATE 1814u
 #define SS_EVENT_RAID_TRIGGER 2049u
 #define SS_EVENT_RAID_SPAWN_WAVE 2050u
 #define SS_EVENT_RAID_FINISH 2051u
