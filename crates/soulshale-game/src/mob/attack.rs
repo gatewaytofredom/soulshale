@@ -1295,6 +1295,8 @@ pub fn weapon_used_stat(
             crate::stats::Stat::of(crate::stats::StatType::Used, weapon.item),
             1,
         );
+        // As Paper: the statistic's event at once, before the weapon's durability event.
+        crate::gameplay_events::fire_player_stats(ents, attacker);
     }
 }
 

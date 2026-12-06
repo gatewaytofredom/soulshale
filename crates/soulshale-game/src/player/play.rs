@@ -90,6 +90,8 @@ pub struct GameData {
     pub place_tags: crate::block::place::tags::PlaceTags,
     /// The float environment attributes of the dimension types, biomes and timelines.
     pub environment: std::sync::Arc<crate::environment::EnvironmentAttributes>,
+    /// The `minecraft:sulfur_cube_archetype` registry.
+    pub sulfur_archetypes: std::sync::Arc<crate::mob::SulfurArchetypes>,
 }
 
 impl crate::predicate::EntityTags for GameData {

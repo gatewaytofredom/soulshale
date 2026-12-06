@@ -912,13 +912,25 @@ fn follow_nearby_player(
         let at = entities.store.get(p)?.pos();
         (!player.unseen() && distance_sqr(at, pos) <= 64.0).then_some(at)
     });
+    let mut cancelled = false;
     if keep.is_none() {
+        let old = following;
         following = nearest_player(entities, pos);
+        // Paper's `EntityTargetLivingEntityEvent` of a newly followed player: cancelled, the
+        // orb is not pulled this tick.
+        cancelled = following.is_some()
+            && !crate::mob::goals::target_event(
+                entities,
+                id,
+                old,
+                following,
+                soulshale_abi::target_reason::CLOSEST_PLAYER,
+            );
     }
     if let Some(d) = level.entities.experience_orb_mut(id) {
         d.following = following;
     }
-    let player = following?;
+    let player = following.filter(|_| !cancelled)?;
     let entity = level.entities.store.get(player)?;
     let at = entity.pos();
     let eye = crate::player::player_eye_height(&level.entities, player);

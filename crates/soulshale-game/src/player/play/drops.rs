@@ -96,6 +96,7 @@ pub(super) fn drop_resources(
         });
         let Some(xp) = crate::block::drops::block_drop_event(
             ctx.hooks,
+            ctx.hook_world(),
             ctx.actor.uuid,
             pos,
             state,
