@@ -456,7 +456,7 @@ impl ServerBuilder {
             &config,
             &dir,
             &level_dir,
-            (&self.vanilla_pack, vanilla),
+            (&self.vanilla_pack, vanilla, &plugins),
             &player_store,
             &mut phases,
         )?;

@@ -183,12 +183,34 @@ pub(crate) fn load_world_packs(
     Ok(Some(packs))
 }
 
+/// The selected packs loaded, with the plugins' changes of registry entries once the packs are
+/// merged (`modify_registry`).
+fn load_packs(
+    opened: &[soulshale_datapack::OpenedPack],
+    plugins: &soulshale_plugin_host::PluginHost,
+) -> Result<LoadedPacks, StartError> {
+    let changes = crate::plugins::registry_changes(plugins);
+    let modifier = changes
+        .as_ref()
+        .map(|c| c as &dyn soulshale_datapack::RegistryModifier);
+    let packs = soulshale_datapack::load_opened_with(opened, modifier)
+        .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
+    for warning in &packs.warnings {
+        log::warn!("{warning}");
+    }
+    Ok(packs)
+}
+
 /// Selects and loads the data packs and prepares each world's players' side.
 pub(crate) fn prepare(
     config: &Config,
     dir: &Path,
     level_dir: &Path,
-    (pack, vanilla): (&VanillaPack, VanillaRoot),
+    (pack, vanilla, plugins): (
+        &VanillaPack,
+        VanillaRoot,
+        &soulshale_plugin_host::PluginHost,
+    ),
     player_store: &PlayerDataStore,
     phases: &mut crate::startup::StartupPhases,
 ) -> Result<Prepared, StartError> {
@@ -213,12 +235,7 @@ pub(crate) fn prepare(
     );
     phases.lap("select packs");
     let packs = if loads_registries {
-        let packs = soulshale_datapack::load_opened(&selected.opened)
-            .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
-        for warning in &packs.warnings {
-            log::warn!("{warning}");
-        }
-        Some(packs)
+        Some(load_packs(&selected.opened, plugins)?)
     } else {
         None
     };
