@@ -564,7 +564,20 @@ pub fn thunder_hit(
         {
             return;
         }
-        d.health -= 5;
+        // Bukkit's `EntityDamageByEntityEvent` with the bolt as the damager (as Paper fires it).
+        let by_bolt = DamageSource {
+            direct: Some(bolt),
+            ..source
+        };
+        let Some(amount) =
+            crate::mob::combat::plugin_damage(Some(level), ents, env, target, &by_bolt, 5.0)
+        else {
+            return;
+        };
+        let Some(d) = ents.item_mut(target) else {
+            return;
+        };
+        d.health = item_health_after(d.health, amount);
         let destroyed = d.health <= 0;
         let contents = if destroyed {
             crate::item_entity::take_destroyed_contents(&mut d.stack)
@@ -589,6 +602,9 @@ pub fn thunder_hit(
                     stack,
                 });
             }
+            // `discard` of a destroyed item: Paper reports its death.
+            cx.discard_causes
+                .insert(target, crate::gameplay_actions::remove_cause::DEATH);
             cx.discarded.push(target);
         }
         return;
@@ -738,4 +754,13 @@ fn pig_struck(
         },
     );
     new.is_some()
+}
+
+/// `ItemEntity.hurtServer`: `health = (int) (health - amount)`.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's (int) cast; `as` saturates"
+)]
+fn item_health_after(health: i16, amount: f32) -> i16 {
+    (f32::from(health) - amount) as i16
 }
