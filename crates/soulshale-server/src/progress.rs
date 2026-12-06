@@ -225,7 +225,7 @@ fn player_view<'a>(
             visible: e.visible,
         })
         .collect();
-    if let Some(vehicle) = level.entities.riding.vehicle_of(id)
+    if let Some(vehicle) = level.entities.vehicle_of(id)
         && let Some(view) = soulshale_game::advancements::view::snapshot(&level.entities, vehicle)
     {
         v.vehicle = Some(view);
@@ -260,7 +260,7 @@ pub(crate) fn tick(
     }
     // `ServerPlayer.tick`'s distance triggers, and the damage and deaths of the tick whose
     // triggers need the entities.
-    let ids: Vec<EntityId> = level.entities.players.iter().map(|(id, _)| id).collect();
+    let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
     for id in ids {
         soulshale_game::advancements::tracking::tick(&mut level.entities, id);
         soulshale_game::advancements::view::resolve_combat(
@@ -271,8 +271,7 @@ pub(crate) fn tick(
     }
     let spectators: Vec<EntityId> = level
         .entities
-        .players
-        .iter()
+        .all_players()
         .filter(|(_, p)| p.game_mode == GameMode::Spectator)
         .map(|(id, _)| id)
         .collect();
@@ -280,14 +279,14 @@ pub(crate) fn tick(
     // the other; the parallel checks find nothing left to do of them.
     let kinds = [v2::INVENTORY_SLOT_CHANGE, v2::RECIPE_DISCOVER];
     if kinds.iter().any(|&k| level.hooks_for(k).is_some()) {
-        let ids: Vec<EntityId> = level.entities.players.iter().map(|(id, _)| id).collect();
+        let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
         for id in ids {
             if level.entities.store.get(id).is_some() {
                 with_player_hooks(&mut level.entities, id, &kinds, inventory_checks);
             }
         }
     }
-    let mut players = std::mem::take(&mut level.entities.players);
+    let mut players = level.entities.lend_players();
     {
         // Each player's checks read the level and change only that player, in parallel parts
         // (their reads keep `unknown` chunk tickets from any thread, #427).
@@ -328,7 +327,7 @@ pub(crate) fn tick(
             scores.push((player.profile.name.clone(), entity.uuid(), changes));
         }
     }
-    level.entities.players = players;
+    level.entities.restore_players(players);
     apply_scores(global, scores);
     let mut env = Env {
         level,
@@ -369,8 +368,7 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
         let pending: Vec<EntityId> = env
             .level
             .entities
-            .players
-            .iter()
+            .all_players()
             .filter(|(_, p)| p.advancements.has_events())
             .map(|(id, _)| id)
             .collect();
@@ -387,12 +385,11 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
         let spectators: Vec<EntityId> = env
             .level
             .entities
-            .players
-            .iter()
+            .all_players()
             .filter(|(_, p)| p.game_mode == GameMode::Spectator)
             .map(|(id, _)| id)
             .collect();
-        let mut players = std::mem::take(&mut env.level.entities.players);
+        let mut players = env.level.entities.lend_players();
         {
             let ctx = Checks {
                 level: &*env.level,
@@ -409,7 +406,7 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
                 }
             }
         }
-        env.level.entities.players = players;
+        env.level.entities.restore_players(players);
         drop(tags);
         for id in pending {
             let completed = env
@@ -725,7 +722,7 @@ pub(crate) fn reload_advancements(global: &Global) {
         global.run_in_world(WorldId(index), move |w| {
             let set = arc.systems.advancements();
             let entities = w.entities_mut();
-            let ids: Vec<EntityId> = entities.players.iter().map(|(id, _)| id).collect();
+            let ids: Vec<EntityId> = entities.all_players().map(|(id, _)| id).collect();
             for id in ids {
                 if let Some(p) = entities.player_mut(id) {
                     let saved = p.advancements.to_json();
@@ -786,7 +783,7 @@ impl LootLevel<'_> {
                 v.nbt = soulshale_game::mob::entity_nbt::save_full(self.entities, id).map(Box::new);
             }
             if v.vehicle.is_none()
-                && let Some(vehicle) = self.entities.riding.vehicle_of(id)
+                && let Some(vehicle) = self.entities.vehicle_of(id)
             {
                 v.vehicle = view::snapshot(self.entities, vehicle);
             }

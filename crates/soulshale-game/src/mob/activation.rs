@@ -238,9 +238,8 @@ impl Activation {
         };
         let (pos, velocity, flags) = (e.pos(), e.velocity(), e.flags());
         let phase = u64::from(e.network_id().0.unsigned_abs());
-        let leashed = ents.leashes.contains_key(&id);
-        let riding =
-            ents.riding.vehicle_of(id).is_some() || !ents.riding.passengers_of(id).is_empty();
+        let leashed = ents.is_leashed(id);
+        let riding = ents.vehicle_of(id).is_some() || !ents.passengers_of(id).is_empty();
         let Some(m) = ents.mob_mut(id) else {
             return Decision::Active;
         };
@@ -401,18 +400,18 @@ pub fn age(m: &mut MobData) {
 /// Called by the tick walk ([`crate::riding::TickWalk`]) for the entity it hands out next.
 pub fn prefetch_ahead(ents: &Entities, id: EntityId) {
     use soulshale_base::prefetch::lines;
-    let Some(row) = ents
+    let Some((row, mobs)) = ents
         .store
-        .get(id)
-        .filter(|e| crate::entities::is_mob_kind(e.kind()))
-        .map(|e| e.kind_row())
+        .loc(id)
+        .filter(|loc| crate::entities::is_mob_kind(loc.kind))
+        .and_then(|loc| Some((loc.kind_row, &ents.parts().get(loc.part as usize)?.mobs)))
     else {
         return;
     };
-    if let Some(m) = ents.mobs.get(row.wrapping_add(2)) {
+    if let Some(m) = mobs.get(row.wrapping_add(2)) {
         lines(m);
     }
-    if let Some(m) = ents.mobs.get(row.wrapping_add(1)) {
+    if let Some(m) = mobs.get(row.wrapping_add(1)) {
         lines(m.goals.slots.as_slice());
         lines(m.targets.slots.as_slice());
         m.effects.modifiers.prefetch();
@@ -481,7 +480,7 @@ mod tests {
         let leashed = spawn(&mut ents, Kind::Sheep, 4, 220.0);
         let villager = spawn(&mut ents, Kind::Villager, 5, 230.0);
         ents.mob_mut(in_love).unwrap().in_love = 600;
-        ents.leashes.insert(leashed, near);
+        ents.set_leash(leashed, near);
         let mut brain = brain::Brain::default();
         brain.set_default_activity(Activity::Work);
         brain.use_default_activity();

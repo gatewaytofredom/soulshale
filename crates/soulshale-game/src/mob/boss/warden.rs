@@ -441,7 +441,7 @@ pub fn apply_darkness_around(
         false,
     );
     let mut targets = Vec::new();
-    for (id, p) in ents.players.iter() {
+    for (id, p) in ents.all_players() {
         if p.unseen_or_creative() {
             continue;
         }

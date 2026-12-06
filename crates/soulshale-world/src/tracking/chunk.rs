@@ -279,7 +279,7 @@ impl ChunkTracker {
     /// in `moved`, and drops viewers that left (without packets: their client is gone, changes
     /// dimension, which clears its entities, or got its removals through [`ChunkTracker::seen_of`]).
     fn sync_viewers(&mut self, input: &TrackerInput<'_>) {
-        let core = input.entities.columns();
+        let core = input.entities.core;
         for state in self.viewers.iter_mut().flatten() {
             state.present = false;
         }
@@ -479,8 +479,8 @@ impl EntityTracker for ChunkTracker {
     }
 
     fn update(&mut self, input: &TrackerInput<'_>, out: &mut TrackerOutput) {
-        let store = input.entities;
-        let core = store.columns();
+        let store = input.entities.store();
+        let core = input.entities.core;
         self.stamp = self.stamp.wrapping_add(1);
         self.moved.clear();
         self.forget_removed(store, out);
@@ -770,7 +770,7 @@ fn section_changes(
     candidates: &mut Vec<u32>,
     out: &mut Vec<(u32, u32)>,
 ) {
-    let core = input.entities.columns();
+    let core = input.entities.core;
     let id = core.id[row];
     let chunk = core.section[row].chunk();
     let seen = tracked
@@ -861,7 +861,7 @@ fn viewer_changes(
             .and_then(|t| t.chunk)
             .is_none_or(|chunk| !in_square(square, radius, chunk))
     }));
-    let core = input.entities.columns();
+    let core = input.entities.core;
     let range_sqr =
         crowd.and_then(|c| c.fit_range(state, candidates, tracked, core, stamp, distances));
     if let Some(range_sqr) = range_sqr {
@@ -964,7 +964,7 @@ impl Pairing<'_, '_> {
             out.push(id, entry.network_id, EntityUpdate::Remove, span);
         }
         if !self.added.is_empty() {
-            let core = self.input.entities.columns();
+            let core = self.input.entities.core;
             let sync = &entry.sync;
             let spawn = EntityUpdate::Spawn {
                 kind: entry.kind,
@@ -996,7 +996,7 @@ struct Target {
 impl Target {
     #[inline]
     fn new(input: &TrackerInput<'_>, settings: &TrackerSettings, row: usize) -> Target {
-        let core = input.entities.columns();
+        let core = input.entities.core;
         Target {
             row,
             kind: core.kind[row],
@@ -1037,7 +1037,7 @@ fn broadcasts_to(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState
     }
     let spectating = input
         .entities
-        .columns()
+        .core
         .flags
         .get(viewer.row as usize)
         .is_some_and(|f| f.contains(EntityFlags::SPECTATOR));
@@ -1052,7 +1052,7 @@ fn shown_to(input: &TrackerInput<'_>, target: &Target, viewer: &ViewerState) -> 
     if !viewer.filtered {
         return by_default;
     }
-    let Some(&uuid) = input.entities.columns().uuid.get(target.row) else {
+    let Some(&uuid) = input.entities.core.uuid.get(target.row) else {
         return by_default;
     };
     (input.shown)(viewer.entity, uuid).unwrap_or(by_default)

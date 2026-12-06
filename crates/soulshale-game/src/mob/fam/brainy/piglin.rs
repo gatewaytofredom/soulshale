@@ -245,7 +245,7 @@ fn not_dancing(t: &mut Tick<'_, '_>) -> bool {
 }
 
 fn is_passenger(t: &mut Tick<'_, '_>) -> bool {
-    t.ents.riding.vehicle_of(t.id).is_some()
+    t.ents.vehicle_of(t.id).is_some()
 }
 
 fn has_crossbow(t: &mut Tick<'_, '_>) -> bool {
@@ -352,7 +352,7 @@ fn wants_to_stop_riding(t: &mut Tick<'_, '_>, vehicle: EntityId) -> bool {
         || !v.is_alive()
         || hurt(t.mob_ref().brain.as_deref())
         || hurt(v.brain.as_deref())
-        || (v.kind == Kind::Piglin && t.ents.riding.vehicle_of(vehicle).is_none())
+        || (v.kind == Kind::Piglin && t.ents.vehicle_of(vehicle).is_none())
 }
 
 /// `PiglinAi.isWearingSafeArmor` of a player: `#piglin_safe_armor` in an armour slot.
@@ -592,7 +592,6 @@ fn is_baby_riding_baby(t: &Tick<'_, '_>) -> bool {
         return false;
     }
     t.ents
-        .riding
         .vehicle_of(t.id)
         .and_then(|v| t.ents.mob(v))
         .is_some_and(|v| v.baby && matches!(v.kind, Kind::Piglin | Kind::Hoglin))

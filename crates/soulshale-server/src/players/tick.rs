@@ -45,7 +45,7 @@ impl WorldPlayers {
         // As in `handle_packets`: the players leave the level while it may change.
         let gear_hooks = level.hooks().cloned();
         let hide_items = level.entities.item_obfuscation;
-        let mut players = std::mem::take(&mut level.entities.players);
+        let mut players = level.entities.lend_players();
         let spectators: FxHashSet<EntityId> = players
             .iter()
             .filter(|(_, p)| p.unseen())
@@ -162,10 +162,7 @@ impl WorldPlayers {
                 let taken_arrows = &mut taken_projectiles;
                 soulshale_game::mob::arrow_pickup::take(level, &reach, player, id, taken_arrows);
                 for item_id in near {
-                    let Some(row) = level.entities.store.get(item_id).map(|e| e.kind_row()) else {
-                        continue;
-                    };
-                    let Some(item) = level.entities.items.get(row) else {
+                    let Some(item) = level.entities.item(item_id) else {
                         continue;
                     };
                     let target_ok = item.target.is_none_or(|t| t == uuid);
@@ -211,7 +208,7 @@ impl WorldPlayers {
                             continue;
                         }
                     }
-                    let Some(item) = level.entities.items.get_mut(row) else {
+                    let Some(item) = level.entities.item_mut(item_id) else {
                         continue;
                     };
                     let count = item.stack.count;
@@ -340,7 +337,7 @@ impl WorldPlayers {
                 ));
             }
         }
-        level.entities.players = players;
+        level.entities.restore_players(players);
         let entities = &mut level.entities;
         for (picker, thrower, stack) in thrown {
             soulshale_game::mob::animal::item_picked_up(entities, picker, thrower, &stack);
@@ -620,7 +617,7 @@ impl WorldPlayers {
 
     /// Saves all players of this world.
     pub(crate) fn save_all(&self, level: &Level) {
-        for (id, _) in level.entities.players.iter() {
+        for (id, _) in level.entities.all_players() {
             self.save_player(level, None, id);
         }
     }

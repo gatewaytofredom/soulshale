@@ -36,7 +36,7 @@ impl ScenarioWorld for GameWorld {
     /// tickets come back and `prepareLevels` runs the chunk system until their chunks are full.
     /// The game time is kept like `level.dat` keeps it.
     fn restart(&mut self) -> Result<(), String> {
-        if !self.names.is_empty() || !self.level.entities.players.is_empty() {
+        if !self.names.is_empty() || !self.level.entities.no_players() {
             return Err("scenarios with entities cannot restart".to_owned());
         }
         self.level.save(true);
@@ -236,29 +236,31 @@ impl ScenarioWorld for GameWorld {
     }
 
     fn entities(&self, min: BlockPos, max: BlockPos, out: &mut Vec<EntityObs>) {
-        let core = self.level.entities.store.columns();
-        for row in 0..core.id.len() {
-            let pos = core.pos[row];
-            let block = BlockPos::new(
-                pos.x.floor() as i32,
-                pos.y.floor() as i32,
-                pos.z.floor() as i32,
-            );
-            if !inside(block, min, max) {
-                continue;
+        for part in self.level.entities.store.parts() {
+            let core = part.columns();
+            for row in 0..core.id.len() {
+                let pos = core.pos[row];
+                let block = BlockPos::new(
+                    pos.x.floor() as i32,
+                    pos.y.floor() as i32,
+                    pos.z.floor() as i32,
+                );
+                if !inside(block, min, max) {
+                    continue;
+                }
+                // A player moves by its client: its server-side motion is not part of the trace.
+                let v = if core.kind[row] == ids::PLAYER {
+                    Vec3::ZERO
+                } else {
+                    core.velocity[row]
+                };
+                out.push(EntityObs {
+                    kind: core.kind[row].name().to_owned(),
+                    pos: [pos.x, pos.y, pos.z],
+                    motion: [v.x, v.y, v.z],
+                    detail: self.detail(core.id[row]),
+                });
             }
-            // A player moves by its client: its server-side motion is not part of the trace.
-            let v = if core.kind[row] == ids::PLAYER {
-                Vec3::ZERO
-            } else {
-                core.velocity[row]
-            };
-            out.push(EntityObs {
-                kind: core.kind[row].name().to_owned(),
-                pos: [pos.x, pos.y, pos.z],
-                motion: [v.x, v.y, v.z],
-                detail: self.detail(row),
-            });
         }
     }
 

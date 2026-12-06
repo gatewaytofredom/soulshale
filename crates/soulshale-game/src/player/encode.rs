@@ -371,8 +371,8 @@ fn entity_data(entity: &EntityRef<'_>, entities: &Entities, all: bool) -> Option
     }
     if let Some(mob) = entities.mob(entity.id()) {
         let arrows = entities
-            .stuck_arrows
-            .get(&entity.id())
+            .part_of(entity.id())
+            .and_then(|p| p.stuck_arrows.get(&entity.id()))
             .copied()
             .unwrap_or_default();
         let as_player = entities.npc_player(entity.id()).is_some();

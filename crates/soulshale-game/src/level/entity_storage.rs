@@ -296,9 +296,7 @@ impl Level {
         if !ok {
             return None;
         }
-        let columns = self.entities.store.columns();
-        let row = columns.uuid.iter().rposition(|&u| u == uuid)?;
-        columns.id.get(row).copied()
+        self.entities.store.last_with_uuid(uuid)
     }
 
     /// `teleportCrossDimension` into this level of an entity saved in another one, without its
@@ -312,9 +310,7 @@ impl Level {
         if !loaded {
             return None;
         }
-        let columns = self.entities.store.columns();
-        let row = columns.uuid.iter().rposition(|&u| u == uuid)?;
-        columns.id.get(row).copied()
+        self.entities.store.last_with_uuid(uuid)
     }
 
     /// Writes the live entities of a chunk and its parked ones back into the chunk's stored
@@ -402,7 +398,7 @@ impl Level {
                 None => None,
             };
             if let Some(passenger) = passenger {
-                self.entities.riding.add(passenger, vehicle, false);
+                self.entities.add_passenger(passenger, vehicle, false);
                 if let Some(mut e) = self.entities.store.get_mut(passenger) {
                     e.set_flags(EntityFlags::PASSENGER, true);
                 }
@@ -452,7 +448,6 @@ impl Level {
     /// `countPlayerPassengers`: the players among the direct and indirect passengers.
     fn player_passengers(&self, id: EntityId) -> usize {
         self.entities
-            .riding
             .passengers_of(id)
             .iter()
             .map(|&p| usize::from(self.entities.player(p).is_some()) + self.player_passengers(p))
@@ -477,7 +472,6 @@ impl Level {
         }
         let passengers: Vec<Tag> = self
             .entities
-            .riding
             .passengers_of(id)
             .iter()
             .filter_map(|&p| self.save_with_passengers(p))
@@ -517,14 +511,14 @@ impl Level {
         if self.player_passengers(root) != 1 {
             return;
         }
-        self.entities.riding.remove(player);
+        self.entities.remove_passenger(player);
         if let Some(mut e) = self.entities.store.get_mut(player) {
             e.set_flags(EntityFlags::PASSENGER, false);
         }
         let mut stack = vec![root];
         let mut all = Vec::new();
         while let Some(id) = stack.pop() {
-            stack.extend_from_slice(self.entities.riding.passengers_of(id));
+            stack.extend_from_slice(self.entities.passengers_of(id));
             all.push(id);
         }
         self.discard_loaded(&all);
@@ -556,11 +550,8 @@ impl Level {
             self.discard_loaded(&loaded);
             return;
         };
-        let first = self
-            .entities
-            .riding
-            .player_goes_first(vehicle, |p| self.entities.player(p).is_some());
-        self.entities.riding.add(player, vehicle, first);
+        let first = self.entities.player_goes_first(vehicle);
+        self.entities.add_passenger(player, vehicle, first);
         if let Some(mut e) = self.entities.store.get_mut(player) {
             e.set_flags(EntityFlags::PASSENGER, true);
         }
@@ -737,13 +728,13 @@ impl Level {
     /// The leash holder of a mob or boat as stored: a knot by its block, else the holder's UUID.
     fn leash_of(&self, id: EntityId) -> Option<crate::mob::LeashRef> {
         let ents = &self.entities;
-        let holder = ents.store.get(*ents.leashes.get(&id)?)?;
-        if holder.kind() == ids::LEASH_KNOT
-            && let Some(k) = ents.knots.get(holder.kind_row())
-        {
+        let holder_id = ents.leash_holder(id)?;
+        if let Some(k) = ents.knot(holder_id) {
             return Some(crate::mob::LeashRef::Knot(k.pos));
         }
-        Some(crate::mob::LeashRef::Entity(holder.uuid()))
+        Some(crate::mob::LeashRef::Entity(
+            ents.store.get(holder_id)?.uuid(),
+        ))
     }
 
     /// Removes the entities of a chunk that unloaded (they were written back before):
@@ -766,7 +757,7 @@ impl Level {
             ids.push(root);
             let mut i = start;
             while i < ids.len() {
-                for &p in self.entities.riding.passengers_of(ids[i]) {
+                for &p in self.entities.passengers_of(ids[i]) {
                     if store.get(p).is_some_and(|e| e.kind() != ids::PLAYER) {
                         ids.push(p);
                     }
@@ -1172,8 +1163,7 @@ fn create_entity_in(
         data.target = uuid_of(&nbt, "Owner");
         data.fall_distance =
             crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
-        let items = &mut ents.items;
-        ents.store.spawn(new, |id| items.push(id, data))
+        ents.spawn_with(new, |part, id| part.items.push(id, data))
     } else if kind == ids::FALLING_BLOCK {
         let state = nbt
             .get("BlockState")

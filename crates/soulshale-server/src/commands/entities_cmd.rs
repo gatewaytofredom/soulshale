@@ -97,7 +97,7 @@ fn send_to_viewers(entities: &Entities, id: EntityId, with_self: bool, packet: &
         soulshale_base::math::floor(pos.z) >> 4,
     );
     let range = f64::from(entity.kind().info().tracking_range.saturating_mul(16));
-    for (viewer, player) in entities.players.iter() {
+    for (viewer, player) in entities.all_players() {
         let sees = if viewer == id {
             with_self
         } else {
@@ -469,7 +469,7 @@ pub(crate) fn mount_refusal(
         if e == vehicle {
             return Some("commands.ride.mount.failure.loop");
         }
-        stack.extend_from_slice(entities.riding.passengers_of(e));
+        stack.extend_from_slice(entities.passengers_of(e));
     }
     None
 }

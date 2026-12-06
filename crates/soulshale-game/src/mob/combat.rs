@@ -216,12 +216,7 @@ pub fn hurt(
     let mut steps = player::PlayerHurt::new(uuid, source, amount, attackers, names);
     let mut was_alive = None;
     let (hurt, died, blocked_by_item) = loop {
-        let Entities { store, players, .. } = &mut *ents;
-        let Some(mut entity) = store.get_mut(target) else {
-            return false;
-        };
-        let row = entity.as_ref().kind_row();
-        let Some(data) = players.get_mut(row) else {
+        let Some((mut entity, data)) = ents.player_entity_mut(target) else {
             return false;
         };
         let alive = *was_alive.get_or_insert(!data.survival.is_dead_or_dying());
@@ -638,7 +633,7 @@ fn hurt_mob_inner(
             die(level, ents, env, cx, target, source);
         }
     } else if took_full {
-        let vehicle = !ents.riding.passengers_of(target).is_empty();
+        let vehicle = !ents.passengers_of(target).is_empty();
         let sound = ents.mob_mut(target).map(|m| {
             m.ambient_sound_time = -kinds::ambient_sound_interval(m.kind, vehicle);
             kinds::hurt_sound(m)
@@ -1217,11 +1212,7 @@ pub fn knock_living(
     }
     // `KNOCKBACK_RESISTANCE`: netherite armour, attribute modifiers and commands.
     let resistance = super::attack::knockback_resistance(ents, target);
-    let Entities { store, players, .. } = ents;
-    let Some(e) = store.get_mut(target) else {
-        return;
-    };
-    let Some(p) = players.get_mut(e.as_ref().kind_row()) else {
+    let Some((e, p)) = ents.player_entity_mut(target) else {
         return;
     };
     let on_ground = e.as_ref().flags().contains(EntityFlags::ON_GROUND);
