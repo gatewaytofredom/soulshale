@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use crate::golden::{self, Keys};
 use crate::scenario::{OpKind, Scenario, Tier};
-use crate::trace::{Frame, Trace};
+use crate::trace::{Blocks, Frame, Trace};
 use crate::world::{Execution, ScenarioWorld, WorldFactory, parse_state, state_name};
 
 /// Differences listed per failing scenario.
@@ -57,9 +57,16 @@ pub fn stream(
     let mut trace = Trace::new(scenario.min, scenario.max);
     // Palette index per block state, filled as states show up.
     let mut cache = vec![u32::MAX; 1 << 16];
-    let frame = observe(world.as_mut(), scenario, &mut trace, &mut cache, 0)?;
-    // Frames without block changes share the blocks of the frame before (see `Frame::blocks`).
-    let mut last = std::sync::Arc::clone(&frame.blocks);
+    // Each frame shares the unchanged blocks of the frame before (see `Frame::blocks`).
+    let mut volume = Vec::new();
+    let frame = observe(
+        world.as_mut(),
+        scenario,
+        &mut trace,
+        (&mut cache, &mut volume, &Blocks::default()),
+        0,
+    )?;
+    let mut last = frame.blocks.clone();
     if !sink(&trace, frame)? {
         return Ok(trace);
     }
@@ -81,15 +88,17 @@ pub fn stream(
         }
         world.client_end()?;
         world.step();
-        let mut frame = observe(world.as_mut(), scenario, &mut trace, &mut cache, tick)?;
+        let mut frame = observe(
+            world.as_mut(),
+            scenario,
+            &mut trace,
+            (&mut cache, &mut volume, &last),
+            tick,
+        )?;
         if scenario.world.feedback {
             frame.feedback = feedback;
         }
-        if frame.blocks == last {
-            frame.blocks = std::sync::Arc::clone(&last);
-        } else {
-            last = std::sync::Arc::clone(&frame.blocks);
-        }
+        last.clone_from(&frame.blocks);
         if !sink(&trace, frame)? {
             break;
         }
@@ -190,12 +199,12 @@ fn observe(
     world: &mut dyn ScenarioWorld,
     scenario: &Scenario,
     trace: &mut Trace,
-    cache: &mut [u32],
+    (cache, blocks, last): (&mut [u32], &mut Vec<u32>, &Blocks),
     tick: u32,
 ) -> Result<Frame, String> {
     let light = scenario.world.observe_light;
     let volume: usize = trace.size().iter().product();
-    let mut blocks = Vec::with_capacity(volume);
+    blocks.clear();
     for i in 0..volume {
         let pos = trace.pos_of(i);
         let index = if world.is_loaded(pos) {
@@ -212,7 +221,7 @@ fn observe(
     }
     let mut frame = Frame {
         tick,
-        blocks: std::sync::Arc::new(blocks),
+        blocks: Blocks::new(blocks, last),
         ..Frame::default()
     };
     world.block_ticks(trace.min, trace.max, &mut frame.block_ticks);
