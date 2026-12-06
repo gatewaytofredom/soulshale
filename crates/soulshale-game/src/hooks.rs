@@ -164,6 +164,9 @@ pub struct LentAttributes<'a> {
     pub equipment: &'a crate::effect::attribute::Modifiers,
     /// Its movement keys (`getCurrentInput`), kept current as its input packets come.
     pub input: soulshale_protocol::packets::play::serverbound::Input,
+    /// Its fall distance as its last handled moves left it (`getFallDistance` in its move
+    /// events: Paper's handler runs before the move's own `doCheckFallDamage`).
+    pub fall_distance: f64,
 }
 
 impl<'a> HookWorld<'a> {

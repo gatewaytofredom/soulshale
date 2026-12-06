@@ -627,6 +627,7 @@ pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> 
         // The acting player, its data out of the level while its packets are handled: its
         // keys come with the hook (anti-cheats read them in its move events).
         state.input = input_bits(lent.input);
+        state.fall_distance = lent.fall_distance;
     }
     Ok(state)
 }

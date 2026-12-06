@@ -141,6 +141,13 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
         v2_prop::GLIDING => return Ok(flag(flags.contains(EntityFlags::FALL_FLYING))),
         v2_prop::SWIMMING => return Ok(flag(flags.contains(EntityFlags::SWIMMING))),
         p::PORTAL_COOLDOWN => return Ok(f64::from(portal_cooldown(entities, id))),
+        p::FALL_DISTANCE => {
+            // The acting player in the events of its own packets (NoCheatPlus compares it
+            // with its own in every move event).
+            if let Some(lent) = lent_player(w, entities, id, entity) {
+                return Ok(lent.fall_distance);
+            }
+        }
         _ => {}
     }
     if let Some(key) = decor_key(prop)
