@@ -454,14 +454,10 @@ impl Digging {
         if changed && correct {
             // `Block.playerDestroy`: the statistic, exhaustion, the drops.
             ctx.award_stat(Stat::of(StatType::Mined, state.block().0), 1);
-            if !ctx.actor.creative()
-                && let Some(food) = ctx.food.as_deref_mut()
-            {
-                food.exhaust(
-                    crate::gameplay_events::exhaustion_reason::BLOCK_MINED,
-                    0.005,
-                );
-            }
+            ctx.exhaust(
+                crate::gameplay_events::exhaustion_reason::BLOCK_MINED,
+                0.005,
+            );
             if !double_plant {
                 drop_resources(ctx, state, pos, &tool, entity.as_ref(), kept.as_ref());
             }

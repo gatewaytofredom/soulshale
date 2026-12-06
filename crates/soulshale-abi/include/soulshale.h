@@ -5456,6 +5456,14 @@ struct SsWeatherChangeEvent {
      * The old weather.
      */
     uint32_t from;
+    /**
+     * Since 2.17. Why, one of `weather_cause`.
+     */
+    uint32_t cause;
+    /**
+     * Since 2.17. The thunder flag before and now (`weather_thunder`).
+     */
+    uint32_t thunder;
 };
 
 /**
@@ -5600,6 +5608,15 @@ struct SsDifficultyEvent {
      * The old difficulty.
      */
     uint32_t previous;
+    /**
+     * Since 2.17. Whether a command (`difficulty`) changed it.
+     */
+    SsBool by_command;
+    /**
+     * Since 2.17. The player who ran the command (`Uuid::NIL` for the console and
+     * others).
+     */
+    SsUuid player;
 };
 
 /**
@@ -9304,7 +9321,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 16
+#define SS_EVENTS_MINOR 17
 struct SsEvents {
     uint32_t size;
     uint16_t major;
@@ -10236,7 +10253,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 10
+#define SS_WORLDS_MINOR 11
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -12342,6 +12359,19 @@ struct SsMaps {
 #define SS_LIGHTNING_CAUSE_CUSTOM 5u
 
 /**
+ * Since 2.17. Why the weather changes (`WeatherChangeEvent::cause`).
+ */
+#define SS_WEATHER_CAUSE_NATURAL 0u
+#define SS_WEATHER_CAUSE_COMMAND 1u
+
+/**
+ * Since 2.17. Bits of `WeatherChangeEvent::thunder`: the thunder flag, also while it
+ * does not rain.
+ */
+#define SS_WEATHER_THUNDER_BEFORE 1u
+#define SS_WEATHER_THUNDER_NOW 2u
+
+/**
  * Why a raid stopped (`RaidEvent::reason` of `RAID_STOP`).
  */
 #define SS_RAID_STOP_REASON_PEACE 0u
@@ -13001,6 +13031,7 @@ struct SsMaps {
 #define SS_WORLD_PROP_BLOCK_ENTITIES 4u
 #define SS_WORLD_PROP_TICKING_BLOCK_ENTITIES 5u
 #define SS_WORLD_PROP_HARDCORE 6u
+#define SS_WORLD_PROP_DIFFICULTY 7u
 
 /**
  * Since 2.10. Which points of interest `poi` finds (Paper's `PoiType.Occupancy`,

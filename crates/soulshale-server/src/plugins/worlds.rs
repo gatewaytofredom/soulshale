@@ -558,6 +558,11 @@ impl WorldsRead for PluginWorld<'_> {
         if prop == world_prop::HARDCORE {
             return Ok(super::world_queries::hardcore(self));
         }
+        if prop == world_prop::DIFFICULTY {
+            return Ok(super::entity_gaps::int(i64::from(
+                self.1.level.difficulty().id(),
+            )));
+        }
         super::world_props::get(self, prop)
     }
 

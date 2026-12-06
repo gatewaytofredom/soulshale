@@ -39,6 +39,7 @@ pub use add::add_to_entity;
 pub use add::add_to_entity_by;
 pub use add::add_to_entity_from;
 pub use add::add_to_player;
+pub use add::remove_queued;
 
 /// The damage source of an effect's damage.
 fn source_of(env: &Env<'_>, kind: HurtKind) -> DamageSource {

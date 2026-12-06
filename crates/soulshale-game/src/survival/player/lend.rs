@@ -192,3 +192,38 @@ pub fn regain(
         crate::hook_events::regain(hooks, world, uuid, "minecraft:player", amount, reason)
     })
 }
+
+/// `causeFoodExhaustion` of a ticking player with Bukkit's `EntityExhaustionEvent` at once (the
+/// world lent with it, [`event_world`]), as Paper fires it.
+pub(super) fn exhaust_now(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    amount: f32,
+    reason: u32,
+) {
+    if player.survival.abilities.invulnerable {
+        return;
+    }
+    let amount = if env
+        .hooks
+        .wants(soulshale_abi::v2::events::event::ENTITY_EXHAUSTION)
+    {
+        let uuid = entity.as_ref().uuid();
+        event_world(env, entity, player, |hooks, world| {
+            crate::gameplay_events::exhaustion(hooks, world, uuid, reason, amount)
+        })
+    } else {
+        Some(amount)
+    };
+    if let Some(amount) = amount {
+        player.survival.food.add_exhaustion(amount);
+    }
+}
+
+/// Bukkit's `PlayerStatisticIncrementEvent` of a ticking player's increases so far, at once.
+pub(super) fn fire_stats(entity: &EntityMut<'_>, player: &mut PlayerData, env: &Env<'_>) {
+    if env.hooks.wants(soulshale_abi::event::PLAYER_STATISTIC) {
+        player.stats.fire_new(env.hooks, entity.as_ref().uuid());
+    }
+}

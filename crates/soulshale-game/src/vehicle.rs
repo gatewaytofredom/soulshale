@@ -1054,6 +1054,11 @@ pub fn hurt_boat(
         if let Some(mut e) = ents.store.get_mut(id) {
             e.set_flags(EntityFlags::HURT_MARKED, false);
         }
+        // `destroy` ends in `kill`: plugins see it die (a creative player's hit discards it).
+        if !creative {
+            cx.discard_causes
+                .insert(id, crate::gameplay_actions::remove_cause::DEATH);
+        }
         cx.discarded.push(id);
     }
     if let (Some((table, seed)), Some(pos)) = (loot.filter(|_| !items.is_empty()), pos) {

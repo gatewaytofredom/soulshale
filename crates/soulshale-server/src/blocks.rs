@@ -871,7 +871,7 @@ pub fn tick_item(
         );
     }
     for &gone in &scratch.gone {
-        entities.despawn(gone);
+        entities.despawn_for(gone, soulshale_game::gameplay_actions::remove_cause::MERGE);
     }
     // `age++` after the merge, then the lifetime.
     if !scratch.gone.contains(&id)
@@ -887,7 +887,7 @@ pub fn tick_item(
 /// An item reached its lifetime: Bukkit's `ItemDespawnEvent`, cancelled its age starts again.
 fn despawn_item(entities: &mut Entities, id: EntityId) {
     if soulshale_game::gameplay_events::item_despawn(entities, id) {
-        entities.despawn(id);
+        entities.despawn_for(id, soulshale_game::gameplay_actions::remove_cause::DESPAWN);
     } else if let Some(d) = entities.item_mut(id) {
         d.age = 0;
     }
@@ -927,7 +927,7 @@ pub(crate) fn merge_after_teleport(entities: &mut Entities, id: EntityId, settin
         &mut gone,
     );
     for g in gone {
-        entities.despawn(g);
+        entities.despawn_for(g, soulshale_game::gameplay_actions::remove_cause::MERGE);
     }
 }
 

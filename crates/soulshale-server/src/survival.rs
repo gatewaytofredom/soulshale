@@ -1188,13 +1188,20 @@ pub(crate) fn own_weather_packets(downfall: bool) -> Vec<GameEvent> {
 }
 
 /// The `weather` code of a world's weather for plugins (thunder needs rain).
-fn weather_code(raining: bool, thundering: bool) -> u32 {
+pub(crate) fn weather_code(raining: bool, thundering: bool) -> u32 {
     use soulshale_abi::weather;
     match (raining, thundering) {
         (false, _) => weather::CLEAR,
         (true, false) => weather::RAIN,
         (true, true) => weather::THUNDER,
     }
+}
+
+/// The thunder flag before and now for `WEATHER_CHANGE` (`weather_thunder`).
+pub(crate) fn thunder_bits(before: bool, now: bool) -> u32 {
+    use soulshale_abi::v2::events::weather_thunder;
+    (if before { weather_thunder::BEFORE } else { 0 })
+        | (if now { weather_thunder::NOW } else { 0 })
 }
 
 /// The weather timers of `advanceWeatherCycle` with `WEATHER_CHANGE` (Bukkit's
@@ -1214,6 +1221,7 @@ fn weather_change_event(global: &Global, dimension: &str, random: &mut LegacyRan
     let mut ev = soulshale_game::hooks::Event {
         cause: new_code,
         extra: i64::from(old_code),
+        flags: thunder_bits(old.1, new.1),
         ..soulshale_game::hooks::Event::new(soulshale_abi::event::WEATHER_CHANGE)
     };
     crate::plugins::Hooks::of(global, dimension).event(&mut ev);

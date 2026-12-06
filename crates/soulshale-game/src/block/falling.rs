@@ -123,7 +123,6 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     );
-    level.set_block_and_update(pos, below);
     // The entity takes its own random (not drawn from at creation) with its UUID.
     let (uuid, seed) = level.new_uuid_and_seed();
     let network_id = level.network_ids().next();
@@ -135,6 +134,13 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
         data.fall_hurt_amount = 2.0;
     }
     let id = level.entities.spawn_falling_block(new, data);
+    // Bukkit's `EntityChangeBlockEvent` of the block becoming its fluid: cancelled, the block
+    // stays and the entity is not added.
+    if !crate::hook_events::change_block_in(level, id, pos, below) {
+        level.entities.despawn_unspawned(id);
+        return id;
+    }
+    level.set_block_and_update(pos, below);
     level.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
     id
 }

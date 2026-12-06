@@ -258,7 +258,9 @@ fn world(
                 e2::DifficultyEvent {
                     world,
                     difficulty: u32::try_from(e.value).unwrap_or(0),
-                    previous: u32::try_from(e.extra).unwrap_or(0)
+                    previous: u32::try_from(e.extra).unwrap_or(0),
+                    by_command: flag(e.flags, 1),
+                    player: u(e.player)
                 }
             );
         }

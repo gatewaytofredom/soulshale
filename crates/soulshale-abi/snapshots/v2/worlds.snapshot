@@ -1,10 +1,11 @@
-abi 2.10
+abi 2.11
 const world_prop::VOID_DAMAGE: u32 = 1
 const world_prop::VOID_DAMAGE_AMOUNT: u32 = 2
 const world_prop::VOID_DAMAGE_OFFSET: u32 = 3
 const world_prop::BLOCK_ENTITIES: u32 = 4
 const world_prop::TICKING_BLOCK_ENTITIES: u32 = 5
 const world_prop::HARDCORE: u32 = 6
+const world_prop::DIFFICULTY: u32 = 7
 const poi_occupancy::HAS_SPACE: u32 = 0
 const poi_occupancy::IS_OCCUPIED: u32 = 1
 const poi_occupancy::ANY: u32 = 2

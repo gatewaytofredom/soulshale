@@ -154,3 +154,26 @@ pub fn add_to_entity_by(
     })
     .unwrap_or(false)
 }
+
+/// `removeEffect` (with `only`) or `removeAllEffects` from a command (`/effect clear`) on a
+/// player or mob of this world: Bukkit's `EntityPotionEffectEvent` (cause `COMMAND`) per
+/// effect first while plugins listen; the sync follows with the entity's next tick. Returns
+/// whether any effect was removed.
+pub fn remove_queued(ents: &mut Entities, id: EntityId, only: Option<MobEffect>) -> bool {
+    let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
+        return false;
+    };
+    let gate = bare::Gate::of(ents, id, None);
+    let cause = active::effect_cause::COMMAND;
+    let remove = |host: &mut dyn EffectHost| match only {
+        Some(effect) => active::remove_by(host, effect, cause),
+        None => active::clear_by(host, cause),
+    };
+    if let Some(m) = ents.mob_mut(id) {
+        return remove(&mut BareMobHost { m, kind, gate });
+    }
+    let Some(player) = ents.player_mut(id) else {
+        return false;
+    };
+    remove(&mut BareHost { player, gate })
+}

@@ -26,6 +26,10 @@ decl! {
             /// respawns as a spectator. Not saved: after a restart the server's `hardcore`
             /// setting applies again.
             HARDCORE = 6,
+            /// Since 2.11. The difficulty ([`value_tag::INT`], 0 peaceful to 3 hard; Bukkit's
+            /// `World.setDifficulty`): set, it changes without a command and plugins get
+            /// `DIFFICULTY_CHANGE` of this world.
+            DIFFICULTY = 7,
         }
         /// Since 2.10. Which points of interest `poi` finds (Paper's `PoiType.Occupancy`,
         /// Vanilla's `PoiManager.Occupancy`).
@@ -487,7 +491,7 @@ output_by_pointer!(
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 10), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 11), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
