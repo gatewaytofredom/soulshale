@@ -307,7 +307,6 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         );
         let with_plugins = target == Target::Soulshale && !plugins.is_empty();
         let before = load_sample(&host);
-        // `reset` also drops the hardware limits: before setting them.
         let reset = if o.fresh_world {
             bench_cmd(&host, &["reset", target.name()]).map(drop)
         } else {
@@ -501,8 +500,8 @@ pub(crate) enum Sample {
     /// `/tick query` P50, P95, P99 and mean in milliseconds (Paper and Vanilla,
     /// 100-tick windows).
     Query(f64, [f64; 4]),
-    /// Folia's `/tps`: lowest and median region TPS, the highest region MSPT, the tick
-    /// threads' utilisation in percent and the number of regions.
+    /// Folia's `/tps`: lowest and median region TPS, the highest region MSPT (the number before
+    /// each " MSPT"), the tick threads' utilisation in percent and the number of regions.
     Regions(f64, [f64; 5]),
 }
 
@@ -964,15 +963,12 @@ fn read_monitor(out: impl std::io::Read, start: Instant, data: &Mutex<Collected>
                 }
             }
             Some("F") => {
-                // "... Total regions: 3 - Utilisation: 42.3% / 200.0% ... Lowest Region TPS:
-                // 20.00 - Median Region TPS: 20.00 ... 42.0% util at 21.00 MSPT at 20.00 TPS ..."
                 let after = |key: &str| {
                     line.split(key)
                         .nth(1)
                         .and_then(|r| r.split_whitespace().next())
                         .and_then(|v| v.trim_end_matches('%').replace(',', "").parse::<f64>().ok())
                 };
-                // The number before each " MSPT"; the text after the last one has none.
                 let parts: Vec<&str> = line.split(" MSPT").collect();
                 let worst = parts.split_last().and_then(|(_, before)| {
                     before
