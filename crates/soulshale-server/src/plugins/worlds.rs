@@ -716,7 +716,11 @@ impl WorldsWrite for PluginWorld<'_> {
     }
 
     fn set_spawn(&mut self, _world: WorldHandle, to: &Location) -> Result<()> {
-        if !valid_pos(to.pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
+        // Any block position, as Paper's `setSpawnLocation` takes it (`BlockPos` of ints).
+        let block = [to.pos.x, to.pos.y, to.pos.z].iter().all(|c| {
+            c.is_finite() && c.floor() >= f64::from(i32::MIN) && c.floor() <= f64::from(i32::MAX)
+        });
+        if !block || !to.yaw.is_finite() || !to.pitch.is_finite() {
             return Err(Error::invalid(
                 "the spawn is not finite or outside the world",
             ));

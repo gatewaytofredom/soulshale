@@ -30,6 +30,7 @@ impl Default for Survival {
             experience_consumed: false,
             xp: Experience::default(),
             score: 0,
+            origin: None,
             last_death: None,
             respawn: None,
             sleeping_pos: None,

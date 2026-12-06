@@ -259,6 +259,21 @@ impl Entities {
         }
     }
 
+    /// Paper's origin of a player that joins while plugins are loaded: where it joined first.
+    pub fn record_player_origin(&mut self, id: EntityId) {
+        if !self.has_hooks() {
+            return;
+        }
+        let Some(pos) = self.store.get(id).map(|e| e.pos()) else {
+            return;
+        };
+        if let Some(p) = self.player_mut(id)
+            && p.survival.origin.is_none()
+        {
+            p.survival.origin = Some(pos);
+        }
+    }
+
     /// Why and where an entity was added, when known.
     pub fn spawn_info(&self, id: EntityId) -> Option<SpawnInfo> {
         if !self.any_part(|p| !p.spawn_info.is_empty()) {
@@ -276,12 +291,7 @@ impl Entities {
             SPAWN_REASON_KEY,
             Tag::String(reason_name(info.reason).into()),
         );
-        if let Some(o) = info.origin {
-            out.insert(
-                ORIGIN_KEY,
-                List(vec![Tag::Double(o.x), Tag::Double(o.y), Tag::Double(o.z)]),
-            );
-        }
+        save_origin(info.origin, out);
     }
 
     /// Takes Paper's spawn keys out of the foreign keys an entity was loaded with (those whose
@@ -294,13 +304,7 @@ impl Entities {
         let Some(reason) = reason else {
             return;
         };
-        let origin = match foreign.get(ORIGIN_KEY) {
-            Some(Tag::List(l)) => match l.0.as_slice() {
-                [Tag::Double(x), Tag::Double(y), Tag::Double(z)] => Some(Vec3::new(*x, *y, *z)),
-                _ => None,
-            },
-            _ => None,
-        };
+        let origin = load_origin(foreign);
         foreign.remove(SPAWN_REASON_KEY);
         if origin.is_some() {
             foreign.remove(ORIGIN_KEY);
@@ -342,6 +346,27 @@ impl Entities {
     #[inline]
     pub fn hook_mods(&self, id: EntityId) -> HookMods {
         self.paper(id).map(|p| p.hook).unwrap_or_default()
+    }
+}
+
+/// Paper's origin (`Paper.Origin`, three doubles) in saved data.
+pub(crate) fn load_origin(data: &Compound) -> Option<Vec3> {
+    match data.get(ORIGIN_KEY) {
+        Some(Tag::List(l)) => match l.0.as_slice() {
+            [Tag::Double(x), Tag::Double(y), Tag::Double(z)] => Some(Vec3::new(*x, *y, *z)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Writes Paper's origin (`Paper.Origin`) when there is one.
+pub(crate) fn save_origin(origin: Option<Vec3>, out: &mut Compound) {
+    if let Some(o) = origin {
+        out.insert(
+            ORIGIN_KEY,
+            List(vec![Tag::Double(o.x), Tag::Double(o.y), Tag::Double(o.z)]),
+        );
     }
 }
 

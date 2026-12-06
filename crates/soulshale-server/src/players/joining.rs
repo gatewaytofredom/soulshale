@@ -188,6 +188,7 @@ impl WorldPlayers {
         );
         entities.set_tags(id, tags);
         entities.set_persistent_data(id, persistent);
+        entities.record_player_origin(id);
         let Some(mut entity) = entities.store.get_mut(id) else {
             return;
         };

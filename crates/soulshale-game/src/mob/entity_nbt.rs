@@ -606,7 +606,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         Tag::List(List(vec![Tag::Float(rot.y_rot), Tag::Float(rot.x_rot)])),
     );
     out.insert("fall_distance", Tag::Double(0.0));
-    out.insert("Fire", Tag::Short(-1));
+    out.insert("Fire", Tag::Short(0));
     out.insert("Air", Tag::Short(300));
     out.insert(
         "OnGround",
@@ -669,6 +669,11 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         out.insert(
             "Item",
             Tag::Compound(crate::inventory::stack_to_nbt(&item.stack)),
+        );
+        out.insert("Health", Tag::Short(item.health));
+        out.insert(
+            "Fire",
+            Tag::Short(item.fire_ticks.clamp(0, i32::from(i16::MAX)) as i16),
         );
         out.insert("Age", Tag::Short(item.age));
         out.insert("PickupDelay", Tag::Short(item.pickup_delay));
