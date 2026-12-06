@@ -568,6 +568,24 @@ impl PlayersGlobal for Services {
     ) -> Result<()> {
         super::player_views::set_chat_name(self, player.to_u128(), name)
     }
+
+    fn profile_properties(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<String> {
+        self.with_entry(player, |p| {
+            let list: Vec<serde_json::Value> = p
+                .info
+                .profile
+                .properties
+                .iter()
+                .map(|q| match &q.signature {
+                    Some(sig) => {
+                        serde_json::json!({"name": q.name, "value": q.value, "signature": sig})
+                    }
+                    None => serde_json::json!({"name": q.name, "value": q.value}),
+                })
+                .collect();
+            serde_json::Value::Array(list).to_string()
+        })
+    }
 }
 
 /// `state`: the entity's part always, the player data's part (`DETAILED`) when the player's
