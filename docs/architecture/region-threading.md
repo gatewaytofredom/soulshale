@@ -5,13 +5,15 @@ Crates: `soulshale-game` (`level::tiles`, `mob::spawn`), `soulshale-server` (`wo
 
 A world ticks on one thread. With players spread out, most of that tick is work per simulated
 chunk: natural mob spawning and random ticks. The tile region mode spreads this work over the
-compute pool. It is an opt-in rule because it cannot be tick-exact with Vanilla: Vanilla draws
-one random stream in one world-wide order, and any parallel split changes who draws which
-number.
+compute pool. It is a rule because it cannot be tick-exact with Vanilla: Vanilla draws one
+random stream in one world-wide order, and any parallel split changes who draws which number.
+It is on in the `paper` profile (the default) and in `performance` and `crowd`; `vanilla`,
+`technical` and `spigot` keep it off. A `soulshale.toml` that sets the key keeps its value
+whatever the profile says.
 
 ```toml
 [performance.region-threading]
-enabled = true   # off in every profile
+enabled = true   # on in paper, performance and crowd; off in vanilla, technical, spigot
 tile-size = 16   # edge of a tile in chunks, 8 to 32
 ```
 
@@ -69,7 +71,7 @@ They apply only in ticks where a phase runs tiled.
 | T1 | Random tick positions (`randValue`), the precipitation roll, the shuffle of the spawning chunks and the spawn attempts (positions, mob choice, pack size, `finalizeSpawn`) draw from a random stream per tile, tick and phase. The world's `level.random` is not advanced by them, so everything that draws from it later sees other numbers than a seeded Vanilla run. | Same rates and distributions; a seeded trace differs. |
 | T2 | Tiles work in tile order, and inside a tile the chunks in x/z order (random ticks) or shuffled per tile (spawning), instead of the world-wide chunk order and one world-wide shuffle. | Only the order of effects within one tick. |
 | T3 | Random tick positions are chosen on the world as it is when the phase starts. A section that starts or stops ticking randomly through another random tick of the same tick counts with its state at the start; a chosen position whose block only became randomly ticking in this tick is not ticked. The block is read again when its tick runs, so no tick runs on a stale block. | None in practice. |
-| T4 | Spawn attempts read the world as it is when the round starts. A tile counts its own spawns of the tick against the players' mob caps and the spawn cost budget, but does not see what other tiles spawn in the same tick. | A player's mob cap can be exceeded by one tick's spawns where the player's range spans tiles; the next tick sees them and stops. |
+| T4 | Spawn attempts read the world as it is when the round starts. A tile does not see what other tiles spawn in the same tick, so a pre-pass (`natural::split_headroom`) gives each tile a share of every close player's room below the local mob cap per category: the room is handed out in lots of 4 mobs (`Mob.getMaxSpawnClusterSize` of most mobs), each tile gets lots in proportion to the player's spawning chunks in it, and the shares add up to the room exactly (which tile gets a rounded-up number of lots turns with the game time). The pre-pass runs as a parallel phase. A tile spawns while any close player still has share left in it; it counts its own spawns against the spawn cost budget, not the other tiles'. | Vanilla can exceed a player's cap by its last pack; here by up to one pack per tile that got a share, at most one tile per 4 mobs of room and at most the tiles the player's 17 × 17 spawning chunks touch (4 to 6). A share a tile cannot use (no valid place this tick) is not passed on: that room fills in the next ticks. |
 | T5 | Mobs spawned in the same tick are not in the world for later attempts of that tick: a jockey looks for its mount among the mobs of the tick's start, and a mount two jockeys chose is taken by the first (the second spawns on foot). | A chicken jockey slightly less often. |
 | T6 | Inhabited time and `tickThunder` of a tile's chunks run after the spawn attempts of all tiles instead of before each chunk's attempts. Lightning still draws from `level.random`. | None in practice. |
 | T7 | A naturally spawned mob's own random is seeded from the tile's stream (Vanilla: unseeded). | None. |

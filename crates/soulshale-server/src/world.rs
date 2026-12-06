@@ -1069,13 +1069,11 @@ impl ServerWorld {
             let spawn_point = (self.dimension == "minecraft:overworld")
                 .then(|| soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z));
             // `performance.region-threading`: spawning and random ticks run per tile on the
-            // compute pool; off, both keep Vanilla's serial order. With one thread for the
-            // phases tiles gain nothing: the serial order runs, without the rule's deviations.
+            // compute pool; off, or with one phase thread, both keep Vanilla's serial order.
             let compute = ctx.compute;
             let fork = move |n: usize, job: &(dyn Fn(usize) + Sync)| compute.for_each(n, job);
             let region = &self.rules.region_threading;
-            let tiled = region.enabled && compute.phase_threads() > 1;
-            let tiles = tiled.then(|| TileRun {
+            let tiles = (region.enabled && compute.phase_threads() > 1).then(|| TileRun {
                 size: i32::from(region.tile_size),
                 min_chunks: soulshale_game::level::tiles::MIN_CHUNKS,
                 fork: &fork,
