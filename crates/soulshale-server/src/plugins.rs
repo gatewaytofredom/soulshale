@@ -366,7 +366,8 @@ impl ReadWorld for PluginWorld<'_> {
 
 /// A world as plugins see it during a hook of its level (an event fired inside the tick):
 /// read-only, and only what the hook site lends ([`HookWorld`]). Every write is `WRONG_OWNER`;
-/// plugins write through their tasks as before.
+/// plugins write through their tasks as before. Only the server's weather flags, which no world
+/// owns, are set at once (as the global `set_weather`).
 pub(crate) struct LevelView<'a> {
     world: HookWorld<'a>,
     id: u32,
@@ -382,6 +383,8 @@ pub(crate) struct LevelView<'a> {
     /// The player whose own click the event is, with its inventory and open menu: plugins
     /// read and change them at once ([`LentMenu`]).
     lent: Option<(u128, &'a mut (dyn LentMenu + 'a))>,
+    /// The server's weather, when the hook site has it.
+    weather: Option<&'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>>,
 }
 
 impl<'a> LevelView<'a> {
@@ -394,7 +397,15 @@ impl<'a> LevelView<'a> {
             leaving: None,
             tick: None,
             lent: None,
+            weather: None,
         }
+    }
+
+    /// The server's weather, set through this view.
+    pub(crate) fn weather(
+        &self,
+    ) -> Option<&'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>> {
+        self.weather
     }
 
     /// The view of a player's own click, with its inventory and open menu lent.
@@ -511,6 +522,8 @@ pub(crate) struct Hooks<'a> {
     pub(crate) guard: Option<&'a crate::replay_guard::Guard>,
     /// The item stacks plugins hold.
     pub(crate) stacks: &'a Stacks,
+    /// The server's weather.
+    pub(crate) weather: &'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>,
 }
 
 impl<'a> Hooks<'a> {
@@ -522,6 +535,7 @@ impl<'a> Hooks<'a> {
             generation: global.dimensions.generation(world).unwrap_or(0),
             guard: global.replay_guard.as_deref(),
             stacks: &global.item_stacks,
+            weather: global.level.weather_cell(),
         }
     }
 
@@ -536,12 +550,15 @@ impl<'a> Hooks<'a> {
                 .unwrap_or(0),
             guard: global.replay_guard.as_deref(),
             stacks: &global.item_stacks,
+            weather: global.level.weather_cell(),
         }
     }
 
     /// A read-only view of this world for its plugin events.
     pub(crate) fn view<'v>(&'v self, world: HookWorld<'v>) -> LevelView<'v> {
-        LevelView::new(world, self.world, self.generation, self.stacks)
+        let mut view = LevelView::new(world, self.world, self.generation, self.stacks);
+        view.weather = Some(self.weather);
+        view
     }
 
     /// Whether the replay viewer's guard takes `player`'s event (a viewer's).
@@ -573,6 +590,7 @@ pub(crate) struct WorldHooks {
     generation: u32,
     guard: Option<Arc<crate::replay_guard::Guard>>,
     stacks: Arc<Stacks>,
+    weather: Arc<std::sync::Mutex<soulshale_game::survival::weather::WeatherData>>,
 }
 
 impl WorldHooks {
@@ -583,6 +601,7 @@ impl WorldHooks {
             generation: global.dimensions.generation(world).unwrap_or(0),
             guard: global.replay_guard.clone(),
             stacks: Arc::clone(&global.item_stacks),
+            weather: Arc::clone(global.level.weather_cell()),
         }
     }
 
@@ -593,6 +612,7 @@ impl WorldHooks {
             generation: self.generation,
             guard: self.guard.as_deref(),
             stacks: &self.stacks,
+            weather: &self.weather,
         }
     }
 }

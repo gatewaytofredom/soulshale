@@ -98,7 +98,8 @@ pub struct LevelState {
     pub game_time: AtomicI64,
     clocks: Mutex<Clocks>,
     rules: RwLock<GameRules>,
-    weather: Mutex<WeatherData>,
+    /// Shared with the worlds' hooks: plugins set the weather flags during a hook too.
+    weather: std::sync::Arc<Mutex<WeatherData>>,
     /// `Difficulty.getId` of the difficulty: `server.properties`', then `/difficulty`'s.
     difficulty: std::sync::atomic::AtomicI32,
     pub damage_types: DamageTypes,
@@ -228,7 +229,7 @@ impl LevelState {
             game_time: AtomicI64::new(game_time),
             clocks: Mutex::new(clocks),
             rules: RwLock::new(rules),
-            weather: Mutex::new(weather),
+            weather: std::sync::Arc::new(Mutex::new(weather)),
             difficulty: std::sync::atomic::AtomicI32::new(difficulty.id()),
             damage_types,
             block_facts,
@@ -348,6 +349,11 @@ impl LevelState {
     /// The weather timers.
     pub fn weather(&self) -> MutexGuard<'_, WeatherData> {
         lock(&self.weather)
+    }
+
+    /// The weather timers to share (the worlds' plugin hooks).
+    pub(crate) fn weather_cell(&self) -> &std::sync::Arc<Mutex<WeatherData>> {
+        &self.weather
     }
 
     /// The game rules.

@@ -227,3 +227,44 @@ pub(super) fn fire_stats(entity: &EntityMut<'_>, player: &mut PlayerData, env: &
         player.stats.fire_new(env.hooks, entity.as_ref().uuid());
     }
 }
+
+/// `baseTick`'s check of `getLastHurtByMob` for player `id`, run before its tick: the mob is
+/// forgotten when it is dead or hit more than 100 ticks ago, but only while it is in this world
+/// (Vanilla's reference to a mob that is gone stays, and is saved). `counted` is whether the
+/// tick counts the player's ticks up before Vanilla's check.
+pub fn forget_last_hurt_by_mob(
+    entities: &mut crate::entities::Entities,
+    id: EntityId,
+    counted: bool,
+) {
+    let Some((by, at)) = entities
+        .player(id)
+        .and_then(|p| p.survival.last_hurt_by_mob)
+    else {
+        return;
+    };
+    let alive = if let Some(p) = entities.player(by) {
+        !p.survival.is_dead_or_dying()
+    } else if let Some(m) = entities.mob(by) {
+        // A removed mob is gone (Vanilla's lookup no longer finds it), a dying one is not.
+        if m.removed {
+            return;
+        }
+        m.health > 0.0
+    } else if entities.store.contains(by) {
+        true
+    } else {
+        return;
+    };
+    if let Some(p) = entities.player_mut(id) {
+        let s = &mut p.survival;
+        if !alive
+            || s.tick_count
+                .wrapping_add(i32::from(counted))
+                .wrapping_sub(at)
+                > 100
+        {
+            s.last_hurt_by_mob = None;
+        }
+    }
+}

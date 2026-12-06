@@ -17,7 +17,8 @@ use crate::mob::{Kind, physics};
 use crate::survival::player::Env;
 
 /// `dismountTo`: players are teleported (a plugin may cancel or move it: Bukkit's
-/// `PlayerTeleportEvent` with `DISMOUNT`), others placed.
+/// `PlayerTeleportEvent` with `DISMOUNT`, which Bukkit's `connection.teleport` leaves out for a
+/// player that stays where it is: a dead or removed vehicle's), others placed.
 pub(super) fn dismount_to(
     ents: &mut Entities,
     hooks: &dyn crate::hooks::GameHooks,
@@ -31,7 +32,10 @@ pub(super) fn dismount_to(
     let e_rot = e.rot();
     let mut rot = e_rot;
     let mut target = target;
-    if ents.player(passenger).is_some() && hooks.wants(soulshale_abi::event::PLAYER_TELEPORT) {
+    if ents.player(passenger).is_some()
+        && target != e.pos()
+        && hooks.wants(soulshale_abi::event::PLAYER_TELEPORT)
+    {
         let to = crate::hooks::Place::looking(target, rot.y_rot, rot.x_rot);
         let world = crate::hooks::HookWorld {
             level,

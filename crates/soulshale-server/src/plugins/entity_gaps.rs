@@ -452,6 +452,7 @@ fn set_killer(ents: &mut Entities, id: EntityId, v: &Value) -> Result<()> {
     if let Some(p) = ents.player_mut(id) {
         if let Some(k) = killer {
             p.survival.last_hurt_by_mob = Some((k, p.survival.tick_count));
+            p.survival.last_hurt_by_mob_uuid = v.uuid.to_u128();
         }
         p.survival.last_hurt_by_player = killer.map(|k| (k, KILLER_MEMORY));
         return Ok(());
