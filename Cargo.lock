@@ -1675,6 +1675,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-net",
  "soulshale-plugin-host",
+ "soulshale-protocol",
  "soulshale-server",
  "soulshale-storage",
  "tikv-jemalloc-sys",

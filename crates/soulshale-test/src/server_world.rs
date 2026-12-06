@@ -153,7 +153,20 @@ impl ChunkGeneratorProvider for ScenarioGenerators {
                 .default_state();
             states.extend(std::iter::repeat_n(state.0, height as usize));
         }
-        Ok(Arc::new(FlatGenerator::new(world, &states)))
+        // The recorder's flat Nether and End have their own biome (`ParityServer`).
+        let biome = match world.dimension.as_str() {
+            NETHER => Some("minecraft:nether_wastes"),
+            END => Some("minecraft:the_end"),
+            _ => None,
+        };
+        let mut info = world.clone();
+        if let Some(i) = biome
+            .and_then(|b| world.biomes.iter().position(|id| id == b))
+            .and_then(|i| u16::try_from(i).ok())
+        {
+            info.default_biome = i;
+        }
+        Ok(Arc::new(FlatGenerator::new(&info, &states)))
     }
 }
 

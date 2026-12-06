@@ -20,7 +20,7 @@ use soulshale_protocol::sets::{
     ServerboundStatus,
 };
 use soulshale_protocol::tap::{PacketTap, Peer, Verdict};
-use soulshale_protocol::text::{Component, JsonComponent};
+use soulshale_protocol::text::{Component, JsonComponent, style};
 use soulshale_protocol::types::{GameProfile, Identifier, RawBytes, Uuid};
 use soulshale_protocol::{Bucket, Direction, Error, State};
 use std::net::SocketAddr;
@@ -992,7 +992,7 @@ impl Conn {
         }
         log::info!(
             "{} ({}) logged in from {}",
-            profile.name,
+            style::console(style::NAME, &profile.name),
             profile.id,
             self.shown()
         );

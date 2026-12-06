@@ -4,6 +4,8 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
 
+use soulshale_protocol::text::style;
+
 use super::{Server, WorldMsg, Worlds};
 use crate::world::WorldId;
 
@@ -22,7 +24,7 @@ impl Server {
     ) -> Option<soulshale_net::handover::Package> {
         // Saving may take long; the watchdog must not kill the process now.
         self.watch.progress.store(0, Ordering::Relaxed);
-        log::info!("Stopping server");
+        log::info!("{}", style::console(style::WARNING, "Stopping server"));
         self.global.operator.pregen.save(self.global.operator.dir());
         crate::operator::trim::stop(&self.global);
         self.global.plugins.disable_all();
@@ -99,7 +101,10 @@ impl Server {
         self.global.level.writer().flush();
         self.io.shutdown();
         if unsaved.is_empty() {
-            log::info!("All dimensions are saved");
+            log::info!(
+                "{}",
+                style::console(style::SUCCESS, "All dimensions are saved")
+            );
         } else {
             log::error!("Not saved after a crash: {}", unsaved.join(", "));
         }

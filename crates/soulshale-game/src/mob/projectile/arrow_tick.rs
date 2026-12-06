@@ -48,10 +48,6 @@ pub fn tick_arrow(
     let mut rot = e.rot();
     let (kind, network_id) = (e.kind(), e.network_id().0);
     let mut random = LegacyRandom::from_state(a.random_state);
-    // `Projectile.tick`: the first tick posts `PROJECTILE_SHOOT` from the shooter.
-    if !std::mem::replace(&mut a.has_been_shot, true) {
-        super::super::missile::shoot_event(env.out, pos, a.owner);
-    }
     a.tick_count += 1;
     let block_pos = BlockPos::containing(pos.x, pos.y, pos.z);
     let state = level.block(block_pos);
@@ -338,7 +334,12 @@ pub fn tick_arrow(
             // `applyGravity`: `movement.add(0, -gravity, 0)` (turns -0.0 into 0.0).
             velocity = velocity + Vec3::new(0.0, -0.05, 0.0);
         }
-        // `super.tick()` → `baseTick`: the water contact (`updateFluidInteraction`), then the
+        // `super.tick()` (only in the air, after the move and the hits): the first tick posts
+        // `PROJECTILE_SHOOT` from the shooter.
+        if !std::mem::replace(&mut a.has_been_shot, true) {
+            super::super::missile::shoot_event(env.out, pos, a.owner);
+        }
+        // `baseTick`: the water contact (`updateFluidInteraction`), then the
         // fire burns down while the arrow flies.
         let moved_box = start_box.offset(pos.x - start.x, pos.y - start.y, pos.z - start.z);
         a.touching_water = crate::survival::blocks::fluid_contact(

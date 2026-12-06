@@ -600,8 +600,15 @@ impl Connection {
         let fail_move = move |cause: u32, from: Vec3, to: Vec3| {
             crate::gameplay_actions::fail_move(hooks, uuid, cause, from, to)
         };
+        let (level, me) = (play.level.level(), play.actor.entity);
+        let solids = move |area: &soulshale_base::Aabb, out: &mut Vec<soulshale_base::Aabb>| {
+            if let (Some(level), Some(me)) = (level, me) {
+                crate::block::piston::solid_entity_boxes(&level.entities, me, *area, out);
+            }
+        };
         let ctx = MoveContext {
             fail_move: Some(&fail_move),
+            solids: Some(&solids),
             blocks: play
                 .level
                 .level()

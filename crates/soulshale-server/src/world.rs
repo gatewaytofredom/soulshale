@@ -1229,7 +1229,7 @@ impl ServerWorld {
             self.go_through_portal(ctx, id, kind, entry);
         }
         self.portal_requests = portals;
-        self.post_player_game_events();
+        self.after_player_ticks(ctx.global);
         lap!(self, PlayerTicks);
         self.players
             .set_waypoint_interval(self.rules.crowd.waypoint_interval);
