@@ -839,8 +839,6 @@ pub struct MobContext {
     pub has_players: bool,
     /// Entities to remove after the tick (`discard` of other entities).
     pub discarded: Vec<EntityId>,
-    /// Entities to remove after the tick that were killed (`kill`: a broken vehicle).
-    pub killed: Vec<EntityId>,
     /// The boss bars of entities (the wither's), by entity; see
     /// [`boss::wither::sweep_boss_bars`].
     pub boss_bars: soulshale_base::hash::FxHashMap<EntityId, crate::boss_bar::BossBar>,
@@ -868,13 +866,10 @@ pub struct MobContext {
 }
 
 impl MobContext {
-    /// Despawns the entities the tick discarded and killed.
+    /// Despawns the entities the tick discarded.
     pub fn despawn_removed(&mut self, ents: &mut crate::entities::Entities) {
         for d in std::mem::take(&mut self.discarded) {
             ents.despawn(d);
-        }
-        for d in std::mem::take(&mut self.killed) {
-            ents.despawn_for(d, crate::gameplay_actions::remove_cause::DEATH);
         }
     }
 
