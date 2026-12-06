@@ -23,7 +23,7 @@
   <a href="https://discord.soulshale.org">Discord</a>
 </p>
 
-> **Beta.** Soulshale `0.1.0-beta.15` is a beta. Back up your worlds and report problems in the
+> **Beta.** Soulshale `0.1.0-beta.16` is a beta. Back up your worlds and report problems in the
 > [issues](https://github.com/hthoene/soulshale/issues) or on [Discord](https://discord.soulshale.org).
 
 ## Try it

@@ -3,6 +3,41 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.16
+
+### Server and plugins
+
+- Paper and Spigot plugins: the Bukkit layer 0.1.25. Almost all remaining Paper events are
+  there: entities inside every kind of block, slime and natural spawn events, and the structure
+  events during world generation (plugins can change or skip structures).
+- Chat, `/me`, `/say`, `/msg` and `/teammsg` show the display name a plugin sets, as on Paper.
+- Plugins see the weather correctly; values the layer reads from the server can no longer be
+  read from the wrong place.
+- GrimAC and other plugins that check the login no longer report an error at join.
+- Iris: no more "Unsupported Server Software" warning and no more trial chamber errors; plugins
+  see the server as "Soulshale (Paper-compatible)".
+- `/summon` reports success when a plugin cancels the spawn, as on Paper.
+- More values and events match Paper.
+
+### Performance
+
+- Hoppers with nothing to move sleep until something they read changes: a storage hall of 4096
+  idle hoppers costs about 83 % less, busy hoppers and farms work as before.
+- Explosions are faster and still give exactly the Vanilla result.
+- Natural spawning with many players needs 20 to 24 % less CPU, with the same results.
+- Fast flyers: chunks nobody needs any more are no longer generated, and far chunk work of fast
+  flyers waits when all generator threads are busy (`performance.chunks.overload-flyer-radius`).
+- Paper profile: more savings under overload that keep farms and redstone working.
+- `/soulshale profile` and `/soul lag` show the time spent on spawning per mob category.
+
+### Fixes
+
+- Riptide hits are checked at the same moment as in Vanilla.
+- Zombies get their spawn bonuses as in Vanilla.
+- Players close to the ground no longer keep flying after a game mode change.
+- Tab completion of `/soul config` suggests whole keys, and block log filters suggest their
+  values.
+
 ## 0.1.0-beta.15
 
 ### New
