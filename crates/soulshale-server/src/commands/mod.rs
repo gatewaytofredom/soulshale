@@ -52,6 +52,7 @@ pub(crate) mod system_cmd;
 pub(crate) mod teams;
 mod text;
 mod tracker;
+mod trim_cmd;
 mod tunnel_cmd;
 mod voice_cmd;
 pub(crate) mod world_cmd;

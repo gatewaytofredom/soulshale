@@ -13,7 +13,8 @@
 //!   (since 1.20) when they load, like Vanilla's data fixers.
 //! - [`level_dat`] reads and writes `level.dat`, [`saved_data`] the files below `data/`.
 //! - [`writer`] writes small files in the background, [`files`] makes every write atomic.
-//! - [`backup`] archives a running world; [`blocklog`] keeps the block log (#668).
+//! - [`backup`] archives a running world; [`blocklog`] keeps the block log (#668); [`trim`]
+//!   removes barely visited chunks with an undo store.
 //! - [`import`] moves older Vanilla and Spigot/Paper layouts into the 26.x layout.
 //! - [`layout`] places dimensions in Vanilla's or Spigot's folder layout.
 //!
@@ -37,6 +38,7 @@ pub mod player_data;
 pub mod region;
 pub mod saved_data;
 pub mod service;
+pub mod trim;
 pub mod unreadable;
 pub mod upgrade;
 pub mod vwr;
