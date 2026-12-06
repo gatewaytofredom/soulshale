@@ -556,10 +556,9 @@ fn split_headroom(
         for (tile, chunks) in part {
             let mut touched = Vec::new();
             let mut kept = Vec::with_capacity(chunks.len());
-            for &c in chunks {
-                if !level.is_block_ticking(c) {
-                    continue;
-                }
+            let mut ticking = Vec::with_capacity(chunks.len());
+            level.chunks.block_ticking_of(chunks, &mut ticking);
+            for c in ticking {
                 let mut any = false;
                 for &s in nearby.around(c) {
                     if nearby.is_close_for_spawning(s, c) {
