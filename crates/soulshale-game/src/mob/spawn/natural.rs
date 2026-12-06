@@ -3,7 +3,7 @@
 use super::super::MobData;
 use super::super::fam::{GroupData, Relation, SpawnReason};
 use super::super::kinds::Kind;
-use super::super::nearby::NearbyPlayers;
+use super::super::nearby::{NearbyPlayers, RADIUS};
 use super::{
     AroundMemo, Category, LocalCaps, NewMob, Placed, Potential, Round, SpawnEntry, SpawnFlags,
     SpawnInput, SpawnLimits, SpawnState, SpawnTable, Spawner, TickingMemo, TileRound, WorldRound,
@@ -239,6 +239,9 @@ fn spawn_categories(state: &SpawnState, input: &SpawnInput<'_>) -> Vec<Category>
         .collect()
 }
 
+/// The most chunks within [`RADIUS`] of one player.
+const NEARBY_CHUNKS: usize = ((2 * RADIUS + 1) * (2 * RADIUS + 1)) as usize;
+
 /// [`tick`] in tile region mode ([`crate::level::tiles`]): the spawning chunks are grouped by
 /// tile; every tile shuffles its chunks and runs its spawn attempts in parallel on the level
 /// as it is at the start of the round, with its own random; then the tiles' chunks tick
@@ -257,6 +260,13 @@ pub fn tick_tiled(
     }
     spawner.nearby.update(input.players);
     update_reach(spawner, table, input);
+    // Too few players for the chunks a tiled round needs: the world round, without
+    // collecting the chunks around them first.
+    if input.players.len().saturating_mul(NEARBY_CHUNKS) < run.min_chunks {
+        spawner.tiles.clear();
+        tick_world(level, table, spawner, input, phases);
+        return;
+    }
     let mut chunks = std::mem::take(&mut spawner.chunks);
     chunks.clear();
     chunks.extend(spawner.nearby.chunks());

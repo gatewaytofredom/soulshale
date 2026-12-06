@@ -315,7 +315,8 @@ rules! {
         /// does not see the mobs other tiles spawn in the same tick, so a player's mob cap can
         /// be exceeded by one tick's spawns at a tile border; thunder and inhabited time of a
         /// tile's chunks run after its spawn attempts. While all ticking chunks lie in one
-        /// tile or are fewer than 512, the world ticks in Vanilla's exact order.
+        /// tile or are fewer than 512, or a tick phase has one thread (one core,
+        /// `performance.threads.tick-phases = 1`), the world ticks in Vanilla's exact order.
         region_threading: RegionThreadingRules = "performance.region-threading" {
             /// Turns the tile region mode on: natural mob spawning and random ticks of a world
             /// are worked out per tile (a fixed square of chunks) on several cores. Faster when
