@@ -274,6 +274,17 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
     let Flight::Hit(target, block, at) = fly(t) else {
         return;
     };
+    snowball_hit(t, owner, target, block, at);
+}
+
+/// A snowball's `onHit`: blazes take 3 damage, everything else a damage-free hit; it breaks.
+fn snowball_hit(
+    t: &mut MissileTick<'_, '_>,
+    owner: Option<EntityId>,
+    target: Option<EntityId>,
+    block: Option<soulshale_base::BlockPos>,
+    at: Vec3,
+) {
     if let Some(target) = target {
         let source = thrown_source(t, owner);
         let damage = if t.ents.mob(target).is_some_and(|m| m.kind == Kind::Blaze) {
@@ -290,6 +301,29 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
     break_event(t);
     if let Some(d) = t.data() {
         d.removed = true;
+    }
+}
+
+/// Paper's `Projectile.hitEntity` of a snowball, egg, experience bottle or ender pearl: its
+/// `onHit` on `target` at `at` (where it stays); false for another kind.
+pub(crate) fn forced_hit(t: &mut MissileTick<'_, '_>, target: EntityId, at: Vec3) -> bool {
+    let Some((kind, owner)) = t.ents.missile(t.id).map(|d| (d.kind, d.owner)) else {
+        return false;
+    };
+    match kind {
+        MissileKind::Snowball | MissileKind::Egg | MissileKind::ExperienceBottle => {
+            // `Projectile.onHit`: a `#redirectable_projectile` it hits flies off along the
+            // owner's look.
+            crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
+            if kind == MissileKind::Snowball {
+                snowball_hit(t, owner, Some(target), None, at);
+            } else {
+                egg_or_bottle_hit(t, kind, owner, Some(target), None, at, None);
+            }
+            true
+        }
+        MissileKind::EnderPearl => super::ender_pearl::forced_hit(t, target, at),
+        _ => false,
     }
 }
 
@@ -416,6 +450,19 @@ fn tick_egg_or_bottle(t: &mut MissileTick<'_, '_>) {
     let Flight::Hit(target, block, hit_at) = fly(t) else {
         return;
     };
+    egg_or_bottle_hit(t, kind, owner, target, block, hit_at, before);
+}
+
+/// `onHit` of an egg (the chicks) or an experience bottle (the experience); it is gone.
+fn egg_or_bottle_hit(
+    t: &mut MissileTick<'_, '_>,
+    kind: MissileKind,
+    owner: Option<EntityId>,
+    target: Option<EntityId>,
+    block: Option<soulshale_base::BlockPos>,
+    hit_at: Vec3,
+    before: Option<(Vec3, Vec3)>,
+) {
     let Some((at, velocity)) = t.core().map(|e| (e.pos(), e.velocity())) else {
         return;
     };

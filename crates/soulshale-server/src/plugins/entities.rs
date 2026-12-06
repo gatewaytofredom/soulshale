@@ -672,6 +672,9 @@ impl EntitiesWrite for PluginWorld<'_> {
         if let Some(r) = super::entity_gap_acts::act(self, entity.to_u128(), spec) {
             return r.map_err(err);
         }
+        if let Some(r) = super::projectile_acts::act(self, entity.to_u128(), spec) {
+            return r.map_err(err);
+        }
         if spec.action == soulshale_abi::v2::entities::entity_action::COLLIDABLE_EXEMPT {
             return super::paper_props::exempt(self, entity.to_u128(), spec).map_err(err);
         }

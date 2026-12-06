@@ -546,6 +546,25 @@ pub fn explode_tnt_now(
     true
 }
 
+/// `MinecartTNT.explode(power)` of a plugin: the TNT minecart `id` explodes at once with
+/// `speed_sqr` as its squared speed; false for another entity.
+pub fn explode_tnt_with(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    id: EntityId,
+    speed_sqr: f64,
+) -> bool {
+    if ents
+        .minecart(id)
+        .is_none_or(|m| m.kind != MinecartKind::Tnt)
+    {
+        return false;
+    }
+    explode(ents, env, cx, id, speed_sqr);
+    true
+}
+
 /// `MinecartTNT.explode`: an explosion stronger with speed; the minecart is gone.
 pub(crate) fn explode(
     ents: &mut Entities,

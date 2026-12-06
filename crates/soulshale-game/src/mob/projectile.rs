@@ -28,6 +28,7 @@ pub(crate) use mob_arrow::mob_arrow;
 
 mod arrow_tick;
 pub use arrow_tick::*;
+pub mod plugin_hit;
 
 /// Whether `kind` is an arrow (`Arrow` or `SpectralArrow`).
 pub fn is_arrow_kind(kind: soulshale_data::entity::EntityTypeId) -> bool {

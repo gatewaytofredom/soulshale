@@ -866,10 +866,12 @@ decl! {
             /// Since 2.13. A TNT minecart explodes at once with the power `arg` in thousandths
             /// (`explode(source, power)`: the squared speed Vanilla passes). Writes true.
             EXPLODE_POWER = 93,
-            /// Since 2.13. A projectile hits the entity `target` of its world now
-            /// (`onHitEntity` with a hit at the target's position, the hit event included);
-            /// `data` may name the direction of the hit as three numbers (unused by Vanilla's
-            /// projectiles). Writes true.
+            /// Since 2.13. A projectile hits the entity `target` of its world now with its
+            /// own entity hit (`onHit`, the hit event included). `data` may hold the hit
+            /// location as three numbers `x y z` (a hit from that point); empty = where the
+            /// projectile is. Writes whether it hit (false when the hit event was cancelled);
+            /// [`status::INVALID_ARGUMENT`] for an entity that is no projectile or a target
+            /// in another world.
             PROJECTILE_HIT = 94,
             /// Since 2.13. Whether a projectile could hit the entity `target`
             /// (`Projectile.canHitEntity`: alive, not a spectator, past its owner's box, not

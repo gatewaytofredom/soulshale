@@ -215,6 +215,29 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     }
 }
 
+/// Paper's `Projectile.hitEntity` of a fireball or shulker bullet: `hitTargetOrDeflectSelf`
+/// on `target` at `at` (a breeze turns it back instead); false for another kind.
+pub(crate) fn forced_hit(t: &mut MissileTick<'_, '_>, target: EntityId, at: Vec3) -> bool {
+    let Some(d) = t.ents.missile(t.id).cloned() else {
+        return false;
+    };
+    let hit = Hit::Entity(target, at);
+    match d.kind {
+        MissileKind::SmallFireball | MissileKind::Fireball => {
+            if !deflected(t, hit, true) {
+                fireball_hit(t, &d, hit, at);
+            }
+        }
+        MissileKind::ShulkerBullet => {
+            if !deflected(t, hit, false) {
+                bullet_hit(t, &d, hit);
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn discard(t: &mut MissileTick<'_, '_>) {
     if let Some(d) = t.ents.missile_mut(t.id) {
         d.removed = true;
