@@ -738,6 +738,7 @@ fn consume(
                 level: env.hook_world.level,
                 entities: Some(ents),
                 player: None,
+                attributes: None,
             },
             soulshale_abi::event::PLAYER_ITEM_CONSUME,
             uuid,
@@ -1281,6 +1282,7 @@ fn food_event(
         level: env.hook_world.level,
         entities: Some(ents),
         player: None,
+        attributes: None,
     };
     let new = old.saturating_add(food.nutrition);
     let level = crate::hook_events::food_level(env.hooks, world, uuid, new, Some(stack))?;

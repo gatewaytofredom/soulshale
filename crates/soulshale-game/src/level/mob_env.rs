@@ -73,6 +73,7 @@ pub fn with_mob_env<R>(
                 level: Some(level_ref),
                 entities: None,
                 player: None,
+                attributes: None,
             },
             display_name: &names,
             entity_team: &|_| None,

@@ -160,6 +160,7 @@ fn with_hooks(
         stats: None,
         advancements: None,
         cooldowns: None,
+        attributes: None,
     };
     f(&mut ctx);
     inventory

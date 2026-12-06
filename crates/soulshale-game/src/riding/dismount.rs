@@ -37,6 +37,7 @@ pub(super) fn dismount_to(
             level,
             entities: Some(ents),
             player: None,
+            attributes: None,
         };
         let Some(place) = crate::player::movement::teleport_event(
             Some(hooks),

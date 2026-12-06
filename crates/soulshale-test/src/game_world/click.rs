@@ -163,6 +163,7 @@ impl GameWorld {
                 stats: Some(&mut player.stats),
                 advancements: Some(&mut player.advancements),
                 cooldowns: Some(&mut player.survival.cooldowns),
+                attributes: None,
             };
             let at = click.pos;
             let wire = soulshale_protocol::types::BlockPos {

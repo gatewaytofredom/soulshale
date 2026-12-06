@@ -395,6 +395,7 @@ impl Entities {
             level,
             entities: Some(self),
             player: None,
+            attributes: None,
         };
         if self.spawn_event(world, id, reason, parent) {
             self.record_spawn(id, reason);
@@ -475,6 +476,7 @@ impl Entities {
             level,
             entities: Some(self),
             player: None,
+            attributes: None,
         };
         hooks.event(world, &mut ev);
         if ev.cancelled {

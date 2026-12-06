@@ -407,6 +407,8 @@ pub struct PlayContext<'a> {
     pub advancements: Option<&'a mut crate::advancements::PlayerAdvancements>,
     /// The player's item cooldowns (`None` in tests).
     pub cooldowns: Option<&'a mut crate::player::cooldowns::ItemCooldowns>,
+    /// The player's attribute modifiers, for plugins (`None` in tests).
+    pub attributes: Option<crate::hooks::LentAttributes<'a>>,
 }
 
 impl PlayContext<'_> {
@@ -416,6 +418,7 @@ impl PlayContext<'_> {
         self.level
             .hook_world()
             .with_player(self.actor.uuid, self.inventory)
+            .with_attributes(self.attributes)
     }
 
     /// `ServerPlayer.awardStat`.
