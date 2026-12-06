@@ -292,6 +292,7 @@ impl Bot {
         // time they entered; the chunk the bot stood in when they were last updated.
         let mut wanted: HashMap<(i32, i32), Instant> = HashMap::new();
         let mut wanted_center: Option<(i32, i32)> = None;
+        let mut near_wait = crate::near::NearWait::default();
         let mut tick = tokio::time::interval_at(
             tokio::time::Instant::now() + Duration::from_millis(self.rng.next_u64() % 50),
             tick_period(movement),
@@ -396,6 +397,7 @@ impl Bot {
                                 {
                                     v.push(since.elapsed().as_secs_f64() * 1e3);
                                 }
+                                near_wait.arrived((cx, cz), &self.metrics.near_chunk_ms);
                                 loaded.insert((cx, cz));
                                 self.metrics.chunks.fetch_add(1, Ordering::Relaxed);
                             }
@@ -536,6 +538,7 @@ impl Bot {
                             .fetch_add((wanted.len() - before) as u64, Ordering::Relaxed);
                         wanted_center = Some(center);
                     }
+                    near_wait.moved(center, &loaded, &self.metrics.near_chunk_ms);
                     if self.movement.has_changed().unwrap_or(false) {
                         let was_straight = matches!(movement, Movement::Straight { .. });
                         movement = *self.movement.borrow_and_update();

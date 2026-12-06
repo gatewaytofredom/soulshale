@@ -467,6 +467,26 @@ impl WorldPlayers {
         id: EntityId,
         reason: Option<Box<Component>>,
     ) {
+        let how = match reason {
+            Some(reason) => Leave::Kick(reason),
+            None => Leave::Disconnected,
+        };
+        self.leave_as(level, global, id, how);
+    }
+
+    /// The player leaves its world and the player list (`removePlayerFromWorld`): saved and
+    /// removed like Vanilla, `how` says what becomes of its connection. A player sent back to
+    /// configuration leaves exactly like one that quits (its data is saved, its cursor item,
+    /// open container and vehicle go the quit way) and joins again through the normal join,
+    /// which reads the saved data only once the save is written and the player has left the
+    /// player list: one owner of its items at any time.
+    pub(crate) fn leave_as(
+        &mut self,
+        level: &mut Level,
+        global: &Global,
+        id: EntityId,
+        how: Leave,
+    ) {
         // `ServerPlayer.disconnect`: out of bed before the player is saved.
         let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
         soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, true, false, &hooks);
@@ -478,21 +498,24 @@ impl WorldPlayers {
         let Some(player) = entities.player_mut(id) else {
             return;
         };
+        let sink = std::sync::Arc::clone(&player.connection.sink);
         player.stats.award(custom::LEAVE_GAME, 1);
         let name = player.profile.name.clone();
         let mut changes = player.stats.take_score_changes();
         player.stats.fire_increases(&mut changes, &hooks, uuid);
         crate::progress::apply_scores(global, vec![(name.clone(), uuid, changes)]);
-        match reason {
-            Some(reason) => {
+        let reconfigure = matches!(how, Leave::Reconfigure);
+        match how {
+            Leave::Kick(reason) => {
                 let shown = style::console(style::NAME, &name);
                 log::info!("{shown} lost connection: {}", reason.plain());
                 player.connection.sink.kick(*reason);
             }
-            None => log::info!(
+            Leave::Disconnected => log::info!(
                 "{} lost connection: Disconnected",
                 style::console(style::NAME, &name)
             ),
+            Leave::Reconfigure => log::debug!("{name} goes back to configuration"),
         }
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.
@@ -536,7 +559,11 @@ impl WorldPlayers {
                 .players
                 .broadcast_system(message, false, Some(Uuid(uuid)));
         }
-        self.left.push(uuid);
+        if reconfigure {
+            // The last packet of the play session; the connection stays open.
+            sink.start_configuration();
+        }
+        self.left.push((uuid, reconfigure));
     }
 
     /// Queues the write of a player's data file (`PlayerList.save`): what the server keeps of
@@ -664,4 +691,14 @@ impl WorldPlayers {
             self.save_player(level, None, id);
         }
     }
+}
+
+/// What becomes of a leaving player's connection ([`WorldPlayers::leave_as`]).
+pub(crate) enum Leave {
+    /// It is gone.
+    Disconnected,
+    /// Kicked with this reason.
+    Kick(Box<Component>),
+    /// It goes back to configuration (`switchToConfig`) and stays open.
+    Reconfigure,
 }

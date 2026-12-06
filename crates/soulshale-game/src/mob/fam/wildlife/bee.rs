@@ -240,7 +240,7 @@ fn wants_to_enter_hive(t: &Tick<'_, '_>) -> bool {
     if s.stay_out_of_hive > 0
         || s.pollinating
         || s.bee_flags & FLAG_HAS_STUNG != 0
-        || m.target.is_some()
+        || t.target().is_some()
     {
         return false;
     }

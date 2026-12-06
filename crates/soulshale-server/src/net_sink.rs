@@ -91,6 +91,19 @@ impl PacketSink for NetSink {
         self.out.threshold()
     }
 
+    fn request_reconfigure(&self, holder: u32) -> bool {
+        // Only a player whose world sent `login`: before, it is not in play yet.
+        self.playing.load(AtomicOrdering::Acquire) && self.out.request_reconfigure(holder)
+    }
+
+    fn reconfigure_requested(&self) -> bool {
+        self.out.reconfigure_requested()
+    }
+
+    fn start_configuration(&self) {
+        self.out.start_configuration();
+    }
+
     fn flush(&self) {
         self.out.flush();
     }

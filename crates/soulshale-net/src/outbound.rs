@@ -9,6 +9,9 @@ use crate::compression::{self, AutoLevel};
 use crate::oversized::{self, Oversized};
 use crate::sent_log::SentLog;
 use crate::urgent::Urgent;
+
+mod session;
+pub(crate) use session::Session;
 use soulshale_multiversion::ClientboundHalf;
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::{
@@ -57,6 +60,14 @@ pub(crate) enum Out {
     Detach(tokio::sync::oneshot::Sender<Detached>),
 }
 
+/// What goes through a connection's channel: a message of a play session (0: of the
+/// connection itself), or the end of a session.
+#[derive(Debug)]
+enum Queued {
+    Msg(u32, Out),
+    End(u32),
+}
+
 /// A TCP writer's socket and cipher state after [`Out::Detach`].
 #[derive(Debug)]
 pub(crate) struct Detached {
@@ -79,7 +90,9 @@ impl Out {
 /// Sends packets to one connection. Cheap to clone; usable from any thread.
 #[derive(Debug, Clone)]
 pub struct Outbound {
-    tx: mpsc::UnboundedSender<Out>,
+    tx: mpsc::UnboundedSender<Queued>,
+    /// The play session this handle belongs to; `None` for the connection's own.
+    session: Option<Arc<Session>>,
     queued: Arc<AtomicUsize>,
     max_bytes: usize,
     closed: Arc<AtomicBool>,
@@ -137,6 +150,8 @@ impl Outbound {
         let urgent = Arc::new(Urgent::default());
         let rx = OutReceiver {
             rx,
+            queued: Arc::clone(&queued),
+            ended: 0,
             closed: Arc::clone(&closed),
             flushes: Arc::clone(&flushes),
             congested: Arc::clone(&congested),
@@ -146,6 +161,7 @@ impl Outbound {
         (
             Self {
                 tx,
+                session: None,
                 queued: Arc::clone(&queued),
                 max_bytes,
                 closed,
@@ -162,8 +178,14 @@ impl Outbound {
         )
     }
 
+    /// Whether nothing sent through this handle reaches the client any more: the connection
+    /// is closed, or the handle's session ended.
+    fn gone(&self) -> bool {
+        self.closed.load(Ordering::Relaxed) || self.session.as_ref().is_some_and(|s| s.has_ended())
+    }
+
     fn push(&self, msg: Out, bytes: usize) -> bool {
-        if self.closed.load(Ordering::Relaxed) {
+        if self.gone() {
             return false;
         }
         let bytes = match msg {
@@ -184,7 +206,8 @@ impl Outbound {
             self.close();
             return false;
         }
-        let sent = self.tx.send(msg).is_ok();
+        let tag = self.session.as_ref().map_or(0, |s| s.id);
+        let sent = self.tx.send(Queued::Msg(tag, msg)).is_ok();
         if total >= FLUSH_BYTES && self.flushes.deferred.load(Ordering::Relaxed) {
             self.flushes.notify.notify_one();
         }
@@ -222,7 +245,7 @@ impl Outbound {
         if !Urgent::current(self.connection) {
             return self.push(Out::Untapped(body), n);
         }
-        if self.closed.load(Ordering::Relaxed) {
+        if self.gone() {
             return false;
         }
         self.urgent.push(body);
@@ -296,10 +319,14 @@ impl Outbound {
         queued.then_some(from)
     }
 
-    /// Flushes what is queued and closes the connection.
+    /// Flushes what is queued and closes the connection. Nothing through the handle of an
+    /// ended play session: the connection lives on.
     pub fn close(&self) {
+        if self.session.as_ref().is_some_and(|s| s.has_ended()) {
+            return;
+        }
         if !self.closed.swap(true, Ordering::Relaxed) {
-            let _ = self.tx.send(Out::Close);
+            let _ = self.tx.send(Queued::Msg(0, Out::Close));
             self.flushes.notify.notify_one();
         }
     }
@@ -309,9 +336,10 @@ impl Outbound {
         Arc::clone(&self.sent)
     }
 
-    /// Whether the connection was closed (by [`Outbound::close`] or its writer ending).
+    /// Whether the connection was closed (by [`Outbound::close`] or its writer ending), or
+    /// the handle's play session ended.
     pub fn is_closed(&self) -> bool {
-        self.closed.load(Ordering::Relaxed)
+        self.gone()
     }
 
     /// Why the connection itself closed: the outbound limit was reached, or writing to the
@@ -326,7 +354,11 @@ impl Outbound {
 /// the writer changes with every message.
 #[derive(Debug)]
 pub(crate) struct OutReceiver {
-    rx: mpsc::UnboundedReceiver<Out>,
+    rx: mpsc::UnboundedReceiver<Queued>,
+    /// The bytes queued for the connection, for the messages of ended sessions.
+    queued: Arc<AtomicUsize>,
+    /// Play sessions up to this one have ended: their messages are dropped.
+    ended: u32,
     closed: Arc<AtomicBool>,
     flushes: Arc<Flushes>,
     congested: Arc<AtomicBool>,
@@ -335,8 +367,29 @@ pub(crate) struct OutReceiver {
 }
 
 impl OutReceiver {
+    /// The message to write of `queued`, if any: none for the end of a session and for the
+    /// messages of ended sessions.
+    fn admit(&mut self, queued: Queued) -> Option<Out> {
+        match queued {
+            Queued::End(id) => {
+                self.ended = self.ended.max(id);
+                None
+            }
+            Queued::Msg(tag, msg) if tag != 0 && tag <= self.ended => {
+                self.queued.fetch_sub(msg.queued(), Ordering::Relaxed);
+                None
+            }
+            Queued::Msg(_, msg) => Some(msg),
+        }
+    }
+
     pub(crate) async fn recv(&mut self) -> Option<Out> {
-        self.rx.recv().await
+        loop {
+            let queued = self.rx.recv().await?;
+            if let Some(msg) = self.admit(queued) {
+                return Some(msg);
+            }
+        }
     }
 
     /// The next message to write: at once until the first [`Outbound::flush`], then after
@@ -347,10 +400,10 @@ impl OutReceiver {
         let mut waited = Duration::ZERO;
         loop {
             if !self.flushes.deferred.load(Ordering::Relaxed) {
-                return self.rx.recv().await.map_or(Next::Gone, Next::Msg);
+                return self.recv().await.map_or(Next::Gone, Next::Msg);
             }
             let _ = tokio::time::timeout(FLUSH_FALLBACK, self.flushes.notify.notified()).await;
-            match self.rx.try_recv() {
+            match self.try_recv() {
                 Ok(msg) => return Next::Msg(msg),
                 Err(mpsc::error::TryRecvError::Empty) => {}
                 Err(mpsc::error::TryRecvError::Disconnected) => return Next::Gone,
@@ -363,7 +416,12 @@ impl OutReceiver {
     }
 
     pub(crate) fn try_recv(&mut self) -> Result<Out, mpsc::error::TryRecvError> {
-        self.rx.try_recv()
+        loop {
+            let queued = self.rx.try_recv()?;
+            if let Some(msg) = self.admit(queued) {
+                return Ok(msg);
+            }
+        }
     }
 
     /// Records why the writer ends ([`Outbound::close_cause`]); the first cause stays.
