@@ -4,10 +4,10 @@
 
 # Source files longer than 1500 lines: they may not grow.
 [lines]
-"crates/soulshale-game/src/survival/player.rs" = 4499
-"crates/soulshale-server/src/mobs.rs" = 2288
+"crates/soulshale-game/src/survival/player.rs" = 4493
+"crates/soulshale-server/src/mobs.rs" = 2284
 "crates/soulshale-server/src/server.rs" = 2907
-"crates/soulshale-server/src/world.rs" = 1858
+"crates/soulshale-server/src/world.rs" = 1850
 "crates/soulshale-world/src/chunks/mod.rs" = 4018
 "crates/soulshale-worldgen/src/generator.rs" = 1536
 
@@ -1517,7 +1517,7 @@
 "clippy::assert_is_empty" = 1
 
 [lints."crates/soulshale-game/src/mob/tame.rs"]
-"clippy::manual_midpoint" = 6
+"clippy::manual_midpoint" = 3
 
 [lints."crates/soulshale-game/src/mob/tame/shear_leads.rs"]
 "clippy::redundant_closure_for_method_calls" = 1
@@ -2209,7 +2209,6 @@
 [lints."crates/soulshale-server/src/diagnostics.rs"]
 "clippy::cast_possible_truncation" = 4
 "clippy::cast_precision_loss" = 3
-"clippy::items_after_statements" = 1
 
 [lints."crates/soulshale-server/src/generator_choice.rs"]
 "clippy::single_match_else" = 1
@@ -2591,9 +2590,6 @@
 "clippy::cast_possible_wrap" = 1
 "clippy::cast_sign_loss" = 4
 
-[lints."crates/soulshale-test/tests/entity_data_layout.rs"]
-"clippy::implicit_clone" = 1
-
 [lints."crates/soulshale-test/tests/mob_bench.rs"]
 "clippy::cast_possible_truncation" = 2
 "clippy::cast_precision_loss" = 4
@@ -2602,9 +2598,6 @@
 
 [lints."crates/soulshale-test/tests/session_replay.rs"]
 "clippy::cast_possible_truncation" = 2
-
-[lints."crates/soulshale-test/tests/summon.rs"]
-"clippy::implicit_clone" = 1
 
 [lints."crates/soulshale-test/tests/summon_nbt.rs"]
 "clippy::assert_is_empty" = 1
@@ -2638,7 +2631,6 @@
 "clippy::single_match_else" = 1
 
 [lints."crates/soulshale-world/src/entity/mod.rs"]
-"clippy::cast_possible_truncation" = 1
 "clippy::doc_markdown" = 1
 
 [lints."crates/soulshale-world/src/entity/sections.rs"]

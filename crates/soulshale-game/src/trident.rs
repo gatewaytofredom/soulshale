@@ -282,11 +282,7 @@ pub fn start_spin_attack(
     item: ItemStack,
     index: usize,
 ) {
-    let Entities { store, players, .. } = ents;
-    let Some(mut entity) = store.get_mut(player) else {
-        return;
-    };
-    let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
+    let Some((mut entity, data)) = ents.player_entity_mut(player) else {
         return;
     };
     let swept = entity.as_ref().aabb();
@@ -312,8 +308,7 @@ pub fn tick_spin_attacks(
     cx: &mut MobContext,
 ) {
     let spinning: Vec<EntityId> = ents
-        .players
-        .iter()
+        .all_players()
         .filter(|(_, p)| p.survival.spin_attack.is_some())
         .map(|(id, _)| id)
         .collect();
@@ -352,11 +347,7 @@ pub fn tick_spin_attacks(
         } else if !any && spin.horizontal_collision {
             ticks = 0;
         }
-        let Entities { store, players, .. } = &mut *ents;
-        let Some(mut entity) = store.get_mut(player) else {
-            continue;
-        };
-        let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
+        let Some((mut entity, data)) = ents.player_entity_mut(player) else {
             continue;
         };
         if ticks <= 0 {

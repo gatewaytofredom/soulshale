@@ -219,8 +219,7 @@ fn set_passengers(ents: &Entities, vehicle: EntityId) -> Option<SetPassengers> {
     Some(SetPassengers {
         vehicle: v.network_id().0,
         passengers: VarIntList(
-            ents.riding
-                .passengers_of(vehicle)
+            ents.passengers_of(vehicle)
                 .iter()
                 .filter_map(|&p| ents.store.get(p).map(|e| e.network_id().0))
                 .collect(),
@@ -230,7 +229,7 @@ fn set_passengers(ents: &Entities, vehicle: EntityId) -> Option<SetPassengers> {
 
 /// The pairing packet of a vehicle with passengers.
 pub fn passengers_packet(ents: &Entities, vehicle: EntityId) -> Option<SetPassengers> {
-    let list = ents.riding.passengers_of(vehicle);
+    let list = ents.passengers_of(vehicle);
     if list.is_empty() {
         return None;
     }
@@ -246,7 +245,7 @@ pub fn passengers_packet(ents: &Entities, vehicle: EntityId) -> Option<SetPassen
 
 /// `canAddPassenger` of a vehicle.
 fn can_add_passenger(ents: &Entities, vehicle: EntityId) -> bool {
-    let count = ents.riding.passengers_of(vehicle).len();
+    let count = ents.passengers_of(vehicle).len();
     // `Marker.canAddPassenger`.
     if ents
         .store
@@ -285,7 +284,7 @@ pub fn start_riding(
         && ents.mob(vehicle).is_some_and(|m| m.kind == Kind::Hoglin)
     {
         for _ in 0..2 {
-            match ents.riding.passengers_of(vehicle).first() {
+            match ents.passengers_of(vehicle).first() {
                 Some(&p) => vehicle = p,
                 None => break,
             }
@@ -322,10 +321,7 @@ pub fn start_riding(
         return false;
     }
     let is_player = ents.player(passenger).is_some();
-    let first = is_player
-        && ents
-            .riding
-            .player_goes_first(vehicle, |p| ents.player(p).is_some());
+    let first = is_player && ents.player_goes_first(vehicle);
     if let Some(mut e) = ents.store.get_mut(passenger) {
         e.set_pose(Pose::Standing);
         e.set_flags(EntityFlags::PASSENGER, true);
@@ -334,10 +330,10 @@ pub fn start_riding(
         .mob(vehicle)
         .is_some_and(|m| m.kind == Kind::HappyGhast);
     if ghast {
-        let first = ents.riding.passengers_of(vehicle).is_empty();
+        let first = ents.passengers_of(vehicle).is_empty();
         crate::mob::fam::mount::ghast::add_passenger(ents, env, vehicle, first);
     }
-    ents.riding.add(passenger, vehicle, first);
+    ents.add_passenger(passenger, vehicle, first);
     // `AbstractHorse.addPassenger`: the passenger looks where the horse looked at the start
     // of its last tick (`absSnapRotationTo(getViewYRot(0), getViewXRot(0))`).
     let horse_view = ents
@@ -372,7 +368,7 @@ pub fn start_riding(
     let mut i = 0;
     while let Some(&v) = riders.get(i) {
         i += 1;
-        riders.extend_from_slice(ents.riding.passengers_of(v));
+        riders.extend_from_slice(ents.passengers_of(v));
     }
     for &rider in riders.iter().skip(1) {
         if let Some(p) = ents.player_mut(rider) {
@@ -411,7 +407,7 @@ pub fn start_riding(
     }
     send_passengers(ents, env, vehicle);
     // `Mob.startRiding`: a leashed mob drops its lead.
-    if ents.mob(passenger).is_some() && ents.leashes.contains_key(&passenger) {
+    if ents.mob(passenger).is_some() && ents.is_leashed(passenger) {
         crate::mob::tame::drop_leash(ents, env, passenger, true);
     }
     true
@@ -449,7 +445,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
             vehicle,
         );
     }
-    let Some(vehicle) = level.entities.riding.remove(passenger) else {
+    let Some(vehicle) = level.entities.remove_passenger(passenger) else {
         return;
     };
     passenger_removed(&mut level.entities, passenger);
@@ -469,7 +465,6 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
         passengers: VarIntList(
             level
                 .entities
-                .riding
                 .passengers_of(vehicle)
                 .iter()
                 .filter_map(|&p| level.entities.store.get(p).map(|e| e.network_id().0))
@@ -537,7 +532,7 @@ fn dismount_from(
     passenger: EntityId,
     removed: bool,
 ) -> Option<EntityId> {
-    let vehicle = ents.riding.remove(passenger)?;
+    let vehicle = ents.remove_passenger(passenger)?;
     passenger_removed(ents, passenger);
     if ents
         .mob(vehicle)
@@ -586,7 +581,7 @@ pub fn eject_passengers_of_removed(ents: &mut Entities, env: &mut Env<'_>, vehic
 }
 
 fn eject(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityId, removed: bool) {
-    let list: Vec<EntityId> = ents.riding.passengers_of(vehicle).to_vec();
+    let list: Vec<EntityId> = ents.passengers_of(vehicle).to_vec();
     for p in list.into_iter().rev() {
         riding_event(ents, soulshale_abi::event::VEHICLE_EXIT, p, vehicle);
         dismount_from(ents, env, p, removed);
@@ -647,7 +642,7 @@ pub fn position_rider(ents: &mut Entities, vehicle: EntityId, passenger: EntityI
 
 /// `positionRider` of the passengers of `vehicle` (only `only` when given).
 fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId>) {
-    let list: Vec<EntityId> = ents.riding.passengers_of(vehicle).to_vec();
+    let list: Vec<EntityId> = ents.passengers_of(vehicle).to_vec();
     let Some(v) = ents.store.get(vehicle) else {
         return;
     };
@@ -758,19 +753,19 @@ fn boat_turn_mob(ents: &mut Entities, p: EntityId, boat_y_rot: f32, delta: f32, 
 /// lowest vehicle up (`tickPassenger` places a passenger before its own passengers), so a
 /// stack of riders sits on where its vehicles are now.
 pub fn position_all_riders(ents: &mut Entities) {
-    if ents.riding.is_empty() {
+    if ents.riding_is_empty() {
         return;
     }
-    let vehicles = ents.riding.vehicles();
+    let vehicles = ents.vehicles();
     let mut stack: Vec<EntityId> = vehicles
         .iter()
         .rev()
         .copied()
-        .filter(|&v| ents.riding.vehicle_of(v).is_none())
+        .filter(|&v| ents.vehicle_of(v).is_none())
         .collect();
     while let Some(v) = stack.pop() {
         position_riders_of(ents, v);
-        stack.extend(ents.riding.passengers_of(v).iter().rev().copied());
+        stack.extend(ents.passengers_of(v).iter().rev().copied());
     }
 }
 
@@ -822,8 +817,8 @@ impl TickWalk {
                 Step::Root(id) => {
                     // While nobody rides there is no lookup (the entity may still take a
                     // passenger in its tick).
-                    if !ents.riding.is_empty()
-                        && let Some(v) = ents.riding.vehicle_of(id)
+                    if !ents.riding_is_empty()
+                        && let Some(v) = ents.vehicle_of(id)
                     {
                         if ents.store.contains(v) {
                             continue;
@@ -849,8 +844,8 @@ impl TickWalk {
                     if !ents.store.contains(id) {
                         continue;
                     }
-                    if ents.riding.vehicle_of(id) != Some(vehicle) {
-                        if ents.riding.vehicle_of(id).is_some() {
+                    if ents.vehicle_of(id) != Some(vehicle) {
+                        if ents.vehicle_of(id).is_some() {
                             return Some(Walk::StopRiding(id));
                         }
                         continue;
@@ -873,7 +868,7 @@ impl TickWalk {
                     });
                 }
                 Step::Position { id, before } => {
-                    if let Some(v) = ents.riding.vehicle_of(id) {
+                    if let Some(v) = ents.vehicle_of(id) {
                         position_rider(ents, v, id);
                         if ents.player(id).is_some() {
                             riding_statistics(ents, id, v, before);
@@ -881,12 +876,11 @@ impl TickWalk {
                     }
                 }
                 Step::Passengers(v) => {
-                    if ents.riding.is_empty() {
+                    if ents.riding_is_empty() {
                         continue;
                     }
                     self.stack.extend(
-                        ents.riding
-                            .passengers_of(v)
+                        ents.passengers_of(v)
                             .iter()
                             .rev()
                             .map(|&id| Step::Passenger { id, vehicle: v }),
@@ -946,7 +940,7 @@ fn riding_stat(ents: &Entities, vehicle: EntityId) -> Option<crate::stats::Stat>
 
 /// Whether `player` controls `vehicle` (the first passenger of a boat or a saddled pig).
 pub fn controls(ents: &Entities, player: EntityId, vehicle: EntityId) -> bool {
-    if ents.riding.passengers_of(vehicle).first() != Some(&player) {
+    if ents.passengers_of(vehicle).first() != Some(&player) {
         return false;
     }
     if ents.boat(vehicle).is_some() {

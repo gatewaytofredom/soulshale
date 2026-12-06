@@ -16,20 +16,18 @@
 
 mod dense;
 mod sections;
+mod store;
 mod tick_order;
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use soulshale_base::hash::{FxHashMap, FxHashSet};
-use soulshale_base::{Aabb, BlockPos, SectionPos, SlotMap, Vec3};
+use soulshale_base::{Aabb, BlockPos, SectionPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
 
 pub use dense::Dense;
-use sections::Subset;
 pub use sections::{EntityClass, KindSet, SectionIndex};
+pub use store::{CorePart, EntityStore, FlatRows, FlatScratch, Loc};
 pub use tick_order::TickCursor;
-
-use tick_order::TickOrder;
 
 soulshale_base::define_slot_key!(
     /// A generational entity id within one world. Stale ids fail lookups; plugin handles map to
@@ -295,7 +293,13 @@ pub struct CoreColumns {
     pub pose: Vec<Pose>,
     /// Current section.
     pub section: Vec<SectionPos>,
+    /// The place in the world's tick order ([`NO_SEQ`] while not ticking): entities tick in
+    /// ascending `tick_seq`, the order Vanilla's `EntityTickList` adds them in.
+    pub tick_seq: Vec<u64>,
 }
+
+/// The `tick_seq` of an entity that is not in the tick order.
+pub const NO_SEQ: u64 = u64::MAX;
 
 impl CoreColumns {
     fn swap_remove(&mut self, row: usize) {
@@ -313,6 +317,7 @@ impl CoreColumns {
         self.flags.swap_remove(row);
         self.pose.swap_remove(row);
         self.section.swap_remove(row);
+        self.tick_seq.swap_remove(row);
     }
 
     fn shrink_to_fit(&mut self) {
@@ -330,6 +335,56 @@ impl CoreColumns {
         self.flags.shrink_to_fit();
         self.pose.shrink_to_fit();
         self.section.shrink_to_fit();
+        self.tick_seq.shrink_to_fit();
+    }
+
+    /// Number of rows.
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.id.len()
+    }
+
+    fn clear(&mut self) {
+        self.id.clear();
+        self.network_id.clear();
+        self.uuid.clear();
+        self.kind.clear();
+        self.kind_row.clear();
+        self.pos.clear();
+        self.old_pos.clear();
+        self.velocity.clear();
+        self.rot.clear();
+        self.dims.clear();
+        self.aabb.clear();
+        self.flags.clear();
+        self.pose.clear();
+        self.section.clear();
+        self.tick_seq.clear();
+    }
+
+    /// Appends the rows of `other`.
+    fn extend_from(&mut self, other: &CoreColumns) {
+        self.id.extend_from_slice(&other.id);
+        self.network_id.extend_from_slice(&other.network_id);
+        self.uuid.extend_from_slice(&other.uuid);
+        self.kind.extend_from_slice(&other.kind);
+        self.kind_row.extend_from_slice(&other.kind_row);
+        self.pos.extend_from_slice(&other.pos);
+        self.old_pos.extend_from_slice(&other.old_pos);
+        self.velocity.extend_from_slice(&other.velocity);
+        self.rot.extend_from_slice(&other.rot);
+        self.dims.extend_from_slice(&other.dims);
+        self.aabb.extend_from_slice(&other.aabb);
+        self.flags.extend_from_slice(&other.flags);
+        self.pose.extend_from_slice(&other.pose);
+        self.section.extend_from_slice(&other.section);
+        self.tick_seq.extend_from_slice(&other.tick_seq);
+    }
+
+    /// Whether there are no rows.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.id.is_empty()
     }
 }
 
@@ -378,367 +433,6 @@ pub struct Removed {
     pub kind: EntityTypeId,
     /// Its row in the kind store; the caller removes that row.
     pub kind_row: u32,
-}
-
-/// The entities of one world.
-#[derive(Debug, Default)]
-pub struct EntityStore {
-    rows: SlotMap<EntityId, u32>,
-    core: CoreColumns,
-    /// Slot in the tick order per row, [`tick_order::NONE`] while not ticking.
-    order_slot: Vec<u32>,
-    tick_order: TickOrder,
-    sections: SectionIndex,
-    removed: Vec<Removed>,
-    /// Chunks whose entities tick (Vanilla's `Visibility.TICKING`), set by the world: only
-    /// entities in these chunks are in the tick order.
-    ticking_chunks: FxHashSet<(i32, i32)>,
-    /// UUID → entity (`EntityLookup.byUuid`). With duplicate UUIDs it names one of them.
-    by_uuid: FxHashMap<u128, EntityId>,
-    /// Entities whose UUID another live entity had when they were added (not in `by_uuid`).
-    duplicate_uuids: usize,
-}
-
-impl EntityStore {
-    /// An empty store.
-    pub fn new() -> EntityStore {
-        EntityStore::default()
-    }
-
-    /// Gives back the room of removed entities (for a world nobody plays in).
-    pub fn shrink_to_fit(&mut self) {
-        self.core.shrink_to_fit();
-        self.order_slot.shrink_to_fit();
-        self.tick_order.shrink_to_fit();
-        self.sections.shrink_to_fit();
-        self.removed.shrink_to_fit();
-        self.ticking_chunks.shrink_to_fit();
-        self.by_uuid.shrink_to_fit();
-    }
-
-    /// Number of entities.
-    #[inline]
-    pub fn len(&self) -> usize {
-        self.core.id.len()
-    }
-
-    /// Whether the store is empty.
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.core.id.is_empty()
-    }
-
-    /// Whether `id` refers to a live entity.
-    #[inline]
-    pub fn contains(&self, id: EntityId) -> bool {
-        self.rows.contains(id)
-    }
-
-    /// The current row of `id`.
-    #[inline]
-    pub fn row(&self, id: EntityId) -> Option<usize> {
-        self.rows.get(id).map(|&row| row as usize)
-    }
-
-    /// The entity with a UUID (`getEntity(UUID)`), through the index.
-    #[inline]
-    pub fn by_uuid(&self, uuid: u128) -> Option<EntityId> {
-        self.by_uuid.get(&uuid).copied()
-    }
-
-    /// The core columns for sweeps. Change entities through [`Self::get_mut`].
-    #[inline]
-    pub fn columns(&self) -> &CoreColumns {
-        &self.core
-    }
-
-    /// The section index.
-    #[inline]
-    pub fn sections(&self) -> &SectionIndex {
-        &self.sections
-    }
-
-    /// Read access to one entity.
-    #[inline]
-    pub fn get(&self, id: EntityId) -> Option<EntityRef<'_>> {
-        let row = self.row(id)?;
-        Some(EntityRef {
-            core: &self.core,
-            row,
-        })
-    }
-
-    /// Write access to one entity.
-    #[inline]
-    pub fn get_mut(&mut self, id: EntityId) -> Option<EntityMut<'_>> {
-        let row = self.row(id)?;
-        Some(EntityMut { store: self, row })
-    }
-
-    /// Adds an entity and appends it to the tick order. `kind_row` gets the new id and returns
-    /// the entity's row in its kind store (e.g. `|id| players.push(id, data)`).
-    pub fn spawn(&mut self, new: NewEntity, kind_row: impl FnOnce(EntityId) -> u32) -> EntityId {
-        #[allow(
-            clippy::expect_used,
-            reason = "u32 rows: four billion live entries exceed any memory first"
-        )]
-        let row = u32::try_from(self.len()).expect("entity store full");
-        let id = self.rows.insert(row);
-        let dims = Dimensions::of(new.kind);
-        let section = section_of(new.pos);
-        let core = &mut self.core;
-        core.id.push(id);
-        core.network_id.push(new.network_id);
-        core.uuid.push(new.uuid);
-        core.kind.push(new.kind);
-        core.kind_row.push(kind_row(id));
-        core.pos.push(new.pos);
-        core.old_pos.push(new.pos);
-        core.velocity.push(new.velocity);
-        core.rot.push(new.rot);
-        core.dims.push(dims);
-        let aabb = dims.bounding_box(new.pos);
-        core.aabb.push(aabb);
-        core.flags.push(new.flags);
-        core.pose.push(Pose::Standing);
-        core.section.push(section);
-        // `addEntity`: it starts ticking if its section ticks.
-        let slot = if self.ticking_chunks.contains(&(section.x, section.z)) {
-            self.tick_order.push(id)
-        } else {
-            tick_order::NONE
-        };
-        self.order_slot.push(slot);
-        self.sections
-            .insert(section, class_of(new.kind), new.kind, id, aabb);
-        match self.by_uuid.entry(new.uuid) {
-            std::collections::hash_map::Entry::Vacant(e) => {
-                e.insert(id);
-            }
-            std::collections::hash_map::Entry::Occupied(_) => self.duplicate_uuids += 1,
-        }
-        id
-    }
-
-    /// Gives `id` another UUID (`Entity.setUUID` while loading a summoned entity's data).
-    pub fn set_uuid(&mut self, id: EntityId, uuid: u128) {
-        let Some(row) = self.row(id) else {
-            return;
-        };
-        let old = self.core.uuid[row];
-        if old == uuid {
-            return;
-        }
-        self.unindex_uuid(id, old);
-        self.core.uuid[row] = uuid;
-        match self.by_uuid.entry(uuid) {
-            std::collections::hash_map::Entry::Vacant(e) => {
-                e.insert(id);
-            }
-            std::collections::hash_map::Entry::Occupied(_) => self.duplicate_uuids += 1,
-        }
-    }
-
-    /// Removes an entity. The caller removes the returned kind row from its kind store and
-    /// reports the entity that moved into that row with [`Self::set_kind_row`]. The removal is
-    /// also logged for the tracker until [`Self::clear_removed`].
-    pub fn despawn(&mut self, id: EntityId) -> Option<Removed> {
-        let row = self.rows.remove(id)? as usize;
-        self.unindex_uuid(id, self.core.uuid[row]);
-        let core = &mut self.core;
-        let removed = Removed {
-            id,
-            network_id: core.network_id[row],
-            kind: core.kind[row],
-            kind_row: core.kind_row[row],
-        };
-        self.sections
-            .remove(core.section[row], class_of(removed.kind), id);
-        self.tick_order.remove(self.order_slot[row]);
-        core.swap_remove(row);
-        self.order_slot.swap_remove(row);
-        if let Some(&moved) = core.id.get(row)
-            && let Some(moved_row) = self.rows.get_mut(moved)
-        {
-            *moved_row = row as u32;
-        }
-        self.removed.push(removed);
-        Some(removed)
-    }
-
-    /// Removes `id` from the UUID index before it leaves the columns; another entity with the
-    /// same UUID takes its place.
-    fn unindex_uuid(&mut self, id: EntityId, uuid: u128) {
-        if self.by_uuid.get(&uuid) != Some(&id) {
-            self.duplicate_uuids = self.duplicate_uuids.saturating_sub(1);
-            return;
-        }
-        self.by_uuid.remove(&uuid);
-        if self.duplicate_uuids > 0 {
-            self.index_duplicate(id, uuid);
-        }
-    }
-
-    /// Indexes another live entity with `uuid` than `id`, if there is one (rare: duplicates).
-    #[cold]
-    fn index_duplicate(&mut self, id: EntityId, uuid: u128) {
-        let core = &self.core;
-        if let Some(other) = (0..core.id.len()).find(|&r| core.uuid[r] == uuid && core.id[r] != id)
-        {
-            self.by_uuid.insert(uuid, core.id[other]);
-            self.duplicate_uuids -= 1;
-        }
-    }
-
-    /// Records that the kind store moved `id` to `kind_row`.
-    pub fn set_kind_row(&mut self, id: EntityId, kind_row: u32) {
-        if let Some(row) = self.row(id) {
-            self.core.kind_row[row] = kind_row;
-        }
-    }
-
-    /// Entities removed since the last [`Self::clear_removed`], in removal order.
-    #[inline]
-    pub fn removed(&self) -> &[Removed] {
-        &self.removed
-    }
-
-    /// Clears the removal log; called after the tracker ran.
-    pub fn clear_removed(&mut self) {
-        self.removed.clear();
-    }
-
-    /// Clears the per-tick sync flags (`hasImpulse`, `hurtMarked`, dirty data, position sync) of
-    /// all entities;
-    /// called after the tracker ran and the updates were encoded.
-    pub fn clear_sync_flags(&mut self) {
-        let sync = EntityFlags::HAS_IMPULSE
-            | EntityFlags::HURT_MARKED
-            | EntityFlags::DATA_DIRTY
-            | EntityFlags::POSITION_SYNC;
-        for flags in &mut self.core.flags {
-            flags.set(sync, false);
-        }
-    }
-
-    /// Whether an entity is in the tick order.
-    pub fn is_ticking(&self, id: EntityId) -> bool {
-        self.row(id)
-            .is_some_and(|row| self.order_slot[row] != tick_order::NONE)
-    }
-
-    /// Whether the entities of a chunk tick.
-    pub fn is_chunk_ticking(&self, x: i32, z: i32) -> bool {
-        self.ticking_chunks.contains(&(x, z))
-    }
-
-    /// Sets whether the entities of a chunk tick (`updateChunkStatus`): its entities start
-    /// ticking at the end of the tick order, section by section from the bottom, or stop.
-    pub fn set_chunk_ticking(&mut self, x: i32, z: i32, ticking: bool) {
-        let changed = if ticking {
-            self.ticking_chunks.insert((x, z))
-        } else {
-            self.ticking_chunks.remove(&(x, z))
-        };
-        if !changed {
-            return;
-        }
-        let ids: Vec<EntityId> = self.sections.in_chunk(x, z).collect();
-        for id in ids {
-            if ticking {
-                self.start_ticking(id);
-            } else {
-                self.stop_ticking(id);
-            }
-        }
-    }
-
-    /// Adds an entity back to the end of the tick order (e.g. when its chunk starts ticking).
-    pub fn start_ticking(&mut self, id: EntityId) {
-        if let Some(row) = self.row(id)
-            && self.order_slot[row] == tick_order::NONE
-        {
-            self.order_slot[row] = self.tick_order.push(id);
-        }
-    }
-
-    /// Takes an entity out of the tick order. The others keep their order.
-    pub fn stop_ticking(&mut self, id: EntityId) {
-        if let Some(row) = self.row(id) {
-            let slot = std::mem::replace(&mut self.order_slot[row], tick_order::NONE);
-            self.tick_order.remove(slot);
-        }
-    }
-
-    /// Starts a walk over the tick order (Vanilla's `entityTickList.forEach`): entities added
-    /// during the walk are not visited, removed ones are skipped. One walk at a time.
-    pub fn tick_cursor(&mut self) -> TickCursor {
-        let rows = &self.rows;
-        let order_slot = &mut self.order_slot;
-        self.tick_order.compact(|id, slot| {
-            if let Some(&row) = rows.get(id) {
-                order_slot[row as usize] = slot;
-            }
-        });
-        TickCursor::new(self.tick_order.len())
-    }
-
-    /// The next entity of a walk started with [`Self::tick_cursor`].
-    #[inline]
-    pub fn next_to_tick(&self, cursor: &mut TickCursor) -> Option<EntityId> {
-        cursor.next(&self.tick_order)
-    }
-
-    /// Calls `f` for every entity (or only every player) whose bounding box intersects `aabb`,
-    /// in Vanilla's order (`EntitySectionStorage.getEntities`).
-    pub fn for_each_in(&self, aabb: &Aabb, players_only: bool, f: impl FnMut(EntityId)) {
-        let subset = if players_only {
-            Subset::Players
-        } else {
-            Subset::All
-        };
-        self.for_each_in_subset(aabb, subset, f);
-    }
-
-    /// Whether the store holds any entity of a type in `kinds` (a few bit tests).
-    #[inline]
-    pub fn has_any_of(&self, kinds: &KindSet) -> bool {
-        self.sections.any_of(kinds)
-    }
-
-    /// Like [`Self::for_each_in`] for the entities of the types in `kinds` (players too when
-    /// the set has them): the order of [`Self::for_each_in`] without the other entities.
-    pub fn for_each_of_kinds_in(&self, aabb: &Aabb, kinds: &KindSet, f: impl FnMut(EntityId)) {
-        self.sections.for_each_intersecting_of(aabb, kinds, f);
-    }
-
-    /// Like [`Self::for_each_in`] for every entity that is not a player: queries for other
-    /// kinds (items a player picks up) skip the players of crowded sections.
-    pub fn for_each_non_player_in(&self, aabb: &Aabb, f: impl FnMut(EntityId)) {
-        self.for_each_in_subset(aabb, Subset::Others, f);
-    }
-
-    /// Calls `f` for every player whose position is within `range` blocks of `pos` on the X
-    /// and Z axes, and for some farther ones (the caller measures), in no particular order,
-    /// until `f` returns `true`. For questions about positions without an order, like the
-    /// distance to the nearest player; not for bounding boxes, which reach past a position.
-    pub fn players_around(&self, pos: Vec3, range: f64, f: impl FnMut(EntityId) -> bool) {
-        self.sections.players_around(pos.x, pos.z, range, f);
-    }
-
-    fn for_each_in_subset(&self, aabb: &Aabb, subset: Subset, mut f: impl FnMut(EntityId)) {
-        if subset == Subset::All {
-            self.sections.for_each_intersecting(aabb, f);
-            return;
-        }
-        self.sections.for_each_near(aabb, subset, |id| {
-            if let Some(row) = self.row(id)
-                && self.core.aabb[row].intersects(aabb)
-            {
-                f(id);
-            }
-        });
-    }
 }
 
 /// Read access to one entity's core fields.
@@ -845,10 +539,17 @@ impl EntityRef<'_> {
 #[derive(Debug)]
 pub struct EntityMut<'a> {
     store: &'a mut EntityStore,
+    part: usize,
     row: usize,
 }
 
 impl EntityMut<'_> {
+    /// The partition the entity lives in.
+    #[inline]
+    pub fn part(&self) -> usize {
+        self.part
+    }
+
     /// Exchanges the store this entity lives in with `other`, to lend the whole store to a
     /// reader for a moment (a plugin hook in the middle of the entity's tick). Swap back
     /// before the entity is used again.
@@ -856,11 +557,16 @@ impl EntityMut<'_> {
         std::mem::swap(self.store, other);
     }
 
+    #[inline]
+    fn core(&mut self) -> &mut CoreColumns {
+        &mut self.store.parts[self.part].core
+    }
+
     /// Read access.
     #[inline]
     pub fn as_ref(&self) -> EntityRef<'_> {
         EntityRef {
-            core: &self.store.core,
+            core: &self.store.parts[self.part].core,
             row: self.row,
         }
     }
@@ -869,7 +575,7 @@ impl EntityMut<'_> {
     /// section index.
     pub fn set_pos(&mut self, pos: Vec3) {
         let row = self.row;
-        let core = &mut self.store.core;
+        let core = &mut self.store.parts[self.part].core;
         core.pos[row] = pos;
         let aabb = core.dims[row].bounding_box(pos);
         core.aabb[row] = aabb;
@@ -899,29 +605,33 @@ impl EntityMut<'_> {
     /// `setOldPos`: remembers the current position as the start of the tick.
     #[inline]
     pub fn set_old_pos(&mut self) {
-        let core = &mut self.store.core;
-        core.old_pos[self.row] = core.pos[self.row];
+        let row = self.row;
+        let core = self.core();
+        core.old_pos[row] = core.pos[row];
     }
 
     /// Sets the velocity.
     #[inline]
     pub fn set_velocity(&mut self, velocity: Vec3) {
-        self.store.core.velocity[self.row] = velocity;
+        let row = self.row;
+        self.core().velocity[row] = velocity;
     }
 
     /// Sets the rotation.
     #[inline]
     pub fn set_rot(&mut self, rot: Rotation) {
-        self.store.core.rot[self.row] = rot;
+        let row = self.row;
+        self.core().rot[row] = rot;
     }
 
     /// Sets the bounding box size (`refreshDimensions`) and recomputes the box.
     pub fn set_dims(&mut self, dims: Dimensions) {
-        let core = &mut self.store.core;
-        core.dims[self.row] = dims;
-        let aabb = dims.bounding_box(core.pos[self.row]);
-        core.aabb[self.row] = aabb;
-        let (section, id) = (core.section[self.row], core.id[self.row]);
+        let row = self.row;
+        let core = &mut self.store.parts[self.part].core;
+        core.dims[row] = dims;
+        let aabb = dims.bounding_box(core.pos[row]);
+        core.aabb[row] = aabb;
+        let (section, id) = (core.section[row], core.id[row]);
         self.store.sections.set_box(section, id, aabb);
     }
 
@@ -930,15 +640,17 @@ impl EntityMut<'_> {
     /// [`EntityMut::set_dims`] recomputes it from the dimensions.
     #[inline]
     pub fn set_aabb(&mut self, aabb: Aabb) {
-        let core = &mut self.store.core;
-        core.aabb[self.row] = aabb;
-        let (section, id) = (core.section[self.row], core.id[self.row]);
+        let row = self.row;
+        let core = &mut self.store.parts[self.part].core;
+        core.aabb[row] = aabb;
+        let (section, id) = (core.section[row], core.id[row]);
         self.store.sections.set_box(section, id, aabb);
     }
 
     /// Sets or clears flags. Changing a shared flag marks the synched data dirty.
     pub fn set_flags(&mut self, flags: EntityFlags, on: bool) {
-        let current = &mut self.store.core.flags[self.row];
+        let row = self.row;
+        let current = &mut self.core().flags[row];
         let before = *current;
         current.set(flags, on);
         if EntityFlags::has_shared(flags) && current.shared_byte() != before.shared_byte() {
@@ -948,7 +660,8 @@ impl EntityMut<'_> {
 
     /// Sets the pose; a change marks the synched data dirty. A pose a plugin fixed stays.
     pub fn set_pose(&mut self, pose: Pose) {
-        if self.store.core.flags[self.row].contains(EntityFlags::POSE_FIXED) {
+        let row = self.row;
+        if self.core().flags[row].contains(EntityFlags::POSE_FIXED) {
             return;
         }
         self.set_fixed_pose(pose);
@@ -956,16 +669,18 @@ impl EntityMut<'_> {
 
     /// Sets the pose also when it is fixed ([`EntityFlags::POSE_FIXED`]).
     pub fn set_fixed_pose(&mut self, pose: Pose) {
-        let core = &mut self.store.core;
-        if core.pose[self.row] != pose {
-            core.pose[self.row] = pose;
-            core.flags[self.row].set(EntityFlags::DATA_DIRTY, true);
+        let row = self.row;
+        let core = self.core();
+        if core.pose[row] != pose {
+            core.pose[row] = pose;
+            core.flags[row].set(EntityFlags::DATA_DIRTY, true);
         }
     }
 
     /// Marks synched data of the kind store as changed.
     #[inline]
     pub fn mark_data_dirty(&mut self) {
-        self.store.core.flags[self.row].set(EntityFlags::DATA_DIRTY, true);
+        let row = self.row;
+        self.core().flags[row].set(EntityFlags::DATA_DIRTY, true);
     }
 }

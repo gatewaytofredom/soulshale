@@ -682,9 +682,12 @@ impl ServerWorld {
     /// The network id of the entity `uuid` in any world.
     fn network_id_of(&self, uuid: u128) -> Option<i32> {
         self.server.global().dimensions.worlds().find_map(|id| {
-            let columns = self.server.world_ref(id).level().entities.store.columns();
-            let row = columns.uuid.iter().position(|&u| u == uuid)?;
-            columns.network_id.get(row).map(|n| n.0)
+            let store = &self.server.world_ref(id).level().entities.store;
+            store.parts().iter().find_map(|p| {
+                let columns = p.columns();
+                let row = columns.uuid.iter().position(|&u| u == uuid)?;
+                columns.network_id.get(row).map(|n| n.0)
+            })
         })
     }
 
@@ -876,7 +879,8 @@ impl ScenarioWorld for ServerWorld {
             .dimensions
             .name_or_overworld(self.selected);
         let ents = &level.entities;
-        let core = ents.store.columns();
+        let mut scratch = soulshale_world::entity::FlatScratch::default();
+        let core = ents.store.flat_rows(&mut scratch).core;
         let name_of = |id: EntityId| ents.store.get(id).and_then(|e| self.name_of(e.uuid()));
         for row in 0..core.id.len() {
             let pos = core.pos[row];
@@ -907,7 +911,7 @@ impl ScenarioWorld for ServerWorld {
             };
             let mut detail = entity_detail(
                 ents,
-                row,
+                core.id[row],
                 &name_of,
                 &is_client,
                 self.spec.player_state,

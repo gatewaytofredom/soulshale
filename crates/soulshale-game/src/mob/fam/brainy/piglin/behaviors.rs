@@ -120,7 +120,7 @@ pub fn check(b: &mut Behavior, t: &mut Tick<'_, '_>) -> bool {
             let Some(tp) = bh::entity_pos(t, target) else {
                 return false;
             };
-            let mount = if t.ents.riding.vehicle_of(t.id).is_some() {
+            let mount = if t.ents.vehicle_of(t.id).is_some() {
                 2.0
             } else {
                 0.0
@@ -262,7 +262,7 @@ pub fn tick(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) {
                 return;
             };
             let d_sqr = bh::dist_sqr(t, target);
-            let mount = if t.ents.riding.vehicle_of(t.id).is_some() {
+            let mount = if t.ents.vehicle_of(t.id).is_some() {
                 2.0
             } else {
                 0.0

@@ -81,7 +81,7 @@ impl WorldUpdates {
             send_particles(entities, &particles);
         }
         if !self.per_chunk.is_empty() {
-            for (_, player) in entities.players.iter() {
+            for (_, player) in entities.all_players() {
                 let chunks = &player.connection.chunks;
                 let Some(view) = chunks.view() else {
                     continue;
@@ -139,7 +139,7 @@ impl WorldUpdates {
                 },
             );
             let chunk = pos.chunk();
-            for (_, player) in entities.players.iter() {
+            for (_, player) in entities.all_players() {
                 let chunks = &player.connection.chunks;
                 if chunks
                     .view()
@@ -189,7 +189,7 @@ impl WorldUpdates {
             *reuse = output;
         }
         merge_changes(&mut level.output().changed, later);
-        for (_, player) in level.entities.players.iter_mut() {
+        for (_, player) in level.entities.all_players_mut() {
             player.connection.chunks.clear_sent_light();
         }
     }
@@ -291,7 +291,7 @@ fn global_level_event(
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    for (id, player) in entities.players.iter() {
+    for (id, player) in entities.all_players() {
         let Some(p) = entities.store.get(id).map(|e| e.pos()) else {
             continue;
         };
@@ -313,7 +313,7 @@ fn global_level_event(
         }
         global.run_in_world(other, move |w| {
             let entities = w.entities();
-            for (id, player) in entities.players.iter() {
+            for (id, player) in entities.all_players() {
                 if let Some(p) = entities.store.get(id).map(|e| e.pos()) {
                     let at = BlockPos::containing(p.x, p.y, p.z);
                     player
@@ -338,7 +338,7 @@ fn send_particles(
     } else {
         32.0
     };
-    for (id, player) in entities.players.iter() {
+    for (id, player) in entities.all_players() {
         let Some(entity) = entities.store.get(id) else {
             continue;
         };
@@ -367,7 +367,7 @@ fn send_within(
     let hidden = except
         .and_then(|e| entities.player(e))
         .is_some_and(soulshale_game::player::PlayerData::vanished);
-    for (id, player) in entities.players.iter() {
+    for (id, player) in entities.all_players() {
         if Some(id) == except || hidden && !player.connection.chunks.vanish.sees {
             continue;
         }
@@ -447,7 +447,7 @@ fn send_explosion(
     explosion: &soulshale_game::level::explosion::ExplosionEvent,
 ) {
     let center = explosion.center;
-    for (id, player) in entities.players.iter() {
+    for (id, player) in entities.all_players() {
         let Some(entity) = entities.store.get(id) else {
             continue;
         };

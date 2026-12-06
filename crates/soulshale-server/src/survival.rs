@@ -15,7 +15,6 @@ use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::BlockState;
-use soulshale_data::entity::ids;
 use soulshale_game::block::weather::Climate;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::block_entity::BlockEntity;
@@ -69,42 +68,54 @@ impl BlockAccess for WorldBlocks<'_> {
 }
 
 /// The players' walks through the blocks of their tick (`applyEffectsFromBlocks`) worked out
-/// ahead into `out` (by player row), in parallel against the blocks as they are now; each
+/// ahead into `out` (by partition and player row), in parallel against the blocks as they are now; each
 /// player's tick takes its walk only for the same way while the blocks are unchanged.
 fn inside_ahead(
     compute: &Compute,
     entities: &soulshale_game::entities::Entities,
     blocks: &WorldBlocks<'_>,
     facts: &soulshale_game::survival::blocks::BlockFacts,
-    out: &mut Vec<soulshale_game::survival::blocks::InsideAhead>,
+    out: &mut Vec<Vec<soulshale_game::survival::blocks::InsideAhead>>,
 ) {
     let store = &entities.store;
-    let (ids, rows) = entities.players.rows();
-    out.resize_with(rows.len(), Default::default);
-    compute.parts(
-        &mut out[..rows.len()],
-        crate::players::AHEAD_PART,
-        |offset, part| {
-            for (out, (id, player)) in part
-                .iter_mut()
-                .zip(ids[offset..].iter().zip(&rows[offset..]))
-            {
-                out.clear();
-                let Some(e) = store.get(*id) else {
-                    continue;
-                };
-                soulshale_game::survival::blocks::inside_blocks_ahead(
-                    blocks,
-                    facts,
-                    e.dims(),
-                    player.survival.fall_distance > 2.5,
-                    &player.connection.movement.path,
-                    e.pos(),
-                    out,
-                );
-            }
-        },
-    );
+    out.resize_with(entities.parts().len(), Vec::new);
+    for (p, out) in entities.parts().iter().zip(out.iter_mut()) {
+        let (ids, rows) = p.players.rows();
+        out.resize_with(rows.len(), Default::default);
+        inside_ahead_part(compute, store, blocks, facts, ids, rows, out);
+    }
+}
+
+/// [`inside_ahead`] of the players of one partition.
+fn inside_ahead_part(
+    compute: &Compute,
+    store: &soulshale_world::entity::EntityStore,
+    blocks: &WorldBlocks<'_>,
+    facts: &soulshale_game::survival::blocks::BlockFacts,
+    ids: &[EntityId],
+    rows: &[soulshale_game::player::PlayerData],
+    out: &mut [soulshale_game::survival::blocks::InsideAhead],
+) {
+    compute.parts(out, crate::players::AHEAD_PART, |offset, part| {
+        for (out, (id, player)) in part
+            .iter_mut()
+            .zip(ids[offset..].iter().zip(&rows[offset..]))
+        {
+            out.clear();
+            let Some(e) = store.get(*id) else {
+                continue;
+            };
+            soulshale_game::survival::blocks::inside_blocks_ahead(
+                blocks,
+                facts,
+                e.dims(),
+                player.survival.fall_distance > 2.5,
+                &player.connection.movement.path,
+                e.pos(),
+                out,
+            );
+        }
+    });
 }
 
 /// What the players' tick asks of the world's portals.
@@ -146,8 +157,8 @@ pub(crate) struct WorldSurvival {
     /// The players of a tick (reused).
     ticking: Vec<EntityId>,
     /// The players' walks through the blocks of their tick, worked out ahead on the tick
-    /// phase threads (by player row; empty with one thread).
-    inside_ahead: Vec<soulshale_game::survival::blocks::InsideAhead>,
+    /// phase threads (by partition and player row; empty with one thread).
+    inside_ahead: Vec<Vec<soulshale_game::survival::blocks::InsideAhead>>,
     /// The delivered packets per receiver.
     outgoing: Outgoing,
     /// The compute pool for the parallel delivery to crowds (set by the world's tick).
@@ -222,12 +233,11 @@ impl Outgoing {
     /// Starts a delivery to the players of `entities`.
     fn begin(&mut self, entities: &Entities) {
         self.threshold = entities
-            .players
-            .iter()
+            .all_players()
             .next()
             .and_then(|(_, player)| player.connection.sink.frame_threshold());
-        if self.batches.len() < entities.players.len() {
-            self.batches.resize_with(entities.players.len(), Vec::new);
+        if self.batches.len() < entities.player_count() {
+            self.batches.resize_with(entities.player_count(), Vec::new);
         }
     }
 
@@ -248,11 +258,8 @@ impl Outgoing {
 
     /// Queues the current packet for the player `id`.
     fn send(&mut self, entities: &Entities, id: EntityId, packet: &Arc<SharedPacket>) {
-        let Some(entity) = entities.store.get(id) else {
-            return;
-        };
-        if entity.kind() == ids::PLAYER {
-            self.send_row(entities, entity.kind_row(), packet);
+        if let Some(row) = entities.player_index(id) {
+            self.send_row(entities, row, packet);
         }
     }
 
@@ -268,7 +275,7 @@ impl Outgoing {
             _ => {
                 // Not framed: queue it on its own after what is batched for the player.
                 self.flush_row(entities, row);
-                if let Some(player) = entities.players.get(row) {
+                if let Some(player) = entities.player_at_index(row) {
                     player.connection.sink.send_shared(packet);
                 }
             }
@@ -283,7 +290,7 @@ impl Outgoing {
             return;
         }
         let frames = std::mem::take(batch);
-        if let Some(player) = entities.players.get(row) {
+        if let Some(player) = entities.player_at_index(row) {
             player
                 .connection
                 .sink
@@ -299,7 +306,7 @@ impl Outgoing {
                 continue;
             };
             let frames = std::mem::take(batch);
-            if let Some(player) = entities.players.get(row) {
+            if let Some(player) = entities.player_at_index(row) {
                 player
                     .connection
                     .sink
@@ -498,7 +505,7 @@ impl WorldSurvival {
             match packet {
                 WeatherPacket::World(event) => {
                     let shared = SharedPacket::of(&event);
-                    for (id, p) in entities.players.iter() {
+                    for (id, p) in entities.all_players() {
                         if let Some(own) = &own_weather
                             && entities
                                 .store
@@ -578,8 +585,7 @@ impl WorldSurvival {
         let mut ids = std::mem::take(&mut self.ticking);
         ids.clear();
         ids.extend(
-            ents.players
-                .iter()
+            ents.all_players()
                 .filter(|(_, d)| !d.connection.movement.moves.is_empty())
                 .map(|(id, _)| id),
         );
@@ -617,8 +623,8 @@ impl WorldSurvival {
             self.lend_spares = spares;
         }
         if gone {
-            let Entities { store, players, .. } = &mut ents;
-            for (id, data) in players.iter_mut() {
+            let (store, parts) = ents.split_parts();
+            for (id, data) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
                 if !store.contains(id) {
                     data.connection.movement.moves.clear();
                 }
@@ -632,7 +638,7 @@ impl WorldSurvival {
 
     /// The entity tick of players (`ServerPlayer.tick`).
     pub(crate) fn tick_entities(&mut self, entities: &mut Entities) {
-        for (_, data) in entities.players.iter_mut() {
+        for (_, data) in entities.all_players_mut() {
             player::tick_entity(data);
         }
     }
@@ -700,7 +706,7 @@ impl WorldSurvival {
             && let Some(compute) = self
                 .compute
                 .as_ref()
-                .filter(|c| crate::players::works_ahead(c, entities.players.len()))
+                .filter(|c| crate::players::works_ahead(c, entities.player_count()))
         {
             inside_ahead(compute, entities, &blocks, &level.block_facts, &mut ahead);
         } else if !ahead.is_empty() {
@@ -726,8 +732,7 @@ impl WorldSurvival {
             ids.clear();
             ids.extend(
                 entities
-                    .players
-                    .iter()
+                    .all_players()
                     .map(|(id, _)| id)
                     .filter(|&id| arrived.is_none_or(|a| a == id)),
             );
@@ -1052,12 +1057,7 @@ impl WorldSurvival {
         };
         let mut hurt = player::PlayerHurt::new(uuid, source, amount, attackers, Default::default());
         let done = loop {
-            let Entities { store, players, .. } = &mut *entities;
-            let Some(mut entity) = store.get_mut(id) else {
-                return false;
-            };
-            let row = entity.as_ref().kind_row();
-            let Some(data) = players.get_mut(row) else {
+            let Some((mut entity, data)) = entities.player_entity_mut(id) else {
                 return false;
             };
             if let Some(done) = hurt.step(&mut entity, data, &mut env, None) {

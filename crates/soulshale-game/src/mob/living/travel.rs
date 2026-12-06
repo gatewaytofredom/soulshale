@@ -108,7 +108,7 @@ fn float_in_liquid_while_ridden(t: &mut Tick<'_, '_>) {
         kind,
         Kind::Horse | Kind::ZombieHorse | Kind::Mule | Kind::Donkey | Kind::Camel | Kind::CamelHusk
     ));
-    if !floats || t.ents.riding.passengers_of(t.id).is_empty() {
+    if !floats || t.ents.passengers_of(t.id).is_empty() {
         return;
     }
     if t.mob_ref().fluids.water_height > fluid_jump_threshold(t) {

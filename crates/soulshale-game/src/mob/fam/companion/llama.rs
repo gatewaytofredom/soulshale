@@ -391,19 +391,18 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// Whether the llama is leashed to a wandering trader.
 pub fn leashed_to_trader(ents: &Entities, llama: EntityId) -> bool {
-    ents.leashes
-        .get(&llama)
-        .and_then(|&h| ents.store.get(h))
+    ents.leash_holder(llama)
+        .and_then(|h| ents.store.get(h))
         .is_some_and(|e| e.kind() == ids::WANDERING_TRADER)
 }
 
 /// `TraderLlama.maybeDespawn`.
 pub fn trader_despawn(t: &mut Tick<'_, '_>) {
-    let holder = t.ents.leashes.get(&t.id).copied();
+    let holder = t.ents.leash_holder(t.id);
     let to_trader = leashed_to_trader(t.ents, t.id);
     let other_leash = holder.is_some() && !to_trader;
     let one_player =
-        t.ents.riding.passengers_of(t.id).len() == 1 && super::first_player_passenger(t).is_some();
+        t.ents.passengers_of(t.id).len() == 1 && super::first_player_passenger(t).is_some();
     let m = t.mob_ref();
     if m.tame || other_leash || one_player || m.age_locked || m.persistent {
         return;
@@ -445,7 +444,7 @@ fn has_tail(ents: &Entities, id: EntityId) -> bool {
 }
 
 fn leashed(ents: &Entities, id: EntityId) -> bool {
-    ents.leashes.contains_key(&id)
+    ents.is_leashed(id)
 }
 
 /// `firstIsLeashed`.
@@ -546,7 +545,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         Goal::DefendTrader {
             found, timestamp, ..
         } => {
-            let Some(&holder) = t.ents.leashes.get(&t.id) else {
+            let Some(holder) = t.ents.leash_holder(t.id) else {
                 return false;
             };
             if !t
@@ -615,7 +614,7 @@ pub fn can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
 
 pub fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
     if let Goal::DefendTrader { timestamp, .. } = g
-        && let Some(holder) = t.ents.leashes.get(&t.id).copied()
+        && let Some(holder) = t.ents.leash_holder(t.id)
         && let Some(m) = t.ents.mob(holder)
         && m.kind == crate::mob::Kind::WanderingTrader
     {
@@ -648,9 +647,8 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
         };
         let on_knot = t
             .ents
-            .leashes
-            .get(&t.id)
-            .and_then(|&k| t.ents.store.get(k))
+            .leash_holder(t.id)
+            .and_then(|k| t.ents.store.get(k))
             .is_some_and(|e| e.kind() == ids::LEASH_KNOT);
         if on_knot {
             return;

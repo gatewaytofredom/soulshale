@@ -891,7 +891,7 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
         })
     };
     let mut count = i32::from(plugin_open);
-    for (id, p) in level.entities.players.iter() {
+    for (id, p) in level.entities.all_players() {
         if p.unseen() || !near(level, id) {
             continue;
         }
@@ -905,7 +905,7 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
             count += 1;
         }
     }
-    for (id, m) in level.entities.mobs.iter() {
+    for (id, m) in level.entities.all_mobs() {
         if m.kind != crate::mob::Kind::CopperGolem || !near(level, id) {
             continue;
         }

@@ -9,15 +9,13 @@ use crate::mob::brain::tests::with_tick;
 use crate::mob::{Kind, MobData};
 
 fn load(level: &mut Level, snbt: &str) -> EntityId {
-    let before: Vec<EntityId> = level.entities.store.columns().id.clone();
+    let before: Vec<EntityId> = level.entities.store.ids().collect();
     let nbt = soulshale_nbt::snbt::parse_compound(snbt).expect("snbt");
     assert!(level.load_entity(nbt));
-    *level
+    level
         .entities
         .store
-        .columns()
-        .id
-        .iter()
+        .ids()
         .find(|id| !before.contains(id))
         .expect("loaded")
 }

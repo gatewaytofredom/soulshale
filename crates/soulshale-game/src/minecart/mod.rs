@@ -293,30 +293,38 @@ pub fn spawn(
     let mut new = NewEntity::new(data.kind.type_id(), network_ids.next(), uuid, pos);
     new.rot = rot;
     let network_id = new.network_id.0;
-    let minecarts = &mut ents.minecarts;
-    let id = ents.store.spawn(new, |id| minecarts.push(id, data));
+    let id = ents.spawn_with(new, |part, id| part.minecarts.push(id, data));
     ents.by_network_id.insert(network_id, id);
     id
 }
 
 impl Entities {
     /// The minecart data of an entity.
+    #[inline]
     pub fn minecart(&self, id: EntityId) -> Option<&MinecartData> {
-        let e = self.store.get(id)?;
-        MinecartKind::of(e.kind())?;
-        self.minecarts.get(e.kind_row())
+        let loc = self.store.loc(id)?;
+        MinecartKind::of(loc.kind)?;
+        self.parts
+            .get(loc.part as usize)?
+            .minecarts
+            .get(loc.kind_row)
     }
 
     /// The minecart data of an entity, mutably.
+    #[inline]
     pub fn minecart_mut(&mut self, id: EntityId) -> Option<&mut MinecartData> {
-        let e = self.store.get(id)?;
-        MinecartKind::of(e.kind())?;
-        let row = e.kind_row();
-        self.minecarts.get_mut(row)
+        let loc = self.store.loc(id)?;
+        MinecartKind::of(loc.kind)?;
+        let row = loc.kind_row;
+        self.parts
+            .get_mut(loc.part as usize)?
+            .minecarts
+            .get_mut(row)
     }
 
     /// The slots of a container entity (`ContainerEntity`: chest and hopper minecarts, chest
     /// boats and rafts).
+    #[inline]
     pub fn container_items(&self, id: EntityId) -> Option<&[ItemStack]> {
         if let Some(m) = self.minecart(id) {
             return (m.kind.container_size() > 0).then_some(m.items.as_slice());
@@ -327,6 +335,7 @@ impl Entities {
     }
 
     /// `LootTable` and `LootTableSeed` of a container entity that still has its loot to roll.
+    #[inline]
     pub fn container_loot_mut(&mut self, id: EntityId) -> Option<&mut Option<(String, i64)>> {
         if self.minecart(id).is_some() {
             return self.minecart_mut(id).map(|m| &mut m.loot_table);
@@ -335,6 +344,7 @@ impl Entities {
     }
 
     /// The slots of a container entity, mutably.
+    #[inline]
     pub fn container_items_mut(&mut self, id: EntityId) -> Option<&mut [ItemStack]> {
         if self.minecart(id).is_some() {
             return self
@@ -653,7 +663,7 @@ pub(crate) fn activate(
                 m.hurt_time = 10;
                 m.damage = 50.0;
             }
-            if !ents.riding.passengers_of(id).is_empty() {
+            if !ents.passengers_of(id).is_empty() {
                 crate::riding::eject_passengers(ents, env, id);
             }
             if hurt_now && let Some(mut e) = ents.store.get_mut(id) {
@@ -1029,7 +1039,7 @@ pub fn interact(
     match kind {
         MinecartKind::Plain => {
             // `Minecart.interact`: get in unless sneaking or taken.
-            if sneaking || !ents.riding.passengers_of(target).is_empty() {
+            if sneaking || !ents.passengers_of(target).is_empty() {
                 return Interaction::Pass;
             }
             if crate::riding::start_riding(ents, env, player, target, false) {

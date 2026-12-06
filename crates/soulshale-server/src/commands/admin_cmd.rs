@@ -244,7 +244,7 @@ fn world_facts(w: &mut crate::world::ServerWorld) -> WorldFacts {
         chunks: level.chunks.loaded(),
         full_chunks: level.chunks.full(),
         entities: level.entities.store.len(),
-        players: level.entities.players.len(),
+        players: level.entities.player_count(),
         center: (
             soulshale_base::math::floor(level.border.center_x()),
             soulshale_base::math::floor(level.border.center_z()),

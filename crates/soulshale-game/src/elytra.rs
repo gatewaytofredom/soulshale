@@ -68,7 +68,7 @@ pub fn start_fall_flying(ents: &mut Entities, player: EntityId) {
         .hooks_for(soulshale_abi::v2::events::event::ENTITY_TOGGLE)
         .is_some()
         && let Some(entity) = ents.store.get(player)
-        && let Some(data) = ents.players.get(entity.kind_row())
+        && let Some(data) = ents.player(player)
     {
         let f = data.survival.fluids;
         let flying = entity.flags().contains(EntityFlags::FALL_FLYING);
@@ -85,11 +85,7 @@ pub fn start_fall_flying(ents: &mut Entities, player: EntityId) {
             return;
         }
     }
-    let Entities { store, players, .. } = ents;
-    let Some(mut entity) = store.get_mut(player) else {
-        return;
-    };
-    let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
+    let Some((mut entity, data)) = ents.player_entity_mut(player) else {
         return;
     };
     let f = data.survival.fluids;
