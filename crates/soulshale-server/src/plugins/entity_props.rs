@@ -181,8 +181,9 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
                     .map_or(0, |u| u.duration.saturating_sub(u.ticks)),
             ),
             p::ITEM_USE_START | p::ITEM_USE_END => 0.0,
-            // Players here are never silent, invulnerable as an entity or name-tagged.
-            p::SILENT | p::INVULNERABLE | p::CUSTOM_NAME_VISIBLE => 0.0,
+            // Players here are never silent or invulnerable as an entity.
+            p::SILENT | p::INVULNERABLE => 0.0,
+            p::CUSTOM_NAME_VISIBLE => flag(flags.contains(EntityFlags::NAME_VISIBLE)),
             _ => return Err(status::INVALID_ARGUMENT),
         });
     }
@@ -205,8 +206,9 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::ITEM_USE_HAND if m.using_item >= 0 => f64::from(hand::MAIN),
             p::ITEM_USE_HAND => -1.0,
             p::ITEM_USE_END => 0.0,
-            // Mobs here keep neither flag: none is invulnerable or shows its name always.
-            p::INVULNERABLE | p::CUSTOM_NAME_VISIBLE => 0.0,
+            // Mobs here keep no invulnerable flag.
+            p::INVULNERABLE => 0.0,
+            p::CUSTOM_NAME_VISIBLE => flag(flags.contains(EntityFlags::NAME_VISIBLE)),
             _ => return Err(status::INVALID_ARGUMENT),
         });
     }
@@ -296,11 +298,14 @@ pub(super) fn entity_set(
     match prop {
         // `setNoGravity`, `setInvisible`: the shared flags (an invisibility effect sets the
         // latter again when the effects change, as in Vanilla).
-        p::NO_GRAVITY | p::INVISIBLE => {
-            let bit = if prop == p::NO_GRAVITY {
-                EntityFlags::NO_GRAVITY
-            } else {
-                EntityFlags::INVISIBLE
+        // `setCustomNameVisible` of a player or mob: the flag its data and NBT show.
+        p::NO_GRAVITY | p::INVISIBLE | p::CUSTOM_NAME_VISIBLE
+            if prop != p::CUSTOM_NAME_VISIBLE || is_player || is_mob =>
+        {
+            let bit = match prop {
+                p::NO_GRAVITY => EntityFlags::NO_GRAVITY,
+                p::INVISIBLE => EntityFlags::INVISIBLE,
+                _ => EntityFlags::NAME_VISIBLE,
             };
             let mut e =
                 w.0.entities_mut()
@@ -388,7 +393,7 @@ fn set_player(
             s.fall_distance = value;
             return Ok(());
         }
-        p::SILENT | p::INVULNERABLE | p::CUSTOM_NAME_VISIBLE => return Err(status::UNSUPPORTED),
+        p::SILENT | p::INVULNERABLE => return Err(status::UNSUPPORTED),
         _ => return Err(status::INVALID_ARGUMENT),
     }
     if let Some(mut e) = entities.store.get_mut(id) {
@@ -533,7 +538,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
             m.tick_count = whole(value, 0..=i32::MAX)?;
             data_changed = false;
         }
-        p::INVULNERABLE | p::CUSTOM_NAME_VISIBLE => return Err(status::UNSUPPORTED),
+        p::INVULNERABLE => return Err(status::UNSUPPORTED),
         _ => return Err(status::INVALID_ARGUMENT),
     }
     if data_changed && let Some(mut e) = entities.store.get_mut(id) {

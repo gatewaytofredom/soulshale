@@ -1,6 +1,7 @@
 //! The entity properties of hits, healing and visibility: `NO_DAMAGE_TICKS`, `LAST_DAMAGE`,
 //! `MAX_NO_DAMAGE_TICKS` (`LivingEntity.getNoDamageTicks`, `getLastDamage`,
-//! `getMaximumNoDamageTicks`), a player's food rates (`HumanEntity.getSaturatedRegenRate`,
+//! `getMaximumNoDamageTicks`), `HURT_DIRECTION` (`LivingEntity.getHurtDirection`), a player's
+//! food rates (`HumanEntity.getSaturatedRegenRate`,
 //! `getUnsaturatedRegenRate`, `getStarvationRate`) and `VISIBLE_BY_DEFAULT`
 //! (`Entity.isVisibleByDefault`).
 
@@ -28,6 +29,7 @@ fn ours(prop: u32) -> bool {
             | prop::PLAYER_SATURATED_REGEN_RATE
             | prop::PLAYER_UNSATURATED_REGEN_RATE
             | prop::PLAYER_STARVATION_RATE
+            | prop::HURT_DIRECTION
     )
 }
 
@@ -50,6 +52,14 @@ pub(super) fn get(entities: &Entities, id: EntityId, p: u32) -> Option<Result<f6
         let e = entities.store.get(id)?;
         let hidden = e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT);
         return Some(Ok(if hidden { 0.0 } else { 1.0 }));
+    }
+    if p == prop::HURT_DIRECTION {
+        // Only a player's camera tilts on the server; the other living entities' stays 0.
+        return Some(match (entities.player(id), entities.mob(id)) {
+            (Some(player), _) => Ok(f64::from(player.survival.hurt_dir)),
+            (None, Some(_)) => Ok(0.0),
+            (None, None) => Err(status::INVALID_ARGUMENT),
+        });
     }
     if food_rate(p) {
         let Some(player) = entities.player(id) else {
@@ -94,6 +104,12 @@ pub(super) fn set(w: &mut PluginWorld<'_>, id: EntityId, p: u32, value: f64) -> 
     }
     if food_rate(p) {
         return Some(set_food_rate(entities, id, p, value));
+    }
+    if p == prop::HURT_DIRECTION {
+        return Some(match entities.player_mut(id) {
+            Some(player) => float(value, f32::MIN..=f32::MAX).map(|v| player.survival.hurt_dir = v),
+            None => Err(status::INVALID_ARGUMENT),
+        });
     }
     Some(set_hurt(entities, id, p, value))
 }
