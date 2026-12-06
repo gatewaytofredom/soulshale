@@ -57,6 +57,15 @@ impl Holds {
         *self.plugins.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
+    /// The connection goes back to configuration: `plugin` holds it there.
+    pub(crate) fn reopen(&self, plugin: u32) {
+        let mut plugins = self.plugins.lock().unwrap_or_else(PoisonError::into_inner);
+        let plugins = plugins.get_or_insert_with(Vec::new);
+        if !plugins.contains(&plugin) {
+            plugins.push(plugin);
+        }
+    }
+
     fn hold(&self, plugin: u32) -> Result<(), ConnectionError> {
         let mut plugins = self.plugins.lock().unwrap_or_else(PoisonError::into_inner);
         let plugins = plugins.as_mut().ok_or(ConnectionError::WrongPhase)?;

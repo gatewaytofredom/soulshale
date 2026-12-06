@@ -217,8 +217,16 @@ impl NetworkGlobal for Services {
             })
     }
 
-    /// Not yet: the play connection cannot go back to configuration without closing.
-    fn reconfigure(&self, _caller: &Caller<'_>, _player: Uuid) -> Result<()> {
-        Err(Error::unsupported())
+    /// The player's world takes it out like Vanilla's `switchToConfig` when it next handles
+    /// its packets; the plugin holds the connection in configuration until it releases it.
+    fn reconfigure(&self, caller: &Caller<'_>, player: Uuid) -> Result<()> {
+        let (sink, _) = self
+            .connection(player.to_u128())
+            .ok_or_else(|| Error::not_found("the player is offline"))?;
+        if sink.request_reconfigure(caller.number()) {
+            Ok(())
+        } else {
+            Err(Error::new(status::WRONG_PHASE, "the player is not in play"))
+        }
     }
 }
