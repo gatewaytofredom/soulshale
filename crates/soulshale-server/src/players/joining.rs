@@ -607,6 +607,7 @@ impl WorldPlayers {
                 Handled::Ok => {}
                 Handled::Disconnected => self.leaving.push((id, None)),
                 Handled::Kick(reason) => self.leaving.push((id, Some(reason))),
+                Handled::Reconfigure => self.reconfiguring.push(id),
             }
             soulshale_game::player::client_options(level, actor.uuid, &player.client, &state);
             let Some(mut entity) = level.entities.store.get_mut(id) else {
@@ -725,6 +726,9 @@ impl WorldPlayers {
         }
         for (id, reason) in std::mem::take(&mut self.leaving) {
             self.leave(level, global, id, reason);
+        }
+        for id in std::mem::take(&mut self.reconfiguring) {
+            self.leave_as(level, global, id, super::tick::Leave::Reconfigure);
         }
         self.recording.end_tick(&level.entities);
     }

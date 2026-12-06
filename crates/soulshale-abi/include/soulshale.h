@@ -9574,7 +9574,7 @@ struct SsCommands {
  */
 #define SS_PLAYERS_NAME "soulshale.players"
 #define SS_PLAYERS_MAJOR 2
-#define SS_PLAYERS_MINOR 10
+#define SS_PLAYERS_MINOR 11
 struct SsPlayers {
     uint32_t size;
     uint16_t major;
@@ -9814,6 +9814,14 @@ struct SsPlayers {
      * the player leaves.
      */
     SsStatus (*set_display_name)(SsPluginId plugin, SsUuid player, SsText name);
+    /**
+     * Since 2.11. The properties of an online player's profile (Paper's
+     * `getPlayerProfile().getProperties()`): a JSON array of `{"name", "value",
+     * "signature"}` (no `signature` for unsigned ones, `[]` for none), the format
+     * `set_profile` takes and shows at once. `textures` carries the skin from the
+     * session server or the proxy. `status::NOT_FOUND` for a player that is not online.
+     */
+    SsStatus (*profile_properties)(SsPluginId plugin, SsUuid player, SsStrBuf *out);
 };
 
 /**

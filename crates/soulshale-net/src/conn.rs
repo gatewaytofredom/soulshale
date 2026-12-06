@@ -6,18 +6,16 @@ use crate::auth::{AuthResult, is_valid_player_name, server_hash};
 use crate::connections::{Holds, LoginProfile};
 use crate::limits::{ByteBudget, ConnectionGuard, RateLimiter};
 use crate::outbound::{Out, Outbound};
-use crate::player::{Injected, Joined, Latency, LoginAnswer, LoginCheck};
+use crate::player::{Injected, Latency, LoginAnswer, LoginCheck};
 use crate::velocity;
 
 mod forwarded;
-use soulshale_protocol::Inbound;
 use soulshale_protocol::frame::{FrameDecoder, Limits};
 use soulshale_protocol::packets::common::{ClientInfo, ResourcePackAction};
 use soulshale_protocol::packets::handshake::Intent;
 use soulshale_protocol::packets::{configuration as cfg, login, play, status};
 use soulshale_protocol::sets::{
-    ServerboundConfiguration, ServerboundHandshake, ServerboundLogin, ServerboundPlay,
-    ServerboundStatus,
+    ServerboundConfiguration, ServerboundHandshake, ServerboundLogin, ServerboundStatus,
 };
 use soulshale_protocol::tap::{PacketTap, Peer, Verdict};
 use soulshale_protocol::text::{Component, JsonComponent, style};
@@ -157,10 +155,15 @@ pub(crate) struct Conn {
     joined_with: Option<Box<(GameProfile, ClientInfo)>>,
     /// A player the previous server process handed over.
     adopted: Option<Box<handover::Adopted>>,
+    /// The play session the world has the player in, and how many there were.
+    session: Option<Arc<crate::outbound::Session>>,
+    sessions: u32,
 }
 
 mod handover;
 pub(crate) use handover::{adopt, unix_millis};
+
+mod playing;
 
 mod handshake_tap;
 #[cfg(test)]
@@ -348,6 +351,8 @@ impl Conn {
             detach,
             joined_with: None,
             adopted: None,
+            session: None,
+            sessions: 0,
         }
     }
 
@@ -709,7 +714,7 @@ impl Conn {
         {
             return Err(End::Timeout);
         }
-        if !self.keepalive.enabled {
+        if !self.keepalive.enabled || self.back_to_configuration() {
             return Ok(());
         }
         if let Some(mark) = self.keepalive.login_mark {
@@ -848,9 +853,9 @@ impl Conn {
                 self.peer.player = profile.id.0;
                 self.peer.address = Some(self.addr);
                 self.out.control(Out::Player(profile.id.0, self.addr));
-                let client_info = self.configure(ClientInfo::default()).await?;
+                let client_info = self.configure(ClientInfo::default(), false).await?;
                 let transferred = hs.intent == Intent::Transfer;
-                self.play(profile, client_info, overridden, transferred)
+                self.play_on(profile, client_info, overridden, transferred)
                     .await
             }
         }
@@ -1087,35 +1092,21 @@ impl Conn {
         self.out.control(Out::Adapter(Box::new(clientbound)));
     }
 
-    /// The configuration phase; `info` until the client sends its information.
-    async fn configure(&mut self, mut info: ClientInfo) -> Result<ClientInfo> {
+    /// The configuration phase; `info` until the client sends its information. `again`: the
+    /// world sent the player back (`switchToConfig`); like Vanilla's `returnToWorld`, only the
+    /// plugins' holds run then, the client keeps what it was sent before.
+    async fn configure(&mut self, mut info: ClientInfo, again: bool) -> Result<ClientInfo> {
         self.enter(
             State::Configuration,
             Some(self.shared.config.configuration_timeout),
         );
         let data = self.shared.configuration();
-        let mut brand = Vec::new();
-        soulshale_protocol::codec::write_str(&mut brand, &self.shared.config.brand);
-        self.out.send(&cfg::clientbound::CustomPayload {
-            channel: Identifier::vanilla("brand"),
-            data: RawBytes(brand),
-        });
-        let config = &self.shared.config;
-        if !config.channels.is_empty() {
-            self.out.send(&cfg::clientbound::CustomPayload {
-                channel: Identifier::vanilla("register"),
-                data: RawBytes(config.channels.join("\0").into_bytes()),
-            });
-        }
-        if !config.server_links.is_empty() {
-            self.out.send(&cfg::clientbound::ServerLinks {
-                links: config.server_links.clone(),
-            });
-        }
-        self.out.send_shared(&data.features);
-        self.out.send_shared(&data.select_known_packs);
-        // `ServerConfigurationPacketListenerImpl`'s task queue after the registries.
-        let mut task = Task::KnownPacks;
+        let mut task = if again {
+            self.next_task(Task::ResourcePack, &info)
+        } else {
+            self.start_configuration(&data);
+            Task::KnownPacks
+        };
         loop {
             let Some(packet) = self
                 .recv_or_released(ServerboundConfiguration::decode)
@@ -1174,6 +1165,31 @@ impl Conn {
                 }
             }
         }
+    }
+
+    /// `startConfiguration`: the brand, channels, links, features and the known packs; the
+    /// task queue starts with the answer to the packs.
+    fn start_configuration(&self, data: &crate::ConfigurationData) {
+        let mut brand = Vec::new();
+        soulshale_protocol::codec::write_str(&mut brand, &self.shared.config.brand);
+        self.out.send(&cfg::clientbound::CustomPayload {
+            channel: Identifier::vanilla("brand"),
+            data: RawBytes(brand),
+        });
+        let config = &self.shared.config;
+        if !config.channels.is_empty() {
+            self.out.send(&cfg::clientbound::CustomPayload {
+                channel: Identifier::vanilla("register"),
+                data: RawBytes(config.channels.join("\0").into_bytes()),
+            });
+        }
+        if !config.server_links.is_empty() {
+            self.out.send(&cfg::clientbound::ServerLinks {
+                links: config.server_links.clone(),
+            });
+        }
+        self.out.send_shared(&data.features);
+        self.out.send_shared(&data.select_known_packs);
     }
 
     /// Starts the configuration task after `done` and returns it: the code of conduct, the
@@ -1240,84 +1256,6 @@ impl Conn {
             )));
         }
         Ok(())
-    }
-
-    async fn play(
-        &mut self,
-        profile: GameProfile,
-        client_info: ClientInfo,
-        login_overridden: bool,
-        transferred: bool,
-    ) -> Result<()> {
-        self.enter(State::Play, None);
-        if self.joined.is_none() {
-            self.shared.in_play.fetch_add(1, Ordering::AcqRel);
-        }
-        self.joined = Some((Instant::now(), profile.name.clone()));
-        self.joined_with = Some(Box::new((profile.clone(), client_info.clone())));
-        let (tx, rx) = soulshale_protocol::inbound_queue(self.shared.config.max_inbound_packets);
-        let joined = Joined {
-            profile,
-            client_info,
-            address: self.addr,
-            is_virtual: self.vouched.is_some(),
-            memory: self.memory,
-            inbound: rx,
-            outbound: self.out.clone(),
-            latency: self.keepalive.latency.clone(),
-            details: Arc::clone(&self.details),
-            injector: self
-                .injected
-                .as_ref()
-                .map(Injected::injector)
-                .unwrap_or_default(),
-            login_overridden,
-            transferred,
-        };
-        if self.shared.joins.try_send(joined).is_err() {
-            return Err(kick(Component::translatable(
-                "multiplayer.disconnect.server_full",
-                vec![],
-            )));
-        }
-        self.shared.wake_server();
-        if let Some(g) = self.guard.as_mut() {
-            g.joined();
-        }
-        let mut seq: u64 = 0;
-        loop {
-            let packet = self.recv(ServerboundPlay::decode).await?;
-            if self.out.is_closed() {
-                return Err(End::Closed(None));
-            }
-            self.rate(packet.cost())?;
-            match packet {
-                ServerboundPlay::KeepAlive(k) => self.keepalive_answer(k.id)?,
-                // `handlePingRequest` answers on the network thread, like Vanilla.
-                ServerboundPlay::PingRequest(p) => {
-                    self.out
-                        .send(&play::clientbound::PongResponse { time: p.time });
-                }
-                ServerboundPlay::Unhandled { .. } => {}
-                packet => {
-                    // Resource pack statuses are answered here; the world still gets them
-                    // for the plugins' resource pack events.
-                    if let ServerboundPlay::ResourcePack(p) = &packet {
-                        self.resource_pack_answer(p.action)?;
-                    }
-                    seq = seq.wrapping_add(1);
-                    if !tx.try_send(Inbound { seq, packet }) {
-                        // The world is not draining this connection fast enough (SEC-17).
-                        log::warn!(
-                            "{} sent more packets than the server handles: {} wait",
-                            self.who(),
-                            self.shared.config.max_inbound_packets
-                        );
-                        return Err(exceeded_rate());
-                    }
-                }
-            }
-        }
     }
 }
 

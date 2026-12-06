@@ -13,7 +13,7 @@ use soulshale_game::level::tiles::{Phases, TileRun};
 use soulshale_game::survival::rules::{Difficulty, Rule};
 use soulshale_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, TicketId};
 use soulshale_world::entity::EntityId;
-use soulshale_world::tracking::{EntityTracker, TrackerInput, TrackerOutput, Viewer};
+use soulshale_world::tracking::{TrackerOutput, Viewer};
 
 use crate::blocks::LevelEffects;
 use crate::chunk_packets::ChunkPackets;
@@ -54,9 +54,12 @@ const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
 mod entity_phase;
 mod initial_spawn;
+mod joining;
+mod night_skip;
 mod portal_command;
 mod profile;
 mod raids;
+mod recording;
 mod tickets;
 mod tracker_overload;
 mod travel;
@@ -119,9 +122,10 @@ pub struct ServerWorld {
     level: Level,
     /// Where the level's command blocks find the other worlds' levels during the tick.
     lent: Arc<crate::commands::LentLevels>,
-    tracker: Box<dyn EntityTracker>,
     /// The tracker's result of the last tick.
     entity_updates: TrackerOutput,
+    /// Entities in the store when the tracker last ran: more means some were added since.
+    tracked_len: usize,
     /// The gathered entity rows the tracker reads while the world has several partitions.
     flat_rows: soulshale_world::entity::FlatScratch,
     /// Buffers of the batched sending of `entity_updates`.
@@ -285,7 +289,6 @@ impl ServerWorld {
         id: WorldId,
         dimension: String,
         rules: Arc<WorldRules>,
-        tracker: Box<dyn EntityTracker>,
         players: WorldPlayers,
         mut level: Level,
         survival: crate::survival::WorldSurvival,
@@ -319,8 +322,8 @@ impl ServerWorld {
             ticks: 0,
             level,
             lent: Arc::default(),
-            tracker,
             entity_updates: TrackerOutput::default(),
+            tracked_len: 0,
             flat_rows: soulshale_world::entity::FlatScratch::default(),
             fan_out: FanOut::default(),
             overload: Overload::default(),
@@ -507,7 +510,7 @@ impl ServerWorld {
         &self,
         entity: soulshale_world::entity::EntityId,
     ) -> &[soulshale_world::entity::EntityId] {
-        self.tracker.seen_by(entity)
+        self.survival.tracker.seen_by(entity)
     }
 
     /// The entities of this world.
@@ -553,240 +556,6 @@ impl ServerWorld {
         self.spawn_waiting.push((ticket, chunk, arrival));
         self.update_urgent_spawns();
         self.place_ready_spawns(global);
-    }
-
-    /// The chunk a joining player appears in: its saved position, else the world spawn.
-    fn spawn_chunk(&self, saved: Option<[f64; 3]>) -> ChunkPos {
-        let pos = saved.map_or(self.players.level.spawn.0, |p| {
-            soulshale_base::Vec3::new(p[0], p[1], p[2])
-        });
-        ChunkPos::new(
-            soulshale_base::math::floor(pos.x) >> 4,
-            soulshale_base::math::floor(pos.z) >> 4,
-        )
-    }
-
-    /// `PrepareSpawnTask`: an admitted login's spawn chunks (around `saved`, else the world
-    /// spawn) start loading while the client configures; [`ServerWorld::join_player`] takes
-    /// the ticket over. It goes [`PREPARED_SPAWN_TIMEOUT`] ticks after the connection ended.
-    pub(crate) fn prepare_spawn(
-        &mut self,
-        uuid: u128,
-        saved: Option<[f64; 3]>,
-        connection: std::sync::Weak<soulshale_net::ClientDetails>,
-    ) {
-        let chunk = self.spawn_chunk(saved);
-        let ticket = self
-            .level
-            .chunks
-            .add_ticket(chunk, FULL_LEVEL - PREPARE_CHUNK_RADIUS);
-        if let Some(old) = self.spawn_prepared.iter().position(|p| p.uuid == uuid) {
-            let old = self.spawn_prepared.swap_remove(old);
-            self.level.chunks.remove_ticket(old.ticket);
-        }
-        self.spawn_prepared.push(PreparedSpawn {
-            uuid,
-            ticket,
-            chunk,
-            connection,
-            closed_at: None,
-        });
-        self.update_urgent_spawns();
-    }
-
-    /// The spawn areas of the logins and joins still waiting for them go before all other
-    /// chunk work ([`Chunks::set_urgent`]): a join into new terrain does not wait behind the
-    /// views of the players already online. Only the order of the work changes.
-    fn update_urgent_spawns(&mut self) {
-        let mut areas: Vec<(ChunkPos, u8)> = Vec::new();
-        let centers = self
-            .spawn_waiting
-            .iter()
-            .map(|(_, center, _)| *center)
-            .chain(self.spawn_prepared.iter().map(|p| p.chunk));
-        for center in centers {
-            if areas.len() >= MAX_FOCUS {
-                break;
-            }
-            if !areas.iter().any(|(c, _)| *c == center) {
-                areas.push((center, PREPARE_CHUNK_RADIUS));
-            }
-        }
-        self.level.chunks.set_urgent(&areas);
-    }
-
-    /// `performance.chunks.warm-spawn`: from now on the chunks around the world spawn stay
-    /// loaded below full (no ticks, no live entities; generated first in new terrain), so a
-    /// joining player there only waits for them to become full. Called by the server after
-    /// the start; the area follows the world spawn.
-    pub(crate) fn warm_spawn(&mut self) {
-        self.warm_spawn.0 = true;
-        self.update_warm_spawn();
-    }
-
-    /// Places, moves or removes the tickets of [`ServerWorld::warm_spawn`].
-    fn update_warm_spawn(&mut self) {
-        let wanted =
-            (self.warm_spawn.0 && self.rules.chunks.warm_spawn).then(|| self.spawn_chunk(None));
-        let current = self.warm_spawn.1.as_ref().map(|(center, _)| *center);
-        if wanted == current {
-            return;
-        }
-        let chunks = &mut self.level.chunks;
-        if let Some((_, tickets)) = self.warm_spawn.1.take() {
-            for ticket in tickets {
-                chunks.remove_ticket(ticket);
-            }
-        }
-        self.warm_spawn.1 = wanted.map(|center| {
-            let r = WARM_SPAWN_RADIUS;
-            let tickets = (-r..=r)
-                .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
-                .map(|(dx, dz)| {
-                    let pos = ChunkPos::new(center.x.wrapping_add(dx), center.z.wrapping_add(dz));
-                    chunks.add_ticket_deferred(pos, MAX_TICKET_LEVEL)
-                })
-                .collect();
-            (center, tickets)
-        });
-    }
-
-    /// Drops the prepared spawn tickets whose connection ended [`PREPARED_SPAWN_TIMEOUT`]
-    /// ticks ago.
-    fn expire_prepared_spawns(&mut self, now: u64) {
-        let before = self.spawn_prepared.len();
-        let chunks = &mut self.level.chunks;
-        self.spawn_prepared.retain_mut(|p| {
-            if p.connection.strong_count() > 0 {
-                return true;
-            }
-            let closed = *p.closed_at.get_or_insert(now);
-            if now.saturating_sub(closed) < PREPARED_SPAWN_TIMEOUT {
-                return true;
-            }
-            chunks.remove_ticket(p.ticket);
-            false
-        });
-        if self.spawn_prepared.len() != before {
-            self.update_urgent_spawns();
-        }
-    }
-
-    /// Places the waiting joins whose spawn chunks are full.
-    fn place_ready_spawns(&mut self, global: &Global) {
-        if self.spawn_waiting.is_empty() {
-            return;
-        }
-        let radius = i32::from(PREPARE_CHUNK_RADIUS);
-        let chunks = &self.level.chunks;
-        let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.spawn_waiting)
-            .into_iter()
-            .partition(|(_, center, _)| {
-                (-radius..=radius).all(|dz| {
-                    (-radius..=radius)
-                        .all(|dx| chunks.is_full(ChunkPos::new(center.x + dx, center.z + dz)))
-                })
-            });
-        self.spawn_waiting = waiting;
-        if !ready.is_empty() {
-            self.update_urgent_spawns();
-        }
-        for (ticket, _, arrival) in ready {
-            self.place_player(global, arrival);
-            // The player's own tickets hold the chunks now.
-            self.level.chunks.remove_ticket(ticket);
-        }
-    }
-
-    /// `PrepareSpawnTask.Ready.spawn`: places a player whose spawn chunks are ready.
-    fn place_player(&mut self, global: &Global, arrival: crate::players::Arrival) {
-        let weather = self.survival.join_weather();
-        let (uuid, name) = (arrival.uuid, arrival.profile.name.clone());
-        let back = arrival.resumed().is_some();
-        let vehicle = arrival
-            .saved
-            .as_ref()
-            .and_then(|saved| saved.other.get("RootVehicle"))
-            .and_then(soulshale_nbt::Tag::as_compound)
-            .cloned();
-        let saved_pearls = arrival
-            .saved
-            .as_ref()
-            .and_then(|saved| saved.other.get("ender_pearls"))
-            .cloned();
-        let state = crate::border::level_packets(&self.level.border, global);
-        // `PrepareSpawnTask`: a new player lands around the world spawn
-        // (`PlayerSpawnFinder.findSpawn`).
-        let fresh = (arrival.saved.is_none() && arrival.spawn_at.is_none()).then(|| {
-            let (spawn, _) = effective_spawn(&self.level, self.players.level.spawn);
-            let radius = global
-                .level
-                .rules()
-                .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
-            soulshale_game::survival::respawn::find_spawn(
-                &mut self.level,
-                soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z),
-                radius,
-                crate::players::game_mode_by_id(global.level.default_game_type())
-                    == Some(soulshale_config::GameMode::Adventure),
-            )
-        });
-        self.players.join(
-            &mut self.level.entities,
-            global,
-            self.id,
-            arrival,
-            fresh,
-            &weather,
-            &state,
-        );
-        // `PrepareSpawnTask`: the player rides back in.
-        if let Some(vehicle) = vehicle
-            && let Some(id) = self.level.entities.player_by_uuid(uuid)
-        {
-            self.level.spawn_root_vehicle(id, &vehicle);
-        }
-        let pearls = self.players.take_saved_pearls(uuid, saved_pearls.as_ref());
-        self.load_pearls(global, pearls);
-        let plugins = global.plugins.clone();
-        if plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
-            let message = crate::players::joined_message(global, &name, uuid);
-            let message = crate::plugins::player_message(global, message, |json| {
-                plugins.player_join(
-                    &mut crate::plugins::PluginWorld(self, global),
-                    uuid,
-                    &name,
-                    json,
-                )
-            });
-            if let Some(message) = message.filter(|_| !back && !global.players.is_vanished(uuid)) {
-                global.players.broadcast_system(message, false, None);
-            }
-        }
-        // After the join listeners (they may move the player).
-        if let Some(id) = self.level.entities.player_by_uuid(uuid) {
-            WorldPlayers::send_first_chunks(
-                &mut self.level.entities,
-                id,
-                &self
-                    .packets
-                    .source(&self.level.chunks, &self.level.block_entities),
-                &self.rules.chunks,
-            );
-        }
-    }
-
-    /// The UUIDs and positions of this world's players.
-    fn player_positions(&self) -> Vec<(u128, [f64; 3])> {
-        let entities = &self.level.entities;
-        entities
-            .all_players()
-            .filter_map(|(id, _)| {
-                let e = entities.store.get(id)?;
-                let pos = e.pos();
-                Some((e.uuid(), [pos.x, pos.y, pos.z]))
-            })
-            .collect()
     }
 
     /// This world's id.
@@ -926,7 +695,7 @@ impl ServerWorld {
             self.id,
             &mut WorldBlocks {
                 effects: &mut self.effects,
-                tracker: &*self.tracker,
+                tracker: &*self.survival.tracker,
             },
             ctx.compute,
         );
@@ -1089,11 +858,15 @@ impl ServerWorld {
         }
         self.updates.chunk_source_tick(level);
         lap!(self, Chunks);
+        // `ServerChunkCache.tick` → `ChunkMap.tick`: the tracker sends what the entities did
+        // up to the last tick, before the block events and the entities tick.
+        self.track_entities(ctx.compute, ctx.global);
+        lap!(self, Tracking);
         if ctx.runs_normally {
-            level.run_block_events();
+            self.level.run_block_events();
             lap!(self, BlockEvents);
         }
-        level.set_handling_tick(false);
+        self.level.set_handling_tick(false);
         if ctx.runs_normally {
             self.ticks += 1;
             {
@@ -1149,20 +922,8 @@ impl ServerWorld {
         self.packets.recompress(ctx.compute);
         self.updates.broadcast(&mut self.level, ctx.global, self.id);
         lap!(self, Chunks);
-        self.track_entities(ctx.compute);
-        WorldPlayers::send_entity_updates(
-            &self.level.entities,
-            &self.entity_updates,
-            ctx.compute,
-            &mut self.fan_out,
-            ctx.global.plugins.packet_tap(),
-        );
-        soulshale_game::minecart::steps_sent(
-            &mut self.level.entities,
-            self.entity_updates.steps_sent(),
-        );
-        self.players
-            .send_dirty_attributes(&self.level.entities, &*self.tracker);
+        // Entities added or removed since `ChunkMap.tick` pair at once (`addEntity`).
+        self.pair_entities(ctx.compute, ctx.global);
         lap!(self, Tracking);
         // `sendNextChunks` runs after `ChunkMap.tick`: entities in the chunks sent now are
         // still pending for this tick's tracking and become visible from the next one.
@@ -1231,12 +992,13 @@ impl ServerWorld {
             self.id,
             &mut WorldBlocks {
                 effects: &mut self.effects,
-                tracker: &*self.tracker,
+                tracker: &*self.survival.tracker,
             },
             ctx.compute,
         );
         self.effects.flush(&self.level.entities);
         crate::scoreboard::flush(ctx.global);
+        self.pair_entities(ctx.compute, ctx.global);
         // Joins whose spawn chunks became full this tick are placed now (Vanilla: between ticks).
         self.expire_prepared_spawns(ctx.tick);
         self.place_ready_spawns(ctx.global);
@@ -1279,96 +1041,6 @@ impl ServerWorld {
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
             .map(|rest| Instant::now() + rest);
-    }
-
-    /// The night skip of `ServerLevel.tick`: enough players slept long enough. They wake,
-    /// the dimension's clock moves to its `wake_up_from_sleep` marker (with `advance_time`)
-    /// and rain stops (with `advance_weather`).
-    fn skip_night(&mut self, global: &Global) {
-        use soulshale_game::survival::rules::Rule;
-        let hooks = crate::plugins::Hooks::of(global, &self.dimension);
-        if !soulshale_game::survival::sleep::skip_night(&mut self.level, &hooks) {
-            return;
-        }
-        let (advance_time, advance_weather) = {
-            let rules = global.level.rules();
-            (
-                rules.bool(Rule::ADVANCE_TIME),
-                rules.bool(Rule::ADVANCE_WEATHER),
-            )
-        };
-        let clock = global.dimensions.default_clock(self.id);
-        if advance_time && let Some(clock) = clock {
-            // `modifyClock` sends the clock whatever the marker did; a skip a plugin
-            // cancelled changes nothing.
-            let moved = if global.plugins.wants(soulshale_abi::event::TIME_SKIP) {
-                self.time_skip(global, clock) == soulshale_game::survival::clock::MoveResult::Moved
-            } else {
-                global
-                    .level
-                    .clocks()
-                    .move_to_marker(clock, "minecraft:wake_up_from_sleep");
-                true
-            };
-            if moved {
-                crate::survival::broadcast_time(
-                    global,
-                    &crate::survival::clock_update(&global.level, clock),
-                );
-            }
-        }
-        if advance_weather && self.survival.weather.is_raining() {
-            // `resetWeatherCycle`.
-            let mut weather = global.level.weather();
-            weather.rain_time = 0;
-            weather.raining = false;
-            weather.thunder_time = 0;
-            weather.thundering = false;
-        }
-    }
-
-    /// `moveToTimeMarker(wake_up_from_sleep)` of the night skip as plugins allow it
-    /// (`TIME_SKIP`, Bukkit's `TimeSkipEvent`): cancelled, the time stays; handlers may change
-    /// the ticks skipped.
-    fn time_skip(
-        &mut self,
-        global: &Global,
-        clock: usize,
-    ) -> soulshale_game::survival::clock::MoveResult {
-        use soulshale_game::survival::clock::MoveResult;
-        /// The most ticks a plugin may skip at once (a thousand days).
-        const MAX_SKIP: i64 = 24_000_000;
-        let skip = {
-            let clocks = global.level.clocks();
-            let Some(c) = clocks.clocks.get(clock) else {
-                return MoveResult::NoTimeMarkerFound;
-            };
-            let Some(marker) = c.marker("minecraft:wake_up_from_sleep") else {
-                return MoveResult::NoTimeMarkerFound;
-            };
-            if marker.occurs_at(c.total_ticks) {
-                return MoveResult::NotMoved;
-            }
-            marker.resolve_time_to_move_to(c.total_ticks) - c.total_ticks
-        };
-        let mut ev = soulshale_game::hooks::Event {
-            value: skip,
-            ..soulshale_game::hooks::Event::new(soulshale_abi::event::TIME_SKIP)
-        };
-        crate::plugins::Hooks::of(global, &self.dimension).event_in(
-            Some(&mut crate::plugins::PluginWorld(self, global)),
-            &mut ev,
-        );
-        if ev.cancelled {
-            return MoveResult::NotMoved;
-        }
-        let mut clocks = global.level.clocks();
-        let Some(total) = clocks.clocks.get(clock).map(|c| c.total_ticks) else {
-            return MoveResult::NoTimeMarkerFound;
-        };
-        let skip = ev.value.clamp(0, MAX_SKIP);
-        clocks.set_total_ticks(clock, total.saturating_add(skip));
-        MoveResult::Moved
     }
 
     /// `applyEffectsFromBlocks` after the players' moves: pressure plates, tripwire and other
@@ -1530,26 +1202,6 @@ impl ServerWorld {
         }
     }
 
-    /// Runs the entity tracker over this tick's state and resets the per-tick sync state.
-    fn track_entities(&mut self, compute: &Compute) {
-        self.entity_updates.clear();
-        self.collect_viewers();
-        let entities = &self.level.entities;
-        let input = TrackerInput {
-            entities: entities.store.flat_rows(&mut self.flat_rows),
-            viewers: &self.viewers,
-            chunk_pending: &|player, chunk| WorldPlayers::chunk_pending(entities, player, chunk),
-            moved_viewers: &self.moved_viewers,
-            shown: &|viewer, uuid| Self::shown(entities, viewer, uuid),
-            update_scale: self.overload.scale,
-            threads: compute.phase_threads(),
-            fork: &|n, job| compute.for_each(n, job),
-        };
-        self.tracker.update(&input, &mut self.entity_updates);
-        self.level.entities.store.clear_removed();
-        self.level.entities.store.clear_sync_flags();
-    }
-
     /// Builds the generator ahead, off the tick, if it is not built (yet or again).
     pub(crate) fn prepare_generator(&mut self) {
         if std::mem::take(&mut self.memory_released) {
@@ -1562,7 +1214,7 @@ impl ServerWorld {
         self.level.chunks.release_memory(keep_generator);
         self.packets.release_memory();
         self.level.entities.shrink_to_fit();
-        self.tracker.release_memory();
+        self.survival.tracker.release_memory();
         self.entity_updates.release_memory();
         self.memory_released = !keep_generator;
     }
@@ -1582,78 +1234,6 @@ impl ServerWorld {
     pub(crate) fn prepare_step(&mut self) -> usize {
         self.level.chunks.prepare_tick();
         self.level.chunks.pending_full()
-    }
-
-    /// Starts a session recording (`debug.session-recording`): saves the world and waits until
-    /// it is written, then the recording copies it.
-    fn start_session_recording(&mut self, global: &Global) {
-        self.save(true, false);
-        let start = self.session_start(global);
-        self.players
-            .recording
-            .start(self.level.chunks.info(), &start);
-    }
-
-    /// A checkpoint of the running session recording (#392): the chunks within the view
-    /// distance of the recorded `players`, taken now and written in the background.
-    fn checkpoint_session_recording(&mut self, global: &Global, players: &[EntityId]) {
-        let started = Instant::now();
-        let radius = self.players.view_distance();
-        let mut chunks = Vec::new();
-        for &id in players {
-            let Some(entity) = self.level.entities.store.get(id) else {
-                continue;
-            };
-            let pos = entity.pos();
-            let (cx, cz) = ((pos.x.floor() as i32) >> 4, (pos.z.floor() as i32) >> 4);
-            for x in cx - radius..=cx + radius {
-                for z in cz - radius..=cz + radius {
-                    chunks.push(ChunkPos::new(x, z));
-                }
-            }
-        }
-        chunks.sort_unstable_by_key(|c| (c.x, c.z));
-        chunks.dedup();
-        let chunks = self.level.checkpoint(&chunks);
-        let start = self.session_start(global);
-        let capture = started.elapsed();
-        self.players.recording.checkpoint(
-            self.level.chunks.info(),
-            &start,
-            chunks,
-            &self.level.entities,
-            capture,
-        );
-    }
-
-    /// The state of the world a session recording keeps besides its chunks.
-    fn session_start(&self, global: &Global) -> crate::session_recording::SessionStart {
-        let day_time = global
-            .level
-            .clocks()
-            .clocks
-            .iter()
-            .find(|c| c.id == "minecraft:overworld")
-            .map_or(0, |c| c.total_ticks);
-        let weather = &self.survival.weather;
-        crate::session_recording::SessionStart {
-            seed: self.level.chunks.info().seed,
-            day_time,
-            game_time: self.level.game_time(),
-            weather: if weather.thunder_level > 0.0 {
-                "thunder"
-            } else if weather.rain_level > 0.0 {
-                "rain"
-            } else {
-                "clear"
-            },
-            difficulty: match global.level.difficulty() {
-                soulshale_game::survival::rules::Difficulty::Peaceful => "peaceful",
-                soulshale_game::survival::rules::Difficulty::Easy => "easy",
-                soulshale_game::survival::rules::Difficulty::Normal => "normal",
-                soulshale_game::survival::rules::Difficulty::Hard => "hard",
-            },
-        }
     }
 
     /// Saves the world like Vanilla (`saveEverything`): the players always, the chunks and the

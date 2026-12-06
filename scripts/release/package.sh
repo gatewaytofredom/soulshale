@@ -61,7 +61,7 @@ if [[ "$os" == windows ]]; then
 else
     archive="$out/$stem.tar.xz"
     opts=()
-    tar --version 2>/dev/null | grep -q GNU && opts=(--owner=0 --group=0 --numeric-owner --sort=name)
+    tar --version 2>/dev/null | grep GNU >/dev/null && opts=(--owner=0 --group=0 --numeric-owner --sort=name)
     # One thread: one block over the whole archive, the same output on every run.
     tar -C "$stage" ${opts[@]+"${opts[@]}"} -cf - "$stem" | xz -T1 -9e > "$archive"
 fi

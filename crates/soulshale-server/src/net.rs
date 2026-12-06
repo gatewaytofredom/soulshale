@@ -808,3 +808,10 @@ pub(crate) fn arrival(
     };
     (arrival, sink)
 }
+
+impl crate::server::Server {
+    /// The open connections by number (the packet tap's `connection`), while the network runs.
+    pub fn connections(&self) -> Option<soulshale_net::Connections> {
+        self.network().map(Network::connections)
+    }
+}

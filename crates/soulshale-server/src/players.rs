@@ -379,7 +379,10 @@ pub(crate) struct WorldPlayers {
     view_distance: i32,
     leaving: Vec<(EntityId, Option<Box<Component>>)>,
     /// Players that left this tick; their tab list entries go after the entity removal.
-    left: Vec<u128>,
+    /// The players that left the world this tick, and whether they went back to configuration.
+    left: Vec<(u128, bool)>,
+    /// Players a plugin sends back to configuration (`switchToConfig`).
+    reconfiguring: Vec<EntityId>,
     /// Players with chat or command requests this tick.
     chatting: Vec<EntityId>,
     /// Dead players that asked to respawn this tick.
@@ -417,6 +420,7 @@ impl WorldPlayers {
             store,
             leaving: Vec::new(),
             left: Vec::new(),
+            reconfiguring: Vec::new(),
             chatting: Vec::new(),
             respawns: Vec::new(),
             dirty_attributes: Vec::new(),

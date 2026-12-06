@@ -175,6 +175,11 @@ pub enum Handled {
     Disconnected,
     /// The player must be kicked with this reason; the player leaves.
     Kick(Box<Component>),
+    /// A plugin sends the player back to configuration ([`PacketSink::reconfigure_requested`]);
+    /// the player leaves, its connection stays.
+    ///
+    /// [`PacketSink::reconfigure_requested`]: super::PacketSink::reconfigure_requested
+    Reconfigure,
 }
 
 /// The signed part of a `chat_command_signed` packet.
@@ -457,6 +462,8 @@ impl Connection {
         }
         if self.sink.is_closed() {
             Handled::Disconnected
+        } else if self.sink.reconfigure_requested() {
+            Handled::Reconfigure
         } else {
             Handled::Ok
         }

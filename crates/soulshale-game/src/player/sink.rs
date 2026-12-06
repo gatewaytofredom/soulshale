@@ -68,6 +68,23 @@ pub trait PacketSink: Send + Sync {
         self.send_body(body)
     }
 
+    /// Asks for the player to go back to configuration (Paper's `reenterConfiguration`):
+    /// `holder` keeps it there until it releases the connection; the player's world takes it
+    /// out when it next handles its packets ([`Self::reconfigure_requested`]). False when the
+    /// sink cannot (no network connection in play). The default cannot.
+    fn request_reconfigure(&self, holder: u32) -> bool {
+        let _ = holder;
+        false
+    }
+    /// Whether the player is to go back to configuration.
+    fn reconfigure_requested(&self) -> bool {
+        false
+    }
+    /// Sends `start_configuration` once the world took the player out (`switchToConfig`):
+    /// nothing sent through the sink reaches the client after it, and the connection stays
+    /// open for the configuration and the next join.
+    fn start_configuration(&self) {}
+
     /// Writes what is queued. The world calls this once per tick after the tick's packets;
     /// a sink may hold packets back until then (one write per tick). The default does nothing.
     fn flush(&self) {}
