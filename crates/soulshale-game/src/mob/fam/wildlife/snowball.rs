@@ -174,6 +174,7 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
     // `applyEffectsFromBlocks`: End gateways and bubble columns on the way.
     crate::portal::enter_portals(t.level, t.ents, t.id, &mut t.cx.gateways);
     bubble_columns(t.level, t.ents, t.env.random, t.cx, t.id, Some(pos), drag);
+    crate::mob::missile::shoot_after_move(t);
     // `Projectile.checkLeftOwner`, after the move.
     if !left {
         let Some(e) = t.ents.store.get(t.id) else {
@@ -332,9 +333,10 @@ fn break_event(t: &mut MissileTick<'_, '_>) {
     if let Some(e) = t.ents.store.get(t.id) {
         let network_id = e.network_id().0;
         let id = t.id;
-        t.env.out.push(crate::survival::Effect::Tracking {
+        // The projectile is discarded right after: the packet goes where it was.
+        t.env.out.push(crate::survival::Effect::TrackingAt {
             entity: id,
-            with_self: false,
+            pos: e.pos(),
             packet: soulshale_protocol::SharedPacket::of(
                 &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,

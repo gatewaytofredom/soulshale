@@ -97,6 +97,9 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                     level.output().nearby_packets.push((pos, 160.0, packet));
                 }
             }
+            Effect::TrackingAt { pos, packet, .. } => {
+                level.output().nearby_packets.push((pos, 160.0, packet));
+            }
             Effect::Nearby {
                 pos, range, packet, ..
             } => level.output().nearby_packets.push((pos, range, packet)),

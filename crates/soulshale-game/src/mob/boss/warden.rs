@@ -958,7 +958,9 @@ fn possible_spawn_position(level: &Level, search: BlockPos, range_y: i32) -> Opt
 /// draws and sound.
 fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
     let mut m = MobData::new(Kind::Warden, crate::mob::new_entity_seed());
-    let yaw = (level.random().next_float() * 360.0 + 180.0).rem_euclid(360.0) - 180.0;
+    let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+    // `snapTo` with the yaw: the body faces it too.
+    m.y_body_rot = yaw;
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),

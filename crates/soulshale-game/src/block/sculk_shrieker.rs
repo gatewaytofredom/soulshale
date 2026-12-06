@@ -490,6 +490,15 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     }
 }
 
+/// `ServerPlayer.tick`: `wardenSpawnTracker.tick()`, in the entity tick before the block
+/// entities (whose shriekers warn). Players removed from the world while the credits roll are
+/// not ticked.
+pub fn tick_player_tracker(player: &mut crate::player::PlayerData) {
+    if !player.survival.portal.won_game {
+        player.survival.warden_spawn_tracker.tick();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

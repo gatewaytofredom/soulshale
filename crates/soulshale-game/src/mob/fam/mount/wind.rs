@@ -181,6 +181,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         e.set_rot(rot);
         e.set_pos(new_pos);
     }
+    crate::mob::missile::shoot_after_move(t);
     update_left_owner(t, owner, velocity);
     if let Some(d) = t.data()
         && d.ints[NO_DEFLECT] > 0
