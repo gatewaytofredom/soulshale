@@ -27,11 +27,39 @@ pub(super) fn job_priority(urgency: u8, level: u8, rank: u8) -> u32 {
 }
 
 use soulshale_base::ChunkPos;
+use soulshale_chunk::ChunkStatus;
 use soulshale_chunk::slots::RADIUS_AROUND_FULL;
 
 use super::MAX_FOCUS;
+use super::levels::{FULL_LEVEL, required_status};
 
 impl super::Chunks {
+    /// The order of a chunk within its level: its chessboard distance to the nearest focus
+    /// point, 0 without any.
+    pub(super) fn rank(&self, pos: ChunkPos) -> u8 {
+        self.focus
+            .iter()
+            .map(|focus| pos.chessboard_distance(*focus))
+            .min()
+            .map_or(0, |distance| u8::try_from(distance).unwrap_or(u8::MAX))
+    }
+
+    /// Whether a chunk lies in an urgent area ([`Self::set_urgent`]).
+    pub(super) fn is_urgent(&self, pos: ChunkPos) -> bool {
+        self.urgent
+            .iter()
+            .any(|&(center, reach)| pos.chessboard_distance(center) <= i32::from(reach))
+    }
+
+    /// Sets the points the players' views move towards (a flying player's view centre ahead in
+    /// its direction; at most [`MAX_FOCUS`]). Within one urgency, chunks nearer to a focus point
+    /// are loaded and generated first, so a moving view fills ahead first. Only the order of
+    /// the work changes, never its result.
+    pub fn set_focus(&mut self, focus: &[ChunkPos]) {
+        self.focus.clear();
+        self.focus.extend(focus.iter().take(MAX_FOCUS).copied());
+    }
+
     /// Sets the areas whose work goes before all other chunk work (at most [`MAX_FOCUS`]): the
     /// centres and radii of full chunks a joining player waits for (`PrepareSpawnTask`). The
     /// chunks their generation needs (up to the structure starts [`RADIUS_AROUND_FULL`]
@@ -80,6 +108,57 @@ impl super::Chunks {
                     .insert((job, urgency(level, reach, true), level, rank, pos));
             }
         }
+    }
+
+    /// The place of a chunk in Vanilla's order of features steps (#388): Vanilla decorates
+    /// through the generation task of every chunk that must become full (`ChunkGenerationTask`,
+    /// tasks by ticket level, then position), which runs the features of its 3×3 area x first,
+    /// then z (`scheduleLayer`) once its terrain is done; a chunk is decorated by the first task
+    /// that reaches it. Features write into the neighbours, so the order changes the result
+    /// (trees, leaf litter). A chunk no full chunk needs decorates on its own.
+    pub(super) fn decoration_order(&self, pos: ChunkPos) -> (u8, ChunkPos, u8) {
+        let mut order = (self.holders.get(&pos).map_or(u8::MAX, |h| h.level), pos, 4);
+        for (x, dx) in (-1..=1).enumerate() {
+            for (z, dz) in (-1..=1).enumerate() {
+                let task = ChunkPos::new(pos.x - dx, pos.z - dz);
+                if let Some(holder) = self.holders.get(&task)
+                    && holder.level <= FULL_LEVEL
+                {
+                    // The index in the 3×3 area, x first: at most 8.
+                    let index = u8::try_from(x * 3 + z).unwrap_or(u8::MAX);
+                    order = order.min((holder.level, task, index));
+                }
+            }
+        }
+        order
+    }
+
+    /// A chunk within 2 (the features of both write into the same chunks) that must still be
+    /// decorated before `pos` in Vanilla's order ([`Self::decoration_order`]).
+    pub(super) fn decorates_before(&self, pos: ChunkPos) -> Option<ChunkPos> {
+        let mut order = None;
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                let other = ChunkPos::new(pos.x + dx, pos.z + dz);
+                if other == pos {
+                    continue;
+                }
+                let Some(holder) = self.holders.get(&other) else {
+                    continue;
+                };
+                if holder.status().is_some_and(|s| s >= ChunkStatus::Features)
+                    || required_status(holder.level).is_none_or(|s| s < ChunkStatus::Features)
+                    || self.flyers.is_parked(other)
+                {
+                    continue;
+                }
+                let own = *order.get_or_insert_with(|| self.decoration_order(pos));
+                if self.decoration_order(other) < own {
+                    return Some(other);
+                }
+            }
+        }
+        None
     }
 
     /// Switches Vanilla's order of features steps ([`super::ChunkSettings::vanilla_feature_order`])

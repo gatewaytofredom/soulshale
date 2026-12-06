@@ -169,8 +169,8 @@ pub struct ServerWorld {
     /// of players there: equal tickets at one chunk give the same levels as one, so dense
     /// players crossing chunks do not recompute the levels of their whole view.
     center_tickets: FxHashMap<ChunkPos, (u32, TicketId, TicketId)>,
-    /// Where the moving players' views head ([`Chunks::set_focus`]); reused per tick.
-    focus: Vec<ChunkPos>,
+    /// Where the moving players' views head and the fast flyers among them.
+    focus: tickets::Focus,
     /// `performance.chunks.player-max-load-rate`.
     load_rates: tickets::LoadRates,
     scratch: Vec<ChunkPos>,
@@ -341,7 +341,7 @@ impl ServerWorld {
             spawn_waiting: Vec::new(),
             spawn_prepared: Vec::new(),
             warm_spawn: (false, None),
-            focus: Vec::new(),
+            focus: tickets::Focus::default(),
             load_rates,
             center_tickets: FxHashMap::default(),
             effects: LevelEffects::default(),
@@ -441,16 +441,12 @@ impl ServerWorld {
             );
         }
         // Moving views order the chunk work ahead of them first.
-        let focus = &mut self.focus;
-        focus.clear();
-        focus.extend(
-            self.level
-                .entities
-                .all_players()
-                .filter_map(|(_, player)| player.connection.chunks.focus())
-                .take(soulshale_world::chunks::MAX_FOCUS),
+        self.focus.update(
+            chunks,
+            &self.level.entities,
+            (&self.player_tickets, &self.center_tickets),
+            self.rules.chunks.flyer_radius,
         );
-        chunks.set_focus(focus);
         let entities = &self.level.entities;
         let centers = &mut self.center_tickets;
         self.player_tickets.retain(|&id, &mut center| {

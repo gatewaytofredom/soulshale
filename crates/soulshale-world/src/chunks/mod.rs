@@ -41,6 +41,7 @@
 //! (Vanilla's `SimulationChunkTracker`) decide which chunks tick.
 
 mod cold;
+mod flyers;
 mod guard;
 mod holders;
 mod idle;
@@ -56,6 +57,7 @@ mod spawn_counter;
 use std::collections::{BTreeSet, VecDeque};
 
 use cold::{Slot, ThawLog};
+pub use flyers::Flyer;
 use holders::Holders;
 pub use light_change::LightChange;
 use light_change::note_light;
@@ -712,6 +714,8 @@ pub struct Chunks {
     check: BTreeSet<(bool, u8, u8, u8, ChunkPos)>,
     /// Points the players' views move towards ([`Chunks::set_focus`]).
     focus: Vec<ChunkPos>,
+    /// Fast flyers under overload ([`Chunks::set_flyers`]).
+    flyers: flyers::Flyers,
     /// Centres and reaches of the areas whose work goes first ([`Chunks::set_urgent`]).
     urgent: Vec<(ChunkPos, u8)>,
     /// Chunks parked on a neighbour.
@@ -918,6 +922,7 @@ impl Chunks {
             level_changes: Vec::new(),
             check: BTreeSet::new(),
             focus: Vec::new(),
+            flyers: flyers::Flyers::default(),
             urgent: Vec::new(),
             waiters: FxHashMap::default(),
             in_flight: 0,
@@ -1389,8 +1394,10 @@ impl Chunks {
                 self.check
                     .insert((job, urgency(new, reach, urgent), new, rank, pos));
             }
+            // A step beyond what the chunk needs now is skipped if it did not start (#798).
             if let Some(unneeded) = &holder.unneeded {
-                unneeded.store(false, Ordering::Relaxed);
+                let beyond = holder.planned > required_status(new);
+                unneeded.store(beyond, Ordering::Relaxed);
             }
             holder.level = new;
             holder.unload_at = None;
@@ -1472,32 +1479,6 @@ impl Chunks {
                 pos,
             ));
         }
-    }
-
-    /// The order of a chunk within its level: its chessboard distance to the nearest focus
-    /// point, 0 without any.
-    fn rank(&self, pos: ChunkPos) -> u8 {
-        self.focus
-            .iter()
-            .map(|focus| pos.chessboard_distance(*focus))
-            .min()
-            .map_or(0, |distance| u8::try_from(distance).unwrap_or(u8::MAX))
-    }
-
-    /// Whether a chunk lies in an urgent area ([`Chunks::set_urgent`]).
-    fn is_urgent(&self, pos: ChunkPos) -> bool {
-        self.urgent
-            .iter()
-            .any(|&(center, reach)| pos.chessboard_distance(center) <= i32::from(reach))
-    }
-
-    /// Sets the points the players' views move towards (a flying player's view centre ahead in
-    /// its direction; at most [`MAX_FOCUS`]). Within one urgency, chunks nearer to a focus point
-    /// are loaded and generated first, so a moving view fills ahead first. Only the order of
-    /// the work changes, never its result.
-    pub fn set_focus(&mut self, focus: &[ChunkPos]) {
-        self.focus.clear();
-        self.focus.extend(focus.iter().take(MAX_FOCUS).copied());
     }
 
     /// Re-checks the chunks parked on `pos`.
@@ -1795,6 +1776,7 @@ impl Chunks {
                 break;
             }
         }
+        self.update_flyers();
         if start_ticking {
             self.start_ticking();
         }
@@ -2496,7 +2478,10 @@ impl Chunks {
             match self.check_chunk(pos) {
                 Check::Done => {}
                 Check::Progress => progress = true,
-                Check::Blocked(on) => self.waiters.entry(on).or_default().push(pos),
+                Check::Blocked(on) => {
+                    self.unpark(on);
+                    self.waiters.entry(on).or_default().push(pos);
+                }
                 Check::Full => {
                     self.enqueue(pos);
                     break;
@@ -2523,7 +2508,7 @@ impl Chunks {
         let next = status.next().filter(|_| status < required);
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.
-        let plan = holder.planned != next;
+        let (plan, scan_from) = (holder.planned != next, holder.scan_from);
         let unpromoted = holder.unpromoted && required == ChunkStatus::Full;
         let Some(next) = next else {
             self.set_generation_ticket(pos, None);
@@ -2549,6 +2534,9 @@ impl Chunks {
             }
             return Check::Done;
         }
+        let Some(own) = self.flyer_step(pos, next) else {
+            return Check::Done;
+        };
         // Requirements by radius. A later check resumes at the neighbour the last one was
         // blocked on and wraps around, so every neighbour is still checked once before the
         // step runs, but a chunk woken by each of its neighbours in turn does not scan the
@@ -2559,7 +2547,7 @@ impl Chunks {
         let resume = if plan {
             0
         } else {
-            usize::from(holder.scan_from).min(cells)
+            usize::from(scan_from).min(cells)
         };
         let mut needs = [None; 16];
         for (distance, need) in needs.iter_mut().enumerate().take(radius as usize + 1) {
@@ -2584,10 +2572,14 @@ impl Chunks {
                 continue;
             }
             match other_holder {
-                None => self.add_dependency(pos, other),
+                None => self.add_dependency(pos, other, own),
                 // Kept only by a generation ticket that is gone: this chunk's own
                 // ticket keeps it.
-                Some(other) if required_status(other.level) < Some(needed) => {
+                Some(holder)
+                    if own
+                        && (required_status(holder.level) < Some(needed)
+                            || self.flyers.is_parked(other)) =>
+                {
                     self.add_generation_ticket(pos);
                 }
                 Some(_) => {}
@@ -2633,54 +2625,6 @@ impl Chunks {
         Check::Progress
     }
 
-    /// The place of a chunk in Vanilla's order of features steps (#388): Vanilla decorates
-    /// through the generation task of every chunk that must become full (`ChunkGenerationTask`,
-    /// tasks by ticket level, then position), which runs the features of its 3×3 area x first,
-    /// then z (`scheduleLayer`) once its terrain is done; a chunk is decorated by the first task
-    /// that reaches it. Features write into the neighbours, so the order changes the result
-    /// (trees, leaf litter). A chunk no full chunk needs decorates on its own.
-    fn decoration_order(&self, pos: ChunkPos) -> (u8, ChunkPos, u8) {
-        let mut order = (self.holders.get(&pos).map_or(u8::MAX, |h| h.level), pos, 4);
-        for dx in -1..=1 {
-            for dz in -1..=1 {
-                let task = ChunkPos::new(pos.x - dx, pos.z - dz);
-                if let Some(holder) = self.holders.get(&task)
-                    && holder.level <= FULL_LEVEL
-                {
-                    order = order.min((holder.level, task, ((dx + 1) * 3 + dz + 1) as u8));
-                }
-            }
-        }
-        order
-    }
-
-    /// A chunk within 2 (the features of both write into the same chunks) that must still be
-    /// decorated before `pos` in Vanilla's order ([`Chunks::decoration_order`]).
-    fn decorates_before(&self, pos: ChunkPos) -> Option<ChunkPos> {
-        let mut order = None;
-        for dx in -2..=2 {
-            for dz in -2..=2 {
-                let other = ChunkPos::new(pos.x + dx, pos.z + dz);
-                if other == pos {
-                    continue;
-                }
-                let Some(holder) = self.holders.get(&other) else {
-                    continue;
-                };
-                if holder.status().is_some_and(|s| s >= ChunkStatus::Features)
-                    || required_status(holder.level).is_none_or(|s| s < ChunkStatus::Features)
-                {
-                    continue;
-                }
-                let own = *order.get_or_insert_with(|| self.decoration_order(pos));
-                if self.decoration_order(other) < own {
-                    return Some(other);
-                }
-            }
-        }
-        None
-    }
-
     /// Gives a chunk with a ticket that is being generated its generation ticket: it keeps the
     /// chunks its steps need while no ticket reaches them. Chunks without a ticket are needed
     /// only within such a pyramid, which already reaches everything they need.
@@ -2691,9 +2635,12 @@ impl Chunks {
         }
     }
 
-    /// Adds the holder of a chunk that a step of `of` needs but no ticket reaches.
-    fn add_dependency(&mut self, of: ChunkPos, pos: ChunkPos) {
-        self.add_generation_ticket(of);
+    /// Adds the holder of a chunk that a step of `of` needs but no ticket reaches (and the
+    /// generation ticket of `of` if it may place its `own`, [`Chunks::flyer_step`]).
+    fn add_dependency(&mut self, of: ChunkPos, pos: ChunkPos, own: bool) {
+        if own {
+            self.add_generation_ticket(of);
+        }
         let level = self.levels.level(pos).min(self.generation.level(pos));
         if level > MAX_LEVEL {
             return;
@@ -2827,12 +2774,31 @@ impl Chunks {
         self.in_flight += 1;
         let tx = self.done_tx.clone();
         let priority = job_priority(urgency(level, next.reach(), urgent), level, rank);
+        // Set once nobody needs the step any more: it is skipped if it did not start.
+        let unneeded = Arc::new(AtomicBool::new(false));
+        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+            holder.unneeded = Some(Arc::clone(&unneeded));
+        }
+        let skip = move |tx: &DoneSender, written: &mut Vec<ChunkPos>| {
+            let skip = unneeded.load(Ordering::Relaxed);
+            if skip {
+                let written = std::mem::take(written);
+                tx.send(Done::Skipped {
+                    target: pos,
+                    written,
+                });
+            }
+            skip
+        };
         match next {
             ChunkStatus::InitializeLight => {
                 let light = Arc::clone(&self.slots.light);
                 self.slots.executor.spawn(
                     priority,
                     Box::new(move || {
+                        if skip(&tx, &mut written) {
+                            return;
+                        }
                         let mut targets = vec![target];
                         guard::run(pos, next, || light.initialize_light(&mut targets));
                         tx.send(Done::Stepped {
@@ -2849,6 +2815,9 @@ impl Chunks {
                 self.slots.executor.spawn(
                     priority,
                     Box::new(move || {
+                        if skip(&tx, &mut written) {
+                            return;
+                        }
                         guard::ensure_fp_default();
                         let mut targets = vec![target];
                         let mut neighbours = neighbours;
@@ -2878,18 +2847,10 @@ impl Chunks {
             _ => {
                 let generator = Arc::clone(&self.slots.generator);
                 let light = Arc::clone(&self.slots.light);
-                let unneeded = Arc::new(AtomicBool::new(false));
-                if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
-                    holder.unneeded = Some(Arc::clone(&unneeded));
-                }
                 self.slots.executor.spawn(
                     priority,
                     Box::new(move || {
-                        if unneeded.load(Ordering::Relaxed) {
-                            tx.send(Done::Skipped {
-                                target: pos,
-                                written,
-                            });
+                        if skip(&tx, &mut written) {
                             return;
                         }
                         guard::ensure_fp_default();
