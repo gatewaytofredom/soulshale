@@ -174,6 +174,8 @@ const V2_ONLY: &[(u32, u32)] = &[
     (340, v2::ENTITY_PATHFIND),
     (341, v2::ENDERMAN_ATTACK_PLAYER),
     (342, v2::ENTITY_INSIDE_BLOCK),
+    (343, v2::SLIME_PATHFIND),
+    (344, v2::PLAYER_NATURAL_SPAWN),
     // Vehicles, inventories and crafting: 448 to 511.
     (448, v2::VEHICLE_CREATE),
     (449, v2::VEHICLE_DAMAGE),

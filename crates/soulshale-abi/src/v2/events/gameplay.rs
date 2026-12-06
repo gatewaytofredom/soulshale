@@ -304,6 +304,31 @@ decl! {
             /// `pos` is about to act on `entity` inside it (`entityInside`). Cancellable: it
             /// does nothing to the entity this time.
             INSIDE_BLOCK = 51,
+            /// Since 2.23. Paper's `SlimeSwimEvent` (`SLIME_PATHFIND`): the slime, magma cube or
+            /// sulfur cube `entity` in water or lava is about to swim up (its float goal starts or
+            /// goes on). Cancellable: it does not.
+            SLIME_SWIM = 52,
+            /// Since 2.23. Paper's `SlimeTargetLivingEntityEvent` (`SLIME_PATHFIND`): the cube
+            /// `entity` is about to go for its target `other` (its attack goal starts or goes
+            /// on). Cancellable: it does not.
+            SLIME_TARGET = 53,
+            /// Since 2.23. Paper's `SlimeWanderEvent` (`SLIME_PATHFIND`): the cube `entity` is
+            /// about to keep on jumping on its own (its goal starts or goes on). Cancellable: it
+            /// does not.
+            SLIME_WANDER = 54,
+            /// Since 2.23. Paper's `SlimeChangeDirectionEvent` (`SLIME_PATHFIND`): the cube
+            /// `entity` chose the new direction `amount` (yaw in degrees, changeable).
+            /// Cancellable: it keeps its direction this tick.
+            SLIME_CHANGE_DIRECTION = 55,
+            /// Since 2.23. Paper's `PlayerNaturallySpawnCreaturesEvent` (`PLAYER_NATURAL_SPAWN`):
+            /// natural spawning is about to pick the chunks around the player `entity`; `value`
+            /// is the radius in chunks (changeable, 0 to 127). Cancellable: the player's chunks
+            /// are left out.
+            PLAYER_NATURAL_SPAWN = 56,
+            /// Since 2.23. Bukkit's `EntityInteractEvent`: the entity `entity` (no player) is
+            /// about to trigger the block at `pos` by touching it (a pressure plate, a tripwire,
+            /// farmland it tramples). Cancellable: it does not.
+            ENTITY_INTERACT = 57,
         }
         /// Since 2.10. Why a hanging entity breaks ([`gameplay_action::HANGING_BREAK`]),
         /// Bukkit's `HangingBreakEvent.RemoveCause`.

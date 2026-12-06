@@ -27,6 +27,11 @@ struct Player {
     chunk: ChunkPos,
     stamp: u32,
     live: bool,
+    /// The squared distance from a chunk's centre within which the player allows spawning
+    /// there: [`SPAWN_DISTANCE_SQR`] unless a plugin changed it (Paper's
+    /// `PlayerNaturallySpawnCreaturesEvent`, [`NearbyPlayers::set_spawn_range`]); negative for
+    /// none.
+    range: f64,
 }
 
 /// The players of one world (or one region) by chunk. Players are known by a slot that stays
@@ -44,6 +49,8 @@ pub struct NearbyPlayers {
     /// The players by the chunk they are in, for crowds.
     grid: Grid,
     stamp: u32,
+    /// Whether a player's spawn range differs from [`SPAWN_DISTANCE_SQR`].
+    ranges_changed: bool,
 }
 
 fn within(a: ChunkPos, b: ChunkPos, radius: i32) -> bool {
@@ -79,6 +86,7 @@ impl NearbyPlayers {
             chunks: FxHashMap::default(),
             grid: Grid::default(),
             stamp: 0,
+            ranges_changed: false,
         }
     }
 
@@ -123,6 +131,7 @@ impl NearbyPlayers {
                 chunk,
                 stamp,
                 live: true,
+                range: SPAWN_DISTANCE_SQR,
             };
             let slot = if let Some(slot) = self.free.pop() {
                 self.players[slot as usize] = player;
@@ -215,10 +224,7 @@ impl NearbyPlayers {
         self.chunks.iter().filter_map(|(&chunk, slots)| {
             slots
                 .iter()
-                .any(|&s| {
-                    chunk_center_distance_sqr(chunk, self.players[s as usize].pos)
-                        < SPAWN_DISTANCE_SQR
-                })
+                .any(|&s| self.is_close_for_spawning(s, chunk))
                 .then_some(chunk)
         })
     }
@@ -239,7 +245,38 @@ impl NearbyPlayers {
 
     /// Whether the player in `slot` is close enough to `chunk` for spawning.
     pub fn is_close_for_spawning(&self, slot: u32, chunk: ChunkPos) -> bool {
-        chunk_center_distance_sqr(chunk, self.players[slot as usize].pos) < SPAWN_DISTANCE_SQR
+        let p = &self.players[slot as usize];
+        chunk_center_distance_sqr(chunk, p.pos) < p.range
+    }
+
+    /// The squared distance within which the player in `slot` allows spawning
+    /// ([`SPAWN_DISTANCE_SQR`] unless a plugin changed it; negative for none).
+    pub fn spawn_range(&self, slot: u32) -> f64 {
+        self.players[slot as usize].range
+    }
+
+    /// Paper's `PlayerNaturallySpawnCreaturesEvent`: the player `id` allows spawning in the
+    /// chunks within `radius` chunks (their centres within `radius * 16` blocks, at most
+    /// [`RADIUS`]); `None` leaves its chunks out. A player not in the index is ignored.
+    pub fn set_spawn_range(&mut self, id: EntityId, radius: Option<i32>) {
+        let Some(&slot) = self.slots.get(&id) else {
+            return;
+        };
+        let range = radius.map_or(-1.0, |r| {
+            let blocks = f64::from(r.clamp(0, RADIUS) * 16);
+            blocks * blocks
+        });
+        self.players[slot as usize].range = range;
+        self.ranges_changed |= range != SPAWN_DISTANCE_SQR;
+    }
+
+    /// Gives every player Vanilla's spawn range again (after plugins stopped changing it).
+    pub fn reset_spawn_ranges(&mut self) {
+        if std::mem::take(&mut self.ranges_changed) {
+            for p in &mut self.players {
+                p.range = SPAWN_DISTANCE_SQR;
+            }
+        }
     }
 
     /// The slots of the players whose chunk is within [`RADIUS`] of `chunk`, in no order.
@@ -260,17 +297,20 @@ impl NearbyPlayers {
     /// Whether a player is close enough to `chunk` for spawning
     /// (`anyPlayerCloseEnoughForSpawning`).
     pub fn any_close_for_spawning(&self, chunk: ChunkPos) -> bool {
-        self.around(chunk).iter().any(|&s| {
-            chunk_center_distance_sqr(chunk, self.players[s as usize].pos) < SPAWN_DISTANCE_SQR
-        })
+        self.around(chunk)
+            .iter()
+            .any(|&s| self.is_close_for_spawning(s, chunk))
     }
 
     /// Appends the slots of the players close enough to `chunk` for spawning
     /// (`getPlayersCloseForSpawning`), in no order.
     pub fn close_for_spawning(&self, chunk: ChunkPos, out: &mut Vec<u32>) {
-        out.extend(self.around(chunk).iter().copied().filter(|&s| {
-            chunk_center_distance_sqr(chunk, self.players[s as usize].pos) < SPAWN_DISTANCE_SQR
-        }));
+        out.extend(
+            self.around(chunk)
+                .iter()
+                .copied()
+                .filter(|&s| self.is_close_for_spawning(s, chunk)),
+        );
     }
 
     /// The squared distance from `at` to the nearest player as natural spawning needs it: a

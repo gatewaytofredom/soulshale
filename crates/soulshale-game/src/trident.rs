@@ -348,8 +348,11 @@ pub fn tick_spin_attacks(
             )
         });
         if let Some(target) = hit {
-            // `doAutoAttackOnTouch`: `Player.attack(target)` with the riptide trident.
-            crate::player::item_use::attack_entity(level, ents, env, cx, player, target);
+            // `doAutoAttackOnTouch`: `Player.attack(target)` with the riptide trident, behind
+            // Paper's `PrePlayerAttackEntityEvent` (cancelled: no attack, the spin ends).
+            if attack_allowed(ents, env, player, target) {
+                crate::player::item_use::attack_entity(level, ents, env, cx, player, target);
+            }
             ticks = 0;
             if let Some(mut e) = ents.store.get_mut(player) {
                 let v = e.as_ref().velocity();
@@ -372,6 +375,32 @@ pub fn tick_spin_attacks(
             s.ticks = ticks;
         }
     }
+}
+
+/// Paper's `PrePlayerAttackEntityEvent` (`PLAYER_ATTACK_ENTITY`) of `player` about to attack
+/// `target` with the stack in its main hand: whether no plugin cancelled it.
+fn attack_allowed(ents: &Entities, env: &Env<'_>, player: EntityId, target: EntityId) -> bool {
+    let kind = soulshale_abi::event::PLAYER_ATTACK_ENTITY;
+    if !env.hooks.wants(kind) {
+        return true;
+    }
+    let (Some(pe), Some(te)) = (ents.store.get(player), ents.store.get(target)) else {
+        return true;
+    };
+    let hand = soulshale_protocol::packets::play::serverbound::Hand::MainHand;
+    let stack = crate::mob::animal::held(ents, player, hand);
+    let mut ev = crate::hooks::Event {
+        entity: pe.uuid(),
+        entity_type: "minecraft:player".to_owned(),
+        other: te.uuid(),
+        other_type: te.kind().name().to_owned(),
+        key: item::item_id(&stack).name().to_owned(),
+        item: crate::hooks::item_snbt(&stack),
+        ..crate::hooks::Event::new(kind)
+    };
+    env.hooks
+        .event(crate::hooks::HookWorld::entities(ents), &mut ev);
+    !ev.cancelled
 }
 
 /// `getWeaponItem` of a spinning player: the riptide trident.

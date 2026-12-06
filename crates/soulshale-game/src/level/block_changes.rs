@@ -394,8 +394,8 @@ impl Level {
     pub fn entity_inside(&mut self, pos: BlockPos, entity: EntityId) {
         let state = self.block(pos);
         if let Some(f) = self.behaviours.get(state.block()).entity_inside
-            && crate::gameplay_actions::allowed(
-                &self.entities,
+            && crate::gameplay_actions::allowed_in(
+                self,
                 crate::gameplay_actions::action::INSIDE_BLOCK,
                 entity,
                 |a| a.pos(pos),
