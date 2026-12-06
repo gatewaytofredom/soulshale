@@ -711,6 +711,7 @@ impl ServerWorld {
     fn place_player(&mut self, global: &Global, arrival: crate::players::Arrival) {
         let weather = self.survival.join_weather();
         let (uuid, name) = (arrival.uuid, arrival.profile.name.clone());
+        let back = arrival.resumed().is_some();
         let vehicle = arrival
             .saved
             .as_ref()
@@ -758,9 +759,7 @@ impl ServerWorld {
         self.load_pearls(global, pearls);
         let plugins = global.plugins.clone();
         if plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
-            let message = soulshale_game::player::join::joined_message(
-                crate::scoreboard::display_name(global, &name, uuid),
-            );
+            let message = crate::players::joined_message(global, &name, uuid);
             let message = crate::plugins::player_message(global, message, |json| {
                 plugins.player_join(
                     &mut crate::plugins::PluginWorld(self, global),
@@ -769,7 +768,7 @@ impl ServerWorld {
                     json,
                 )
             });
-            if let Some(message) = message.filter(|_| !global.players.is_vanished(uuid)) {
+            if let Some(message) = message.filter(|_| !back && !global.players.is_vanished(uuid)) {
                 global.players.broadcast_system(message, false, None);
             }
         }

@@ -29,6 +29,7 @@ mod goals;
 pub mod loader;
 mod packets;
 mod permissions;
+mod registry;
 mod restart;
 mod scheduler;
 mod serial_lock;
@@ -457,6 +458,9 @@ pub(crate) struct Inner {
     pub(crate) index: u16,
     pub(crate) dir: PathBuf,
     pub(crate) settings: Settings,
+    /// Changes of registry entries (`modify_registry`); before `plugins`, so they are freed
+    /// while their plugins are still there.
+    pub(crate) registry_modifiers: registry::Modifiers,
     pub(crate) plugins: RwLock<Vec<Arc<Plugin>>>,
     phase: AtomicU8,
     /// Local index + 1 of the plugin being reloaded (its registrations replace the old ones).
@@ -585,6 +589,7 @@ impl PluginHost {
             index: u16::try_from(index).unwrap_or(u16::MAX),
             dir,
             settings,
+            registry_modifiers: registry::Modifiers::default(),
             plugins: RwLock::new(Vec::new()),
             phase: AtomicU8::new(LOADING),
             reloading: AtomicU32::new(0),
@@ -1038,6 +1043,7 @@ impl PluginHost {
             *slot = Arc::clone(&new);
         }
         self.inner.events.remove_plugin(&self.inner, old.local);
+        self.inner.registry_modifiers.remove_plugin(old.local);
         self.inner.packets.remove(old.local, None);
         self.inner.packets.remove_transactions(old.local, None);
         self.inner
@@ -1168,6 +1174,7 @@ impl Inner {
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|(p, _)| *p != local);
         self.events.remove_plugin(self, local);
+        self.registry_modifiers.remove_plugin(local);
         self.packets.remove(local, None);
         self.packets.remove_transactions(local, None);
         self.tasks.drop_plugin(self, local);

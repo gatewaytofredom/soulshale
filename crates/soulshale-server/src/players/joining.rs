@@ -83,6 +83,7 @@ impl WorldPlayers {
         let view_distance = effective_view_distance(&arrival.client, self.view_distance);
         let sink = arrival.sink;
         let name = arrival.profile.name.clone();
+        let resumed = arrival.details.as_ref().and_then(|d| d.resumed());
         let inventory = arrival
             .saved
             .as_ref()
@@ -251,7 +252,19 @@ impl WorldPlayers {
         }
         // With join listeners the message goes out after them (they may change it).
         let quiet = crate::operator::vanish::on_join(global, arrival.uuid, &mut player.connection);
-        if !quiet && !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
+        if let Some(pause) = resumed {
+            log::info!(
+                "{name} is back after the restart ({:.1}s)",
+                pause.as_secs_f64()
+            );
+            sink.send(
+                &soulshale_protocol::packets::play::clientbound::SystemChat {
+                    content: crate::operator::restart::resumed_message(pause),
+                    overlay: false,
+                },
+            );
+        }
+        if !quiet && resumed.is_none() && !global.plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
             global.players.broadcast_system(
                 join::joined_message(crate::scoreboard::display_name(global, &name, arrival.uuid)),
                 false,
