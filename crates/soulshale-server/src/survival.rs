@@ -925,6 +925,7 @@ impl WorldSurvival {
         let mut cx = soulshale_game::mob::MobContext::default();
         let mut ents = std::mem::take(&mut level.entities);
         let r = {
+            let level: &soulshale_game::level::Level = level;
             let blocks = WorldBlocks(&level.chunks);
             let raining = |_| false;
             let mut no_gateway = |_| false;
@@ -933,7 +934,14 @@ impl WorldSurvival {
             let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
             let mut env = Env {
                 hooks: &hooks,
-                hook_world: soulshale_game::hooks::HookWorld::NONE,
+                // The entities are lent to `f`: plugins read only the level's blocks here
+                // (a command's dismount: the exit event and the teleport).
+                hook_world: soulshale_game::hooks::HookWorld {
+                    level: Some(level),
+                    entities: None,
+                    player: None,
+                    attributes: None,
+                },
                 display_name: &names,
                 entity_team: &teams,
                 types: &state.damage_types,
