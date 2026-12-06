@@ -190,6 +190,11 @@ pub struct Entities {
     /// Why and where entities were added while plugins were loaded
     /// ([`Entities::spawn_info`]); empty in a world without plugins.
     pub(crate) spawn_info: FxHashMap<EntityId, crate::paper_extra::SpawnInfo>,
+    /// Why experience orbs were added while plugins were loaded ([`Entities::orb_cause`]);
+    /// empty in a world without plugins.
+    pub(crate) orb_info: FxHashMap<EntityId, crate::paper_more::OrbCause>,
+    /// The cause of the orbs added now ([`Entities::with_orb_cause`]).
+    pub(crate) orb_cause: Option<crate::paper_more::OrbCause>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,
@@ -1137,6 +1142,9 @@ impl Entities {
         if !self.spawn_info.is_empty() {
             self.spawn_info.remove(&id);
         }
+        if !self.orb_info.is_empty() {
+            self.orb_info.remove(&id);
+        }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);
@@ -1183,6 +1191,9 @@ impl Entities {
         }
         if !self.spawn_info.is_empty() {
             self.spawn_info.remove(&id);
+        }
+        if !self.orb_info.is_empty() {
+            self.orb_info.remove(&id);
         }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {

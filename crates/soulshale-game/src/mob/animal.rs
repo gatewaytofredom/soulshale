@@ -280,6 +280,12 @@ pub fn breed(
     let child = super::spawn(ents, level.network_ids(), uuid, pos, rot, child);
     let parent_uuid = ents.store.get(parent).map_or(0, |e| e.uuid());
     ents.spawned(Some(level), child, spawn_reason::BREEDING, parent_uuid);
+    // The breeder for the orb's trigger (`getLoveCause` of either parent).
+    let breeder = [parent, partner]
+        .into_iter()
+        .find_map(|id| ents.mob(id).and_then(|m| m.love_cause))
+        .unwrap_or(0);
+    let child_uuid = uuid;
     award_breeding(ents, parent, partner, Some(child));
     for id in [parent, partner] {
         if let Some(m) = ents.mob_mut(id) {
@@ -299,7 +305,21 @@ pub fn breed(
         None => 0,
     };
     if xp > 0 {
-        crate::experience_orb::spawn(ents, Some(level), level.network_ids(), pos, Vec3::ZERO, xp);
+        let cause = crate::paper_more::orb_cause(
+            soulshale_abi::v2::entities::xp_orb_reason::BREED,
+            child_uuid,
+            breeder,
+        );
+        ents.with_orb_cause(cause, |ents| {
+            crate::experience_orb::spawn(
+                ents,
+                Some(level),
+                level.network_ids(),
+                pos,
+                Vec3::ZERO,
+                xp,
+            )
+        });
     }
 }
 

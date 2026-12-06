@@ -85,6 +85,12 @@ pub struct State {
     pub tongue_net_id: i32,
     /// The air supply before `baseTick` (axolotls drying out).
     pub pre_air: i32,
+    /// A piglin's own barter currency besides gold ingots (Paper's `allowedBarterItems`,
+    /// saved as `Bukkit.BarterList` with the foreign keys).
+    pub barter_items: Vec<u16>,
+    /// A piglin's own loved items besides `#piglin_loved` (Paper's `interestItems`, saved as
+    /// `Bukkit.InterestList`).
+    pub interest_items: Vec<u16>,
 }
 
 /// The ticking mob's family state.

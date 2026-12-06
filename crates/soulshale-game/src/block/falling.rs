@@ -641,7 +641,14 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
     }
     let mut removed = false;
     if !on_ground && !stuck_in_water {
-        if time > 100 && (block_pos.y <= level.min_y() || block_pos.y > level.max_y()) || time > 600
+        // Paper's `autoExpire`.
+        let expires = level
+            .entities
+            .paper(id)
+            .is_none_or(|p| p.more.falling_expire);
+        if expires
+            && (time > 100 && (block_pos.y <= level.min_y() || block_pos.y > level.max_y())
+                || time > 600)
         {
             if data.drop_item && level.settings.entity_drops {
                 drops::spawn_block_item(level, new_pos, block);

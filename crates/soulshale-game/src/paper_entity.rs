@@ -79,6 +79,9 @@ pub struct PaperState {
     /// Paper's `frictionState`: `None` Vanilla's friction, `Some(false)` none, `Some(true)`
     /// the ground friction also in the air.
     pub friction: Option<bool>,
+    /// More of Paper's state (entities 2.13): wandering traders, withers, bees, cubes,
+    /// falling blocks, phantoms and piglins.
+    pub more: crate::paper_more::PaperMore,
 }
 
 /// The speed and motion factors Bukkit adds to a minecart; the default is Vanilla's.
@@ -129,6 +132,7 @@ impl Default for PaperState {
             burns_in_day: true,
             affects_spawning: true,
             friction: None,
+            more: crate::paper_more::PaperMore::default(),
         }
     }
 }
@@ -292,7 +296,7 @@ impl Entities {
         true
     }
 
-    fn set_foreign_key(&mut self, id: EntityId, key: &str, value: Option<Tag>) {
+    pub(crate) fn set_foreign_key(&mut self, id: EntityId, key: &str, value: Option<Tag>) {
         let mut foreign = self.foreign_data(id).cloned().unwrap_or_default();
         match value {
             Some(v) => foreign.insert(key, v),
@@ -320,7 +324,14 @@ impl Entities {
             _ => None,
         };
         let ticks = !matches!(foreign.get(CAN_TICK_KEY), Some(Tag::Byte(0)));
-        if aware && max_air.is_none() && max_domestication.is_none() && ticks {
+        self.load_piglin_items(id, foreign);
+        let more = crate::paper_more::PaperMore::load(foreign);
+        if aware
+            && max_air.is_none()
+            && max_domestication.is_none()
+            && ticks
+            && more == crate::paper_more::PaperMore::default()
+        {
             return;
         }
         self.change_paper(id, |p| {
@@ -328,6 +339,7 @@ impl Entities {
             p.max_air = max_air;
             p.max_domestication = max_domestication;
             p.ticks = ticks;
+            p.more = more;
         });
     }
 }
