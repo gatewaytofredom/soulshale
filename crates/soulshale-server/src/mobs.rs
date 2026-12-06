@@ -478,6 +478,14 @@ impl WorldMobs {
                 &teams,
             );
             let level: &Level = level;
+            // Plugins read the level's blocks in the events of these actions (getting on and
+            // off vehicles); the entities are lent to the actions.
+            env.hook_world = soulshale_game::hooks::HookWorld {
+                level: Some(level),
+                entities: None,
+                player: None,
+                attributes: None,
+            };
             for (player, action) in pending {
                 player_entity_action(
                     level,
@@ -2009,7 +2017,7 @@ fn entity_action(
         }
         EntityAction::StartFallFlying => {
             if usable {
-                soulshale_game::elytra::start_fall_flying(ents, player);
+                soulshale_game::elytra::start_fall_flying(ents, Some(level), player);
             }
         }
         EntityAction::Stab => {
@@ -2091,6 +2099,7 @@ fn stop_riding_in_walk(
 ) {
     let mut random = level.lend_random();
     {
+        let level: &Level = level;
         let blocks = WorldBlocks(&level.chunks);
         let raining = |_| false;
         let mut no_gateway = |_| false;
@@ -2108,6 +2117,13 @@ fn stop_riding_in_walk(
             &names,
             &teams,
         );
+        // The exit event and the dismount teleport: plugins read the level's blocks.
+        env.hook_world = soulshale_game::hooks::HookWorld {
+            level: Some(level),
+            entities: None,
+            player: None,
+            attributes: None,
+        };
         riding::stop_riding(ents, &mut env, id);
     }
     level.restore_random(random);
