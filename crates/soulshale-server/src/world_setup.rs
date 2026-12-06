@@ -667,13 +667,22 @@ pub(crate) fn world_info(
 }
 
 /// The compute pool as the chunk runtime's executor: background jobs by priority, with the
-/// budget told when a world waits for them.
+/// budget told when a world waits for them. With `true` the jobs run plugin code (a world of a
+/// plugin generator, [`Compute::spawn_plugin`]).
 #[derive(Debug)]
-pub(crate) struct ComputeExecutor(pub(crate) Compute, pub(crate) Arc<crate::budget::Budget>);
+pub(crate) struct ComputeExecutor(
+    pub(crate) Compute,
+    pub(crate) Arc<crate::budget::Budget>,
+    pub(crate) bool,
+);
 
 impl Executor for ComputeExecutor {
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
-        self.0.spawn_background(priority, job);
+        if self.2 {
+            self.0.spawn_plugin(priority, job);
+        } else {
+            self.0.spawn_background(priority, job);
+        }
     }
 
     fn blocked(&self, blocked: bool) {
