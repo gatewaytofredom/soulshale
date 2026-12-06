@@ -17,6 +17,9 @@ use version::{Minecraft, Release, Version};
 
 /// The release list (newest first; pre-releases included).
 const RELEASES: &str = "https://api.github.com/repos/hthoene/soulshale/releases?per_page=30";
+/// For testing only (docs/development.md, "Releases"): another release list, which may then
+/// also be served (with its files) over plain HTTP.
+const TEST_RELEASES: &str = "SOULSHALE_TEST_RELEASES_URL";
 /// The release page when the list names none.
 const DOWNLOADS: &str = "https://github.com/hthoene/soulshale/releases";
 /// The first check after the start: the start is done by then.
@@ -156,16 +159,22 @@ fn agent(read: Duration) -> ureq::Agent {
         .timeout_send_request(Some(Duration::from_secs(10)))
         .timeout_recv_response(Some(Duration::from_secs(15)))
         .timeout_per_read(Some(read))
-        .https_only(true)
+        .https_only(test_releases().is_none())
         .user_agent(concat!("Soulshale/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }
 
+fn test_releases() -> Option<String> {
+    std::env::var(TEST_RELEASES)
+        .ok()
+        .filter(|url| !url.is_empty())
+}
+
 /// The published releases (drafts and tags of another form left out).
 fn releases() -> Result<Vec<Release>, String> {
     let body = agent(Duration::from_secs(15))
-        .get(RELEASES)
+        .get(test_releases().as_deref().unwrap_or(RELEASES))
         .header("Accept", "application/vnd.github+json")
         .call()
         .map_err(|e| e.to_string())?
