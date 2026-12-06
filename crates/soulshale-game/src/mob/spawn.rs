@@ -79,6 +79,19 @@ impl Category {
         })
     }
 
+    /// The name in data packs, as [`Category::by_name`] takes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Category::Monster => "monster",
+            Category::Creature => "creature",
+            Category::Ambient => "ambient",
+            Category::Axolotls => "axolotls",
+            Category::UndergroundWaterCreature => "underground_water_creature",
+            Category::WaterCreature => "water_creature",
+            Category::WaterAmbient => "water_ambient",
+        }
+    }
+
     /// The position in [`Category::ALL`].
     pub fn index(self) -> usize {
         self as usize

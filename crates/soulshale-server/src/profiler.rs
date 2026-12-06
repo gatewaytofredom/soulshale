@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_data::entity::EntityTypeId;
-use soulshale_game::level::timings::BlockTimings;
+use soulshale_game::level::timings::{BlockCost, BlockTimings};
+use soulshale_game::mob::spawn::Category;
 use soulshale_plugin_host::PluginTime;
 
 use crate::commands::CommandSource;
@@ -381,6 +382,10 @@ pub(crate) struct Report {
     pub(crate) entity_types: Vec<Row>,
     pub(crate) chunks: Vec<Row>,
     pub(crate) plugins: Vec<Row>,
+    /// The random tick behaviours by block.
+    pub(crate) random_ticks: Vec<Row>,
+    /// The natural spawn attempts by category.
+    pub(crate) spawning: Vec<Row>,
     pub(crate) sync_loads: (u64, Duration),
 }
 
@@ -424,6 +429,8 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     let mut types: FxHashMap<EntityTypeId, (Duration, u64)> = FxHashMap::default();
     let mut chunks = Vec::new();
     let mut sync_loads = (0, Duration::ZERO);
+    let mut random_ticks: FxHashMap<&str, (Duration, u64)> = FxHashMap::default();
+    let mut spawning = [(Duration::ZERO, 0); 7];
     for (dimension, world) in worlds {
         let short = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
         for phase in Phase::ALL {
@@ -451,6 +458,22 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
             r.chunk = Some((dimension.clone(), pos));
             chunks.push(r);
         }
+        for ((cost, _), (time, count)) in &world.blocks.costs {
+            let name = match cost {
+                BlockCost::RandomTick(block) => soulshale_data::registry::BLOCK
+                    .name(*block)
+                    .map_or("unknown", short_name),
+                BlockCost::Precipitation => "precipitation (snow, ice)",
+                _ => continue,
+            };
+            let slot = random_ticks.entry(name).or_default();
+            slot.0 += *time;
+            slot.1 += *count;
+        }
+        for (slot, (time, count)) in spawning.iter_mut().zip(world.blocks.spawning) {
+            slot.0 += time;
+            slot.1 += count;
+        }
         sync_loads.0 += world.sync_loads.0;
         sync_loads.1 += world.sync_loads.1;
     }
@@ -477,6 +500,19 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         .map(|p| row(p.name.clone(), p.time, p.calls))
         .collect();
     plugins.sort_by(by_time);
+    let mut random_ticks: Vec<Row> = random_ticks
+        .into_iter()
+        .map(|(name, (time, count))| row(name.to_owned(), time, count))
+        .collect();
+    random_ticks.sort_by(by_time);
+    random_ticks.truncate(TOP);
+    let mut spawning: Vec<Row> = Category::ALL
+        .into_iter()
+        .zip(spawning)
+        .filter(|(_, (_, count))| *count > 0)
+        .map(|(category, (time, count))| row(category.name().to_owned(), time, count))
+        .collect();
+    spawning.sort_by(by_time);
     Report {
         seconds: finished.wall.as_secs_f64(),
         ticks: finished.ticks,
@@ -485,8 +521,14 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         entity_types,
         chunks,
         plugins,
+        random_ticks,
+        spawning,
         sync_loads,
     }
+}
+
+fn short_name(name: &str) -> &str {
+    name.strip_prefix("minecraft:").unwrap_or(name)
 }
 
 /// The report as text (the file under `profiles/`).
@@ -516,6 +558,14 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         ("Entities by type", &report.entity_types),
         ("Chunks by entity time", &report.chunks),
         ("Plugins (own time, calls)", &report.plugins),
+        (
+            "Random ticks by block (behaviours, calls)",
+            &report.random_ticks,
+        ),
+        (
+            "Spawning by category (attempts; tile mode sums the threads)",
+            &report.spawning,
+        ),
     ] {
         let _ = writeln!(out, "\n{title}:");
         for r in rows {
@@ -565,6 +615,14 @@ mod tests {
             .entities
             .by
             .insert((cow, ChunkPos::new(0, 0)), (Duration::from_millis(10), 20));
+        let grass = soulshale_data::registry::BLOCK
+            .id("minecraft:grass_block")
+            .unwrap();
+        world.blocks.costs.insert(
+            (BlockCost::RandomTick(grass), ChunkPos::new(0, 0)),
+            (Duration::from_millis(4), 80),
+        );
+        world.blocks.spawning[Category::Ambient.index()] = (Duration::from_millis(2), 50);
         let report = report(
             &finished(20, 5),
             &[("minecraft:overworld".to_owned(), world)],
@@ -591,6 +649,11 @@ mod tests {
             report.chunks[0].chunk,
             Some(("minecraft:overworld".to_owned(), ChunkPos::new(1, 2)))
         );
+        assert_eq!(report.random_ticks[0].name, "grass_block");
+        assert_eq!(report.random_ticks[0].count, 80);
+        assert_eq!(report.spawning.len(), 1);
+        assert_eq!(report.spawning[0].name, "ambient");
+        assert!((report.spawning[0].millis_per_tick - 0.1).abs() < 1e-9);
         let text = report_text(&report, "Soulshale test");
         assert!(text.contains("20 ticks"), "{text}");
         assert!(text.contains("zombie"), "{text}");

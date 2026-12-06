@@ -1,5 +1,5 @@
 //! `/soulshale lag` (#665): what cost tick time during a measurement, ranked by chunk, entity
-//! type, block (block entities, scheduled block and fluid ticks, block events), world and
+//! type, block (block entities, scheduled block and fluid ticks, block events, random ticks), world and
 //! plugin. Built once when the measurement ends; the command shows it in pages.
 
 use std::time::Duration;
@@ -118,10 +118,12 @@ fn add(slot: &mut Sum, time: Duration, count: u64) {
 /// The name of a block cost.
 fn block_name(cost: BlockCost) -> String {
     let (registry, id, what) = match cost {
+        BlockCost::Precipitation => return "precipitation (snow, ice)".to_owned(),
         BlockCost::BlockEntity(id) => (&registry::BLOCK_ENTITY_TYPE, id, "block entity"),
         BlockCost::BlockTick(id) => (&registry::BLOCK, id, "block tick"),
         BlockCost::FluidTick(id) => (&registry::FLUID, id, "fluid tick"),
         BlockCost::BlockEvent(id) => (&registry::BLOCK, id, "block event"),
+        BlockCost::RandomTick(id) => (&registry::BLOCK, id, "random tick"),
     };
     let name = registry.name(id).unwrap_or("unknown");
     format!("{} ({what})", short(name))
