@@ -805,6 +805,8 @@ impl ServerWorld {
 
 impl Drop for ServerWorld {
     fn drop(&mut self) {
+        // The next scenario on this thread reads its own game data again.
+        soulshale_game::player::play::unbind_game_data(self.server.global().game_cell());
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }

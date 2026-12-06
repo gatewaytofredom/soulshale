@@ -266,6 +266,6 @@ impl WorldMobs {
         if ents.mob(id).is_some_and(|m| m.removed) {
             ents.despawn_removed_mob(id);
         }
-        self.cx.despawn_removed(ents);
+        self.cx.despawn_removed(&mut *ents);
     }
 }

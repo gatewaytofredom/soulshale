@@ -34,9 +34,11 @@ use wear::hurt_and_break;
 
 mod breaking;
 mod drops;
+mod game_data;
 mod placing;
 mod use_on;
 pub use drops::*;
+pub use game_data::*;
 
 /// Static gameplay data the handlers read: tool rules, loot tables and enchantment ids.
 #[derive(Clone, Debug, Default)]
@@ -96,53 +98,6 @@ impl crate::predicate::EntityTags for GameData {
             .get(tag)
             .is_some_and(|v| v.contains(&kind.0))
     }
-}
-
-static GAME_DATA: std::sync::RwLock<Option<std::sync::Arc<GameData>>> =
-    std::sync::RwLock::new(None);
-
-/// Installs the gameplay data for code that has no player context (block drops of the level
-/// simulation); `/reload` installs the reloaded data the same way.
-pub fn install_game_data(data: std::sync::Arc<GameData>) {
-    *GAME_DATA
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data);
-    GAME_DATA_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Release);
-}
-
-/// Bumped by every [`install_game_data`]: threads refresh their cached data when it moved.
-static GAME_DATA_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-thread_local! {
-    /// This thread's copy of the installed data with the generation it was taken at.
-    static GAME_DATA_CACHE: std::cell::RefCell<(u64, Option<std::sync::Arc<GameData>>)> =
-        const { std::cell::RefCell::new((u64::MAX, None)) };
-}
-
-/// Runs `f` with the installed gameplay data without a lock or a reference count change: each
-/// thread keeps the data until [`install_game_data`] installs new data. For lookups on hot
-/// paths (tag tests); a nested call during a reload may still see the previous data.
-#[inline]
-pub fn with_game_data<R>(f: impl FnOnce(Option<&GameData>) -> R) -> R {
-    let generation = GAME_DATA_GENERATION.load(std::sync::atomic::Ordering::Acquire);
-    GAME_DATA_CACHE.with(|cache| {
-        if let Ok(mut c) = cache.try_borrow_mut()
-            && c.0 != generation
-        {
-            *c = (generation, game_data());
-        }
-        let c = cache.borrow();
-        f(c.1.as_deref())
-    })
-}
-
-/// The installed gameplay data, if any. Callers keep the returned data for one operation, so
-/// a reload never changes the data in the middle of it.
-pub fn game_data() -> Option<std::sync::Arc<GameData>> {
-    GAME_DATA
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone()
 }
 
 impl GameData {
