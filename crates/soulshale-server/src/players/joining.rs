@@ -33,7 +33,7 @@ use soulshale_nbt::Tag;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{SetHeldSlot, SwingAnimation};
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose, Rotation};
+use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Rotation};
 use std::sync::Arc;
 
 impl WorldPlayers {
@@ -603,30 +603,10 @@ impl WorldPlayers {
             entity.set_flags(EntityFlags::ON_GROUND, body.on_ground);
             entity.set_flags(EntityFlags::SPRINTING, state.sprinting);
             player.survival.flying = state.flying;
-            if state.shift_key_down != before.shift_key_down || state.flying != before.flying {
-                // `setShiftKeyDown`, and the pose `Player.updatePlayerPose` picks (without the
-                // collision test, which needs blocks): flying players do not crouch.
+            if state.shift_key_down != before.shift_key_down {
+                // `setShiftKeyDown`; the pose follows in the player's tick
+                // (`Player.updatePlayerPose`, with Bukkit's `EntityPoseChangeEvent`).
                 entity.set_flags(EntityFlags::CROUCHING, state.shift_key_down);
-                let pose = if state.shift_key_down && !state.flying {
-                    Pose::Crouching
-                } else {
-                    Pose::Standing
-                };
-                if entity.as_ref().pose() != pose {
-                    // Bukkit's `EntityPoseChangeEvent`, before the pose changes.
-                    let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
-                    let world = soulshale_game::hooks::HookWorld::NONE;
-                    soulshale_game::gameplay_actions::player_pose_changed(
-                        &hooks, world, actor.uuid, pose,
-                    );
-                }
-                entity.set_pose(pose);
-                entity.set_dims(soulshale_game::player::scaled_dimensions(
-                    pose,
-                    soulshale_game::effect::attribute_map::scale_of(
-                        &player.survival.effects.modifiers,
-                    ),
-                ));
             }
             if let Some(client) = state.client {
                 if client.model_customisation != player.client.model_customisation

@@ -530,6 +530,14 @@ fn discard(cx: &mut MobContext, id: EntityId) {
     }
 }
 
+/// [`discard`] of a minecart a hit destroyed (`kill`, or a creative player's hit): plugins see
+/// it die, as Paper reports it.
+fn discard_killed(cx: &mut MobContext, id: EntityId) {
+    cx.discard_causes
+        .insert(id, crate::gameplay_actions::remove_cause::DEATH);
+    discard(cx, id);
+}
+
 fn horizontal_sqr(v: Vec3) -> f64 {
     v.x * v.x + v.z * v.z
 }
@@ -792,7 +800,7 @@ pub fn hurt(
             .minecart_mut(id)
             .map(|m| (std::mem::take(&mut m.items), m.loot_table.take()));
         crate::riding::eject_passengers_of_removed(ents, env, id);
-        discard(cx, id);
+        discard_killed(cx, id);
         if let (Some(pos), Some((items, loot))) = (pos, taken)
             && !items.is_empty()
         {
@@ -874,7 +882,7 @@ fn destroy_minecart(
     let drop = m.kind.drop_item();
     let name = m.custom_name.clone();
     crate::riding::eject_passengers_of_removed(ents, env, id);
-    discard(cx, id);
+    discard_killed(cx, id);
     let mut stack = ItemStack::new(drop.0, 1);
     if let Some(n) = name {
         stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);

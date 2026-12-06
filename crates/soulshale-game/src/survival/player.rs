@@ -71,6 +71,7 @@ use body::hurt_armor;
 use body::update_swimming;
 mod direct_death;
 use direct_death::player_sound;
+mod kept;
 mod totem;
 mod velocity;
 
@@ -1509,6 +1510,8 @@ fn hurt_apply(
         });
     }
     if took_full {
+        // A player's attack: Paper's `PlayerVelocityEvent` shows the velocity before the hit.
+        let before = (kind == types.player_attack).then(|| entity.as_ref().velocity());
         if !types.is(kind, tag::NO_IMPACT) && (!blocked || damage > 0.0) {
             entity.set_flags(EntityFlags::HURT_MARKED, true);
         }
@@ -1560,7 +1563,7 @@ fn hurt_apply(
                 });
             }
         }
-        velocity::hurt_marked(entity, env);
+        velocity::hurt_marked(entity, env, before);
     }
     Some((
         HurtTail {
@@ -2121,7 +2124,7 @@ fn die_drops(
             _ => 1.62,
         };
         let eye_y = pos.y + f64::from(eye);
-        let drops = take_drops(&mut player.inventory);
+        let drops = kept::take_drops(&mut player.inventory);
         // `getBaseExperienceReward`.
         let amount = player.survival.xp.level.saturating_mul(7).min(100);
         let from = Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z);
@@ -2139,6 +2142,12 @@ fn die_drops(
             return Some(Box::new(rest));
         }
         rest.loot = Some((drops, amount, from));
+    } else if let Some((ev, from)) =
+        kept::drops_event(entity, player, env, &source, death.keep_inventory)
+    {
+        rest.event = Some(ev);
+        rest.loot = Some((Vec::new(), 0, from));
+        return Some(Box::new(rest));
     }
     die_end(entity, player, env, source, rest);
     None
@@ -2221,26 +2230,6 @@ fn die_end(
     player.stats.reset(custom::TIME_SINCE_DEATH);
     player.stats.reset(custom::TIME_SINCE_REST);
     player.connection.movement.mark_client_unloaded();
-}
-
-/// `destroyVanishingCursedItems` + `Inventory.dropAll`: the stacks that drop, taken out of the
-/// inventory, in drop order.
-fn take_drops(inventory: &mut crate::inventory::PlayerInventory) -> Vec<crate::item::ItemStack> {
-    let vanishing = |stack: &crate::item::ItemStack| {
-        crate::player::play::game_data().is_some_and(|d| d.prevents_equipment_drop(stack))
-    };
-    let inv = inventory;
-    // The main inventory, then the equipment in `EquipmentSlot` order.
-    let slots = inv
-        .items
-        .iter_mut()
-        .chain(std::iter::once(&mut inv.offhand))
-        .chain(inv.armor.iter_mut())
-        .chain([&mut inv.body, &mut inv.saddle]);
-    slots
-        .map(|slot| std::mem::replace(slot, crate::item::ItemStack::EMPTY))
-        .filter(|stack| !stack.is_empty() && !vanishing(stack))
-        .collect()
 }
 
 /// `Inventory.dropAll`'s throws: every stack in a random direction from `from`

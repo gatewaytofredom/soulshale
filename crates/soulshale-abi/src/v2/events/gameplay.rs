@@ -148,7 +148,8 @@ decl! {
             /// `FireworkExplodeEvent`: the firework `entity` is about to explode. Cancellable.
             FIREWORK_EXPLODE = 9,
             /// Paper's `PlayerPickupExperienceEvent`: the player `entity` is about to pick up
-            /// the orb `other`. Cancellable.
+            /// the orb `other`. Cancellable. Since 2.19: `value` is the pickup cooldown it gets
+            /// then, in ticks (Bukkit's `PlayerExpCooldownChangeEvent`; changeable).
             PICKUP_EXPERIENCE = 10,
             /// Paper's `PlayerArmorChangeEvent`: the armour of the player `entity` in slot
             /// `cause` (`players::equipment_slot`) changed from `other_item` to `item`.
