@@ -216,10 +216,10 @@ impl GameWorld {
                     usize::MAX,
                 );
                 let actor = play.actor;
-                for drop in drops {
+                for (i, drop) in drops.into_iter().enumerate() {
                     soulshale_game::player::play::throw_item(
                         &mut world,
-                        &actor,
+                        &player.connection.drop_actor(&actor, i),
                         drop,
                         &mut player.survival.own_random,
                     );
@@ -332,6 +332,7 @@ impl GameWorld {
     /// The game events of the players (steps, item use) at the level.
     fn post_player_game_events(&mut self) {
         let mut pending = Vec::new();
+        let mut actions = Vec::new();
         for (id, p) in self.level.entities.players.iter_mut() {
             pending.extend(
                 p.survival
@@ -339,6 +340,20 @@ impl GameWorld {
                     .drain(..)
                     .map(|(event, pos, affected)| (id, event, pos, affected)),
             );
+            actions.extend(p.take_world_actions().map(|a| (id, a)));
+        }
+        // The players' contact with blocks of the accepted moves (trampled farmland and the
+        // drops of its crop) right after the moves, as the server does: in Vanilla they happen
+        // while the move packet is handled, before the entities tick.
+        for (id, action) in actions {
+            match action {
+                soulshale_game::mob::WorldAction::DestroyBlock(pos, _)
+                    if !self.level.may_interact(id, pos) => {}
+                soulshale_game::mob::WorldAction::Level(action) => action.apply(&mut self.level),
+                other => {
+                    other.apply_to_level(&mut self.level);
+                }
+            }
         }
         for (id, event, pos, affected) in pending {
             let context = soulshale_game::level::game_event::GameEventContext {
