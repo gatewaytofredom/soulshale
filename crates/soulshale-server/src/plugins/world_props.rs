@@ -25,6 +25,19 @@ fn invalid() -> Error {
     Error::invalid("no such world property")
 }
 
+/// The rain or thunder flag of `prop` ([`world_prop::RAINING`], [`world_prop::THUNDERING`]);
+/// `None` for other properties.
+pub(super) fn weather_flag(
+    weather: &soulshale_game::survival::weather::WeatherData,
+    prop: u32,
+) -> Option<Value> {
+    match prop {
+        world_prop::RAINING => Some(flag(weather.raining)),
+        world_prop::THUNDERING => Some(flag(weather.thundering)),
+        _ => None,
+    }
+}
+
 /// A property of the world.
 pub(super) fn get(w: &impl ReadWorld, prop: u32) -> Result<Value> {
     let level = w.level()?;
@@ -41,7 +54,10 @@ pub(super) fn get(w: &impl ReadWorld, prop: u32) -> Result<Value> {
         }
         // Kept with the world's players and the server, which a view while the world ticks
         // does not reach.
-        world_prop::HARDCORE | world_prop::DIFFICULTY => return Err(Error::wrong_owner()),
+        world_prop::HARDCORE
+        | world_prop::DIFFICULTY
+        | world_prop::RAINING
+        | world_prop::THUNDERING => return Err(Error::wrong_owner()),
         _ => return Err(invalid()),
     })
 }
@@ -70,6 +86,19 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
     }
     if prop == world_prop::DIFFICULTY {
         return set_difficulty(w, value);
+    }
+    if matches!(prop, world_prop::RAINING | world_prop::THUNDERING) {
+        let on = boolean(value).map_err(|_| Error::invalid("not a boolean"))?;
+        let mut weather = w.1.level.weather();
+        if prop == world_prop::RAINING {
+            weather.raining = on;
+            weather.rain_time = 0;
+        } else {
+            weather.thundering = on;
+            weather.thunder_time = 0;
+        }
+        weather.clear_weather_time = 0;
+        return Ok(());
     }
     let mut v = w.0.level().settings.void_damage;
     match prop {

@@ -118,6 +118,13 @@ pub enum Effect {
     /// The plugins' pose change of a mob that died (`setPose(DYING)` at the end of `die`),
     /// told after its drops entered the world as on Paper.
     DyingPose(EntityId),
+    /// The statistic events of a player's death (`awardStat(DEATHS)` in `ServerPlayer.die`),
+    /// fired after its drops entered the world as on Paper.
+    DeathStats(EntityId),
+    /// Bukkit's `PlayerVelocityEvent` of a player a hit brought to death (or to its totem),
+    /// fired after the death's drops and statistics, where Paper's tracker sends the motion:
+    /// the velocity the event shows.
+    DyingVelocity { player: EntityId, velocity: Vec3 },
 }
 
 /// Queues `gameEvent(event, pos, Context.of(source))`.

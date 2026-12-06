@@ -75,7 +75,7 @@ mod enchanted;
 use enchanted::{immune_to_damage, protection, protection_preview};
 mod kept;
 mod totem;
-mod velocity;
+pub mod velocity;
 
 pub mod entity_event {
     pub const DEATH: i8 = 3;
@@ -1579,7 +1579,7 @@ fn hurt_apply(
                 });
             }
         }
-        velocity::hurt_marked(entity, env, before);
+        velocity::hurt_marked(entity, &player.survival, env, before);
     }
     Some((
         HurtTail {
@@ -2147,7 +2147,7 @@ fn die_end(
     let s = &mut player.survival;
     s.last_death = Some((env.dimension.to_owned(), block_pos(entity.as_ref().pos())));
     player.stats.award(custom::DEATHS, 1);
-    fire_stats(entity, player, env);
+    env.out.push(Effect::DeathStats(id));
     player.stats.reset(custom::TIME_SINCE_DEATH);
     player.stats.reset(custom::TIME_SINCE_REST);
     player.connection.movement.mark_client_unloaded();

@@ -565,13 +565,15 @@ impl Connection {
         chat: ChatContext<'_>,
         play: &mut PlayContext<'_>,
     ) -> Result<(), Kick> {
-        // Bukkit's `PlayerMoveEvent`: where the player was before a movement packet.
+        // Bukkit's `PlayerMoveEvent`: where the player was before a movement packet, or before
+        // an accepted teleport whose reported rotation turns the player (as on Paper).
         let move_before = matches!(
             packet,
             ServerboundPlay::MovePlayerPos(_)
                 | ServerboundPlay::MovePlayerPosRot(_)
                 | ServerboundPlay::MovePlayerRot(_)
                 | ServerboundPlay::MovePlayerStatusOnly(_)
+                | ServerboundPlay::AcceptTeleportation(_)
         )
         .then(|| {
             (

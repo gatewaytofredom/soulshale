@@ -106,6 +106,22 @@ pub(super) fn spawn_drops(
                 soulshale_world::entity::Pose::Dying,
             );
         }
+        if let Effect::DeathStats(id) = *effect {
+            soulshale_game::gameplay_events::fire_player_stats(entities, id);
+        }
+    }
+    // Where Paper's tracker sends the motion: after the deaths.
+    for effect in effects {
+        if let Effect::DyingVelocity { player, velocity } = *effect {
+            soulshale_game::survival::player::velocity::dying_velocity(entities, player, velocity);
+        }
+    }
+    // Then the dead player's `broadcastChanges`: the slots its drops emptied
+    // (`PlayerInventorySlotChangeEvent`), before its equipment check.
+    for effect in effects {
+        if let Effect::DeathStats(id) = *effect {
+            soulshale_game::player::sync_inventory(entities, id);
+        }
     }
 }
 

@@ -30,6 +30,16 @@ decl! {
             /// `World.setDifficulty`): set, it changes without a command and plugins get
             /// `DIFFICULTY_CHANGE` of this world.
             DIFFICULTY = 7,
+            /// Since 2.12. The rain flag alone (`isRaining`; Bukkit's `World.hasStorm`):
+            /// set, it changes without an event, keeps the thunder flag and starts the rain
+            /// and clear weather durations at 0 (Bukkit's `setStorm`). The weather is the
+            /// server's, as the overworld's.
+            RAINING = 8,
+            /// Since 2.12. The thunder flag alone (`isThundering`, also while it does not
+            /// rain; Bukkit's `World.isThundering`): set, it changes without an event, keeps
+            /// the rain flag and starts the thunder and clear weather durations at 0 (Bukkit's
+            /// `setThundering`).
+            THUNDERING = 9,
         }
         /// Since 2.10. Which points of interest `poi` finds (Paper's `PoiType.Occupancy`,
         /// Vanilla's `PoiManager.Occupancy`).
@@ -290,6 +300,11 @@ decl! {
             pub thunder_time: i32,
             /// Ticks of clear weather left that `/weather clear` set (`clearWeatherTime`).
             pub clear_time: i32,
+            /// Since 2.12. The rain flag (`isRaining`).
+            pub raining: Bool,
+            /// Since 2.12. The thunder flag (`isThundering`), kept also while it does not rain
+            /// (`weather` is then [`weather::CLEAR`]).
+            pub thundering: Bool,
         }
         /// A world border, as `/worldborder` shows it.
         pub struct BorderInfo {
@@ -491,7 +506,7 @@ output_by_pointer!(
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (2, 11), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (2, 12), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
