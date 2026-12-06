@@ -209,6 +209,13 @@ These apply to the whole server.
 | `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
 | `keep-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. Environment: `SOULSHALE_RESTART__KEEP_PLAYERS`. |
 
+#### `[updates]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `check` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Say in the console when a newer release is out (once per release). Asks `https://api.github.com/repos/hthoene/soulshale/releases` shortly after the start and then once a day; nothing is sent but the request, with `Soulshale/<version>` as its User-Agent. Off: no request at all. Environment: `SOULSHALE_UPDATES__CHECK`. |
+| `auto-update` | setting |  | `false` | `false` | `false` | `false` | `false` | `false` | Also download a newer release for the same Minecraft version in the background, verified against the checksums the release publishes, as `<program>.new` next to the server program: it replaces the program on the next start or restart (or at once with `/soulshale restart update`); the previous one is kept as `<program>.old`. Never restarts the server by itself. Needs `check`. Environment: `SOULSHALE_UPDATES__AUTO_UPDATE`. |
+
 #### `[pregen]`
 
 | Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |

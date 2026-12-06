@@ -12,7 +12,7 @@ pub fn program() -> Option<PathBuf> {
 }
 
 /// Replaces this process with `program`, after moving `<program>.new` over it if that one
-/// runs. Returns only if starting it failed; the players got a message then.
+/// runs (keeping the previous one as `<program>.old`). Returns only if starting it failed; the players got a message then.
 pub fn exec(package: Package, program: Option<&Path>) {
     let Some(program) = program else {
         log::error!("Cannot keep the players: the server program's path is unknown");
@@ -53,7 +53,8 @@ fn exec_plain(_program: &Path, _args: &[OsString]) -> std::io::Error {
     std::io::ErrorKind::Unsupported.into()
 }
 
-/// Moves `<program>.new` over `program` if it runs (`version`); otherwise the program stays.
+/// Moves `<program>.new` over `program` if it runs (`version`), with the other builds next to
+/// it ([`crate::update::swap`]); otherwise the program stays.
 /// `false` when the program to start then cannot take the players over (an older or newer
 /// package format).
 fn update(program: &Path) -> bool {
@@ -68,15 +69,16 @@ fn update(program: &Path) -> bool {
             return true;
         }
     };
-    if let Err(e) = std::fs::rename(&new, program) {
-        log::error!(
-            "Cannot move {} over {}: {e}; restarting the current program",
-            new.display(),
-            program.display()
-        );
+    if let Err(e) = crate::update::swap(program) {
+        log::error!("{e}; restarting the current program");
         return true;
     }
-    log::info!("Updated {}: {}", program.display(), checked.version);
+    log::info!(
+        "Updated {}: {}; the previous program is kept as {}",
+        program.display(),
+        checked.version,
+        handover::old_program(program).display()
+    );
     if !checked.takes_players {
         log::warn!(
             "{} cannot take the players over (another handover format); they join again",

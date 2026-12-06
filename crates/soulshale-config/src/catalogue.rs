@@ -269,6 +269,23 @@ rules! {
             /// program (`<name>.new` next to it first), which takes them over. Else: `exit-code`.
             keep_players: bool = "keep-players", Setting, vanilla = true;
         }
+        /// New Soulshale releases: shortly after the start and then once a day the server asks
+        /// GitHub for the list of Soulshale releases
+        /// (`https://api.github.com/repos/hthoene/soulshale/releases`, a plain request with
+        /// `Soulshale/<version>` as its User-Agent; nothing else is sent).
+        updates: UpdateRules = "updates" {
+            /// Say in the console when a newer release is out (once per release). Asks
+            /// `https://api.github.com/repos/hthoene/soulshale/releases` shortly after the start
+            /// and then once a day; nothing is sent but the request, with `Soulshale/<version>`
+            /// as its User-Agent. Off: no request at all.
+            check: bool = "check", Setting, vanilla = true;
+            /// Also download a newer release for the same Minecraft version in the
+            /// background, verified against the checksums the release publishes, as
+            /// `<program>.new` next to the server program: it replaces the program on the next
+            /// start or restart (or at once with `/soulshale restart update`); the previous one
+            /// is kept as `<program>.old`. Never restarts the server by itself. Needs `check`.
+            auto_update: bool = "auto-update", Setting, vanilla = false;
+        }
         /// Chunk pregeneration (`/soulshale pregen`).
         pregen: PregenRules = "pregen" {
             /// Chunks one world generates at once for a pregeneration. More finish sooner but
