@@ -44,6 +44,8 @@ pub struct HandleSite {
     pub item: &'static str,
     /// The parameter or field; [`RESULT`] for the function's result.
     pub name: &'static str,
+    /// The call releases the handle (also when it fails): the plugin no longer holds it.
+    pub consumes: bool,
 }
 
 /// [`HandleSite::name`] of a function's result.
@@ -76,12 +78,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "create_container",
         RESULT,
     ),
-    site(
+    consumed(site(
         "container",
         "soulshale.inventories",
         "release_container",
         "container",
-    ),
+    )),
     site(
         "container",
         "soulshale.inventories",
@@ -113,19 +115,19 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "container",
     ),
     site("chunk-capture", "soulshale.chunks", "capture", RESULT),
-    site(
+    consumed(site(
         "chunk-capture",
         "soulshale.chunks",
         "capture_nbt",
         "capture",
-    ),
+    )),
     site("chunk-capture", "soulshale.chunks", "capture_queued", "out"),
-    site(
+    consumed(site(
         "chunk-capture",
         "soulshale.chunks",
         "release_capture",
         "capture",
-    ),
+    )),
 ];
 
 const fn site(
@@ -139,6 +141,15 @@ const fn site(
         interface,
         item,
         name,
+        consumes: false,
+    }
+}
+
+/// A site whose call releases the handle.
+const fn consumed(site: HandleSite) -> HandleSite {
+    HandleSite {
+        consumes: true,
+        ..site
     }
 }
 
