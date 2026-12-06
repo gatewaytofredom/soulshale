@@ -2943,6 +2943,26 @@
       "field_type": "text"
     },
     {
+      "name": "Updates: Check",
+      "description": "Say in the console when a newer release is out (once per release). Asks `https://api.github.com/repos/hthoene/soulshale/releases` shortly after the start and then once a day; nothing is sent but the request, with `Soulshale/<version>` as its User-Agent. Off: no request at all. default: the profile's value (paper profile: true). soulshale.toml: updates.check.",
+      "env_variable": "SOULSHALE_UPDATES__CHECK",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Updates: Auto Update",
+      "description": "Also download a newer release for the same Minecraft version in the background, verified against the checksums the release publishes, as `<program>.new` next to the server program: it replaces the program on the next start or restart (or at once with `/soulshale restart update`); the previous one is kept as `<program>.old`. Never restarts the server by itself. Needs `check`. default: the profile's value (paper profile: false). soulshale.toml: updates.auto-update.",
+      "env_variable": "SOULSHALE_UPDATES__AUTO_UPDATE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Pregen: Max Chunks In Flight",
       "description": "Chunks one world generates at once for a pregeneration. More finish sooner but hold more memory; new chunks wait while a tick takes more than 80 % of its time, so players never lag for it. `auto`: 16 per CPU core, at least 64. Range: 1 to 1024. Also accepts auto. Empty: the profile's value (paper profile: auto). soulshale.toml: pregen.max-chunks-in-flight.",
       "env_variable": "SOULSHALE_PREGEN__MAX_CHUNKS_IN_FLIGHT",

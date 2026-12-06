@@ -63,3 +63,47 @@ What to know:
   the answer of `/soulshale restart` says that the players are disconnected and why.
   `restart update` needs Linux and `restart.keep-players`: elsewhere, replace the binary
   yourself and use `/soulshale restart`.
+
+## New releases
+
+Shortly after the start and then once a day the server looks whether a newer Soulshale release
+is out and says so once in the console (not in game), for example:
+
+```
+A new Soulshale version is available: 0.1.0-beta.15 (Minecraft 26.3). You are running 0.1.0-beta.14. Download: https://github.com/hthoene/soulshale/releases/tag/v0.1.0-beta.15+mc26.3
+```
+
+Only releases for the same or a newer Minecraft version are named; one for a newer Minecraft
+version says so. The check runs in the background and never delays the start or a tick; if
+GitHub cannot be reached it stays silent (a debug log line).
+
+What is requested: the list of releases from GitHub
+(`https://api.github.com/repos/hthoene/soulshale/releases`), a plain HTTPS request with
+`Soulshale/<version>` as its User-Agent; nothing else is sent. Turn it off with
+`check = false` in `[updates]` of `soulshale.toml` (or `/soulshale config set updates.check
+false`, or `SOULSHALE_UPDATES__CHECK=false`): then no request is made at all.
+
+### Automatic download
+
+With `auto-update = true` in `[updates]` (off by default; needs `check`), the server also
+downloads a newer release for the same Minecraft version in the background (never one for
+another Minecraft version: that is only named) and verifies it against the SHA-256 checksums
+the release publishes (`SHA256SUMS`). It puts it next to the server program as `<name>.new`
+and says so in the console: when the download starts, when it is ready ("used on the next
+restart, or now with /soulshale restart update") and when it fails. A single program gets the
+release's program for its system; a Linux install from the release archive (`soulshale-gnu`
+and `soulshale-x86-64-v3` next to `soulshale`) gets all of them from the archive. A program you
+built yourself is not replaced (the console says so).
+
+The server never restarts by itself and never replaces the running program. A `<name>.new`,
+downloaded or put there by hand, takes the program's place on the next start, on
+`/soulshale restart` (with or without `update`) and on a scheduled restart. The program keeps
+its name and path, so start scripts, systemd units and panels need no change: the previous
+program is kept as `<name>.old`, and the new one starts with the same arguments in the same
+folder, with the executable bit and owner of the previous one. Before that, the new program is
+run once (`<name>.new version`); if it does not run, or cannot be started, the previous one
+starts and the console says why. To go back by hand, move `<name>.old` back to `<name>`.
+
+On Windows the program cannot replace its own process: at the start the updated program runs
+in a child process with the same console, and the first process waits for it and exits with its
+exit code. In a container, the program belongs to the image: update the image instead.
