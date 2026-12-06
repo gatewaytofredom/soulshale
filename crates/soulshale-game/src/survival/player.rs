@@ -1538,7 +1538,7 @@ fn hurt_apply(
                     env.hook_world,
                     entity.as_ref().uuid(),
                     (source.cause, cause_uuid),
-                    f64::from(0.4_f32),
+                    f64::from(0.4_f32) * (1.0 - resistance),
                     velocity,
                     v,
                 )
