@@ -1008,6 +1008,30 @@ impl EventKind for EntityPathfind {
     type Event<'a> = ActionEvent<'a>;
 }
 
+///  Since 2.22. An enderman checks whether a player stares at it
+///  (`ActionEvent` with
+///  `gameplay_action::ENDERMAN_ATTACK_PLAYER`);
+///  cancellable. Its own kind: endermen check the players around them often.
+#[derive(Debug)]
+pub enum EndermanAttackPlayer {}
+
+impl EventKind for EndermanAttackPlayer {
+    const KIND: u32 = abi::events::event::ENDERMAN_ATTACK_PLAYER;
+    type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 2.22. A block is about to act on an entity inside it
+///  (`ActionEvent` with
+///  `gameplay_action::INSIDE_BLOCK`);
+///  cancellable. Its own kind: it comes every tick an entity stays inside.
+#[derive(Debug)]
+pub enum EntityInsideBlock {}
+
+impl EventKind for EntityInsideBlock {
+    const KIND: u32 = abi::events::event::ENTITY_INSIDE_BLOCK;
+    type Event<'a> = ActionEvent<'a>;
+}
+
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.
 #[derive(Debug)]
 pub enum ProjectileLaunch {}

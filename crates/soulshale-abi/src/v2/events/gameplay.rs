@@ -290,6 +290,20 @@ decl! {
             /// `from` to `to` failed a check, `cause` 0 moved too quickly, 1 moved wrongly;
             /// `flags` bit 0 lets it through, bit 1 logs the warning (both changeable).
             FAIL_MOVE = 48,
+            /// Since 2.22. Paper's `EndermanAttackPlayerEvent` (`ENDERMAN_ATTACK_PLAYER`): the
+            /// enderman `entity` checks whether the player `other` stares at it
+            /// (`isBeingStaredBy`); `flags` bit 0 is set when Vanilla says it does.
+            /// Cancellable: the enderman takes it as not staring (a handler starts from a
+            /// cancelled event where bit 0 is clear).
+            ENDERMAN_ATTACK_PLAYER = 49,
+            /// Since 2.22. Paper's `EntityAttemptSpinAttackEvent`: the riptide spin of the
+            /// player `entity` is about to hit `other`. Cancellable: no attack, the spin goes
+            /// on.
+            SPIN_ATTACK = 50,
+            /// Since 2.22. Paper's `EntityInsideBlockEvent` (`ENTITY_INSIDE_BLOCK`): the block at
+            /// `pos` is about to act on `entity` inside it (`entityInside`). Cancellable: it
+            /// does nothing to the entity this time.
+            INSIDE_BLOCK = 51,
         }
         /// Since 2.10. Why a hanging entity breaks ([`gameplay_action::HANGING_BREAK`]),
         /// Bukkit's `HangingBreakEvent.RemoveCause`.

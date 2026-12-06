@@ -336,6 +336,17 @@ pub fn tick_spin_attacks(
         let hit = found
             .into_iter()
             .find(|&e| ents.mob(e).is_some() || ents.player(e).is_some());
+        // Paper's `EntityAttemptSpinAttackEvent`: a cancelled one leaves the target and the
+        // spin as they are.
+        let hit = hit.filter(|&target| {
+            let all: &Entities = ents;
+            crate::gameplay_actions::allowed(
+                all,
+                crate::gameplay_actions::action::SPIN_ATTACK,
+                player,
+                |a| a.other_of(all, Some(target)),
+            )
+        });
         if let Some(target) = hit {
             // `doAutoAttackOnTouch`: `Player.attack(target)` with the riptide trident.
             crate::player::item_use::attack_entity(level, ents, env, cx, player, target);
