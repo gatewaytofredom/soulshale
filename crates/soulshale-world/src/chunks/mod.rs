@@ -49,6 +49,7 @@ pub mod levels;
 mod light_change;
 mod order;
 mod promote;
+mod random_ticking;
 mod save;
 mod scheduled;
 pub mod simulation;
