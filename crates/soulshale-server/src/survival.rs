@@ -146,7 +146,7 @@ pub(crate) struct WorldSurvival {
     /// Paper's void damage of the world (a copy of the level's, set with it).
     pub(crate) void_damage: soulshale_game::level::VoidDamage,
     /// `logicalHeight` of the dimension type.
-    logical_height: i32,
+    pub(crate) logical_height: i32,
     /// Tracking range of players in blocks.
     player_range: i32,
     /// Player rows by chunk, rebuilt when effects are delivered.

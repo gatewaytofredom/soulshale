@@ -228,6 +228,25 @@ impl Activation {
 
     /// What mob `id` does this tick.
     pub fn check(&mut self, ents: &mut Entities, id: EntityId) -> Decision {
+        let mut budget = self.budget;
+        let decision = self.check_in(&mut budget, ents, id);
+        self.budget = budget;
+        decision
+    }
+
+    /// The wake-up budget of this tick per group, for [`Self::check_in`] of a tiled zone.
+    #[inline]
+    pub fn budget(&self) -> [u16; Group::COUNT] {
+        self.budget
+    }
+
+    /// [`Self::check`] with the wake-up budget held by the caller (a tiled zone's).
+    pub fn check_in(
+        &self,
+        budget: &mut [u16; Group::COUNT],
+        ents: &mut Entities,
+        id: EntityId,
+    ) -> Decision {
         let now = self.now;
         // A plugin's NPC is steered every tick (`npc_spawn`).
         if ents.npc(id).is_some() {
@@ -276,7 +295,7 @@ impl Activation {
                 return Decision::Active;
             }
             let wake = self.settings.wake_up[group as usize];
-            let budget = &mut self.budget[group as usize];
+            let budget = &mut budget[group as usize];
             if *budget > 0 && wake.ticks > 0 && inactive_for >= u64::from(wake.every) {
                 *budget -= 1;
                 m.active_until = now + u64::from(wake.ticks) - 1;

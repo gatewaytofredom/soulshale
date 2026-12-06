@@ -52,6 +52,7 @@ pub(crate) mod overload;
 /// ([`ServerWorld::pump_chunks`]).
 const BETWEEN_TICKS_MARGIN: Duration = Duration::from_millis(2);
 
+mod entity_phase;
 mod initial_spawn;
 mod portal_command;
 mod profile;
@@ -1411,27 +1412,6 @@ impl ServerWorld {
             let ahead = self.plates_ahead.get(i).filter(|_| ahead);
             plate::check_inside_blocks(&mut self.level, id, ahead);
         }
-    }
-
-    /// `entityTickList.forEach(tickNonPassenger)`: every entity in tick order; players move
-    /// through their packets.
-    fn tick_entities(&mut self, global: &Global) {
-        self.mobs
-            .tick_dragon_fight(&mut self.level, &mut self.survival, global, &self.dimension);
-        let items = crate::mobs::ItemTick {
-            settings: crate::blocks::ItemSettings {
-                lifetime: i16::try_from(self.rules.items.despawn_ticks).unwrap_or(i16::MAX),
-                merge_radius: self.rules.items.merge_radius,
-                idle_interval: self.rules.items.idle_interval,
-            },
-        };
-        self.mobs.tick_entities(
-            &mut self.level,
-            &mut self.survival,
-            global,
-            &self.dimension,
-            items,
-        );
     }
 
     /// Starts the once-a-minute report of the world access rules ([`ServerWorld::report_rules`])

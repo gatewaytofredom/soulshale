@@ -86,7 +86,7 @@ pub struct SplitWorld<'a> {
 /// Who rides what (`Entity.vehicle`, `Entity.passengers`).
 #[derive(Debug, Default)]
 pub struct Riding {
-    vehicle: FxHashMap<EntityId, EntityId>,
+    pub(super) vehicle: FxHashMap<EntityId, EntityId>,
     passengers: FxHashMap<EntityId, Vec<EntityId>>,
 }
 
@@ -136,7 +136,7 @@ impl Entities {
         new: NewEntity,
         kind_row: impl FnOnce(&mut KindPart, EntityId) -> u32,
     ) -> EntityId {
-        if self.kind_orders.is_none() {
+        if !self.is_partitioned() {
             let part = &mut self.parts[0];
             return self.store.spawn(new, |id| kind_row(part, id));
         }

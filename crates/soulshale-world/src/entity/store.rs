@@ -7,11 +7,13 @@
 //! entity moves between partitions.
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
-use soulshale_base::{Aabb, SlotMap, Vec3};
+use soulshale_base::{Aabb, Vec3};
 
 use super::cells::cell_of;
+use super::locator::Locator;
 use super::sections::Subset;
 use super::tick_order::{self, TickCursor, TickOrder};
+use super::zone::ZoneLink;
 use super::{
     CoreColumns, Dimensions, EntityFlags, EntityId, EntityMut, EntityRef, NO_SEQ, NewEntity, Pose,
     Removed, RowOrder, SectionIndex, class_of, section_of,
@@ -90,20 +92,20 @@ pub struct FlatScratch {
 /// The entities of one world.
 #[derive(Debug)]
 pub struct EntityStore {
-    pub(super) rows: SlotMap<EntityId, Loc>,
+    pub(super) rows: Locator,
     /// Never empty: partition 0 always exists.
     pub(super) parts: Vec<CorePart>,
     pub(super) sections: SectionIndex,
-    removed: Vec<Removed>,
+    pub(super) removed: Vec<Removed>,
     /// Chunks whose entities tick (Vanilla's `Visibility.TICKING`), set by the world: only
     /// entities in these chunks are in the tick order.
     pub(super) ticking_chunks: FxHashSet<(i32, i32)>,
     /// UUID → entity (`EntityLookup.byUuid`). With duplicate UUIDs it names one of them.
-    by_uuid: FxHashMap<u128, EntityId>,
+    pub(super) by_uuid: FxHashMap<u128, EntityId>,
     /// Entities whose UUID another live entity had when they were added (not in `by_uuid`).
-    duplicate_uuids: usize,
+    pub(super) duplicate_uuids: usize,
     /// The next `tick_seq`.
-    next_seq: u64,
+    pub(super) next_seq: u64,
     /// The tick order of all partitions.
     pub(super) tick_order: TickOrder,
     /// With the entities in cell partitions: the order of the rows of a store with one
@@ -111,6 +113,8 @@ pub struct EntityStore {
     pub(super) order: Option<Box<RowOrder>>,
     /// Cell (chunk x and z `>> CELL_SHIFT`) → its partition, while partitioned.
     pub(super) cells: FxHashMap<(i32, i32), u32>,
+    /// A zone's link to its world while split off; `None` for a world's store.
+    pub(super) zone: Option<Box<ZoneLink>>,
 }
 
 /// Chunks per cell side as a shift: a cell is 4 × 4 chunks.
@@ -119,7 +123,7 @@ pub const CELL_SHIFT: i32 = 2;
 impl Default for EntityStore {
     fn default() -> Self {
         EntityStore {
-            rows: SlotMap::new(),
+            rows: Locator::default(),
             parts: vec![CorePart::default()],
             sections: SectionIndex::default(),
             removed: Vec::new(),
@@ -130,6 +134,7 @@ impl Default for EntityStore {
             tick_order: TickOrder::default(),
             order: None,
             cells: FxHashMap::default(),
+            zone: None,
         }
     }
 }
@@ -147,6 +152,7 @@ impl EntityStore {
         }
         self.sections.shrink_to_fit();
         self.tick_order.shrink_to_fit();
+        self.rows.shrink_to_fit();
         self.removed.shrink_to_fit();
         self.ticking_chunks.shrink_to_fit();
         self.by_uuid.shrink_to_fit();
@@ -170,10 +176,11 @@ impl EntityStore {
         self.rows.contains(id)
     }
 
-    /// Where `id` lives.
+    /// Where `id` lives; [`Loc::part`] indexes [`Self::parts`] (a zone's store does not see
+    /// entities outside the zone).
     #[inline]
     pub fn loc(&self, id: EntityId) -> Option<Loc> {
-        self.rows.get(id).copied()
+        self.rows.get(id)
     }
 
     /// The partitions; [`Loc::part`] indexes them.
@@ -222,7 +229,10 @@ impl EntityStore {
     fn id_slice(&self) -> &[EntityId] {
         match &self.order {
             Some(order) => order.ids(),
-            None => &self.parts[0].core.id,
+            None => match self.idle_order() {
+                Some(order) => order.ids(),
+                None => &self.parts[0].core.id,
+            },
         }
     }
 
@@ -243,19 +253,22 @@ impl EntityStore {
     /// Whether the entities live in cell partitions (tile mode's entity rule).
     #[inline]
     pub fn is_partitioned(&self) -> bool {
-        self.order.is_some()
+        self.order.is_some() || self.zone.is_some()
     }
 
     /// The row order of a world with one partition ([`RowOrder`]); `None` with one partition.
     #[inline]
     pub fn row_order(&self) -> Option<&RowOrder> {
-        self.order.as_deref()
+        self.order.as_deref().or_else(|| self.idle_order())
     }
 
     /// The entity with a UUID (`getEntity(UUID)`), through the index.
     #[inline]
     pub fn by_uuid(&self, uuid: u128) -> Option<EntityId> {
-        self.by_uuid.get(&uuid).copied()
+        match self.by_uuid.get(&uuid) {
+            Some(&id) => Some(id),
+            None => self.idle_by_uuid(uuid),
+        }
     }
 
     /// The section index.
@@ -287,10 +300,13 @@ impl EntityStore {
         ))
     }
 
-    /// Write access to one entity.
+    /// Write access to one entity. In a zone's store only to the zone's entities (a miss for
+    /// another one counts as an escape).
     #[inline]
     pub fn get_mut(&mut self, id: EntityId) -> Option<EntityMut<'_>> {
-        let loc = self.loc(id)?;
+        let Some(loc) = self.loc(id) else {
+            return self.miss(id);
+        };
         Some(EntityMut {
             store: self,
             part: loc.part as usize,
@@ -301,14 +317,18 @@ impl EntityStore {
     /// The partition a new entity at `pos` goes into ([`Self::spawn_in`]): its cell's while
     /// partitioned (made if missing), else the only one.
     pub fn part_at(&mut self, pos: Vec3) -> u32 {
-        if self.order.is_none() {
+        if self.order.is_none() && self.zone.is_none() {
             return 0;
         }
         self.part_of_cell(cell_of(section_of(pos)))
     }
 
-    /// The partition of a cell, made if missing (partition 0 is no cell's).
+    /// The partition of a cell, made if missing (partition 0 is no cell's). A zone's store
+    /// makes none: a cell outside the zone gets its first partition until the join.
     pub(super) fn part_of_cell(&mut self, cell: (i32, i32)) -> u32 {
+        if self.zone.is_some() {
+            return self.cells.get(&cell).copied().unwrap_or(0);
+        }
         let parts = &mut self.parts;
         *self.cells.entry(cell).or_insert_with(|| {
             parts.push(CorePart::default());
@@ -341,14 +361,24 @@ impl EntityStore {
             reason = "u32 rows: four billion live entries exceed any memory first"
         )]
         let row = u32::try_from(self.parts[part as usize].core.len()).expect("entity store full");
-        let id = self.rows.insert(Loc {
-            part,
-            row,
-            kind_row: 0,
-            kind: new.kind,
-        });
+        #[allow(
+            clippy::expect_used,
+            reason = "a world's table grows; a zone stops ticking while fewer than \
+                      `ZONE_MARGIN` of its leased slots are left"
+        )]
+        let id = self
+            .rows
+            .insert(Loc {
+                part,
+                row,
+                kind_row: 0,
+                kind: new.kind,
+            })
+            .expect("zone lease exhausted");
         if let Some(order) = &mut self.order {
             order.push(id);
+        } else if let Some(zone) = &mut self.zone {
+            zone.spawned.push(id);
         }
         let dims = Dimensions::of(new.kind);
         let section = section_of(new.pos);
@@ -356,6 +386,11 @@ impl EntityStore {
         // `addEntity`: it starts ticking if its section ticks.
         let ticking = self.ticking_chunks.contains(&(section.x, section.z));
         let seq = if ticking { self.take_seq() } else { NO_SEQ };
+        let slot = if ticking {
+            self.order_push(id)
+        } else {
+            tick_order::NONE
+        };
         let part = &mut self.parts[part as usize];
         let core = &mut part.core;
         core.id.push(id);
@@ -364,9 +399,7 @@ impl EntityStore {
         core.kind.push(new.kind);
         let kind_row = kind_row(id);
         core.kind_row.push(kind_row);
-        if let Some(loc) = self.rows.get_mut(id) {
-            loc.kind_row = kind_row;
-        }
+        self.rows.update(id, |loc| loc.kind_row = kind_row);
         core.pos.push(new.pos);
         core.old_pos.push(new.pos);
         core.velocity.push(new.velocity);
@@ -377,11 +410,6 @@ impl EntityStore {
         core.pose.push(Pose::Standing);
         core.section.push(section);
         core.tick_seq.push(seq);
-        let slot = if ticking {
-            self.tick_order.push(id)
-        } else {
-            tick_order::NONE
-        };
         part.order_slot.push(slot);
         self.sections
             .insert(section, class_of(new.kind), new.kind, id, aabb);
@@ -407,9 +435,10 @@ impl EntityStore {
         let Some(loc) = self.loc(id) else {
             return;
         };
-        let core = &mut self.parts[loc.part as usize].core;
-        let old = core.uuid[loc.row as usize];
-        if old == uuid {
+        let Some(old) = self.get(id).map(|e| e.uuid()) else {
+            return;
+        };
+        if old == uuid || loc.part as usize >= self.parts.len() {
             return;
         }
         self.unindex_uuid(id, old);
@@ -426,9 +455,15 @@ impl EntityStore {
     /// reports the entity that moved into that row with [`Self::set_kind_row`]. The removal is
     /// also logged for the tracker until [`Self::clear_removed`].
     pub fn despawn(&mut self, id: EntityId) -> Option<Removed> {
-        let loc = self.rows.remove(id)?;
+        let Some(loc) = self.loc(id) else {
+            let _ = self.miss(id);
+            return None;
+        };
+        self.rows.remove(id)?;
         if let Some(order) = &mut self.order {
             order.remove(id);
+        } else if let Some(zone) = &mut self.zone {
+            zone.despawned.push(id);
         }
         let row = loc.row as usize;
         let uuid = self.parts[loc.part as usize].core.uuid[row];
@@ -443,21 +478,27 @@ impl EntityStore {
         };
         self.sections
             .remove(core.section[row], class_of(removed.kind), id);
-        self.tick_order.remove(part.order_slot[row]);
+        let slot = part.order_slot[row];
         core.swap_remove(row);
         part.order_slot.swap_remove(row);
-        if let Some(&moved) = core.id.get(row)
-            && let Some(moved_loc) = self.rows.get_mut(moved)
-        {
-            moved_loc.row = loc.row;
+        if let Some(&moved) = core.id.get(row) {
+            self.rows.update(moved, |l| l.row = loc.row);
         }
+        self.order_remove(slot);
         self.removed.push(removed);
         Some(removed)
     }
 
     /// Removes `id` from the UUID index once it left the columns; another entity with the
     /// same UUID takes its place.
-    fn unindex_uuid(&mut self, id: EntityId, uuid: u128) {
+    pub(super) fn unindex_uuid(&mut self, id: EntityId, uuid: u128) {
+        if let Some(zone) = &mut self.zone
+            && self.by_uuid.get(&uuid) != Some(&id)
+        {
+            // Indexed in the world's index: removed there at the join.
+            zone.unindexed.push((id, uuid));
+            return;
+        }
         if self.by_uuid.get(&uuid) != Some(&id) {
             self.duplicate_uuids = self.duplicate_uuids.saturating_sub(1);
             return;
@@ -482,9 +523,11 @@ impl EntityStore {
 
     /// Records that the kind store moved `id` to `kind_row`.
     pub fn set_kind_row(&mut self, id: EntityId, kind_row: u32) {
-        if let Some(loc) = self.rows.get_mut(id) {
-            loc.kind_row = kind_row;
-            self.parts[loc.part as usize].core.kind_row[loc.row as usize] = kind_row;
+        if let Some(loc) = self.loc(id)
+            && let Some(part) = self.parts.get_mut(loc.part as usize)
+        {
+            self.rows.update(id, |l| l.kind_row = kind_row);
+            part.core.kind_row[loc.row as usize] = kind_row;
         }
     }
 
@@ -517,7 +560,9 @@ impl EntityStore {
     /// Whether an entity is in the tick order.
     pub fn is_ticking(&self, id: EntityId) -> bool {
         self.loc(id).is_some_and(|loc| {
-            self.parts[loc.part as usize].order_slot[loc.row as usize] != tick_order::NONE
+            self.parts
+                .get(loc.part as usize)
+                .is_some_and(|p| p.order_slot[loc.row as usize] != tick_order::NONE)
         })
     }
 
@@ -553,23 +598,29 @@ impl EntityStore {
             return;
         };
         let row = loc.row as usize;
-        if self.parts[loc.part as usize].order_slot[row] != tick_order::NONE {
+        if self
+            .parts
+            .get(loc.part as usize)
+            .is_none_or(|p| p.order_slot[row] != tick_order::NONE)
+        {
             return;
         }
         let seq = self.take_seq();
+        let slot = self.order_push(id);
         let part = &mut self.parts[loc.part as usize];
-        part.order_slot[row] = self.tick_order.push(id);
+        part.order_slot[row] = slot;
         part.core.tick_seq[row] = seq;
     }
 
     /// Takes an entity out of the tick order. The others keep their order.
     pub fn stop_ticking(&mut self, id: EntityId) {
-        if let Some(loc) = self.loc(id) {
-            let part = &mut self.parts[loc.part as usize];
+        if let Some(loc) = self.loc(id)
+            && let Some(part) = self.parts.get_mut(loc.part as usize)
+        {
             let row = loc.row as usize;
             let slot = std::mem::replace(&mut part.order_slot[row], tick_order::NONE);
-            self.tick_order.remove(slot);
             part.core.tick_seq[row] = NO_SEQ;
+            self.order_remove(slot);
         }
     }
 
@@ -630,7 +681,10 @@ impl EntityStore {
     /// until `f` returns `true`. For questions about positions without an order, like the
     /// distance to the nearest player; not for bounding boxes, which reach past a position.
     pub fn players_around(&self, pos: Vec3, range: f64, f: impl FnMut(EntityId) -> bool) {
-        self.sections.players_around(pos.x, pos.z, range, f);
+        // A zone's index has no player regions: players stay in the world's.
+        self.idle_sections()
+            .unwrap_or(&self.sections)
+            .players_around(pos.x, pos.z, range, f);
     }
 
     fn for_each_in_subset(&self, aabb: &Aabb, subset: Subset, mut f: impl FnMut(EntityId)) {
