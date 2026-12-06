@@ -1170,7 +1170,7 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
 /// `Mob.getMaxFallDistance`.
 pub fn max_fall_distance(t: &Tick<'_, '_>) -> i32 {
     let m = t.mob_ref();
-    if m.target.is_none() {
+    if t.target().is_none() {
         return 3;
     }
     if m.kind == super::Kind::Creeper {

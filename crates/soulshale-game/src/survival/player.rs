@@ -686,6 +686,15 @@ impl Survival {
         self.health <= 0.0
     }
 
+    /// `Player.setRemainingFireTicks`: an invulnerable player burns for one tick at most.
+    pub fn set_fire_ticks(&mut self, ticks: i32) {
+        self.fire_ticks = if self.abilities.invulnerable {
+            ticks.min(1)
+        } else {
+            ticks
+        };
+    }
+
     /// `isHurt`.
     pub fn is_hurt(&self) -> bool {
         self.health > 0.0 && self.health < self.max_health()
