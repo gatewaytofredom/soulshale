@@ -420,10 +420,15 @@ impl Connection {
             return;
         }
         // Plugins may cancel the click: nothing changes, the client is corrected.
-        if !play
-            .inventory
-            .click_events(play.hooks, play.actor.uuid, p.slot, p.button, p.input)
-        {
+        let world = play.level.hook_world();
+        if !play.inventory.click_events(
+            play.hooks,
+            world,
+            play.actor.uuid,
+            p.slot,
+            p.button,
+            p.input,
+        ) {
             play.inventory.send_all(sink);
             return;
         }

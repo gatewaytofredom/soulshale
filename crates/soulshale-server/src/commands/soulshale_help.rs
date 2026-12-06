@@ -379,10 +379,10 @@ mod tests {
     fn help_pages_and_usage() {
         let lines = help_page(&all(), 1);
         let text: Vec<String> = lines.iter().map(english).collect();
-        assert_eq!(text[0], "--- Soulshale commands (1/4) ---");
+        assert_eq!(text[0], "--- Soulshale commands (1/5) ---");
         assert_eq!(text[1], "/soulshale version - Server version");
-        assert_eq!(text[9], "« Page 1/4 »");
-        assert_eq!(help_page(&all(), 7).len(), 10);
+        assert_eq!(text[9], "« Page 1/5 »");
+        assert_eq!(help_page(&all(), 7).len(), 4);
         let hint: Vec<String> = usage_hint(&all(), "soul debug")
             .iter()
             .map(english)

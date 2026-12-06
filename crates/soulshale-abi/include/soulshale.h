@@ -9183,13 +9183,15 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 13
+#define SS_EVENTS_MINOR 14
 struct SsEvents {
     uint32_t size;
     uint16_t major;
     uint16_t minor;
     /**
-     * Adds a handler (`load` only); writes its handle.
+     * Adds a handler; writes its handle. In `load`, and since 2.14 also while the plugin
+     * is enabled, from any thread: a dispatch that is running keeps its handlers, the
+     * next one of the kind calls the new handler too.
      */
     SsStatus (*subscribe)(SsPluginId plugin, const SsSubscribeSpec *spec, uint64_t *out);
     /**
