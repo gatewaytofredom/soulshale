@@ -16,10 +16,10 @@ use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{EntityTracker, TrackerInput, TrackerOutput, Viewer};
 
 use crate::blocks::LevelEffects;
+use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
 use crate::players::{FanOut, WorldBlocks, WorldPlayers};
-use crate::world_setup::ChunkPackets;
 use crate::world_updates::WorldUpdates;
 use tickets::{place_player_tickets, release_center};
 
@@ -1069,11 +1069,13 @@ impl ServerWorld {
             let spawn_point = (self.dimension == "minecraft:overworld")
                 .then(|| soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z));
             // `performance.region-threading`: spawning and random ticks run per tile on the
-            // compute pool; off, both keep Vanilla's serial order.
+            // compute pool; off, both keep Vanilla's serial order. With one thread for the
+            // phases tiles gain nothing: the serial order runs, without the rule's deviations.
             let compute = ctx.compute;
             let fork = move |n: usize, job: &(dyn Fn(usize) + Sync)| compute.for_each(n, job);
             let region = &self.rules.region_threading;
-            let tiles = region.enabled.then(|| TileRun {
+            let tiled = region.enabled && compute.phase_threads() > 1;
+            let tiles = tiled.then(|| TileRun {
                 size: i32::from(region.tile_size),
                 min_chunks: soulshale_game::level::tiles::MIN_CHUNKS,
                 fork: &fork,
@@ -1089,7 +1091,7 @@ impl ServerWorld {
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
             match &tiles {
-                Some(run) => level.tick_chunks_tiled(&mut self.scratch, run, &phases),
+                Some(run) => level.tick_chunks_tiled(&mut self.scratch, run),
                 None => level.tick_chunks(&mut self.scratch, &phases),
             }
             lap!(self, RandomTicks);
@@ -1176,9 +1178,9 @@ impl ServerWorld {
         // still pending for this tick's tracking and become visible from the next one.
         WorldPlayers::send_chunks(
             &mut self.level.entities,
-            &self
-                .packets
-                .source(&self.level.chunks, &self.level.block_entities),
+            &mut self.packets,
+            (&self.level.chunks, &self.level.block_entities),
+            ctx.compute,
         );
         lap!(self, ChunkSending);
         let mut portals = std::mem::take(&mut self.portal_requests);

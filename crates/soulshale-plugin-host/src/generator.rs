@@ -1002,21 +1002,20 @@ impl Area {
         let Some(blocks) = blocks else {
             return;
         };
+        // A section at a time, the heightmaps once: as `set_block` on each block in this order.
+        let mut any = false;
         for s in 0..count {
-            let base_y = self.min_y + 16 * s as i32;
-            for y in 0..16 {
-                for z in 0..16 {
-                    for x in 0..16 {
-                        let state = blocks[self.block_index(ox, oz, s, x, y, z)];
-                        if Some(state) == skip {
-                            continue;
-                        }
-                        if let Some(id) = valid_state(state) {
-                            chunk.set_block(x as u32, base_y + y as i32, z as u32, id);
-                        }
-                    }
+            any |= chunk.write_section_blocks(s, |entry| {
+                let (x, z, y) = (entry & 15, (entry >> 4) & 15, entry >> 8);
+                let state = blocks[self.block_index(ox, oz, s, x, y, z)];
+                if Some(state) == skip {
+                    return None;
                 }
-            }
+                valid_state(state)
+            });
+        }
+        if any {
+            chunk.prime_live_heightmaps();
         }
     }
 }

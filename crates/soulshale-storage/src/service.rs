@@ -41,6 +41,7 @@ use crate::region::{self, RegionFile};
 use crate::vwr::VwrFile;
 use read_cache::ReadCache;
 
+mod compact;
 mod read_cache;
 
 /// Shards of the file table of one dimension.
@@ -1243,6 +1244,10 @@ impl ChunkStore for RegionStore {
         self.inner
             .pool
             .push(Priority::Background, Work::Release(Arc::clone(&self.inner)));
+    }
+
+    fn compact(&self, stream: Stream, region: (i32, i32)) -> io::Result<Option<(u64, u64)>> {
+        self.inner.compact(stream, region).map(Some)
     }
 }
 

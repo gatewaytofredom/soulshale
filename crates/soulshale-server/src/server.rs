@@ -1246,7 +1246,7 @@ impl Server {
         self.next_tick = clock.now();
         self.last_tick_nanos = self.next_tick;
         self.take_startup_messages();
-        crate::operator::pregen::resume(&mut self);
+        crate::operator::resume(&mut self);
         // A panic of the server thread (sequential worlds included) ends the ticks; the stop
         // still saves every world, like Vanilla's `runServer` after a crashed tick.
         let ticked = panic::catch_unwind(AssertUnwindSafe(|| self.tick_loop()));

@@ -1880,8 +1880,8 @@
 
 [lints."crates/soulshale-plugin-host/src/generator.rs"]
 "clippy::borrow_as_ptr" = 4
-"clippy::cast_possible_truncation" = 23
-"clippy::cast_possible_wrap" = 5
+"clippy::cast_possible_truncation" = 19
+"clippy::cast_possible_wrap" = 3
 "clippy::many_single_char_names" = 1
 
 [lints."crates/soulshale-plugin-host/src/lib.rs"]
