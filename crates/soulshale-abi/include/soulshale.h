@@ -10435,7 +10435,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 12
+#define SS_WORLDS_MINOR 13
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -13273,6 +13273,7 @@ struct SsWorldgen {
 #define SS_WORLD_PROP_DIFFICULTY 7u
 #define SS_WORLD_PROP_RAINING 8u
 #define SS_WORLD_PROP_THUNDERING 9u
+#define SS_WORLD_PROP_MAX_TNT_PER_TICK 10u
 
 /**
  * Since 2.10. Which points of interest `poi` finds (Paper's `PoiType.Occupancy`,
