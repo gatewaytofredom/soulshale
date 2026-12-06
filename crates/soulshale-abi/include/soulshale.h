@@ -10725,7 +10725,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 7
+#define SS_BLOCKS_MINOR 8
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -13412,10 +13412,12 @@ struct SsWorldgen {
 #define SS_QUERY_LIMITS_MAX_POI_RADIUS 256u
 
 /**
- * How blocks are changed (`set`, `set_box`).
+ * How blocks are changed (`set`, `set_box`): `UPDATE` or `NO_PHYSICS`, since 2.8
+ * optionally with `SKIP_BLOCK_ENTITY_DROPS`. Other bits are invalid.
  */
 #define SS_SET_MODE_UPDATE 0u
 #define SS_SET_MODE_NO_PHYSICS 1u
+#define SS_SET_MODE_SKIP_BLOCK_ENTITY_DROPS 256u
 
 /**
  * Limits of block boxes.

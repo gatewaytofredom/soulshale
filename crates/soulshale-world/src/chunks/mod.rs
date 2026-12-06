@@ -116,6 +116,12 @@ pub trait Executor: Send + Sync {
     /// The owner thread starts (`true`) or stops (`false`) waiting for jobs (a synchronous
     /// load): an executor that holds background work back during ticks must run it now.
     fn blocked(&self, _blocked: bool) {}
+
+    /// Runs one job queued while an owner waits ([`Executor::blocked`]) on the calling (waiting)
+    /// thread, if a worker has not taken it yet; `false` when there is none.
+    fn help(&self) -> bool {
+        false
+    }
 }
 
 /// Runs every job at once on the calling thread (deterministic tests, `World::headless`).
