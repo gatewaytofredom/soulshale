@@ -307,6 +307,17 @@ impl WorldFactory {
             store.map_err(|e| StartError::io(&info.dir, e))?,
         );
         global.operator.trim.register(id, watch);
+        let generator = crate::generator_choice::create(
+            &global.plugins,
+            self.generator.as_ref(),
+            &info,
+            place.name,
+            &place.generator,
+            place.keep_without_generator,
+        )
+        .map_err(|e| StartError::Io(format!("chunk generator of {dimension}: {e}")))?;
+        // Plugins' structure events (`STRUCTURE_GENERATE`) of this world.
+        generator.set_structure_hook(global.plugins.structure_hook(u32::from(index)));
         let slots = ChunkSlots {
             store,
             // Records that fail to decode are copied aside before the chunk is generated
@@ -321,15 +332,7 @@ impl WorldFactory {
                     info.dir.join("unreadable"),
                 )),
             },
-            generator: crate::generator_choice::create(
-                &global.plugins,
-                self.generator.as_ref(),
-                &info,
-                place.name,
-                &place.generator,
-                place.keep_without_generator,
-            )
-            .map_err(|e| StartError::Io(format!("chunk generator of {dimension}: {e}")))?,
+            generator,
             light: self.light.create(&info),
             executor: Arc::clone(&self.executor),
         };

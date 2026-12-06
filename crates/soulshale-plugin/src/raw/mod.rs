@@ -75,6 +75,7 @@ tables! {
     loot: loot::Loot [optional];
     raids: raids::Raids [optional];
     maps: maps::Maps [optional];
+    worldgen: worldgen::Worldgen [optional];
 }
 
 /// One interface table from the host, or `None` when it has none of that version.

@@ -127,6 +127,8 @@ pub const PLAYER_VANISH: u32 = 443;
 pub const PLAYER_PRE_LOGIN: u32 = 444;
 /// The slot of [`v2::CHUNKS_SAVED`].
 pub const CHUNKS_SAVED: u32 = 445;
+/// The slot of [`v2::STRUCTURE_GENERATE`].
+pub const STRUCTURE_GENERATE: u32 = 446;
 
 /// The world and block events as (slot, ABI 2 kind).
 pub const WORLD_SLOTS: &[(u32, u32)] = &[
@@ -193,4 +195,5 @@ pub const WORLD_SLOTS: &[(u32, u32)] = &[
     (PLAYER_VANISH, v2::PLAYER_VANISH),
     (PLAYER_PRE_LOGIN, v2::PLAYER_PRE_LOGIN),
     (CHUNKS_SAVED, v2::CHUNKS_SAVED),
+    (STRUCTURE_GENERATE, v2::STRUCTURE_GENERATE),
 ];

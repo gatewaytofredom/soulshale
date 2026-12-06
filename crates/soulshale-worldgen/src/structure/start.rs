@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::slots::{StructureDecision, StructureHook, StructurePart};
 
 use soulshale_nbt::{Compound, List, Tag};
 
@@ -124,6 +125,43 @@ impl StructureStart {
     /// `getPieces()`, locked.
     pub fn pieces(&self) -> MutexGuard<'_, Vec<Box<dyn StructurePiece>>> {
         self.pieces.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Self::place_in_chunk`] behind the plugins' structure `hook` where one listens: left
+    /// out, placed as always, or placed with the region's writes going through the plugins'
+    /// transformers. Asking costs one check without a listener; the random state is the same
+    /// either way.
+    pub fn place_hooked(
+        &self,
+        registry: &StructureRegistry,
+        hook: Option<&dyn StructureHook>,
+        ctx: &mut PieceContext<'_, '_>,
+        chunk_bb: &mut BoundingBox,
+        chunk_pos: ChunkPos,
+    ) {
+        let decision = match hook {
+            Some(hook) if hook.wants() => {
+                let bb = &self.bounding_box;
+                hook.placing(&StructurePart {
+                    structure: registry.structure(self.structure).name.as_str(),
+                    chunk: chunk_pos,
+                    bounds: (
+                        BlockPos::new(bb.min_x(), bb.min_y(), bb.min_z()),
+                        BlockPos::new(bb.max_x(), bb.max_y(), bb.max_z()),
+                    ),
+                })
+            }
+            _ => StructureDecision::Place,
+        };
+        match decision {
+            StructureDecision::Place => self.place_in_chunk(registry, ctx, chunk_bb, chunk_pos),
+            StructureDecision::Skip => {}
+            StructureDecision::Transform(transform) => {
+                ctx.level.set_transform(Some(transform));
+                self.place_in_chunk(registry, ctx, chunk_bb, chunk_pos);
+                ctx.level.set_transform(None);
+            }
+        }
     }
 
     /// `placeInChunk(level, structureManager, generator, random, chunkBB, chunkPos)`: post

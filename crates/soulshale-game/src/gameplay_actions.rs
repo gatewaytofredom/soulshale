@@ -238,6 +238,103 @@ pub fn allowed_in(
     !build(a).fire(&*hooks, HookWorld::of(level)).cancelled
 }
 
+/// Paper's `EntityInsideBlockEvent` (`INSIDE_BLOCK`) of the entity `uuid` (of type `kind`)
+/// as the veto of [`crate::survival::blocks::inside_blocks_vetoed`]: whether the block of a
+/// cell may act; `None` where no plugin listens (the walk stays as it is).
+pub fn inside_veto<'a>(
+    hooks: &'a dyn GameHooks,
+    world: HookWorld<'a>,
+    uuid: u128,
+    kind: &'a str,
+) -> Option<impl Fn(&crate::survival::inside::Cell) -> bool + 'a> {
+    wants(hooks, action::INSIDE_BLOCK).then_some(move |cell: &crate::survival::inside::Cell| {
+        inside_allowed(hooks, world, uuid, kind, cell.pos)
+    })
+}
+
+/// [`inside_veto`] of the entity `id` of `entities`, lent out of `level`.
+pub fn inside_veto_of<'a>(
+    level: &'a crate::level::Level,
+    entities: &'a crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+) -> Option<impl Fn(&crate::survival::inside::Cell) -> bool + 'a> {
+    let hooks = entities.hooks_for(kind_of(action::INSIDE_BLOCK))?;
+    let e = entities.store.get(id)?;
+    let (uuid, kind) = (e.uuid(), e.kind().name());
+    let world = HookWorld::split(level, entities);
+    Some(move |cell: &crate::survival::inside::Cell| {
+        inside_allowed(&*hooks, world, uuid, kind, cell.pos)
+    })
+}
+
+/// [`inside_veto`] of the item entity `id` of `entities`, for its tick, which takes them:
+/// the handlers read `level`'s blocks.
+pub fn item_inside_veto<'a>(
+    level: &'a crate::level::Level,
+    entities: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+) -> Option<impl Fn(&crate::survival::inside::Cell) -> bool + 'a> {
+    let hooks = entities.hooks_for(kind_of(action::INSIDE_BLOCK))?;
+    let uuid = entities.store.get(id)?.uuid();
+    let world = HookWorld::of(level);
+    Some(move |cell: &crate::survival::inside::Cell| {
+        inside_allowed(&*hooks, world, uuid, "minecraft:item", cell.pos)
+    })
+}
+
+/// [`veto_portals`] of the entity `id` of `entities`, lent out of `level`.
+pub fn veto_portals_of(
+    level: &crate::level::Level,
+    entities: &crate::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+    portals: &mut crate::survival::blocks::InsidePortals,
+) {
+    let Some(hooks) = entities.hooks_for(kind_of(action::INSIDE_BLOCK)) else {
+        return;
+    };
+    let Some(e) = entities.store.get(id) else {
+        return;
+    };
+    let world = HookWorld::split(level, entities);
+    veto_portals(&*hooks, world, e.uuid(), e.kind().name(), portals);
+}
+
+/// `INSIDE_BLOCK` of the entity `uuid` (of type `kind`) at `pos`: whether the block may act.
+fn inside_allowed(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    uuid: u128,
+    kind: &str,
+    pos: BlockPos,
+) -> bool {
+    !Action::new(action::INSIDE_BLOCK, uuid, kind)
+        .pos(pos)
+        .fire(hooks, world)
+        .cancelled
+}
+
+/// `INSIDE_BLOCK` of the portal blocks an entity found on its way
+/// ([`crate::survival::blocks::inside_portals`]), where a plugin listens: a cancelled one is
+/// left out (`NetherPortalBlock`, `EndPortalBlock` and `EndGatewayBlock.entityInside`).
+pub fn veto_portals(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    uuid: u128,
+    kind: &str,
+    portals: &mut crate::survival::blocks::InsidePortals,
+) {
+    if !wants(hooks, action::INSIDE_BLOCK) {
+        return;
+    }
+    for portal in [&mut portals.nether, &mut portals.end, &mut portals.gateway] {
+        if let Some(pos) = *portal
+            && !inside_allowed(hooks, world, uuid, kind, pos)
+        {
+            *portal = None;
+        }
+    }
+}
+
 /// Fires `action` of the entity `id` of `entities` with what `build` adds, where a plugin
 /// listens; the handlers' decision, `None` where none listens.
 pub fn fire(

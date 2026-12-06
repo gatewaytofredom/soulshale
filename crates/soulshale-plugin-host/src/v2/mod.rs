@@ -43,6 +43,7 @@ pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
 pub mod slots;
+pub mod worldgen;
 pub mod worlds;
 
 pub use crate::packets::{receivable, sendable};

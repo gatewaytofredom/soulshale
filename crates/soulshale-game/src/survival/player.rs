@@ -2954,7 +2954,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let enter_block = crate::advancements::trigger::TriggerKind::ENTER_BLOCK;
     let listens = player.advancements.listens(enter_block);
     let mut entered = Vec::new();
-    let mut each = |cell: &crate::survival::inside::Cell| {
+    let each = |cell: &crate::survival::inside::Cell| {
         if listens && cell.in_block {
             entered.push(cell.state);
         }
@@ -2970,13 +2970,11 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
         .get(part)
         .and_then(|p| p.get(row))
         .and_then(|a| a.get(env.blocks, dims, fast_fall, &path));
-    let inside = match ahead {
-        Some((inside, cells)) => {
-            cells.iter().for_each(&mut each);
-            *inside
-        }
-        None => blocks::inside_blocks(env.blocks, env.facts, dims, fast_fall, &path, each),
-    };
+    let uuid = entity.as_ref().uuid();
+    let veto =
+        crate::gameplay_actions::inside_veto(env.hooks, env.hook_world, uuid, "minecraft:player");
+    let way = (dims, fast_fall);
+    let inside = blocks::inside_walk(env.blocks, env.facts, way, &path, ahead, veto, each);
     // `BubbleColumnBlock.entityInside` of a player that does not fly: the particles at the
     // top of the column (the drag is the client's), the fall distance reset inside it.
     if !player.survival.flying {

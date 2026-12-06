@@ -832,6 +832,62 @@ impl<'a> ChunksSavedEvent<'a> {
     }
 }
 
+///  `STRUCTURE_GENERATE`. Since 2.24.
+///
+/// The record of [`StructureGenerate`](super::super::StructureGenerate).
+#[derive(Debug)]
+pub struct StructureGenerateEvent<'a> {
+    raw: &'a mut abi::events::StructureGenerateEvent,
+}
+
+impl<'a> Event<'a> for StructureGenerateEvent<'a> {
+    type Raw = abi::events::StructureGenerateEvent;
+
+    fn wrap(raw: &'a mut abi::events::StructureGenerateEvent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> StructureGenerateEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::StructureGenerateEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The structure, e.g. `minecraft:village_plains`.
+    pub fn structure(&self) -> abi::Key {
+        self.raw.structure
+    }
+
+    ///  X of the chunk being generated.
+    pub fn chunk_x(&self) -> i32 {
+        self.raw.chunk_x
+    }
+
+    ///  Z of the chunk being generated.
+    pub fn chunk_z(&self) -> i32 {
+        self.raw.chunk_z
+    }
+
+    ///  The box of the whole structure.
+    pub fn bounds(&self) -> abi::BlockBox {
+        self.raw.bounds
+    }
+}
+
 ///  `RAID_TRIGGER`, `RAID_SPAWN_WAVE`, `RAID_FINISH` and `RAID_STOP`.
 ///
 /// The record of [`RaidTrigger`](super::super::RaidTrigger), [`RaidSpawnWave`](super::super::RaidSpawnWave), [`RaidFinish`](super::super::RaidFinish), [`RaidStop`](super::super::RaidStop).

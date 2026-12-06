@@ -1148,6 +1148,22 @@ impl EventKind for ChunksSaved {
     type Event<'a> = ChunksSavedEvent<'a>;
 }
 
+///  Since 2.24. A structure is about to place its part in a chunk that generates
+///  (`StructureGenerateEvent`), once per
+///  structure and chunk (Paper's `AsyncStructureSpawnEvent`, Bukkit's
+///  `AsyncStructureGenerateEvent`); cancellable: that part is left out. Runs on a
+///  world generation thread, on many at once, with no world in the context: world,
+///  chunk, block and entity calls are refused (one that waited for generation would
+///  hang the server). A handler may add block and entity transformers to the part
+///  (`soulshale.worldgen`).
+#[derive(Debug)]
+pub enum StructureGenerate {}
+
+impl EventKind for StructureGenerate {
+    const KIND: u32 = abi::events::event::STRUCTURE_GENERATE;
+    type Event<'a> = StructureGenerateEvent<'a>;
+}
+
 ///  Since 2.7. A raid is about to start (`RaidEvent`); cancellable.
 #[derive(Debug)]
 pub enum RaidTrigger {}

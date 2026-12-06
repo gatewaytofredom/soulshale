@@ -99,7 +99,15 @@ pub fn tick_arrow(
         a.in_ground_time += 1;
         if !discard {
             inside_blocks(level, cx, id, start_box, start, pos);
-            fire_effects(level, &mut a, &mut random, env, start_box, start, pos);
+            let veto = crate::gameplay_actions::inside_veto_of(level, ents, id);
+            fire_effects(
+                level,
+                &mut a,
+                &mut random,
+                env,
+                (start_box, start, pos),
+                veto,
+            );
         }
     } else {
         a.in_ground_time = 0;
@@ -325,7 +333,15 @@ pub fn tick_arrow(
             pos = to;
         }
         inside_blocks(level, cx, id, start_box, start, pos);
-        fire_effects(level, &mut a, &mut random, env, start_box, start, pos);
+        let veto = crate::gameplay_actions::inside_veto_of(level, ents, id);
+        fire_effects(
+            level,
+            &mut a,
+            &mut random,
+            env,
+            (start_box, start, pos),
+            veto,
+        );
         if !in_water {
             // `applyInertia(0.99F)`.
             velocity = velocity * f64::from(0.99_f32);

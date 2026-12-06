@@ -19,7 +19,7 @@ use serde_json::Value;
 use soulshale_base::ChunkPos;
 use soulshale_base::random::RandomSource;
 use soulshale_base::scratch::ScratchPool;
-use soulshale_chunk::{DensePool, HeightmapKind, facts};
+use soulshale_chunk::{DensePool, HeightmapKind, facts, slots::StructureHook};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_datapack::LoadedPacks;
 
@@ -727,18 +727,17 @@ impl TerrainGenerator {
     /// their pieces are placed before the features of their decoration step. With
     /// [`ReferencedStarts::empty`] this is decoration with structures disabled.
     pub fn generate_features(&self, area: [&mut ProtoChunk; 9], structures: &ReferencedStarts) {
-        self.generate_features_steps(area, structures, FeatureSteps::ALL, None);
+        self.generate_features_steps(area, structures, FeatureSteps::ALL, (None, None));
     }
 
-    /// [`Self::generate_features`] with only the parts of `steps` (the decoration steps run as
-    /// always and skip the structure pieces or the features, so the others stay bit-equal) and
-    /// the chunks around the area to read ([`FarBlocks`]).
+    /// [`Self::generate_features`] with only the parts of `steps` (the others stay bit-equal), the
+    /// area's surroundings ([`FarBlocks`]) and the plugins' [`StructureStart::place_hooked`] hook.
     pub fn generate_features_steps<'a>(
         &self,
         area: [&'a mut ProtoChunk; 9],
         structures: &ReferencedStarts,
         steps: FeatureSteps,
-        far: Option<&'a dyn FarBlocks>,
+        (far, hook): (Option<&'a dyn FarBlocks>, Option<&dyn StructureHook>),
     ) {
         let mut region = self.feature_region(area.into());
         region.set_far_blocks(far);
@@ -763,7 +762,7 @@ impl TerrainGenerator {
                             generator: self,
                             keep_jigsaws: false,
                         };
-                        start.place_in_chunk(&self.structures, &mut ctx, &mut chunk_bb, center);
+                        start.place_hooked(&self.structures, hook, &mut ctx, &mut chunk_bb, center);
                     }
                 }
             },

@@ -589,6 +589,10 @@ pub trait ChunkGenerator: Send + Sync {
         }
     }
 
+    /// Gives the generator the plugins' structure hook of its world, once when the world
+    /// starts; generators without structures (and wrappers that pass it on) keep the default.
+    fn set_structure_hook(&self, _hook: Arc<dyn StructureHook>) {}
+
     /// The features step with only the parts of `steps`. The default runs the whole step when
     /// any part is asked for.
     fn generate_features_steps(
@@ -601,6 +605,64 @@ pub trait ChunkGenerator: Send + Sync {
             self.generate(ChunkStatus::Features, targets, neighbours);
         }
     }
+}
+
+/// A structure about to place its part in a generating chunk ([`StructureHook::placing`]).
+#[derive(Clone, Copy, Debug)]
+pub struct StructurePart<'a> {
+    /// The structure's key, e.g. `minecraft:village_plains`.
+    pub structure: &'a str,
+    /// The chunk being generated.
+    pub chunk: ChunkPos,
+    /// The box of the whole structure: its lowest and highest block.
+    pub bounds: (BlockPos, BlockPos),
+}
+
+/// What plugins decided about a structure's part ([`StructureHook::placing`]).
+pub enum StructureDecision {
+    /// Placed as always.
+    Place,
+    /// Left out of the chunk.
+    Skip,
+    /// Placed through these transformers.
+    Transform(Box<dyn StructureTransform>),
+}
+
+impl std::fmt::Debug for StructureDecision {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            StructureDecision::Place => "Place",
+            StructureDecision::Skip => "Skip",
+            StructureDecision::Transform(_) => "Transform",
+        })
+    }
+}
+
+/// Plugins' changes to what a structure's part places (Bukkit's block and entity
+/// transformers), on the generator thread that places it; only the part's own writes go
+/// through them.
+pub trait StructureTransform {
+    /// The block to place at `pos` instead of `state`; `world` is the block there now.
+    fn block(
+        &mut self,
+        pos: BlockPos,
+        state: soulshale_data::block::BlockState,
+        world: soulshale_data::block::BlockState,
+    ) -> soulshale_data::block::BlockState;
+    /// Whether the entity the part is about to add (`data`: its SNBT with `id` and `Pos`) is
+    /// added; may change `data`.
+    fn entity(&mut self, data: &mut String) -> bool;
+}
+
+/// Plugins' say in the structures of a world's features step (Paper's
+/// `AsyncStructureSpawnEvent`, Bukkit's `AsyncStructureGenerateEvent`), held per world
+/// generator ([`ChunkGenerator::set_structure_hook`]) and asked from many generator threads at
+/// once.
+pub trait StructureHook: Send + Sync + std::fmt::Debug {
+    /// Whether a plugin listens now; without one every part is placed as always.
+    fn wants(&self) -> bool;
+    /// Before a structure places its part in a chunk: what to do with it.
+    fn placing(&self, part: &StructurePart<'_>) -> StructureDecision;
 }
 
 /// Creates the generator of each world.

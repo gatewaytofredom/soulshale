@@ -8,6 +8,9 @@ use std::collections::HashMap;
 
 use serde_json::json;
 use soulshale_base::ChunkPos;
+use soulshale_chunk::slots::{
+    FeatureSteps, StructureDecision, StructureHook, StructurePart, StructureTransform,
+};
 use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
     TerrainGenerator, TerrainJob,
@@ -78,6 +81,16 @@ impl<'g> World<'g> {
     /// [`Self::decorate`], with or without placing structures (the terrain keeps its
     /// `Beardifier` either way).
     fn decorate_with(&mut self, center: ChunkPos, place_structures: bool) -> Vec<ProtoChunk> {
+        self.decorate_hooked(center, place_structures, None)
+    }
+
+    /// [`Self::decorate_with`] with a plugins' structure hook.
+    fn decorate_hooked(
+        &mut self,
+        center: ChunkPos,
+        place_structures: bool,
+        hook: Option<&dyn StructureHook>,
+    ) -> Vec<ProtoChunk> {
         self.ensure_starts(center, 9);
         let generator = self.generator;
         // References for the 3×3 area, biomes for 5×5.
@@ -126,7 +139,7 @@ impl<'g> World<'g> {
             .collect::<Vec<_>>()
             .try_into()
             .expect("nine chunks");
-        generator.generate_features(region, &structures);
+        generator.generate_features_steps(region, &structures, FeatureSteps::ALL, (None, hook));
         area
     }
 }
@@ -337,4 +350,153 @@ fn base_height_matches_noise_fill() {
             );
         }
     }
+}
+
+/// What a [`Probe`] decides about every structure part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Decide {
+    Place,
+    Skip,
+    Identity,
+}
+
+/// A plugins' structure hook that counts what it sees.
+#[derive(Debug)]
+struct Probe {
+    decide: Decide,
+    parts: std::sync::atomic::AtomicUsize,
+    seen: std::sync::Arc<[std::sync::atomic::AtomicUsize; 2]>,
+}
+
+impl Probe {
+    fn new(decide: Decide) -> Self {
+        Probe {
+            decide,
+            parts: std::sync::atomic::AtomicUsize::new(0),
+            seen: std::sync::Arc::new(Default::default()),
+        }
+    }
+
+    fn count(&self, i: usize) -> usize {
+        self.seen[i].load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl StructureHook for Probe {
+    fn wants(&self) -> bool {
+        true
+    }
+
+    fn placing(&self, part: &StructurePart<'_>) -> StructureDecision {
+        assert!(
+            part.structure.starts_with("minecraft:"),
+            "{}",
+            part.structure
+        );
+        assert!(part.bounds.0.x <= part.bounds.1.x && part.bounds.0.y <= part.bounds.1.y);
+        self.parts
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        match self.decide {
+            Decide::Place => StructureDecision::Place,
+            Decide::Skip => StructureDecision::Skip,
+            Decide::Identity => {
+                StructureDecision::Transform(Box::new(Identity(std::sync::Arc::clone(&self.seen))))
+            }
+        }
+    }
+}
+
+/// Transformers that change nothing: they count the blocks and entities they see.
+struct Identity(std::sync::Arc<[std::sync::atomic::AtomicUsize; 2]>);
+
+impl StructureTransform for Identity {
+    fn block(
+        &mut self,
+        _: soulshale_base::BlockPos,
+        state: soulshale_data::block::BlockState,
+        _: soulshale_data::block::BlockState,
+    ) -> soulshale_data::block::BlockState {
+        self.0[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        state
+    }
+
+    fn entity(&mut self, data: &mut String) -> bool {
+        assert!(data.contains("id:"), "{data}");
+        self.0[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+}
+
+/// The blocks, block entities and entities of two decorated areas are the same.
+fn assert_same(a: &[ProtoChunk], b: &[ProtoChunk], what: &str) {
+    for (a, b) in a.iter().zip(b) {
+        let pos = a.pos();
+        for y in a.min_y()..=a.max_y() {
+            for z in pos.min_block_z()..pos.min_block_z() + 16 {
+                for x in pos.min_block_x()..pos.min_block_x() + 16 {
+                    assert_eq!(a.block(x, y, z), b.block(x, y, z), "{what}: {x} {y} {z}");
+                }
+            }
+        }
+        assert_eq!(a.block_entities(), b.block_entities(), "{what}: {pos:?}");
+        assert_eq!(a.entities(), b.entities(), "{what}: {pos:?}");
+    }
+}
+
+/// A structure hook that cancels nothing and changes nothing leaves the world bit-equal (also
+/// with transformers that keep every block and entity); one that cancels every part leaves the
+/// structure out.
+#[test]
+fn structure_hook_without_changes_keeps_the_world() {
+    // The swamp hut of seed 42: blocks and a witch, in every chunk its box covers.
+    let generator = generator("minecraft:overworld", 42);
+    let mut world = World::new(&generator);
+    let start_pos = ChunkPos::new(-51, -23);
+    world.ensure_starts(start_pos, 0);
+    let id = generator
+        .structures()
+        .structure_id("minecraft:swamp_hut")
+        .expect("structure");
+    let start = world.starts[&start_pos]
+        .start_for_structure(id)
+        .expect("swamp hut start")
+        .clone();
+    let bb = start.bounding_box();
+    let (place, identity, skip) = (
+        Probe::new(Decide::Place),
+        Probe::new(Decide::Identity),
+        Probe::new(Decide::Skip),
+    );
+    let entities = |area: &[ProtoChunk]| area.iter().map(|c| c.entities().len()).sum::<usize>();
+    let (mut placed_entities, mut skipped_entities) = (0, 0);
+    for cx in bb.min_x() >> 4..=bb.max_x() >> 4 {
+        for cz in bb.min_z() >> 4..=bb.max_z() >> 4 {
+            let chunk = ChunkPos::new(cx, cz);
+            // A fresh world each time: a placed piece remembers its entities (`spawnedWitch`).
+            let decorate = |hook: Option<&dyn StructureHook>| {
+                World::new(&generator).decorate_hooked(chunk, true, hook)
+            };
+            let plain = decorate(None);
+            let placed = decorate(Some(&place));
+            assert_same(&plain, &placed, "placed");
+            let transformed = decorate(Some(&identity));
+            assert_same(&plain, &transformed, "transformed");
+            let skipped = decorate(Some(&skip));
+            placed_entities += entities(&plain);
+            skipped_entities += entities(&skipped);
+        }
+    }
+    assert!(place.parts.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    assert!(
+        identity.count(0) > 0,
+        "no block went through the transformer"
+    );
+    assert!(
+        identity.count(1) > 0,
+        "no entity went through the transformer"
+    );
+    assert!(
+        skipped_entities < placed_entities,
+        "the swamp hut's witch came without its part"
+    );
 }

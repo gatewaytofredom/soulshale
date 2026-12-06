@@ -3,7 +3,7 @@
 use super::super::{Tick, kinds};
 use super::{entity_event, hurt_self, ignite_self, on_pos, trample_turtle_egg};
 use crate::hook_events::Combuster;
-use crate::survival::blocks::inside_blocks;
+use crate::survival::blocks::inside_walk;
 use crate::survival::damage::DamageSource;
 use crate::survival::rules::Rule;
 use soulshale_base::random::RandomSource;
@@ -76,7 +76,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
         kind,
         super::super::Kind::Spider | super::super::Kind::CaveSpider
     );
-    let inside = inside_blocks(t.env.blocks, t.env.facts, dims, fast_fall, &path, |cell| {
+    let veto = crate::gameplay_actions::inside_veto_of(level, t.ents, id);
+    let way = (dims, fast_fall);
+    let inside = inside_walk(t.env.blocks, t.env.facts, way, &path, None, veto, |cell| {
         // `entityInside` of the blocks that slow, carry or react to the mob, in the
         // order it meets them.
         let (pos, block) = (cell.pos, cell.state.block());
@@ -126,6 +128,10 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     });
     path.clear();
     t.cx.movements = path;
+    // A plugin's `EntityInsideBlockEvent` decided first: nothing acts on an entity gone since.
+    if !t.exists() {
+        return;
+    }
     // The `entityInside` effects that act at once.
     if inside.cactus {
         let source = DamageSource::of(t.env.types.cactus);
