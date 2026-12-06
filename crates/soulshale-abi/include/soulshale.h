@@ -9251,8 +9251,9 @@ struct SsData {
      * `minecraft:attribute` (`{"default", "min", "max", "sentiment": "positive" |
      * "neutral" | "negative"}`), `minecraft:point_of_interest_type` (`{"states": [block
      * state texts], "max_tickets", "valid_range"}`), `minecraft:item`
-     * (`{"crafting_remainder"}`: the item key, missing for none) and
-     * `minecraft:data_component_type` (`{"persistent"}`: saved with item stacks).
+     * (`{"crafting_remainder"}`: the item key, missing for none), `minecraft:block`
+     * (`{"instrument"}`: the note block instrument of its default state, e.g. `"harp"`)
+     * and `minecraft:data_component_type` (`{"persistent"}`: saved with item stacks).
      */
     SsStatus (*registry_entry)(SsPluginId plugin, SsStr registry, SsStr entry, SsStrBuf *out);
     /**

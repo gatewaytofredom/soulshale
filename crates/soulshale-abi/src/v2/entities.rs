@@ -636,8 +636,9 @@ decl! {
             /// breeder, the player who smelted, broke, traded or fished), a
             /// [`value_tag::UUID`], nil for none; read only.
             XP_ORB_TRIGGER = 283,
-            /// Since 2.13. Whether a sniffer can dig where its head is (`canDig`: a diggable
-            /// block below, not in water, on the ground, not dug there yet); read only.
+            /// Since 2.13. Reserved: `canDig` searches a path, which a property read cannot;
+            /// [`status::UNSUPPORTED`]. [`entity_action::SNIFFER_DIG_POSITION`] with `arg` 1
+            /// answers it.
             SNIFFER_CAN_DIG = 284,
         }
         /// Since 2.13. Why an experience orb was added ([`prop::XP_ORB_REASON`]; Paper's
@@ -845,8 +846,10 @@ decl! {
             /// Since 2.13. Adds `pos` of the sniffer's world to its explored positions (`arg`
             /// 1, `storeExploredPosition`) or removes it (`arg` 0). Writes whether it changed.
             SNIFFER_EXPLORE = 87,
-            /// Since 2.13. Where a sniffer could dig (`calculateDigPosition`), a
-            /// [`value_tag::VEC3`] block position, none when nowhere. Writes it.
+            /// Since 2.13. With `arg` 0: where a sniffer could dig (`calculateDigPosition`), a
+            /// [`value_tag::VEC3`] block position, none when nowhere. With `arg` 1: whether it
+            /// can dig where its head is (`canDig`: a diggable block below, reachable, not in
+            /// water, on the ground, not dug there yet), a [`value_tag::BOOL`]. Writes it.
             SNIFFER_DIG_POSITION = 88,
             /// Since 2.13. A sulfur cube that can explode lights its fuse as `primeTime`
             /// (`arg` 1 imminent: a short random fuse). Writes whether it was lit (false while
