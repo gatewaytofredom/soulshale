@@ -332,6 +332,12 @@ fn check_monster_spawn_rules(
 }
 
 impl FamilyHooks for Hooks {
+    /// `removeWhenFarAway` without state: `AbstractGolem`'s keeps shulkers (end city sentries
+    /// included) at any distance.
+    fn remove_when_far_away(kind: Kind) -> bool {
+        kind != Kind::Shulker && Self::is_monster(kind)
+    }
+
     /// `PatrollingMonster.removeWhenFarAway`: patrols only despawn beyond 128 blocks.
     fn remove_when_far_away_mob(m: &MobData, dist_sqr: f64) -> bool {
         if is_raider(m.kind) {

@@ -902,6 +902,11 @@ impl DragonFight {
                                 5.0,
                                 decay,
                             );
+                            // `explode` ends with its block phase before the pillar comes back:
+                            // a crystal still standing on the old pillar queues its explosion
+                            // damage, which must not hold back the blocks until the new pillar
+                            // stands (the rays went through the cleared air and would blow it up).
+                            level.finish_explosion();
                             live::place_spike(level, env, spike);
                         }
                     } else if start {

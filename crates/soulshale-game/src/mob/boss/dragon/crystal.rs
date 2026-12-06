@@ -10,7 +10,6 @@
 )]
 
 use soulshale_base::{Aabb, BlockPos, Vec3};
-use soulshale_data::block::ids;
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityId, NewEntity, Rotation};
@@ -195,16 +194,9 @@ pub fn tick_crystal(t: &mut SpecialTick<'_, '_>) {
     let p = e.pos();
     let pos = BlockPos::containing(p.x, p.y, p.z);
     if t.level.block(pos).is_air() {
-        // `BaseFireBlock.getState`: soul fire on soul fire bases.
-        let below = t.level.block(pos.offset(0, -1, 0));
-        let fire = if crate::block::block_tags()
-            .soul_fire_base_blocks
-            .contains(below)
-        {
-            ids::SOUL_FIRE.default_state()
-        } else {
-            ids::FIRE.default_state()
-        };
+        // `BaseFireBlock.getState`: soul fire on soul fire bases, else fire facing its
+        // flammable neighbours.
+        let fire = crate::block::place::base_fire_state(t.level, pos);
         t.cx.actions
             .push(WorldAction::SetBlock(pos, fire, crate::level::update::ALL));
     }
