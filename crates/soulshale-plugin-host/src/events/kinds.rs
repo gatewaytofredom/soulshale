@@ -172,6 +172,8 @@ const V2_ONLY: &[(u32, u32)] = &[
     (338, v2::ENTITY_EFFECT_TICK),
     (339, v2::ENTITY_JUMP),
     (340, v2::ENTITY_PATHFIND),
+    (341, v2::ENDERMAN_ATTACK_PLAYER),
+    (342, v2::ENTITY_INSIDE_BLOCK),
     // Vehicles, inventories and crafting: 448 to 511.
     (448, v2::VEHICLE_CREATE),
     (449, v2::VEHICLE_DAMAGE),

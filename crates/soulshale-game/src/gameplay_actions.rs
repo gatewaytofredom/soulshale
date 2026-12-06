@@ -183,6 +183,13 @@ impl Action {
         self
     }
 
+    /// Starts it cancelled (`on`): the handlers see what the server would do otherwise.
+    #[must_use]
+    pub fn cancelled(mut self, on: bool) -> Action {
+        self.ev.cancelled = on;
+        self
+    }
+
     /// Fires it; the handlers' decision.
     pub fn fire(mut self, hooks: &dyn GameHooks, world: HookWorld<'_>) -> Fired {
         hooks.event(world, &mut self.ev);
@@ -691,6 +698,8 @@ pub(crate) fn kind_of_2_16(action: u32) -> Option<u32> {
         action::EFFECT_TICK => v2::ENTITY_EFFECT_TICK,
         action::ENTITY_JUMP => v2::ENTITY_JUMP,
         action::ENTITY_PATHFIND => v2::ENTITY_PATHFIND,
+        action::ENDERMAN_ATTACK_PLAYER => v2::ENDERMAN_ATTACK_PLAYER,
+        action::INSIDE_BLOCK => v2::ENTITY_INSIDE_BLOCK,
         _ => return None,
     })
 }

@@ -311,6 +311,16 @@ decl! {
             /// [`gameplay_action::ENTITY_PATHFIND`](crate::v2::events::gameplay_action::ENTITY_PATHFIND));
             /// cancellable. Its own kind: mobs search paths all the time.
             ENTITY_PATHFIND = 0x227,
+            /// Since 2.22. An enderman checks whether a player stares at it
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::ENDERMAN_ATTACK_PLAYER`](crate::v2::events::gameplay_action::ENDERMAN_ATTACK_PLAYER));
+            /// cancellable. Its own kind: endermen check the players around them often.
+            ENDERMAN_ATTACK_PLAYER = 0x228,
+            /// Since 2.22. A block is about to act on an entity inside it
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::INSIDE_BLOCK`](crate::v2::events::gameplay_action::INSIDE_BLOCK));
+            /// cancellable. Its own kind: it comes every tick an entity stays inside.
+            ENTITY_INSIDE_BLOCK = 0x229,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::v2::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::v2::events::ProjectileHitEvent)); cancellable.
@@ -341,7 +351,9 @@ decl! {
             /// no passenger). Read-only context.
             VEHICLE_UPDATE = 0x407,
             /// Since 2.5. A boat or minecart ran into a block
-            /// ([`VehicleBlockEvent`](crate::v2::events::VehicleBlockEvent)). Read-only context.
+            /// ([`VehicleBlockEvent`](crate::v2::events::VehicleBlockEvent)); since 2.22 also
+            /// the mobs Bukkit counts as vehicles (pigs, striders, horses and their kin,
+            /// camels, happy ghasts, nautiluses). Read-only context.
             VEHICLE_BLOCK_COLLISION = 0x408,
             /// Since 2.5. A boat or minecart is about to push or pick up an entity
             /// ([`VehicleCollisionEvent`](crate::v2::events::VehicleCollisionEvent)); cancellable:
