@@ -79,15 +79,66 @@ pub(crate) fn plugin_damage(
         Some(level) => crate::hooks::HookWorld::split(level, ents),
         None => crate::hooks::HookWorld::entities(ents),
     };
+    // `getDamageAfterMagicAbsorb`'s protection, for the event's modifiers
+    let bypasses = env.types.is(source.kind, tag::BYPASSES_EFFECTS)
+        || env.types.is(source.kind, tag::BYPASSES_ENCHANTMENTS);
+    let protection = if bypasses || !env.hooks.wants(soulshale_abi::event::ENTITY_DAMAGE) {
+        0.0
+    } else {
+        protection_with(
+            ents,
+            env.types,
+            target,
+            source,
+            &mut crate::enchant::MetChances,
+        )
+    };
     env.hooks.entity_damage(
         world,
         e.uuid(),
         e.kind().name(),
         &env.types.get(source.kind).id,
         amount,
+        protection,
         uuid_of(source.cause),
         uuid_of(source.direct),
     )
+}
+
+/// `invulnerableTime > 10` with no more damage than the last hit (after a helmet's share): the
+/// hit does nothing, and the plugins' damage event does not fire (Paper fires it after this
+/// check). The mob stops idling all the same (`noActionTime = 0`).
+fn within_cooldown(
+    ents: &mut Entities,
+    types: &crate::survival::damage::DamageTypes,
+    target: EntityId,
+    kind: DamageKind,
+    amount: f32,
+) -> bool {
+    if types.is(kind, tag::BYPASSES_COOLDOWN) {
+        return false;
+    }
+    let max = ents.max_damage_cooldown_of(target);
+    let Some(m) = ents.mob_mut(target) else {
+        return false;
+    };
+    if m.damage_cooldown <= max / 2 {
+        return false;
+    }
+    let mut damage = amount.max(0.0);
+    if types.is(kind, tag::DAMAGES_HELMET)
+        && !m.equipment.get(crate::item::EquipmentSlot::Head).is_empty()
+    {
+        damage *= 0.75;
+    }
+    if !damage.is_finite() {
+        damage = f32::MAX;
+    }
+    if damage > m.last_hurt {
+        return false;
+    }
+    m.no_action_time = 0;
+    true
 }
 
 /// `HANGING_BREAK` (Bukkit's `HangingBreakEvent`) of the hanging entity `id` broken by
@@ -499,6 +550,9 @@ fn hurt_mob_inner(
             None => return false,
         }
     }
+    if within_cooldown(ents, types, target, kind, amount) {
+        return false;
+    }
     // Plugins see the damage after the kind's own filters.
     match plugin_damage(Some(level), ents, env, target, &source, amount) {
         Some(changed) => amount = changed,
@@ -782,6 +836,17 @@ fn mob_protection(
     target: EntityId,
     source: &DamageSource,
 ) -> f32 {
+    protection_with(ents, env.types, target, source, env.random)
+}
+
+/// [`mob_protection`] drawing from `random`.
+fn protection_with(
+    ents: &Entities,
+    types: &crate::survival::damage::DamageTypes,
+    target: EntityId,
+    source: &DamageSource,
+    random: &mut dyn crate::enchant::FloatRandom,
+) -> f32 {
     let Some(m) = ents.mob(target) else {
         return 0.0;
     };
@@ -795,10 +860,8 @@ fn mob_protection(
     }
     let combat = super::attack::combat_data();
     let tags: &dyn crate::predicate::EntityTags = &*combat;
-    let cx = super::attack::damage_context(ents, env.types, tags, target, source);
-    combat
-        .enchants
-        .damage_protection(&equipment, &cx, env.random)
+    let cx = super::attack::damage_context(ents, types, tags, target, source);
+    combat.enchants.damage_protection(&equipment, &cx, random)
 }
 
 /// `EnchantmentHelper.processMobExperience`: the `mob_experience` effects of a living

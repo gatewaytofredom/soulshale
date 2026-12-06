@@ -2355,6 +2355,13 @@ struct SsEntityDamageEvent {
      * The entity that hit directly (the projectile; `Uuid::NIL` for none).
      */
     SsUuid direct;
+    /**
+     * Since 2.21. The damage protection of the entity's enchanted equipment against
+     * this damage (`EnchantmentHelper.getDamageProtection`, before the cap of 20); 0
+     * for none or damage that bypasses enchantments. Chance conditions of an
+     * enchantment's effect count as met.
+     */
+    float protection;
 };
 
 /**
@@ -9390,7 +9397,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 20
+#define SS_EVENTS_MINOR 21
 struct SsEvents {
     uint32_t size;
     uint16_t major;

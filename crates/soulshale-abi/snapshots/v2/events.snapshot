@@ -1,4 +1,4 @@
-abi 2.20
+abi 2.21
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -752,7 +752,7 @@ struct AdvancementCriterionEvent size=64 align=8
   player: Uuid @16
   advancement: Str @32
   criterion: Str @48
-struct EntityDamageEvent size=88 align=8
+struct EntityDamageEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12
   entity: Uuid @24
@@ -761,6 +761,7 @@ struct EntityDamageEvent size=88 align=8
   amount: f32 @48
   attacker: Uuid @56
   direct: Uuid @72
+  protection: f32 @88
 struct EntityDeathEvent size=64 align=8
   header: EventHeader @0
   world: WorldHandle @12
