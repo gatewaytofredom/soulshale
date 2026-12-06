@@ -766,10 +766,18 @@ pub(crate) fn run_player_command(
             }
         }
     };
-    let decision = global.plugins.player_command(uuid, &name, command);
+    // The handlers of the command event read the player's world like Paper's (read-only).
+    let decision = {
+        let hooks = crate::plugins::Hooks::of_world(global, world);
+        let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
+        global
+            .plugins
+            .player_command(Some(&mut view), uuid, &name, command)
+    };
     if decision.cancelled {
         // A cancelled command still counts towards the spam limit.
-        return entities
+        return level
+            .entities
             .player_mut(id)
             .and_then(|player| command_spam(player, global, uuid));
     }

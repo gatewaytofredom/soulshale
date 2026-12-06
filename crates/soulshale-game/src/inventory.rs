@@ -507,10 +507,12 @@ impl PlayerInventory {
 
     /// The plugin events of a click on the inventory menu before it runs
     /// (`INVENTORY_CLICK`, `INVENTORY_DRAG`, `CRAFT_ITEM` on the result slot). `false` when
-    /// a plugin cancelled it: the caller skips the click and resends the menu.
+    /// a plugin cancelled it: the caller skips the click and resends the menu. `world` is what
+    /// the handlers may read of the player's world.
     pub fn click_events(
         &mut self,
         hooks: &dyn crate::hooks::GameHooks,
+        world: crate::hooks::HookWorld<'_>,
         player: u128,
         slot: i16,
         button: i8,
@@ -520,6 +522,7 @@ impl PlayerInventory {
             player,
             key: "minecraft:inventory",
             flags: 0,
+            world,
         };
         menu::click_event(self, hooks, info, slot, button, input)
             && (slot != 0
