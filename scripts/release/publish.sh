@@ -38,7 +38,7 @@ echo "tag = $TAG"
 step "1. Check dev"
 [[ "$ver" == "$VERSION" ]] || fail "Cargo.toml on dev has version $ver, not $VERSION"
 [[ "$mc_src" == "$MC" ]] || fail "dev targets Minecraft $mc_src, not $MC"
-git -C "$root" show "$dev:CHANGELOG.md" | grep -qx "## ${VERSION}" \
+git -C "$root" show "$dev:CHANGELOG.md" | grep -x "## ${VERSION}" >/dev/null \
     || fail "CHANGELOG.md on dev has no section '## ${VERSION}'"
 
 if git -C "$root" rev-parse -q --verify "refs/tags/$TAG^{commit}" >/dev/null; then
