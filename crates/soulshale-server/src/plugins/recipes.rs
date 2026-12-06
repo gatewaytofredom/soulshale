@@ -660,6 +660,14 @@ impl RecipesWrite for PluginWorld<'_> {
                 }
             })
             .ok_or_else(|| Error::not_found("no such player"))?;
+        // `CriterionTrigger.trigger` runs at once: the `recipe_unlocked` advancements (and
+        // their Bukkit events) are granted within the call, as on Paper.
+        if changed > 0 {
+            let mut env = super::player_props::env(self);
+            let global = env.global;
+            let dimension = global.dimensions.name_or_overworld(env.world);
+            crate::progress::settle(&mut env, dimension);
+        }
         Ok(changed > 0)
     }
 }

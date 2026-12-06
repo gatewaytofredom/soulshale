@@ -288,6 +288,30 @@ pub fn with_open_menu<R>(
     .flatten()
 }
 
+/// `CRAFT_PREPARE` of the crafting result a plugin's change to the grid of the player's open
+/// menu computed (its 2 × 2 grid without a container), at once as `slotsChanged` does.
+pub fn craft_prepare_now(
+    level: &mut Level,
+    player: EntityId,
+    hooks: &dyn crate::hooks::GameHooks,
+    uuid: u128,
+) {
+    // The result goes out with it, so the player's tick does not ask the plugins again.
+    with_player(level, player, |inv, level, _, pos, _, sink| {
+        if inv.container.is_some() {
+            with_view(inv, level, pos, None, None, |view| {
+                view.craft_prepare_event(hooks, uuid);
+                if view.menu.kind == MenuKind::Crafting && !view.menu.plugin {
+                    view.flush_result_updates(sink);
+                }
+            });
+        } else {
+            inv.craft_prepare_event(hooks, uuid);
+            inv.flush_result_updates(sink);
+        }
+    });
+}
+
 /// The stack in a slot of a player's open menu (its inventory menu when no container is
 /// open); `None` when the player is not in the level or the menu has no such slot.
 pub fn open_menu_item(level: &Level, player: EntityId, slot: usize) -> Option<ItemStack> {

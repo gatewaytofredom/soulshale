@@ -40,6 +40,18 @@ pub use spear::*;
 pub struct ZombieState {
     /// `SPAWN_REINFORCEMENTS_CHANCE` with its modifiers.
     pub reinforcement: f64,
+    /// Its base and its permanent modifiers: the leader bonus (0 = none) and the
+    /// `reinforcement_caller_charge` / `reinforcement_callee_charge` of reinforcements.
+    pub reinforcement_base: f64,
+    pub leader_reinforcement: f64,
+    pub caller_charge: bool,
+    pub callee_charge: bool,
+    /// The `handleAttributes` bonuses folded into `attrs` (0 = none), for the saved
+    /// `attributes`: knockback resistance `random_spawn_bonus`, follow range
+    /// `zombie_random_spawn_bonus` and max health `leader_zombie_bonus`.
+    pub knockback_bonus: f64,
+    pub follow_bonus: f64,
+    pub leader_health: f64,
     /// The drowning conversion (`ConversionTracker`): ticks with the eyes in water, the
     /// conversion countdown and whether it converts (`DATA_DROWNED_CONVERSION_ID`).
     pub in_water_time: i32,
@@ -68,6 +80,21 @@ pub struct ZombieState {
     /// `MoveThroughVillageGoal`: the village points of interest it reached (`visited`) and
     /// the path `canUse` made for `start` (boxed: only zombies near villages have it).
     pub village: Option<Box<VillageWalk>>,
+}
+
+impl ZombieState {
+    /// `SPAWN_REINFORCEMENTS_CHANCE`'s value from its base and modifiers (`-0.05F` per charge).
+    pub fn refresh_reinforcement(&mut self) {
+        let charge = f64::from(0.05_f32);
+        let mut v = self.reinforcement_base + self.leader_reinforcement;
+        if self.caller_charge {
+            v -= charge;
+        }
+        if self.callee_charge {
+            v -= charge;
+        }
+        self.reinforcement = v.clamp(0.0, 1.0);
+    }
 }
 
 /// The state of `MoveThroughVillageGoal`.
@@ -851,7 +878,9 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         crate::mob::goals::assign_target(&mut new, Some(target));
         let mut ctx = SpawnContext::at(h.level, spawn, SpawnReason::Reinforcement);
         kinds::finalize_spawn(&mut new, &mut ctx, h.env.random);
-        zs_mut(&mut new).reinforcement -= 0.05;
+        let z = zs_mut(&mut new);
+        z.callee_charge = true;
+        z.refresh_reinforcement();
         let uuid = crate::mob::new_uuid();
         // `setPos` only: the yaw of `LivingEntity`'s constructor, the head and body at 0.
         let rot = soulshale_world::entity::Rotation {
@@ -873,7 +902,9 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
             SpawnReason::Reinforcement,
         );
         if let Some(m) = h.ents.mob_mut(h.target) {
-            zs_mut(m).reinforcement -= 0.05;
+            let z = zs_mut(m);
+            z.caller_charge = true;
+            z.refresh_reinforcement();
         }
         break;
     }

@@ -254,6 +254,21 @@ fn with_instances<R>(
     out
 }
 
+/// `AttributeMap.getInstance` of an attribute the entity's type has: its instance exists from
+/// now on (saved), at the current base. Nothing else changes.
+pub fn touch(ents: &mut Entities, id: EntityId, attribute: Attribute) -> Result<()> {
+    let kind = ents.store.get(id).ok_or(AttributeError::NotLiving)?.kind();
+    if ents.player(id).is_none() && ents.mob(id).is_none() {
+        return Err(AttributeError::NotLiving);
+    }
+    if !has_attribute(kind, attribute) {
+        return Err(AttributeError::NoAttribute);
+    }
+    let base = base_of(ents, id, kind, attribute);
+    with_instances(ents, id, attribute, base, |_| ());
+    Ok(())
+}
+
 /// Sets the base value where the entity keeps it.
 fn store_base(
     ents: &mut Entities,

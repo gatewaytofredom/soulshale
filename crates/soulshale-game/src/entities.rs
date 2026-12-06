@@ -1068,7 +1068,7 @@ impl Entities {
     /// [`Entities::despawn`] of a mob marked removed after its tick: killed (after the death
     /// animation) at no health, else discarded.
     pub fn despawn_removed_mob(&mut self, id: EntityId) -> Option<Removed> {
-        let dead = self.mob(id).is_some_and(|m| m.health <= 0.0);
+        let dead = self.mob(id).is_some_and(|m| m.health <= 0.0 || m.killed);
         let cause = if dead {
             crate::gameplay_actions::remove_cause::DEATH
         } else if self.mob(id).is_some_and(|m| m.despawned) {

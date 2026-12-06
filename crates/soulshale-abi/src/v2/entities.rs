@@ -1031,7 +1031,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 14), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 15), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1115,6 +1115,11 @@ interface! {
         /// Since 2.11. An action that writes a text (the `entity_action`s marked "for
         /// `act_text`"); [`status::INVALID_ARGUMENT`] for an entity the action is not for.
         fn act_text(ctx: Ctx, entity: Uuid, spec: In<ActionSpec>) -> Str [write(entity)];
+        /// Since 2.15. `AttributeMap.getInstance` (Paper's `getAttribute`): creates the living
+        /// entity's instance of an attribute its type has at its current base, if it has none;
+        /// from then on the entity's saved data lists it (`attributes`). No events, nothing
+        /// sent. [`status::NOT_FOUND`] for an attribute the type does not have.
+        fn touch_attribute(ctx: Ctx, entity: Uuid, attribute: Key) [write(entity)];
     }
 }
 

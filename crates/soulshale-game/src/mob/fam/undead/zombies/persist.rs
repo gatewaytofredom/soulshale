@@ -103,30 +103,118 @@ pub fn save(m: &MobData, out: &mut Compound) {
     }
 }
 
-/// `LivingEntity.addAdditionalSaveData`'s `attributes` of the zombies: the spawn bonuses of
-/// `handleAttributes` (leader health and reinforcements, follow range, knockback resistance)
-/// as the values they make, without effect modifiers.
+/// `LivingEntity.addAdditionalSaveData`'s `attributes` of the zombies: the instances
+/// `finalizeSpawn` and `handleAttributes` create, with the type's base values and the spawn
+/// bonuses as Vanilla's permanent modifiers (effect modifiers are transient and not saved).
+/// A base a command changed is written as it is.
 pub fn save_attributes(m: &MobData, out: &mut Compound) {
     let a = m.base_attrs.as_deref().unwrap_or(&m.attrs);
-    let entries = [
-        ("minecraft:follow_range", a.follow_range),
-        ("minecraft:knockback_resistance", a.knockback_resistance),
-        ("minecraft:max_health", a.max_health),
-        (
-            "minecraft:spawn_reinforcements",
-            zs(m).map_or(0.0, |z| z.reinforcement),
-        ),
-    ];
-    let list = entries
-        .iter()
-        .map(|&(id, base)| {
-            let mut c = Compound::new();
-            c.insert("id", id);
-            c.insert("base", base);
-            Tag::Compound(c)
-        })
-        .collect();
+    let d = crate::mob::Attrs::of(m.kind.type_id());
+    let z = zs(m).cloned().unwrap_or_default();
+    // The base `attrs` keeps with a bonus folded in: the type's when it is untouched.
+    let unbake = |current: f64, default: f64, baked: f64| {
+        if current.to_bits() == baked.to_bits() {
+            default
+        } else {
+            current
+        }
+    };
+    let mut list = Vec::new();
+    let mut follow = d.follow_range * (1.0 + m.spawn_bonus);
+    if z.follow_bonus != 0.0 {
+        follow *= 1.0 + z.follow_bonus;
+    }
+    let mut mods = Vec::new();
+    if m.spawn_bonus != 0.0 {
+        mods.push((
+            "minecraft:random_spawn_bonus",
+            m.spawn_bonus,
+            "add_multiplied_base",
+        ));
+    }
+    if z.follow_bonus != 0.0 {
+        mods.push((
+            "minecraft:zombie_random_spawn_bonus",
+            z.follow_bonus,
+            "add_multiplied_total",
+        ));
+    }
+    let base = unbake(a.follow_range, d.follow_range, follow);
+    list.push(attribute_tag("minecraft:follow_range", base, &mods));
+    let base = unbake(
+        a.knockback_resistance,
+        d.knockback_resistance,
+        d.knockback_resistance + z.knockback_bonus,
+    );
+    let mods = [(
+        "minecraft:random_spawn_bonus",
+        z.knockback_bonus,
+        "add_value",
+    )];
+    list.push(attribute_tag(
+        "minecraft:knockback_resistance",
+        base,
+        if z.knockback_bonus == 0.0 { &[] } else { &mods },
+    ));
+    let leader = "minecraft:leader_zombie_bonus";
+    let base = unbake(
+        a.max_health,
+        d.max_health,
+        d.max_health * (1.0 + z.leader_health),
+    );
+    if z.leader_health != 0.0 || base.to_bits() != d.max_health.to_bits() {
+        let mods = [(leader, z.leader_health, "add_multiplied_total")];
+        let mods: &[_] = if z.leader_health == 0.0 { &[] } else { &mods };
+        list.push(attribute_tag("minecraft:max_health", base, mods));
+    }
+    // `LivingEntity.aiStep`'s `removeFrost` from the first tick on, `setBaby` at once.
+    if m.tick_count > 0 || m.baby {
+        let baked = d.movement_speed + d.movement_speed * 0.5;
+        let base = if m.baby {
+            unbake(a.movement_speed, d.movement_speed, baked)
+        } else {
+            a.movement_speed
+        };
+        list.push(attribute_tag("minecraft:movement_speed", base, &[]));
+    }
+    let charge = -f64::from(0.05_f32);
+    let mut mods = Vec::new();
+    if z.leader_reinforcement != 0.0 {
+        mods.push((leader, z.leader_reinforcement, "add_value"));
+    }
+    if z.caller_charge {
+        mods.push(("minecraft:reinforcement_caller_charge", charge, "add_value"));
+    }
+    if z.callee_charge {
+        mods.push(("minecraft:reinforcement_callee_charge", charge, "add_value"));
+    }
+    list.push(attribute_tag(
+        "minecraft:spawn_reinforcements",
+        z.reinforcement_base,
+        &mods,
+    ));
     out.insert("attributes", soulshale_nbt::List(list));
+}
+
+/// One saved attribute instance: its id, base and permanent modifiers.
+fn attribute_tag(id: &str, base: f64, mods: &[(&str, f64, &str)]) -> Tag {
+    let mut c = Compound::new();
+    c.insert("id", id);
+    c.insert("base", base);
+    if !mods.is_empty() {
+        let list = mods
+            .iter()
+            .map(|&(id, amount, operation)| {
+                let mut x = Compound::new();
+                x.insert("id", id);
+                x.insert("amount", amount);
+                x.insert("operation", operation);
+                Tag::Compound(x)
+            })
+            .collect();
+        c.insert("modifiers", soulshale_nbt::List(list));
+    }
+    Tag::Compound(c)
 }
 
 /// The value of a saved attribute: its base with the modifiers applied (`AttributeInstance`
@@ -179,7 +267,22 @@ pub fn load_attributes(m: &mut MobData, tag: &Compound) {
             && c.get("id").and_then(Tag::as_str) == Some("minecraft:spawn_reinforcements")
             && let Some(v) = attribute_value(c)
         {
-            zs_mut(m).reinforcement = v;
+            let z = zs_mut(m);
+            z.reinforcement = v;
+            z.reinforcement_base = crate::mob::entity_nbt::get_double(c, "base").unwrap_or(0.0);
+            z.leader_reinforcement = 0.0;
+            if let Some(Tag::List(l)) = c.get("modifiers") {
+                for t in &l.0 {
+                    let Tag::Compound(x) = t else { continue };
+                    let amount = crate::mob::entity_nbt::get_double(x, "amount").unwrap_or(0.0);
+                    match x.get("id").and_then(Tag::as_str) {
+                        Some("minecraft:leader_zombie_bonus") => z.leader_reinforcement = amount,
+                        Some("minecraft:reinforcement_caller_charge") => z.caller_charge = true,
+                        Some("minecraft:reinforcement_callee_charge") => z.callee_charge = true,
+                        _ => {}
+                    }
+                }
+            }
         }
     }
 }
