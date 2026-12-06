@@ -3,42 +3,69 @@
 use crate::Result;
 use crate::loadtest::Target;
 
-pub(super) const WORLD_SERVERS: &[&str] = &["soulshale", "paper", "vanilla", "pumpkin"];
-/// World scenarios where Paper's throttling rules (activation range, spawning) matter: with the
-/// row of Soulshale's default profile.
-pub(super) const THROTTLED_SERVERS: &[&str] = &[
-    "soulshale",
-    "soulshale-paper",
-    "paper",
-    "vanilla",
-    "pumpkin",
-];
-pub(super) const PLAYER_SERVERS: &[&str] = &[
-    "soulshale",
-    "soulshale-paper",
-    "soulshale-performance",
-    "paper",
-    "vanilla",
-    "pumpkin",
+/// The four compared servers, in pairs of the same game behaviour: Soulshale's `vanilla` rule
+/// profile next to Vanilla, its `paper` profile next to Paper.
+pub(super) const WORLD_SERVERS: &[&str] = &["soulshale", "vanilla", "soulshale-paper", "paper"];
+
+/// Column order, display names and chart colours of the servers.
+pub(super) const SERVERS: &[(&str, &str, &str)] = &[
+    ("soulshale", "Soulshale (vanilla profile)", "#2f81f7"),
+    ("vanilla", "Vanilla", "#3fb950"),
+    ("soulshale-paper", "Soulshale (paper profile)", "#a371f7"),
+    ("paper", "PaperMC", "#f0883e"),
+    (
+        "soulshale-performance",
+        "Soulshale (performance profile)",
+        "#8b5a2b",
+    ),
+    ("soulshale-proxy", "soulshale-proxy", "#d29922"),
+    ("velocity", "Velocity", "#6e7681"),
 ];
 
-/// Column order and display names of the servers.
-pub(super) const SERVERS: &[(&str, &str)] = &[
-    ("soulshale", "Soulshale"),
-    ("soulshale-paper", "Soulshale (paper profile)"),
-    ("soulshale-performance", "Soulshale (performance profile)"),
-    ("paper", "Paper"),
-    ("vanilla", "Vanilla"),
-    ("pumpkin", "Pumpkin"),
-    ("soulshale-proxy", "soulshale-proxy"),
-    ("velocity", "Velocity"),
+/// A colour square per server for the legends (the nearest emoji to its chart colour).
+pub(super) fn square(server: &str) -> &'static str {
+    match server {
+        "soulshale" => "🟦",
+        "vanilla" => "🟩",
+        "soulshale-paper" => "🟪",
+        "paper" => "🟧",
+        "soulshale-performance" => "🟫",
+        "soulshale-proxy" => "🟨",
+        _ => "⬛",
+    }
+}
+
+/// The pairs shown side by side: what they compare, Soulshale's server, the reference.
+pub(super) const PAIRS: &[(&str, &str, &str)] = &[
+    (
+        "Vanilla behaviour: Soulshale's `vanilla` profile vs Vanilla",
+        "soulshale",
+        "vanilla",
+    ),
+    (
+        "Paper's optimisations: Soulshale's `paper` profile vs PaperMC",
+        "soulshale-paper",
+        "paper",
+    ),
+    (
+        "Proxy: soulshale-proxy vs Velocity",
+        "soulshale-proxy",
+        "velocity",
+    ),
 ];
+
+pub(super) fn colour(server: &str) -> &'static str {
+    SERVERS
+        .iter()
+        .find(|(id, _, _)| *id == server)
+        .map_or("#888888", |(_, _, c)| c)
+}
 
 pub(super) fn display(server: &str) -> &str {
     SERVERS
         .iter()
-        .find(|(id, _)| *id == server)
-        .map_or(server, |(_, name)| name)
+        .find(|(id, _, _)| *id == server)
+        .map_or(server, |(_, name, _)| name)
 }
 
 /// The test server target and the Soulshale rule profile of a server id.
@@ -50,7 +77,6 @@ pub(super) fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> 
         "soulshale-performance" => (Target::Soulshale, Some("performance")),
         "paper" => (Target::Paper, None),
         "vanilla" => (Target::Vanilla, None),
-        "pumpkin" => (Target::Pumpkin, None),
         "velocity" => (Target::Velocity, None),
         "soulshale-proxy" => (Target::SoulshaleProxy, None),
         s => return Err(format!("unknown server {s:?}")),
@@ -79,7 +105,10 @@ pub(super) fn select(
     let mut run = Vec::new();
     let mut skipped = Vec::new();
     for requested in only {
-        let id = SERVERS.iter().map(|(id, _)| *id).find(|id| id == requested);
+        let id = SERVERS
+            .iter()
+            .map(|(id, _, _)| *id)
+            .find(|id| id == requested);
         let Some(id) = id else {
             skipped.push(format!("skip {scenario} on {requested}: unknown server"));
             continue;
@@ -99,7 +128,7 @@ pub(super) fn select(
             ));
         }
     }
-    run.sort_by_key(|id| SERVERS.iter().position(|(s, _)| s == id));
+    run.sort_by_key(|id| SERVERS.iter().position(|(s, _, _)| s == id));
     run.dedup();
     (run, skipped)
 }
@@ -122,14 +151,14 @@ mod tests {
 
     #[test]
     fn unavailable_servers_are_named() {
-        let o = only(&["soulshale-paper", "velocity", "pumpkin"]);
+        let o = only(&["soulshale-paper", "velocity", "vanilla"]);
         let (run, skipped) = select(
             "pregen",
-            &["soulshale", "paper", "pumpkin"],
+            &["soulshale", "paper", "vanilla"],
             false,
             Some(&o),
         );
-        assert_eq!(run, ["pumpkin"]);
+        assert_eq!(run, ["vanilla"]);
         assert_eq!(skipped.len(), 2);
         assert!(skipped[0].starts_with("skip pregen on soulshale-paper:"));
         assert!(skipped[1].starts_with("skip pregen on velocity:"));
@@ -140,8 +169,8 @@ mod tests {
 
     #[test]
     fn without_filter_the_scenario_list_is_kept() {
-        let (run, skipped) = select("mobs", THROTTLED_SERVERS, true, None);
-        assert_eq!(run, THROTTLED_SERVERS);
+        let (run, skipped) = select("mobs", WORLD_SERVERS, true, None);
+        assert_eq!(run, WORLD_SERVERS);
         assert_eq!(skipped, Vec::<String>::new());
     }
 }
