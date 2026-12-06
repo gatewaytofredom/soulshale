@@ -583,6 +583,14 @@ mod v2_fakes {
         ) -> soulshale_plugin_host::v2::Result<soulshale_abi::v2::players::PlayerPosition> {
             Err(soulshale_plugin_host::v2::Error::unsupported())
         }
+        fn set_display_name(
+            &self,
+            _: &soulshale_plugin_host::v2::Caller<'_>,
+            _: soulshale_abi::Uuid,
+            _: soulshale_plugin_host::Text<'_>,
+        ) -> soulshale_plugin_host::v2::Result<()> {
+            Err(soulshale_plugin_host::v2::Error::unsupported())
+        }
         fn positions(
             &self,
             _: &soulshale_plugin_host::v2::Caller<'_>,

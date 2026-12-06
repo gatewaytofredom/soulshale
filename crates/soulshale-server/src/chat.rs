@@ -174,11 +174,20 @@ fn deliver(
     }
     let chat_type = ChatTypeBound {
         chat_type,
-        name: crate::scoreboard::display_name(global, name, uuid),
+        name: chat_name(global, name, uuid),
         target_name: None,
     };
     broadcast_chat(global, &message, &chat_type, log_key);
     true
+}
+
+/// The name a player's chat messages bind: a plugin's (Bukkit's display name, without the
+/// team's format) or `getDisplayName`.
+pub(crate) fn chat_name(global: &Global, name: &str, uuid: u128) -> Component {
+    global
+        .players
+        .chat_name(crate::player_list::Uuid(uuid))
+        .unwrap_or_else(|| crate::scoreboard::display_name(global, name, uuid))
 }
 
 /// `handleMessageDecodeFailure`: logged and shown to the sender in red.

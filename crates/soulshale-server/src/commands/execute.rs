@@ -685,8 +685,8 @@ fn summon_one(
             env.level, table, mob, pos, difficulty, reason, finalize, fresh_seed,
         );
         if !env.level.entities.store.contains(id) {
-            // A plugin cancelled the spawn (`tryAddFreshEntityWithPassengers` failed).
-            return Err(failed());
+            // A plugin cancelled the spawn.
+            return cancelled(made(env, kind, uuid), reason);
         }
         // `Entity.load` of the given data: its `UUID` replaces the constructor's.
         if matches!(nbt.get("UUID"), Some(Tag::IntArray(i)) if i.len() == 4) {
@@ -746,10 +746,7 @@ fn summon_one(
         }
         env.level.entities.set_tags(id, tags);
         soulshale_game::mob::entity_nbt::load_base(&mut env.level.entities, id, &full, true);
-        if !env.level.spawned(id, reason, 0) {
-            return Err(failed());
-        }
-        return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
+        return spawned(env, id, reason);
     }
     if kind == ids::LIGHTNING_BOLT {
         if !soulshale_game::lightning::may_strike(
@@ -758,13 +755,10 @@ fn summon_one(
             false,
             soulshale_abi::v2::events::lightning_cause::COMMAND,
         ) {
-            return Err(failed());
+            return cancelled(made(env, kind, uuid), reason);
         }
         let id = soulshale_game::lightning::spawn(env.level, pos, false);
-        if !env.level.spawned(id, reason, 0) {
-            return Err(failed());
-        }
-        return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
+        return spawned(env, id, reason);
     }
     if kind == ids::LEASH_KNOT {
         // `snapTo` after the load (`LeashFenceKnotEntity.setPos`): on the block that holds the
@@ -773,10 +767,7 @@ fn summon_one(
         let network_ids = Arc::clone(env.level.network_ids_arc());
         let entities = &mut env.level.entities;
         let id = soulshale_game::mob::tame::new_knot(entities, &network_ids, block, uuid);
-        if !env.level.spawned(id, reason, 0) {
-            return Err(failed());
-        }
-        return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
+        return spawned(env, id, reason);
     }
     if kind != ids::ITEM
         && kind != ids::FALLING_BLOCK
@@ -810,10 +801,7 @@ fn summon_one(
         if let (Some(seed), Some(orb)) = (fresh_seed, entities.experience_orb_mut(id)) {
             orb.random_state = soulshale_base::random::LegacyRandom::new(seed).state();
         }
-        if !env.level.spawned(id, reason, 0) {
-            return Err(failed());
-        }
-        return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
+        return spawned(env, id, reason);
     }
     // The level's allocator (the server's shared one).
     let network_id = env.level.network_ids_arc().next();
@@ -911,10 +899,50 @@ fn summon_one(
     let mut loaded = nbt.clone();
     loaded.remove("Pos");
     data::apply_entity_nbt(entities, id, &loaded)?;
-    if !env.level.spawned(id, reason, 0) {
-        return Err(failed());
+    spawned(env, id, reason)
+}
+
+/// The spawn event of a summoned entity (`tryAddFreshEntityWithPassengers`) and the entity.
+fn spawned(
+    env: &mut Env<'_>,
+    id: soulshale_world::entity::EntityId,
+    reason: u32,
+) -> Result<Target, CommandError> {
+    let failed = || CommandError::new("commands.summon.failed", vec![]);
+    let made = select::local(&env.level.entities, env.world, id).ok_or_else(failed)?;
+    if env.level.spawned(id, reason, 0) {
+        return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
     }
-    select::local(&env.level.entities, env.world, id).ok_or_else(failed)
+    cancelled(made, reason)
+}
+
+/// A summoned entity whose spawn a plugin cancelled: Paper's `tryAddFreshEntityWithPassengers`
+/// still counts it as added, so `/summon` reports the entity it made (no longer in the world);
+/// a plugin's own spawn fails.
+fn cancelled(made: Target, reason: u32) -> Result<Target, CommandError> {
+    if reason != soulshale_abi::spawn_reason::COMMAND {
+        return Err(CommandError::new("commands.summon.failed", vec![]));
+    }
+    Ok(Target {
+        entity: None,
+        place: None,
+        ..made
+    })
+}
+
+/// The entity `/summon` made of `kind` before its spawn was cancelled, for [`cancelled`].
+fn made(env: &Env<'_>, kind: EntityTypeId, uuid: u128) -> Target {
+    Target {
+        uuid,
+        name: select::type_name(kind),
+        world: env.world,
+        entity: None,
+        place: None,
+        game_mode: soulshale_config::GameMode::Survival,
+        kind,
+        custom: None,
+        type_key: None,
+    }
 }
 
 /// A condition's count: 1/0 for the boolean conditions, the number of matches for `entity`,

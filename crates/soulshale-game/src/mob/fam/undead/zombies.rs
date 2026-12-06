@@ -77,6 +77,9 @@ pub struct ZombieState {
     pub speed_bonus: bool,
     /// `Drowned.searchingForLand`.
     pub searching_for_land: bool,
+    /// `setBaby` (also on load and for an unchanged age) looked up the movement speed
+    /// instance: it is saved from then on.
+    pub speed_instance: bool,
     /// `MoveThroughVillageGoal`: the village points of interest it reached (`visited`) and
     /// the path `canUse` made for `start` (boxed: only zombies near villages have it).
     pub village: Option<Box<VillageWalk>>,

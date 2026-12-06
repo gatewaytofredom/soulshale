@@ -79,10 +79,12 @@ pub fn abilities_packet(a: &crate::survival::player::Abilities, flying: bool) ->
 
 /// `ServerPlayer.setGameMode`: changes the game mode and sends abilities, the game event and
 /// abilities again; `broadcast_tab_list` runs where Vanilla broadcasts the tab list update.
-/// Returns `false` when the player already is in that mode.
+/// `near_ground`: [`in_range_of_ground`] of the player. Returns `false` when the player already
+/// is in that mode.
 pub fn set_game_mode(
     player: &mut PlayerData,
     mode: ConfigGameMode,
+    near_ground: bool,
     broadcast_tab_list: impl FnOnce(),
 ) -> bool {
     if player.game_mode == mode {
@@ -90,8 +92,12 @@ pub fn set_game_mode(
     }
     player.previous_game_mode = Some(player.game_mode);
     player.game_mode = mode;
-    // `updatePlayerAbilities`: creative keeps the flying state.
+    // `updatePlayerAbilities`: creative keeps the flying state, unless the player is close
+    // above the ground (`changeGameModeForPlayer`).
     player.survival.update_abilities(mode);
+    if mode != ConfigGameMode::Spectator && near_ground {
+        player.survival.flying = false;
+    }
     // `updateEffectVisibility`: spectators turn invisible, others back.
     player.survival.effects.mark_dirty();
     let packet = abilities(&player.survival);
@@ -104,6 +110,29 @@ pub fn set_game_mode(
     });
     sink.send(&packet);
     true
+}
+
+/// `ServerPlayerGameMode.isInRangeOfGround`: the player collides with no block and stands less
+/// than a block above one (`getAvailableSpaceBelow(1.0) < 1.0`). Entity colliders (boats,
+/// shulkers) and the world border are not counted.
+pub fn in_range_of_ground(
+    level: &crate::level::Level,
+    id: soulshale_world::entity::EntityId,
+) -> bool {
+    use crate::mob::physics;
+    let Some(aabb) = level.entities.store.get(id).map(|e| e.aabb()) else {
+        return false;
+    };
+    let mut boxes = Vec::new();
+    if !physics::no_collision(level, &aabb, &mut boxes) {
+        return false;
+    }
+    let mut below = aabb;
+    below.max_y = aabb.min_y;
+    below.min_y = aabb.min_y - 1.0;
+    let mut colliders = Vec::new();
+    physics::colliders(level, &below, &mut colliders);
+    !colliders.is_empty() && -physics::collide_axis(&colliders, &aabb, 1, -1.0) < 1.0
 }
 
 /// `GameType.getId` as the game event parameter.

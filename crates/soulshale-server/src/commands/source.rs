@@ -601,6 +601,20 @@ impl CommandSource {
         }
     }
 
+    /// The name chat messages of the source bind (`/me`, `/say`, `/msg`, `/teammsg`): a
+    /// player's name a plugin gave it for chat ([`crate::chat::chat_name`]), else
+    /// [`Self::display_name`].
+    pub(crate) fn chat_name(&self, global: &crate::global::Global) -> Component {
+        let player = match (&self.entity, &self.kind) {
+            (Some(e), _) => e.is_player().then_some(e.uuid),
+            (None, SourceKind::Player { uuid, .. }) => Some(*uuid),
+            (None, _) => None,
+        };
+        player
+            .and_then(|uuid| global.players.chat_name(crate::player_list::Uuid(uuid)))
+            .unwrap_or_else(|| self.display_name())
+    }
+
     /// `getTextName`.
     pub(crate) fn text_name(&self) -> &str {
         if let Some(e) = &self.entity {

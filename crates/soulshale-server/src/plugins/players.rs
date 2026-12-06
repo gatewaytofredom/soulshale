@@ -559,6 +559,15 @@ impl PlayersGlobal for Services {
     fn set_list_order(&self, _caller: &Caller<'_>, player: AbiUuid, order: i32) -> Result<()> {
         super::player_views::set_list_entry(self, player.to_u128(), None, Some(order))
     }
+
+    fn set_display_name(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        name: Text<'_>,
+    ) -> Result<()> {
+        super::player_views::set_chat_name(self, player.to_u128(), name)
+    }
 }
 
 /// `state`: the entity's part always, the player data's part (`DETAILED`) when the player's

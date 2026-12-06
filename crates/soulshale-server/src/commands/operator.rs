@@ -85,7 +85,7 @@ pub(crate) fn handle(
             ) else {
                 return;
             };
-            super::exec::game_mode(&source, &mut level.entities, global, vec![target], mode);
+            super::exec::game_mode(&source, level, global, vec![target], mode);
         }
         AdminRequest::SetGameRules(entries) => {
             if !gamemaster {

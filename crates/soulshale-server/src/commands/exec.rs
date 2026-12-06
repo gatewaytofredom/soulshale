@@ -11,6 +11,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::values::GameMode as ArgGameMode;
 use soulshale_config::GameMode;
 use soulshale_game::entities::Entities;
+use soulshale_game::level::Level;
 use soulshale_game::player::chat::ChatMessage;
 use soulshale_game::player::join::{self, display_name, game_mode_name, set_game_mode};
 use soulshale_protocol::chat::ChatTypeBound;
@@ -73,21 +74,25 @@ pub(crate) fn broadcast_game_mode(global: &Global, uuid: u128, mode: GameMode) {
 /// Changes the game mode of a player of this world; `broadcast` runs at Vanilla's point of the
 /// tab list update.
 fn apply_game_mode(
-    entities: &mut Entities,
+    level: &mut Level,
     uuid: u128,
     mode: GameMode,
     broadcast: impl FnOnce(),
 ) -> bool {
-    let Some(player) = find_player(entities, uuid).and_then(|id| entities.player_mut(id)) else {
+    let Some(id) = find_player(&level.entities, uuid) else {
         return false;
     };
-    set_game_mode(player, mode, broadcast)
+    let near_ground = mode != GameMode::Spectator && join::in_range_of_ground(level, id);
+    let Some(player) = level.entities.player_mut(id) else {
+        return false;
+    };
+    set_game_mode(player, mode, near_ground, broadcast)
 }
 
 /// `ServerPlayer.setGameMode` without feedback (`enforceGameTypeForPlayers`): whether the
 /// mode changed. Players of other worlds change between ticks.
 pub(crate) fn enforce_game_mode(
-    entities: &mut Entities,
+    level: &mut Level,
     global: &Global,
     target: &Target,
     mode: GameMode,
@@ -104,14 +109,14 @@ pub(crate) fn enforce_game_mode(
         return false;
     }
     if target.entity.is_some() {
-        return apply_game_mode(entities, target.uuid, mode, || {
+        return apply_game_mode(level, target.uuid, mode, || {
             broadcast_game_mode(global, target.uuid, mode);
         });
     }
     broadcast_game_mode(global, target.uuid, mode);
     let uuid = target.uuid;
     global.run_in_world(target.world, move |w| {
-        apply_game_mode(w.entities_mut(), uuid, mode, || {});
+        apply_game_mode(w.level_mut(), uuid, mode, || {});
     });
     true
 }
@@ -119,7 +124,7 @@ pub(crate) fn enforce_game_mode(
 /// `GameModeCommand.setMode`.
 pub(crate) fn game_mode(
     source: &CommandSource,
-    entities: &mut Entities,
+    level: &mut Level,
     global: &Global,
     targets: Vec<Target>,
     mode: GameMode,
@@ -138,7 +143,7 @@ pub(crate) fn game_mode(
             continue;
         }
         if target.entity.is_some() {
-            let changed = apply_game_mode(entities, target.uuid, mode, || {
+            let changed = apply_game_mode(level, target.uuid, mode, || {
                 broadcast_game_mode(global, target.uuid, mode);
             });
             if !changed {
@@ -149,7 +154,7 @@ pub(crate) fn game_mode(
             broadcast_game_mode(global, target.uuid, mode);
             let uuid = target.uuid;
             global.run_in_world(target.world, move |w| {
-                apply_game_mode(w.entities_mut(), uuid, mode, || {});
+                apply_game_mode(w.level_mut(), uuid, mode, || {});
             });
         }
         count += 1;
@@ -799,7 +804,7 @@ pub(crate) fn time_gametime(source: &CommandSource, global: &Global, game_time: 
 pub(crate) fn say(source: &CommandSource, global: &Global, message: &ChatMessage) {
     let chat_type = ChatTypeBound {
         chat_type: global.chat_types.say_command,
-        name: source.display_name(),
+        name: source.chat_name(global),
         target_name: None,
     };
     crate::chat::broadcast_chat(global, message, &chat_type, "chat.type.announcement");
@@ -812,17 +817,23 @@ pub(crate) fn msg(
     targets: &[Target],
     message: &ChatMessage,
 ) -> i32 {
+    let sender = source.chat_name(global);
     let incoming = ChatTypeBound {
         chat_type: global.chat_types.msg_incoming,
-        name: source.display_name(),
+        name: sender.clone(),
         target_name: None,
     };
     let max = global.chat.max_pending_messages;
     for target in targets {
         let outgoing = ChatTypeBound {
             chat_type: global.chat_types.msg_outgoing,
-            name: source.display_name(),
-            target_name: Some(display_name(&target.name, target.uuid)),
+            name: sender.clone(),
+            target_name: Some(
+                global
+                    .players
+                    .chat_name(Uuid(target.uuid))
+                    .unwrap_or_else(|| display_name(&target.name, target.uuid)),
+            ),
         };
         match source
             .uuid()

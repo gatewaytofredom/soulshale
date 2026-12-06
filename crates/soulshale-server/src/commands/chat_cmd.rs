@@ -166,7 +166,7 @@ fn me(source: &CommandSource, env: &Env<'_>, message: &ChatMessage) {
     let global = env.global;
     let chat_type = ChatTypeBound {
         chat_type: global.chat_types.emote_command,
-        name: source.display_name(),
+        name: source.chat_name(global),
         target_name: None,
     };
     crate::chat::broadcast_chat(global, message, &chat_type, "chat.type.emote");
@@ -215,9 +215,10 @@ fn team_msg(
                 vec![],
             )))
             .click(ClickEvent::SuggestCommand("/teammsg ".into()));
+        let sender = source.chat_name(global);
         let bound = |chat_type: i32| ChatTypeBound {
             chat_type,
-            name: source.display_name(),
+            name: sender.clone(),
             target_name: Some(team_name.clone()),
         };
         let incoming = bound(global.chat_types.team_msg_incoming);
