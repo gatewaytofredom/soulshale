@@ -547,6 +547,81 @@ pub fn pull_hooked(ents: &mut Entities, bobber: EntityId) -> bool {
     true
 }
 
+/// Paper's `Projectile.hitEntity` of a hook: `onHitEntity` hooks `target`; false for no hook.
+pub(crate) fn forced_hit(ents: &mut Entities, bobber: EntityId, target: EntityId) -> bool {
+    let Some(owner) = ents
+        .missile(bobber)
+        .filter(|d| d.bobber.is_some())
+        .map(|d| d.owner)
+    else {
+        return false;
+    };
+    crate::mob::attack::aim_deflect(ents, target, owner, owner);
+    set_hooked(ents, bobber, Some(target))
+}
+
+/// Paper's `FishHook.resetFishingState`: the nibble and the bite countdown end and the next
+/// wait is rolled with the hook's lure (`timeUntilLured`); `false` for no hook.
+pub fn reset_fishing(ents: &mut Entities, bobber: EntityId) -> bool {
+    let mods = ents.hook_mods(bobber);
+    let Some(d) = ents.missile_mut(bobber) else {
+        return false;
+    };
+    let mut own = LegacyRandom::from_state(d.random_state);
+    let Some(b) = d.bobber.as_deref_mut() else {
+        return false;
+    };
+    let was_biting = b.biting;
+    b.nibble = 0;
+    b.time_until_hooked = 0;
+    b.biting = false;
+    b.time_until_lured = mods.wait_time(&mut own, b.lure_speed);
+    d.random_state = own.state();
+    if was_biting && let Some(mut e) = ents.store.get_mut(bobber) {
+        e.mark_data_dirty();
+    }
+    true
+}
+
+/// Paper's `FishHook.retrieve(slot)`: the owner reels the hook in with the rod in `hand`
+/// (`retrieve(rod)`, the fish event included) without the rod taking the damage; the damage
+/// it would take. `None` for no hook, an owner that is no player or holds no rod there.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+pub fn plugin_retrieve(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    network_ids: &NetworkIds,
+    bobber: EntityId,
+    hand: Hand,
+) -> Option<i32> {
+    let owner = ents
+        .missile(bobber)
+        .filter(|d| d.bobber.is_some())
+        .and_then(|d| d.owner)?;
+    let p = ents.player(owner)?;
+    let rod = match hand {
+        Hand::MainHand => p.inventory.selected_item(),
+        Hand::OffHand => &p.inventory.offhand,
+    };
+    if rod.is_empty() || item::item_id(rod).name() != "minecraft:fishing_rod" {
+        return None;
+    }
+    let rod = rod.clone();
+    Some(retrieve(
+        level,
+        ents,
+        env,
+        cx,
+        network_ids,
+        bobber,
+        owner,
+        &rod,
+        hand,
+    ))
+}
+
 /// `setHookedEntity`: the hook's entity and its `DATA_HOOKED_ENTITY`; `false` for no hook.
 pub fn set_hooked(ents: &mut Entities, bobber: EntityId, hooked: Option<EntityId>) -> bool {
     let network = hooked

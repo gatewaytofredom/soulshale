@@ -77,6 +77,7 @@ mod player_props;
 mod player_views;
 mod players;
 mod populators;
+mod projectile_acts;
 mod raids;
 mod recipes;
 mod scheduler;

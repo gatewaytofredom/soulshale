@@ -351,6 +351,20 @@ fn hit_face(from: Vec3, at: Vec3, b: BlockPos) -> Direction {
         .map_or(Direction::Up, |f| f.2)
 }
 
+/// Paper's `Projectile.hitEntity` (`target`) and `ThrownPotion.splash` (none) of a thrown
+/// potion: its `onHit` at `at` where it is now, then it is gone; false for another entity.
+pub(crate) fn forced_hit(t: &mut SpecialTick<'_, '_>, target: Option<EntityId>, at: Vec3) -> bool {
+    let Some(SpecialData::ThrownPotion(p)) = t.ents.special(t.id) else {
+        return false;
+    };
+    let m = margin(p.tick_count);
+    let Some(aabb) = t.ents.store.get(t.id).map(|e| e.aabb()) else {
+        return false;
+    };
+    on_hit(t, aabb, m, target, None, at);
+    true
+}
+
 /// `AbstractThrownPotion.onHit` (with `onHitBlock`'s fire dousing), then the potion is gone.
 fn on_hit(
     t: &mut SpecialTick<'_, '_>,

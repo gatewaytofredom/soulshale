@@ -535,6 +535,23 @@ fn find_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3, v: Vec3, le
     }
 }
 
+/// Paper's `Projectile.hitEntity` of a rocket: `onHitEntity` on `target` (it explodes), then
+/// `PROJECTILE_LAND` at `at`; false for another kind.
+pub(crate) fn forced_hit(t: &mut MissileTick<'_, '_>, target: EntityId, at: Vec3) -> bool {
+    let Some(d) = t
+        .ents
+        .missile(t.id)
+        .filter(|d| d.kind == MissileKind::FireworkRocket)
+        .cloned()
+    else {
+        return false;
+    };
+    crate::mob::attack::aim_deflect(t.ents, target, d.owner, d.owner);
+    explode(t, &d);
+    missile::land_event(t.env.out, t.level, t.id, d.owner, None, at);
+    true
+}
+
 /// `explode`: entity event 17 (the stars on the clients), the damage, gone.
 fn explode(t: &mut MissileTick<'_, '_>, d: &MissileData) {
     // Bukkit's `FireworkExplodeEvent`: cancelled, the rocket goes without stars or damage.
