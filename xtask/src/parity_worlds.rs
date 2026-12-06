@@ -123,6 +123,88 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
             name => only.push(name.to_owned()),
         }
     }
+    let out = root.join("target/parity-worlds");
+    let PreparedAll {
+        classpath,
+        agent,
+        work_dir,
+        scenarios,
+        corpus,
+        prepared,
+        total,
+    } = prepare_all(root, &only, ticks, &out)?;
+    let todo_len = total;
+    if prepare_only || prepared == 0 {
+        return if prepared == todo_len {
+            Ok(())
+        } else {
+            Err("not every world could be prepared".to_owned())
+        };
+    }
+
+    let result = run(
+        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
+            .current_dir(root)
+            .args([
+                "run",
+                "-q",
+                "--profile",
+                "release-fast",
+                "-p",
+                "soulshale-test",
+                "--bin",
+                "parity_soak",
+                "--",
+            ])
+            .arg("--java")
+            .arg(java_tool("java"))
+            .arg("--agent")
+            .arg(&agent)
+            .arg("--classpath")
+            .arg(&classpath)
+            .arg("--work-dir")
+            .arg(&work_dir)
+            .arg("--out")
+            .arg(&out)
+            .arg("--dir")
+            .arg(&scenarios)
+            .args(["--title", "Parity worlds (#244)"])
+            .args(&pass),
+    );
+    let summary = out.join("summary.md");
+    let mut text = std::fs::read_to_string(&summary).unwrap_or_default();
+    text.push_str(&corpus);
+    std::fs::write(&summary, text).map_err(|e| format!("{}: {e}", summary.display()))?;
+    println!("parity worlds: {}", summary.display());
+    result?;
+    if prepared == todo_len {
+        Ok(())
+    } else {
+        Err("not every world could be prepared".to_owned())
+    }
+}
+
+/// The recorder and the scenarios [`prepare_all`] wrote.
+pub(crate) struct PreparedAll {
+    pub(crate) classpath: String,
+    pub(crate) agent: PathBuf,
+    pub(crate) work_dir: PathBuf,
+    /// `<out>/scenarios`: one scenario file per prepared world.
+    pub(crate) scenarios: PathBuf,
+    /// The corpus table of `summary.md`.
+    pub(crate) corpus: String,
+    pub(crate) prepared: usize,
+    pub(crate) total: usize,
+}
+
+/// Prepares the worlds `only` (all when empty) of the manifest and writes their scenarios
+/// (`ticks` overrides each world's length) into a fresh `out`.
+pub(crate) fn prepare_all(
+    root: &Path,
+    only: &[String],
+    ticks: Option<u32>,
+    out: &Path,
+) -> Result<PreparedAll> {
     let manifest = root.join("crates/soulshale-test/parity-worlds.toml");
     let all = read_manifest(&manifest)?;
     if let Some(n) = only.iter().find(|n| !all.iter().any(|w| &w.name == *n)) {
@@ -136,7 +218,6 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
     let (classpath, agent, work_dir) = crate::parity::recorder(root)?;
     let key = golden::Key::current(root)?;
     let cache = soulshale_datagen::cache::cache_root(root).join("parity-worlds");
-    let out = root.join("target/parity-worlds");
     remove_dir(&out)?;
     let scenarios = out.join("scenarios");
     std::fs::create_dir_all(&scenarios).map_err(|e| format!("{}: {e}", scenarios.display()))?;
@@ -223,54 +304,15 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
         todo.len()
     );
     std::fs::write(out.join("corpus.md"), &corpus).map_err(|e| e.to_string())?;
-    if prepare_only || prepared == 0 {
-        return if prepared == todo.len() {
-            Ok(())
-        } else {
-            Err("not every world could be prepared".to_owned())
-        };
-    }
-
-    let result = run(
-        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
-            .current_dir(root)
-            .args([
-                "run",
-                "-q",
-                "--profile",
-                "release-fast",
-                "-p",
-                "soulshale-test",
-                "--bin",
-                "parity_soak",
-                "--",
-            ])
-            .arg("--java")
-            .arg(java_tool("java"))
-            .arg("--agent")
-            .arg(&agent)
-            .arg("--classpath")
-            .arg(&classpath)
-            .arg("--work-dir")
-            .arg(&work_dir)
-            .arg("--out")
-            .arg(&out)
-            .arg("--dir")
-            .arg(&scenarios)
-            .args(["--title", "Parity worlds (#244)"])
-            .args(&pass),
-    );
-    let summary = out.join("summary.md");
-    let mut text = std::fs::read_to_string(&summary).unwrap_or_default();
-    text.push_str(&corpus);
-    std::fs::write(&summary, text).map_err(|e| format!("{}: {e}", summary.display()))?;
-    println!("parity worlds: {}", summary.display());
-    result?;
-    if prepared == todo.len() {
-        Ok(())
-    } else {
-        Err("not every world could be prepared".to_owned())
-    }
+    Ok(PreparedAll {
+        classpath,
+        agent,
+        work_dir,
+        scenarios,
+        corpus,
+        prepared,
+        total: todo.len(),
+    })
 }
 
 fn read_manifest(path: &Path) -> Result<Vec<World>> {

@@ -54,7 +54,7 @@ export JDK_JAVA_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
 
 rustup toolchain install --profile minimal > /dev/null 2>&1
 step build 30 bash -c 'cargo build --locked -q -p xtask -p soulshale-test --bins -p soulshale -p loadbot &&
-    cargo build --locked -q --profile release-fast -p soulshale-test --bin parity_soak --bin parity_fuzz &&
+    cargo build --locked -q --profile release-fast -p soulshale-test --bin parity_soak --bin parity_fuzz --bin parity_farms &&
     cargo test --locked -q --release -p soulshale-worldgen --test vanilla_sweep --no-run &&
     cargo test --locked -q --release -p soulshale-light --test vanilla_light_sweep --no-run'
 
@@ -85,6 +85,12 @@ step worldgen-sweep 30 cargo xtask worldgen sweep --seed "$(($(date -u +%s) / 86
 step parity-worlds 45 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 30
 [ -f target/parity-worlds/summary.md ] && cp target/parity-worlds/summary.md "$out/parity-worlds.md"
 [ -d target/parity-worlds ] && cp -r target/parity-worlds "$out/parity-worlds"
+
+# Farm-rate and dupe check of the paper profile (#799): the farm, sorter and flying machine
+# worlds of the corpus in paper and in paper under a forced overload; items per kind after the
+# last tick within 3 % of Vanilla's (recorded once into the bulk store), else the step fails.
+step parity-farms 40 cargo xtask parity farms --jobs 2 --heap 2G
+[ -f target/parity-farms/summary.md ] && cp target/parity-farms/summary.md "$out/parity-farms.md"
 
 # Light against Vanilla (#237): after generation and after scripted block changes, other new
 # world seeds every night, every dimension and world type.
@@ -175,6 +181,9 @@ if [ -f "$out/light-sweep.md" ]; then
 fi
 if [ -f "$out/parity-worlds.md" ]; then
     { echo; echo "## parity worlds"; sed '1d' "$out/parity-worlds.md"; } >> "$out/summary.md"
+fi
+if [ -f "$out/parity-farms.md" ]; then
+    { echo; echo "## parity farms"; cat "$out/parity-farms.md"; } >> "$out/summary.md"
 fi
 if [ -f "$out/roundtrip.md" ]; then
     { echo; echo "## world round trips"; sed '1d' "$out/roundtrip.md"; } >> "$out/summary.md"

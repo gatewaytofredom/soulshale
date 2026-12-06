@@ -299,7 +299,7 @@ const RECORDER_SOURCES: &[&str] = &[
 
 /// The golden files of a scenario: checksums and snapshot directory, keyed by the scenario and
 /// the recorder sources.
-fn golden_paths(scenario: &Scenario) -> (PathBuf, PathBuf) {
+pub(crate) fn golden_paths(scenario: &Scenario) -> (PathBuf, PathBuf) {
     let dir = golden::bulk_dir().join("soak");
     let recorder = golden::text_sha1(&RECORDER_SOURCES.concat());
     let stem = format!(
@@ -616,7 +616,7 @@ fn record_sums(
 
 /// Runs the recorder on a scenario file (up to `ticks`, default all) and hands every frame
 /// to `sink`; `false` from the sink ends the recording. The recorder's log goes to `log`.
-fn vanilla(
+pub(crate) fn vanilla(
     java: &Java,
     file: &Path,
     ticks: Option<u32>,

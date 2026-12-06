@@ -104,7 +104,7 @@ rules! {
             /// intervals: an overloaded server then slows down like Vanilla.
             overload_tick_millis: DisabledOr<u32> = "overload-tick-millis", Performance,
                 range = [1, 1000], vanilla = DisabledOr::Disabled,
-                performance = DisabledOr::Value(45);
+                paper = DisabledOr::Value(45), performance = DisabledOr::Value(45);
             /// Largest factor on the movement update interval under overload.
             overload_max_interval_scale: u32 = "overload-max-interval-scale", Performance,
                 range = [1, 20], vanilla = 4;
@@ -216,7 +216,7 @@ rules! {
             /// Ticks a chunk stays loaded after no player or ticket needs it, so walking back
             /// does not load it again.
             unload_delay: u16 = "unload-delay", Performance, range = [0, 6000], vanilla = 100,
-                performance = 40;
+                paper = 40, performance = 40;
             /// Background chunk jobs (loads, generation steps, light) in flight per world. Higher
             /// values load faster with many players at the cost of memory for queued work.
             max_jobs: u16 = "max-jobs", Performance, range = [1, 4096], vanilla = 64;
@@ -405,7 +405,7 @@ rules! {
             /// mobs start a new path one tick (50 ms) later, a melee attack starts when its
             /// path is there, and a path move counts as started before its search ran.
             parallel_pathfinding: bool = "parallel-pathfinding", Performance, vanilla = false,
-                performance = true;
+                paper = true, performance = true;
             /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
             /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
             /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
@@ -564,7 +564,7 @@ rules! {
             /// late when the block below it goes, and notices fire or lava that late. 1 =
             /// Vanilla.
             idle_interval: u8 = "idle-interval", Performance, range = [1, 20], vanilla = 1,
-                performance = 4;
+                paper = 4, performance = 4;
         }
         /// Natural mob spawning and despawning (`NaturalSpawner`). Values per category
         /// replace Vanilla's mob caps (per 17 × 17 chunks around players, also per player).
@@ -676,7 +676,8 @@ rules! {
         overload: OverloadRules = "performance.overload" {
             /// Smoothed world tick time in milliseconds above which the regulator sheds load.
             tick_millis: DisabledOr<u32> = "tick-millis", Performance, range = [1, 1000],
-                vanilla = DisabledOr::Disabled, performance = DisabledOr::Value(45);
+                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(45),
+                performance = DisabledOr::Value(45);
             /// Share of `tick-millis` in percent below which the regulator gives load back.
             recover_percent: u8 = "recover-percent", Performance, range = [10, 95],
                 vanilla = 70;
@@ -689,22 +690,25 @@ rules! {
                 vanilla = 2;
             /// Factor on the natural spawn intervals under overload; 1 = no step.
             spawn_interval_scale: u16 = "spawn-interval-scale", Performance, range = [1, 100],
-                vanilla = 4;
+                vanilla = 4, paper = 1, performance = 4;
             /// Under overload, inactive mobs are not woken up; false = no step.
-            pause_wake_ups: bool = "pause-wake-ups", Performance, vanilla = true;
+            pause_wake_ups: bool = "pause-wake-ups", Performance, vanilla = true, paper = false,
+                performance = true;
             /// Divisor of the path finding budget under overload; 1 = no step.
             path_budget_divisor: u16 = "path-budget-divisor", Performance, range = [1, 100],
                 vanilla = 2;
             /// Lowest simulation distance the regulator steps down to; "disabled" keeps it.
             min_simulation_distance: DisabledOr<u8> = "min-simulation-distance", Performance,
-                range = [2, 32], vanilla = DisabledOr::Value(5);
+                range = [2, 32], vanilla = DisabledOr::Value(5), paper = DisabledOr::Disabled,
+                performance = DisabledOr::Value(5);
             /// Share of the memory limit (`performance.budget.memory`, or the container's) in
             /// percent above which the server's resident memory lowers the view distance one
             /// chunk every `step-seconds`, down to `min-view-distance`; below this share minus
             /// 10 it gives the chunks back one every two `step-seconds`. Checked once a second,
             /// only with a memory limit. "disabled": the view distance never changes.
             memory_percent: DisabledOr<u8> = "memory-percent", Performance, range = [20, 100],
-                vanilla = DisabledOr::Disabled, performance = DisabledOr::Value(85);
+                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(85),
+                performance = DisabledOr::Value(85);
             /// Lowest view distance memory pressure steps down to (`memory-percent`).
             min_view_distance: u8 = "min-view-distance", Performance, range = [2, 32],
                 vanilla = 6;

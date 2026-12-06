@@ -529,7 +529,7 @@ rules! {
             /// Clients run the clocks themselves in between; a longer interval saves traffic
             /// with many players, the game time on the client may then lag behind a little.
             time_sync_interval: u32 = "time-sync-interval", Performance, range = [1, 1200],
-                vanilla = 20, performance = 60;
+                vanilla = 20, paper = 60, performance = 60;
         }
         /// Redstone.
         redstone: RedstoneRules = "performance.redstone" {

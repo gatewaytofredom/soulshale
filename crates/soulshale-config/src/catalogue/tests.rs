@@ -131,3 +131,29 @@ fn spawn_intervals_and_simulation_distance_by_profile() {
     assert_eq!(rules.spawning.water_ambient_interval, 10);
     assert_eq!(rules.distances.simulation_distance, VanillaOr::Value(8));
 }
+
+/// `paper` runs the overload regulator with its farm-safe steps only (#799): no slower spawn
+/// rounds, no paused wake-ups, no lower simulation distance; `performance` keeps all steps and
+/// `vanilla` has no regulator.
+#[test]
+fn paper_overload_steps_are_farm_safe() {
+    let (vanilla, paper, performance) = (
+        WorldRules::for_profile(Profile::Vanilla),
+        WorldRules::for_profile(Profile::Paper),
+        WorldRules::for_profile(Profile::Performance),
+    );
+    assert_eq!(vanilla.overload.tick_millis, DisabledOr::Disabled);
+    assert_eq!(vanilla.overload.memory_percent, DisabledOr::Disabled);
+    assert_eq!(paper.overload.tick_millis, DisabledOr::Value(45));
+    assert_eq!(paper.overload.memory_percent, DisabledOr::Value(85));
+    assert_eq!(paper.tracking.overload_tick_millis, DisabledOr::Value(45));
+    assert_eq!(paper.overload.spawn_interval_scale, 1);
+    assert!(!paper.overload.pause_wake_ups);
+    assert_eq!(paper.overload.min_simulation_distance, DisabledOr::Disabled);
+    assert_eq!(performance.overload.spawn_interval_scale, 4);
+    assert!(performance.overload.pause_wake_ups);
+    assert_eq!(
+        performance.overload.min_simulation_distance,
+        DisabledOr::Value(5)
+    );
+}
