@@ -662,8 +662,10 @@ impl EventKind for EntityTransform {
     type Event<'a> = TransformEvent<'a>;
 }
 
-///  A death protection item is about to save an entity (`EntityEvent`);
-///  cancellable: it dies.
+///  An entity is about to die of damage a death protection item saves from
+///  (`EntityEvent`); cancellable: it dies. Since
+///  2.15 also without such an item in a hand: then it arrives cancelled, and
+///  uncancelled the entity lives on with one health point and nothing is used up.
 #[derive(Debug)]
 pub enum EntityResurrect {}
 
