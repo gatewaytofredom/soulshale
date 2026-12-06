@@ -331,6 +331,9 @@ pub struct Survival {
     pub xp: Experience,
     /// `DATA_SCORE_ID`.
     pub score: i32,
+    /// Paper's origin (`Paper.Origin`): where the player first joined while plugins were
+    /// loaded; kept through respawns.
+    pub origin: Option<Vec3>,
     /// `LastDeathLocation`: dimension and block position.
     pub last_death: Option<(String, BlockPos)>,
     /// `respawn` (`ServerPlayer.RespawnConfig`): where the player respawns.
@@ -446,7 +449,7 @@ pub struct Survival {
     /// The server moves the player itself (`canSimulateMovement` for a player no client
     /// moves: the parity scenarios' mock players), see [`simulate_travel`].
     pub simulate_movement: bool,
-    /// `yBodyRot`, only kept while the server moves the player.
+    /// `yBodyRot`: turned every tick towards the walk direction and the head (`tickHeadTurn`).
     pub y_body_rot: f32,
     /// `horizontalCollision` of the last server-side move.
     pub(crate) horizontal_collision: bool,
@@ -708,6 +711,7 @@ impl Survival {
             seed: int(data, "XpSeed").unwrap_or(0),
         };
         s.score = int(data, "Score").unwrap_or(0);
+        s.origin = crate::paper_extra::load_origin(data);
         if let Some(Tag::Compound(abilities)) = data.get("abilities") {
             (s.abilities, s.flying) = Abilities::load(abilities);
             // `Player.readAdditionalSaveData`: the walking speed is the movement speed base.
@@ -775,6 +779,7 @@ impl Survival {
         out.insert("XpTotal", Tag::Int(self.xp.total));
         out.insert("XpSeed", Tag::Int(self.xp.seed));
         out.insert("Score", Tag::Int(self.score));
+        crate::paper_extra::save_origin(self.origin, out);
         out.insert(
             "warden_spawn_tracker",
             Tag::Compound(self.warden_spawn_tracker.save()),
@@ -838,6 +843,9 @@ impl Survival {
             tracking: self.tracking.respawned(),
             own_time: self.own_time,
             own_weather: self.own_weather,
+            // Paper keeps `getLastDamage`; a new hit sets it before it counts.
+            last_hurt: self.last_hurt,
+            origin: self.origin,
             ..Survival::default()
         };
         if keep_inventory {
@@ -2658,9 +2666,7 @@ pub fn do_tick_end(
     env: &mut Env<'_>,
     result: TickResult,
 ) -> TickResult {
-    if player.survival.simulate_movement {
-        tick_head_turn(entity, &mut player.survival);
-    }
+    body::tick_head_turn(entity, &mut player.survival);
     crate::elytra::count_fall_fly_ticks(entity, player);
     if player.survival.impulse_grace > 0 {
         player.survival.impulse_grace -= 1;
@@ -4412,31 +4418,6 @@ fn bounce_restitution(state: soulshale_data::block::BlockState) -> f64 {
 /// `Math.abs(a - b) < 1.0E-5F` as `Mth.equal`.
 fn java_equal(a: f64, b: f64) -> bool {
     (b - a).abs() < f64::from(1.0e-5_f32)
-}
-
-/// `LivingEntity.tick` after `aiStep`: the body turns towards the walk direction
-/// (`tickHeadTurn`), for a player the server moves.
-fn tick_head_turn(entity: &EntityMut<'_>, s: &mut Survival) {
-    let e = entity.as_ref();
-    let d = e.pos() - e.old_pos();
-    let yaw = e.rot().y_rot;
-    let side = (d.x * d.x + d.z * d.z) as f32;
-    let mut target = s.y_body_rot;
-    if side > 0.002_500_000_2 {
-        let walk =
-            soulshale_base::math::atan2(d.z, d.x) as f32 * (180.0 / std::f32::consts::PI) - 90.0;
-        let diff = (soulshale_base::math::wrap_degrees_f(yaw) - walk).abs();
-        target = if 95.0 < diff && diff < 265.0 {
-            walk - 180.0
-        } else {
-            walk
-        };
-    }
-    s.y_body_rot += soulshale_base::math::wrap_degrees_f(target - s.y_body_rot) * 0.3;
-    let head = soulshale_base::math::wrap_degrees_f(yaw - s.y_body_rot);
-    if head.abs() > 50.0 {
-        s.y_body_rot += head - head.signum() * 50.0;
-    }
 }
 
 /// `getAttributeValue(KNOCKBACK_RESISTANCE)` of a player: its equipment's and effects'

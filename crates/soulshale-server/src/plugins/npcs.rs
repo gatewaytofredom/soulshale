@@ -323,7 +323,7 @@ pub(super) fn get(entities: &Entities, id: EntityId, prop: u32) -> Option<Result
         p::BODY_YAW => match entities.mob(id) {
             Some(m) => Ok(f64::from(m.y_body_rot)),
             None => match entities.player(id) {
-                Some(_) => Ok(f64::from(rot.y_rot)),
+                Some(p) => Ok(f64::from(p.survival.y_body_rot)),
                 None => Err(status::INVALID_ARGUMENT),
             },
         },

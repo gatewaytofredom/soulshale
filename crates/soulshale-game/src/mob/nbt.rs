@@ -622,7 +622,7 @@ pub fn save_orb(core: &EntityRef<'_>, o: &ExperienceOrbData) -> Compound {
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", o.fall_distance);
-    out.insert("Fire", -1_i16);
+    out.insert("Fire", 0_i16);
     out.insert("Air", 300_i16);
     out.insert("Health", o.health.clamp(0, 32767) as i16);
     out.insert("Age", o.age.min(32767) as i16);
@@ -877,7 +877,7 @@ pub fn save_boat(
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", b.fall_distance);
-    out.insert("Fire", -1_i16);
+    out.insert("Fire", 0_i16);
     out.insert("Air", 300_i16);
     if let Some(name) = b.custom_name.as_deref()
         && let Some(tag) = component_tag(name)
@@ -970,7 +970,7 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::minecart::MinecartData) ->
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", m.fall_distance);
-    out.insert("Fire", -1_i16);
+    out.insert("Fire", 0_i16);
     out.insert("Air", 300_i16);
     if let Some(name) = m.custom_name.as_deref()
         && let Some(tag) = component_tag(name)
