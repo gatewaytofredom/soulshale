@@ -3,6 +3,64 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.14
+
+### New
+
+- Built-in proximity voice chat for players with the Simple Voice Chat mod: groups (also with a
+  password), whispering, range per world, encrypted voice packets. Off by default (it needs an
+  extra UDP port); turn it on in `[voice]` of `soulshale.toml` and check it with `/soul voice`.
+  Vanished players are only heard by those who may see them. Plugins get events when a player
+  connects, disconnects and speaks.
+- `/soul trim`: removes chunks nobody really used (generated but hardly visited), with a preview
+  and a confirmation. Chunks where players built, stayed or filled chests, named or tamed
+  animals and the area around spawn, beds and portals are always kept. Trimmed chunks go to a
+  trash first and come back with `/soul trim undo`.
+- `/soul schedule`: planned restarts, backups, announcements and commands (`[schedule]` in
+  `soulshale.toml`; daily times, weekdays, intervals or cron lines), with a countdown before a
+  restart and commands to list, add, run, skip and pause tasks.
+- `/soul fork`: a test copy of a running world in seconds, with the same seed and generator,
+  optionally in creative mode; teleport into it, reset or delete it with one click. Backups skip
+  forks.
+- `generator-settings` in `server.properties` works for new flat worlds as in Vanilla (for
+  example a void world).
+- Worlds in Soulshale's own format get a short `README-SOULSHALE.txt` that explains how to
+  export them for Vanilla, Paper or Spigot.
+
+### Server and plugins
+
+- Paper and Spigot plugins: the Bukkit layer 0.1.23. Many more Paper API methods work (item and
+  block properties, registry tags, enchantments, potion effects, mob states of foxes, pandas,
+  wolves, bees, the wither and more, game rule and effect values, loom and stonecutter menus),
+  many values and events now match Paper, Vanilla commands are checked with the
+  `minecraft.command.*` permissions like on Paper, listeners a plugin registers while the
+  server runs get their events, and chat, command and click handlers can read the world.
+- Plugin messages keep their colours in the console, as on Paper.
+- NoCheatPlus works again: its checks no longer fail and it catches cheats as on Paper.
+- Broken `bukkit.yml`, `spigot.yml` or Paper configuration files are reported with file, line
+  and column instead of being ignored silently; the server then uses the defaults.
+- Iris and other world generator plugins pre-generate faster (about 6 %).
+- Player commands such as `/clear`, `/give` or `/effect` reach players in another dimension at
+  once.
+
+### Performance
+
+- The tile mode (natural spawning and random ticks of a world spread over several cores) is now
+  on in the default `paper` profile. It helps servers with many players spread out, costs
+  nothing on a single core or when players are close together, and keeps mob caps as without
+  it. The `vanilla` profile keeps Vanilla's exact order.
+- Chunks are sent to players on several cores when many players are online; every player gets
+  the same packets in the same order as before.
+
+### Fixes
+
+- A player who steps over a hole keeps falling on the server as in Vanilla, so items are picked
+  up in the same tick as in Vanilla.
+- Items dropped while moving fly from where the player was when they were dropped.
+- Deleted or damaged world files and settings are handled more gracefully: a missing
+  `level.dat` gives a warning, a broken `server.properties` is kept as a backup, and leftover
+  empty dimension folders are removed.
+
 ## 0.1.0-beta.13
 
 ### Server and plugins
