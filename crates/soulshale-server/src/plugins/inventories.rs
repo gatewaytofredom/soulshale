@@ -545,6 +545,18 @@ impl InventoriesRead for LevelView<'_> {
             let slot = lent_menu_slot(lent, slot)?;
             return self.stacks.insert(lent.slots().item(slot).clone());
         }
+        // The player's own inventory menu, lent to the hooks (its crafting grid's event).
+        if let Some(inventory) = self.player_inventory(player.to_u128())
+            && inventory.container.is_none()
+        {
+            let slot = usize::try_from(slot)
+                .ok()
+                .filter(|&s| s < soulshale_game::menu::MenuSlots::slot_count(inventory))
+                .ok_or_else(|| Error::invalid("the open menu has no such slot"))?;
+            return self
+                .stacks
+                .insert(soulshale_game::menu::MenuSlots::item(inventory, slot).clone());
+        }
         menu_handle(self.stacks, self, player, slot)
     }
 

@@ -1032,6 +1032,32 @@ impl EventKind for EntityInsideBlock {
     type Event<'a> = ActionEvent<'a>;
 }
 
+///  Since 2.23. A slime, magma cube or sulfur cube is about to swim, go for its
+///  target, wander or change direction
+///  (`ActionEvent` with
+///  `gameplay_action::SLIME_SWIM` to
+///  `gameplay_action::SLIME_CHANGE_DIRECTION`);
+///  cancellable. Its own kind: it comes every tick for every cube.
+#[derive(Debug)]
+pub enum SlimePathfind {}
+
+impl EventKind for SlimePathfind {
+    const KIND: u32 = abi::events::event::SLIME_PATHFIND;
+    type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 2.23. Natural spawning is about to pick the chunks around a player
+///  (`ActionEvent` with
+///  `gameplay_action::PLAYER_NATURAL_SPAWN`);
+///  cancellable. Its own kind: it comes every tick for every player while mobs spawn.
+#[derive(Debug)]
+pub enum PlayerNaturalSpawn {}
+
+impl EventKind for PlayerNaturalSpawn {
+    const KIND: u32 = abi::events::event::PLAYER_NATURAL_SPAWN;
+    type Event<'a> = ActionEvent<'a>;
+}
+
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.
 #[derive(Debug)]
 pub enum ProjectileLaunch {}

@@ -56,7 +56,9 @@ impl Owned for LevelView<'_> {
     }
 
     fn owns(&self, subject: &Subject) -> bool {
-        owns(self, self.handle(), subject)
+        // The acting player lent with its inventory (an event without its level) is its own.
+        matches!(*subject, Subject::Entity(uuid) if self.player_inventory(uuid.to_u128()).is_some())
+            || owns(self, self.handle(), subject)
     }
 }
 

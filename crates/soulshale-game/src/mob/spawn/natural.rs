@@ -33,8 +33,36 @@ pub fn tick(
         return;
     }
     spawner.nearby.update(input.players);
+    player_spawn_ranges(level, &mut spawner.nearby, input);
     update_reach(spawner, table, input);
     tick_world(level, table, spawner, input, phases);
+}
+
+/// Paper's `PlayerNaturallySpawnCreaturesEvent` of every player while mobs spawn: the chunk
+/// radius around each player that natural spawning picks from ([`RADIUS`], Vanilla's 128
+/// blocks, unless a plugin changes it), or none for a cancelled one.
+fn player_spawn_ranges(level: &Level, nearby: &mut NearbyPlayers, input: &SpawnInput<'_>) {
+    use crate::gameplay_actions::{action, fire, kind_of};
+    let ents = &level.entities;
+    if !input.thunder.spawn_mobs
+        || ents
+            .hooks_for(kind_of(action::PLAYER_NATURAL_SPAWN))
+            .is_none()
+    {
+        nearby.reset_spawn_ranges();
+        return;
+    }
+    for &(id, _) in input.players {
+        let fired = fire(ents, action::PLAYER_NATURAL_SPAWN, id, |a| {
+            a.value(i64::from(RADIUS))
+        });
+        let radius = match fired {
+            None => Some(RADIUS),
+            Some(f) if f.cancelled || f.value < 0 => None,
+            Some(f) => Some(i32::try_from(f.value).unwrap_or(RADIUS)),
+        };
+        nearby.set_spawn_range(id, radius);
+    }
 }
 
 /// The players of the tick for `performance.spawning.skip-out-of-reach`.
@@ -259,6 +287,7 @@ pub fn tick_tiled(
         return;
     }
     spawner.nearby.update(input.players);
+    player_spawn_ranges(level, &mut spawner.nearby, input);
     update_reach(spawner, table, input);
     // Too few players for the chunks a tiled round needs: the world round, without
     // collecting the chunks around them first.

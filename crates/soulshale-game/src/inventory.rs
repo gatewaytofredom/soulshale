@@ -544,7 +544,10 @@ impl PlayerInventory {
             return;
         }
         let grid = (&self.craft[..], 2, 2);
-        if let Some(new) = menu::craft_prepare_event(hooks, player, &self.craft_result, grid) {
+        // The handlers read the grid through the player's inventory menu.
+        let world = crate::hooks::HookWorld::NONE.with_player(player, self);
+        if let Some(new) = menu::craft_prepare_event(hooks, world, player, &self.craft_result, grid)
+        {
             self.menu.set_remote(0, &new);
             if let Some(last) = self.result_updates.last_mut() {
                 *last = new.clone();

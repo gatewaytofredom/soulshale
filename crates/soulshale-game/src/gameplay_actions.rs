@@ -222,6 +222,22 @@ pub fn allowed(
     fire(entities, action, id, build).is_none_or(|f| !f.cancelled)
 }
 
+/// [`allowed`] with the whole `level` readable by the handlers (the blocks too).
+pub fn allowed_in(
+    level: &crate::level::Level,
+    action: u32,
+    id: soulshale_world::entity::EntityId,
+    build: impl FnOnce(Action) -> Action,
+) -> bool {
+    let Some(hooks) = level.hooks_for(kind_of(action)) else {
+        return true;
+    };
+    let Some(a) = Action::of(&level.entities, action, id) else {
+        return true;
+    };
+    !build(a).fire(&*hooks, HookWorld::of(level)).cancelled
+}
+
 /// Fires `action` of the entity `id` of `entities` with what `build` adds, where a plugin
 /// listens; the handlers' decision, `None` where none listens.
 pub fn fire(
@@ -700,6 +716,11 @@ pub(crate) fn kind_of_2_16(action: u32) -> Option<u32> {
         action::ENTITY_PATHFIND => v2::ENTITY_PATHFIND,
         action::ENDERMAN_ATTACK_PLAYER => v2::ENDERMAN_ATTACK_PLAYER,
         action::INSIDE_BLOCK => v2::ENTITY_INSIDE_BLOCK,
+        action::SLIME_SWIM
+        | action::SLIME_TARGET
+        | action::SLIME_WANDER
+        | action::SLIME_CHANGE_DIRECTION => v2::SLIME_PATHFIND,
+        action::PLAYER_NATURAL_SPAWN => v2::PLAYER_NATURAL_SPAWN,
         _ => return None,
     })
 }

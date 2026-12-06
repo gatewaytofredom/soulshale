@@ -18,8 +18,8 @@
 //!   `value`, `extra` and the low 9 bits of `flags`; `flags` bits 12 to 15 the action, bit 16
 //!   replace (in and out).
 //! - `GAMEPLAY_ACTION`, `ENTITY_AIR_CHANGE`, `ENTITY_WORLD_CHANGE` (2.4) and the action kinds of
-//!   2.16 (`CLIENT_TICK_END` to `ENTITY_PATHFIND`) and 2.22 (`ENDERMAN_ATTACK_PLAYER`,
-//!   `ENTITY_INSIDE_BLOCK`): `flags` bits 24 on the action, the low 24 bits its flags (in
+//!   2.16 (`CLIENT_TICK_END` to `ENTITY_PATHFIND`), 2.22 (`ENDERMAN_ATTACK_PLAYER`,
+//!   `ENTITY_INSIDE_BLOCK`) and 2.23 (`SLIME_PATHFIND`, `PLAYER_NATURAL_SPAWN`): `flags` bits 24 on the action, the low 24 bits its flags (in
 //!   and out); `to`, `amount` and `value` in and out; the other fields as the action says.
 //! - `EQUIPMENT_CHANGE` (2.8): `entity`, `text` the slots (`EquipmentSlot` ordinals separated
 //!   by spaces), `other_item` and `item` SNBT lists of the old and new stacks in that order
@@ -216,7 +216,9 @@ fn gameplay_2_4(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handler
         | event::ENTITY_JUMP
         | event::ENTITY_PATHFIND
         | event::ENDERMAN_ATTACK_PLAYER
-        | event::ENTITY_INSIDE_BLOCK => {
+        | event::ENTITY_INSIDE_BLOCK
+        | event::SLIME_PATHFIND
+        | event::PLAYER_NATURAL_SPAWN => {
             let (item, other_item) = (conv.item(e.item), conv.item(e.other_item));
             let (from, to) = (conv.location(e.from), conv.location(e.to));
             let r = record!(

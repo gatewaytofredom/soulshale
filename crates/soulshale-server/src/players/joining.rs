@@ -457,6 +457,15 @@ impl WorldPlayers {
                     dimension: dimension_name,
                 };
                 let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
+                // `ServerPlayer.tick` before the player's packets and `doTick`: the inventory
+                // listener notices what a plugin changed since the last tick (Paper's
+                // `PlayerInventorySlotChangeEvent`) before `detectEquipmentUpdates`.
+                let slot_change = soulshale_abi::v2::events::event::INVENTORY_SLOT_CHANGE;
+                if soulshale_game::hooks::GameHooks::wants(&hooks, slot_change) {
+                    player
+                        .advancements
+                        .check_inventory(&player.inventory, Some((&hooks, player_uuid)));
+                }
                 let mut play = PlayContext {
                     level: &mut level,
                     inventory: &mut player.inventory,

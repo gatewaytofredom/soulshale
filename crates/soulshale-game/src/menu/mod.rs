@@ -671,6 +671,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
 /// from `grid` (`width` × `height`): the result as plugins change it (`None`: unchanged).
 pub fn craft_prepare_event(
     hooks: &dyn crate::hooks::GameHooks,
+    world: crate::hooks::HookWorld<'_>,
     player: u128,
     result: &ItemStack,
     grid: (&[ItemStack], usize, usize),
@@ -684,7 +685,7 @@ pub fn craft_prepare_event(
         item: crate::hooks::item_snbt(result),
         ..crate::hooks::Event::new(soulshale_abi::event::CRAFT_PREPARE)
     };
-    hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
+    hooks.event(world, &mut ev);
     ev.item_out.as_deref().and_then(crate::hooks::parse_item)
 }
 

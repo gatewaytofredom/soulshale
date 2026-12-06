@@ -303,7 +303,8 @@ impl ContainerView<'_> {
         let menu = &mut *self.menu;
         let result = menu.local.first().cloned().unwrap_or_default();
         let grid = (menu.local.get(1..10).unwrap_or_default(), 3, 3);
-        if let Some(new) = super::craft_prepare_event(hooks, player, &result, grid) {
+        let world = crate::hooks::HookWorld::NONE;
+        if let Some(new) = super::craft_prepare_event(hooks, world, player, &result, grid) {
             menu.state.set_remote(0, &new);
             if let Some(last) = menu.result_updates.last_mut() {
                 *last = new.clone();

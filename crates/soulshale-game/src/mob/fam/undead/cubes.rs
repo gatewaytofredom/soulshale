@@ -890,16 +890,23 @@ fn wanders(t: &Tick<'_, '_>) -> bool {
     t.ents.paper(t.id).is_none_or(|p| p.more.cube_wander)
 }
 
+/// Paper's slime pathfinder events (`SLIME_PATHFIND`): whether plugins let the cube do
+/// `action` (towards `other`).
+fn cube_allowed(t: &Tick<'_, '_>, action: u32, other: Option<EntityId>) -> bool {
+    let ents: &crate::entities::Entities = t.ents;
+    crate::gameplay_actions::allowed(ents, action, t.id, |a| a.other_of(ents, other))
+}
+
 pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
+    use crate::gameplay_actions::action;
     match g {
         Goal::CubeFloat => {
             let f = t.mob_ref().fluids;
-            f.in_water() || f.in_lava()
+            (f.in_water() || f.in_lava()) && cube_allowed(t, action::SLIME_SWIM, None)
         }
-        Goal::CubeAttack { .. } => t
-            .mob_ref()
-            .target
-            .is_some_and(|id| goals::can_attack(t, id)),
+        Goal::CubeAttack { .. } => t.mob_ref().target.is_some_and(|id| {
+            goals::can_attack(t, id) && cube_allowed(t, action::SLIME_TARGET, Some(id))
+        }),
         Goal::CubeRandomDirection { .. } => {
             let wanders = wanders(t);
             let m = t.mob_ref();
@@ -910,7 +917,11 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                     || m.fluids.in_lava()
                     || m.effects.has(crate::effect::MobEffect::LEVITATION))
         }
-        Goal::CubeKeepOnJumping => wanders(t) && t.ents.vehicle_of(t.id).is_none(),
+        Goal::CubeKeepOnJumping => {
+            wanders(t)
+                && t.ents.vehicle_of(t.id).is_none()
+                && cube_allowed(t, action::SLIME_WANDER, None)
+        }
         Goal::SulfurTempt { player, calm_down } => {
             if *calm_down > 0 {
                 *calm_down -= 1;
@@ -953,10 +964,10 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
 pub fn goal_can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     match g {
         Goal::CubeAttack { grow_tired } => {
-            let ok = t
-                .mob_ref()
-                .target
-                .is_some_and(|id| goals::can_attack(t, id));
+            let ok = t.mob_ref().target.is_some_and(|id| {
+                goals::can_attack(t, id)
+                    && cube_allowed(t, crate::gameplay_actions::action::SLIME_TARGET, Some(id))
+            });
             if !ok {
                 return false;
             }
@@ -1029,8 +1040,21 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             if *next <= 0 {
                 let r = &mut t.mob().random;
                 *next = goals::reduced(40 + r.next_int_bounded(60));
-                {
-                    *chosen = r.next_int_bounded(360) as f32;
+                *chosen = r.next_int_bounded(360) as f32;
+                // Paper's `SlimeChangeDirectionEvent`: a cancelled one leaves the cube's
+                // direction for this tick (the new one applies from the next).
+                let ents: &crate::entities::Entities = t.ents;
+                let degrees = f64::from(*chosen);
+                if let Some(f) = crate::gameplay_actions::fire(
+                    ents,
+                    crate::gameplay_actions::action::SLIME_CHANGE_DIRECTION,
+                    t.id,
+                    |a| a.amount(degrees),
+                ) {
+                    if f.cancelled {
+                        return;
+                    }
+                    *chosen = f.amount as f32;
                 }
             }
             let yaw = *chosen;

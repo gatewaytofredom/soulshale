@@ -21,9 +21,7 @@ use soulshale_world::entity::EntityId;
 use super::fam::{ExtraMob, GroupData, SpawnReason};
 use super::kinds::{FarmClimate, Kind};
 
-use super::nearby::{
-    CloseForSpawning, NearbyPlayers, RADIUS, SPAWN_DISTANCE_SQR, chunk_center_distance_sqr,
-};
+use super::nearby::{CloseForSpawning, NearbyPlayers, RADIUS, chunk_center_distance_sqr};
 use super::physics;
 use super::{Environment, MobData};
 use crate::level::Level;
@@ -417,14 +415,14 @@ impl LocalCaps {
             let last = rows.partition_point(|r| r.0 <= home.z + RADIUS);
             for (z, row) in rows.get(first..last).unwrap_or(&[]) {
                 let z = *z;
-                let close =
-                    |x| chunk_center_distance_sqr(ChunkPos::new(x, z), pos) < SPAWN_DISTANCE_SQR;
+                let range = nearby.spawn_range(slot);
+                let close = |x| chunk_center_distance_sqr(ChunkPos::new(x, z), pos) < range;
                 // The own column is the nearest one of the row.
                 if !close(home.x) {
                     continue;
                 }
                 let dz = f64::from(z) * 16.0 + 8.0 - pos.z;
-                let half = (SPAWN_DISTANCE_SQR - dz * dz).max(0.0).sqrt();
+                let half = (range - dz * dz).max(0.0).sqrt();
                 let guess = |x: f64| ((x - 8.0) / 16.0).floor() as i32;
                 let mut lo = guess(pos.x - half).clamp(home.x - RADIUS, home.x);
                 while lo < home.x && !close(lo) {

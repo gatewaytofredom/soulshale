@@ -321,6 +321,18 @@ decl! {
             /// [`gameplay_action::INSIDE_BLOCK`](crate::v2::events::gameplay_action::INSIDE_BLOCK));
             /// cancellable. Its own kind: it comes every tick an entity stays inside.
             ENTITY_INSIDE_BLOCK = 0x229,
+            /// Since 2.23. A slime, magma cube or sulfur cube is about to swim, go for its
+            /// target, wander or change direction
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::SLIME_SWIM`](crate::v2::events::gameplay_action::SLIME_SWIM) to
+            /// [`gameplay_action::SLIME_CHANGE_DIRECTION`](crate::v2::events::gameplay_action::SLIME_CHANGE_DIRECTION));
+            /// cancellable. Its own kind: it comes every tick for every cube.
+            SLIME_PATHFIND = 0x22A,
+            /// Since 2.23. Natural spawning is about to pick the chunks around a player
+            /// ([`ActionEvent`](crate::v2::events::ActionEvent) with
+            /// [`gameplay_action::PLAYER_NATURAL_SPAWN`](crate::v2::events::gameplay_action::PLAYER_NATURAL_SPAWN));
+            /// cancellable. Its own kind: it comes every tick for every player while mobs spawn.
+            PLAYER_NATURAL_SPAWN = 0x22B,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::v2::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::v2::events::ProjectileHitEvent)); cancellable.
