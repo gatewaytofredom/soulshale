@@ -121,7 +121,7 @@ impl Exposures {
         }
         let axis = |c: f64, lo: f64, hi: f64| {
             let (lo, hi) = ((c.min(lo) - 1.0).floor(), (c.max(hi) + 1.0).floor());
-            (lo.is_finite() && hi.is_finite()).then(|| ((lo as i32) >> 4, (hi as i32) >> 4))
+            (lo.is_finite() && hi.is_finite()).then_some(((lo as i32) >> 4, (hi as i32) >> 4))
         };
         let (Some(x), Some(y), Some(z)) = (
             axis(center.x, bb.min_x, bb.max_x),
