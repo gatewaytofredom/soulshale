@@ -196,3 +196,136 @@ fn tiles_split_a_players_headroom_by_their_chunks() {
     assert_eq!(natural::share(5, 0, 0, 0, 3), 0);
     assert_eq!(natural::share(-3, 0, 5, 10, 3), 0);
 }
+
+/// A flat generator whose chunk (0, 0) holds the start of an ocean monument over its blocks
+/// below y 0, referenced from the chunks (0, 0) and (1, 0).
+struct MonumentGenerator(soulshale_chunk::slots::FlatGenerator);
+
+impl soulshale_chunk::slots::ChunkGenerator for MonumentGenerator {
+    fn new_chunk(&self, pos: ChunkPos) -> soulshale_chunk::ProtoChunk {
+        use soulshale_nbt::{Compound, List, Tag};
+        let mut chunk = self.0.new_chunk(pos);
+        if pos.z == 0 && (pos.x == 0 || pos.x == 1) {
+            let mut structures = Compound::new();
+            if pos.x == 0 {
+                let piece = Compound::new().with("BB", vec![0, -64, 0, 15, -1, 15]);
+                let start = Compound::new()
+                    .with("id", "minecraft:monument")
+                    .with("Children", List(vec![Tag::Compound(piece)]));
+                structures.insert("starts", Compound::new().with("minecraft:monument", start));
+            }
+            structures.insert(
+                "References",
+                Compound::new().with("minecraft:monument", Tag::LongArray(vec![0])),
+            );
+            let tags = Compound::new().with("structures", structures);
+            let mut bytes = Vec::new();
+            soulshale_nbt::write::write_network_compound(&tags, &mut bytes)
+                .expect("structure tags");
+            chunk.extra = Some(bytes.into());
+        }
+        chunk
+    }
+
+    fn generate(
+        &self,
+        status: soulshale_chunk::slots::ChunkStatus,
+        targets: &mut [soulshale_chunk::ProtoChunk],
+        n: &mut soulshale_chunk::slots::Neighbours<'_>,
+    ) {
+        self.0.generate(status, targets, n);
+    }
+}
+
+/// `mobsAt` as it was before structures were only looked up for biome lists with mobs.
+fn mobs_at_reference<'t>(
+    level: &Level,
+    table: &'t SpawnTable,
+    index: &mut super::super::structures::StructureIndex,
+    category: Category,
+    pos: BlockPos,
+) -> &'t [SpawnEntry] {
+    let mut overridden: Option<&'t [SpawnEntry]> = None;
+    index.structures_at(level, pos, |name, in_piece, in_box| {
+        if overridden.is_none()
+            && let Some(o) = table
+                .structures
+                .get(name)
+                .and_then(|o| o[category.index()].as_ref())
+            && (if o.piece { in_piece } else { in_box })
+        {
+            overridden = Some(&o.spawns);
+        }
+    });
+    overridden.unwrap_or_else(|| {
+        table
+            .biome(level.biome(pos))
+            .map_or(&[], |b| &b.by_category[category.index()])
+    })
+}
+
+#[test]
+fn spawn_lists_skip_structures_only_where_no_override_can_matter() {
+    let level = crate::level::tests::level_with(crate::block::Behaviours::vanilla(), |info| {
+        std::sync::Arc::new(MonumentGenerator(
+            soulshale_chunk::slots::FlatGenerator::classic(info),
+        ))
+    });
+    let entry = |type_id| SpawnEntry {
+        type_id,
+        weight: 1,
+        min: 1,
+        max: 1,
+        constant: true,
+    };
+    let empty = |piece| StructureOverride {
+        piece,
+        spawns: Vec::new(),
+    };
+    // The monument empties axolotls and ambient spawns and spawns guardians.
+    let mut overrides: [Option<StructureOverride>; 7] = Default::default();
+    overrides[Category::Axolotls.index()] = Some(empty(false));
+    overrides[Category::Ambient.index()] = Some(empty(true));
+    overrides[Category::Monster.index()] = Some(StructureOverride {
+        piece: false,
+        spawns: vec![entry(e::GUARDIAN)],
+    });
+    let mut structures = FxHashMap::default();
+    structures.insert(Box::from("minecraft:monument"), overrides);
+    for axolotls in [false, true] {
+        let mut plains = BiomeSpawns {
+            name: "minecraft:plains".into(),
+            ..BiomeSpawns::default()
+        };
+        if axolotls {
+            plains.by_category[Category::Axolotls.index()] = vec![entry(e::AXOLOTL)];
+        }
+        plains.by_category[Category::Monster.index()] = vec![entry(e::ZOMBIE)];
+        plains.by_category[Category::Creature.index()] = vec![entry(e::COW)];
+        let table = SpawnTable::new(vec![plains], structures.clone());
+        let (mut fast, mut full) = Default::default();
+        let mut emptied = 0;
+        for c in [
+            Category::Axolotls,
+            Category::Ambient,
+            Category::Monster,
+            Category::Creature,
+            Category::WaterAmbient,
+        ] {
+            for x in (-8..40).step_by(3) {
+                for y in [-64, -40, -2, -1, 0, 20] {
+                    for z in (-8..24).step_by(5) {
+                        let pos = BlockPos::new(x, y, z);
+                        let got = natural::mobs_at(&level, &table, &mut fast, c, pos, None);
+                        let want = mobs_at_reference(&level, &table, &mut full, c, pos);
+                        assert_eq!(got, want, "{c:?} at {pos:?} (axolotls {axolotls})");
+                        emptied +=
+                            usize::from(c == Category::Axolotls && axolotls && got.is_empty());
+                    }
+                }
+            }
+        }
+        // With axolotls in the biome, the monument's box still empties their list.
+        assert_eq!(emptied > 0, axolotls);
+    }
+}
