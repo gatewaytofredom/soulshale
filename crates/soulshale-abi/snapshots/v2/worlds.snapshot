@@ -1,4 +1,4 @@
-abi 2.11
+abi 2.12
 const world_prop::VOID_DAMAGE: u32 = 1
 const world_prop::VOID_DAMAGE_AMOUNT: u32 = 2
 const world_prop::VOID_DAMAGE_OFFSET: u32 = 3
@@ -6,6 +6,8 @@ const world_prop::BLOCK_ENTITIES: u32 = 4
 const world_prop::TICKING_BLOCK_ENTITIES: u32 = 5
 const world_prop::HARDCORE: u32 = 6
 const world_prop::DIFFICULTY: u32 = 7
+const world_prop::RAINING: u32 = 8
+const world_prop::THUNDERING: u32 = 9
 const poi_occupancy::HAS_SPACE: u32 = 0
 const poi_occupancy::IS_OCCUPIED: u32 = 1
 const poi_occupancy::ANY: u32 = 2
@@ -85,12 +87,14 @@ struct WorldInfo size=88 align=8
   min_y: i32 @64
   height: u32 @68
   dimension_type: Str @72
-struct WeatherInfo size=20 align=4
+struct WeatherInfo size=28 align=4
   size: u32 @0
   weather: u32 @4
   rain_time: i32 @8
   thunder_time: i32 @12
   clear_time: i32 @16
+  raining: Bool @20
+  thundering: Bool @24
 struct BorderInfo size=72 align=8
   size: u32 @0
   center_x: f64 @8

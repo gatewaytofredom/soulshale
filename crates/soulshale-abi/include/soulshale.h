@@ -7752,6 +7752,15 @@ struct SsWeatherInfo {
      * Ticks of clear weather left that `/weather clear` set (`clearWeatherTime`).
      */
     int32_t clear_time;
+    /**
+     * Since 2.12. The rain flag (`isRaining`).
+     */
+    SsBool raining;
+    /**
+     * Since 2.12. The thunder flag (`isThundering`), kept also while it does not rain
+     * (`weather` is then `weather::CLEAR`).
+     */
+    SsBool thundering;
 };
 
 /**
@@ -10330,7 +10339,7 @@ struct SsAi {
  */
 #define SS_WORLDS_NAME "soulshale.worlds"
 #define SS_WORLDS_MAJOR 2
-#define SS_WORLDS_MINOR 11
+#define SS_WORLDS_MINOR 12
 struct SsWorlds {
     uint32_t size;
     uint16_t major;
@@ -13124,6 +13133,8 @@ struct SsMaps {
 #define SS_WORLD_PROP_TICKING_BLOCK_ENTITIES 5u
 #define SS_WORLD_PROP_HARDCORE 6u
 #define SS_WORLD_PROP_DIFFICULTY 7u
+#define SS_WORLD_PROP_RAINING 8u
+#define SS_WORLD_PROP_THUNDERING 9u
 
 /**
  * Since 2.10. Which points of interest `poi` finds (Paper's `PoiType.Occupancy`,

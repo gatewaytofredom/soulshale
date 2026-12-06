@@ -260,6 +260,8 @@ impl WorldsGlobal for Services {
             rain_time: data.rain_time,
             thunder_time: data.thunder_time,
             clear_time: data.clear_weather_time,
+            raining: u32::from(data.raining),
+            thundering: u32::from(data.thundering),
         })
     }
 
@@ -564,6 +566,9 @@ impl WorldsRead for PluginWorld<'_> {
             return Ok(super::entity_gaps::int(i64::from(
                 self.1.level.difficulty().id(),
             )));
+        }
+        if let Some(flag) = super::world_props::weather_flag(&self.1.level.weather(), prop) {
+            return Ok(flag);
         }
         super::world_props::get(self, prop)
     }

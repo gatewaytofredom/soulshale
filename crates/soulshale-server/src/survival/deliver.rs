@@ -404,7 +404,9 @@ impl WorldSurvival {
                 | Effect::GameEvent { .. }
                 | Effect::PearlsVanish(_)
                 | Effect::RespawnShoulder { .. }
-                | Effect::DyingPose(_) => {}
+                | Effect::DyingPose(_)
+                | Effect::DeathStats(_)
+                | Effect::DyingVelocity { .. } => {}
             }
         }
     }
@@ -550,7 +552,9 @@ pub(super) fn deliver_simple(
             | Effect::GameEvent { .. }
             | Effect::PearlsVanish(_)
             | Effect::RespawnShoulder { .. }
-            | Effect::DyingPose(_) => {}
+            | Effect::DyingPose(_)
+            | Effect::DeathStats(_)
+            | Effect::DyingVelocity { .. } => {}
         }
     }
     spawn_drops(effects, entities, level, network_ids, random, global);
