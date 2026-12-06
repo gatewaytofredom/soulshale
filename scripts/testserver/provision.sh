@@ -665,6 +665,8 @@ if [ -f /opt/paper-loadtest/bukkit.yml ]; then
 else
     printf 'settings:\n  connection-throttle: -1\n' > /opt/paper-loadtest/bukkit.yml
 fi
+# Paper saves bukkit.yml at startup: it must belong to the server's user.
+chown minecraft:minecraft /opt/paper-loadtest/bukkit.yml
 # The load test world was flat before the suite (#71): start over with the shared seed.
 if grep -q '^level-type=minecraft\\\?:flat' /opt/paper-loadtest/server.properties 2> /dev/null; then
     rm -rf /opt/paper-loadtest/world*

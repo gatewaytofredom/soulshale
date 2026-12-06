@@ -977,7 +977,13 @@ fn read_monitor(out: impl std::io::Read, start: Instant, data: &Mutex<Collected>
                 let worst = parts.split_last().and_then(|(_, before)| {
                     before
                         .iter()
-                        .filter_map(|part| part.rsplit(' ').next()?.parse::<f64>().ok())
+                        .filter_map(|part| {
+                            part.rsplit(' ')
+                                .next()?
+                                .replace(',', "")
+                                .parse::<f64>()
+                                .ok()
+                        })
                         .reduce(f64::max)
                 });
                 if let (Some(low), Some(median)) =
