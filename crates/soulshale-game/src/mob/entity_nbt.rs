@@ -468,8 +468,19 @@ impl NbtAttributes {
             if a.modifiers.is_empty() {
                 continue;
             }
-            let modifiers: Vec<Tag> = a.modifiers.iter().map(modifier_tag).collect();
+            // The kind's own modifiers stay; the kept ones replace those with their id.
             if let Some(Tag::Compound(c)) = list.get_mut(i) {
+                let mut modifiers = match c.remove("modifiers") {
+                    Some(Tag::List(List(l))) => l,
+                    _ => Vec::new(),
+                };
+                for x in &a.modifiers {
+                    let same = |t: &Tag| matches!(t, Tag::Compound(m) if m.get("id").and_then(Tag::as_str) == Some(&*x.id));
+                    match modifiers.iter().position(same) {
+                        Some(j) => modifiers[j] = modifier_tag(x),
+                        None => modifiers.push(modifier_tag(x)),
+                    }
+                }
                 c.insert("modifiers", List(modifiers));
             }
         }

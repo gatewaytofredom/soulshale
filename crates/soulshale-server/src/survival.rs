@@ -1038,9 +1038,8 @@ impl WorldSurvival {
                 }
             }
         }
-        for id in std::mem::take(&mut cx.discarded) {
-            level.entities.despawn(id);
-        }
+        // With the causes the hurt gave (an armor stand's kill: `DEATH`).
+        cx.despawn_removed(&mut level.entities);
         // The End fight is the world's: it takes these before its next tick.
         level.output().dragon_events.append(&mut cx.dragon_events);
         let mut random = level.lend_random();

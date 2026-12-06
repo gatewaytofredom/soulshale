@@ -644,6 +644,11 @@ impl EntitiesWrite for PluginWorld<'_> {
         entity_props::set_attribute_base(self, entity.to_u128(), name, base).map_err(err)
     }
 
+    fn touch_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<()> {
+        let name = keys::require(attribute)?;
+        entity_props::touch_attribute(self, entity.to_u128(), name).map_err(err)
+    }
+
     fn add_modifier(
         &mut self,
         entity: Uuid,

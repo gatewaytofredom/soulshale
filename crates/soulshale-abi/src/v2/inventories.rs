@@ -75,7 +75,7 @@ interface! {
     /// Items of entities and menus. Slots of entities are named as `/item` names them
     /// (`container.0`, `weapon.mainhand`, `armor.head`, `enderchest.3`, ...); slots of menus
     /// are numbered as click events report them.
-    pub interface Inventories = "soulshale.inventories" (2, 3), export soulshale_inventories {
+    pub interface Inventories = "soulshale.inventories" (2, 4), export soulshale_inventories {
         /// A copy of the stack in a slot of an entity (the empty stack for an empty slot).
         fn slot(ctx: Ctx, holder: Uuid, slot: Str) -> ItemStack [read(holder)];
         /// Puts a copy of a stack into a slot of an entity ([`item_stack::EMPTY`] clears it).
@@ -138,6 +138,12 @@ interface! {
         /// Since 2.3. The offers of the player's open plugin merchant (`MenuSpec::offers`) as
         /// they are now, uses included, as an SNBT list; [`status::NOT_FOUND`] without one.
         fn menu_offers(ctx: Ctx, player: Uuid) -> Str [read(player)];
+        /// Since 2.4. `AbstractContainerMenu.broadcastChanges` of the player's open menu (its
+        /// own inventory without one) now: the changed slots of its inventory fire
+        /// `INVENTORY_SLOT_CHANGE` and their `inventory_changed` triggers within the call
+        /// instead of with the player's next tick, which then does not report them again.
+        /// Nothing changed: no events. [`status::NOT_FOUND`] for a player not in the world.
+        fn broadcast_changes(ctx: Ctx, player: Uuid) [write(player)];
     }
 }
 

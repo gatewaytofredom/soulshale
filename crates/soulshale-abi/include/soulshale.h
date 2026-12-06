@@ -10070,7 +10070,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 14
+#define SS_ENTITIES_MINOR 15
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -10226,6 +10226,13 @@ struct SsEntities {
      * `act_text`"); `status::INVALID_ARGUMENT` for an entity the action is not for.
      */
     SsStatus (*act_text)(SsContext *ctx, SsUuid entity, const SsActionSpec *spec, SsStrBuf *out);
+    /**
+     * Since 2.15. `AttributeMap.getInstance` (Paper's `getAttribute`): creates the living
+     * entity's instance of an attribute its type has at its current base, if it has none;
+     * from then on the entity's saved data lists it (`attributes`). No events, nothing
+     * sent. `status::NOT_FOUND` for an attribute the type does not have.
+     */
+    SsStatus (*touch_attribute)(SsContext *ctx, SsUuid entity, SsKey attribute);
 };
 
 /**
@@ -11049,7 +11056,7 @@ struct SsItems {
  */
 #define SS_INVENTORIES_NAME "soulshale.inventories"
 #define SS_INVENTORIES_MAJOR 2
-#define SS_INVENTORIES_MINOR 3
+#define SS_INVENTORIES_MINOR 4
 struct SsInventories {
     uint32_t size;
     uint16_t major;
@@ -11162,6 +11169,14 @@ struct SsInventories {
      * they are now, uses included, as an SNBT list; `status::NOT_FOUND` without one.
      */
     SsStatus (*menu_offers)(SsContext *ctx, SsUuid player, SsStrBuf *out);
+    /**
+     * Since 2.4. `AbstractContainerMenu.broadcastChanges` of the player's open menu (its
+     * own inventory without one) now: the changed slots of its inventory fire
+     * `INVENTORY_SLOT_CHANGE` and their `inventory_changed` triggers within the call
+     * instead of with the player's next tick, which then does not report them again.
+     * Nothing changed: no events. `status::NOT_FOUND` for a player not in the world.
+     */
+    SsStatus (*broadcast_changes)(SsContext *ctx, SsUuid player);
 };
 
 /**

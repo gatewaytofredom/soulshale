@@ -736,7 +736,7 @@ pub fn hurt(
         return false;
     }
     if is(tag::BYPASSES_INVULNERABILITY) {
-        kill(ents, env, cx, id, source.cause);
+        kill(ents, env, cx, id, source);
         return false;
     }
     let invisible = state(m).is_some_and(|s| s.invisible);
@@ -753,7 +753,7 @@ pub fn hurt(
     }
     if is(tag::IS_EXPLOSION) {
         broken_by_anything(ents, env, id);
-        kill(ents, env, cx, id, source.cause);
+        kill(ents, env, cx, id, source);
         return false;
     }
     if is(tag::IGNITES_ARMOR_STANDS) {
@@ -784,7 +784,7 @@ pub fn hurt(
     if super::creative(ents, source.cause) {
         play_broken_sound(ents, env, id);
         breaking_particles(ents, env, id);
-        kill(ents, env, cx, id, source.cause);
+        kill(ents, env, cx, id, source);
         return true;
     }
     let time = env.game_time;
@@ -813,9 +813,39 @@ pub fn hurt(
     } else {
         broken_by_player(ents, env, id);
         breaking_particles(ents, env, id);
-        kill(ents, env, cx, id, source.cause);
+        kill(ents, env, cx, id, source);
     }
     true
+}
+
+/// Paper's `EntityDeathEvent` of an armor stand's kill (`ENTITY_DROPS`): its drops are
+/// already in the world, so it reports none and what a plugin changes is not used.
+fn death_event(ents: &Entities, env: &Env<'_>, id: EntityId, source: &DamageSource) {
+    let Some(hooks) = ents.hooks_for(soulshale_abi::event::ENTITY_DROPS) else {
+        return;
+    };
+    let Some(e) = ents.store.get(id) else {
+        return;
+    };
+    let mut ev = crate::hooks::Event {
+        entity: e.uuid(),
+        entity_type: e.kind().name().to_owned(),
+        other: source
+            .cause
+            .and_then(|c| ents.store.get(c))
+            .map_or(0, |c| c.uuid()),
+        key: env.types.get(source.kind).id.clone(),
+        item: crate::hooks::items_snbt(std::iter::empty()),
+        to: crate::hooks::Place::at(e.pos()),
+        ..crate::hooks::Event::new(soulshale_abi::event::ENTITY_DROPS)
+    };
+    let world = crate::hooks::HookWorld {
+        level: env.hook_world.level,
+        entities: Some(ents),
+        player: None,
+        attributes: None,
+    };
+    hooks.event(world, &mut ev);
 }
 
 fn game_event(
@@ -837,20 +867,27 @@ fn game_event(
     ));
 }
 
-/// `ArmorStand.kill`: removed at once (no death animation).
+/// `ArmorStand.kill`: removed at once (no death animation). Plugins see it die and its
+/// passengers get off (`remove(KILLED)`), as on Paper.
 fn kill(
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
     id: EntityId,
-    by: Option<EntityId>,
+    source: &DamageSource,
 ) {
+    let by = source.cause;
     if let Some(m) = ents.mob_mut(id) {
         if m.removed {
             return;
         }
         m.removed = true;
+        m.killed = true;
     }
+    death_event(ents, env, id, source);
+    crate::riding::eject_passengers_of_removed(ents, env, id);
+    cx.discard_causes
+        .insert(id, crate::gameplay_actions::remove_cause::DEATH);
     game_event(
         ents,
         cx,
@@ -947,7 +984,7 @@ fn cause_damage(
     let health = m.health - amount;
     if health <= 0.5 {
         broken_by_anything(ents, env, id);
-        kill(ents, env, cx, id, source.cause);
+        kill(ents, env, cx, id, source);
     } else {
         m.health = health;
         if let Some(mut e) = ents.store.get_mut(id) {

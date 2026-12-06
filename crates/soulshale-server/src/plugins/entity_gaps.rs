@@ -448,11 +448,19 @@ fn set_killer(ents: &mut Entities, id: EntityId, v: &Value) -> Result<()> {
                 .ok_or(status::INVALID_ARGUMENT)?,
         )
     };
+    // Paper's `setKiller`: `setLastHurtByMob` of a killer first, then the player.
     if let Some(p) = ents.player_mut(id) {
+        if let Some(k) = killer {
+            p.survival.last_hurt_by_mob = Some((k, p.survival.tick_count));
+        }
         p.survival.last_hurt_by_player = killer.map(|k| (k, KILLER_MEMORY));
         return Ok(());
     }
     let m = ents.mob_mut(id).ok_or(status::INVALID_ARGUMENT)?;
+    if let Some(k) = killer {
+        m.last_hurt_by_mob = Some(k);
+        m.last_hurt_by_mob_time = m.tick_count;
+    }
     m.last_hurt_by_player = killer;
     m.last_hurt_by_player_time = if killer.is_some() { KILLER_MEMORY } else { 0 };
     Ok(())

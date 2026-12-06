@@ -213,6 +213,8 @@ pub struct MobData {
     pub removed: bool,
     /// Removed by `checkDespawn` (Bukkit's removal cause `DESPAWN`).
     pub despawned: bool,
+    /// Removed by `kill` without dying (an armor stand): Bukkit's removal cause `DEATH`.
+    pub killed: bool,
     pub no_action_time: i32,
     pub fall_distance: f64,
     pub fire_ticks: i32,
@@ -399,6 +401,7 @@ impl MobData {
             dead: false,
             removed: false,
             despawned: false,
+            killed: false,
             no_action_time: 0,
             fall_distance: 0.0,
             fire_ticks: 0,

@@ -173,16 +173,24 @@ pub fn handle_attributes(
     } else {
         random.next_double() * f64::from(0.1_f32)
     };
-    zs_mut(m).reinforcement = base;
-    m.attrs.knockback_resistance += random.next_double() * f64::from(0.05_f32);
+    let knockback = random.next_double() * f64::from(0.05_f32);
+    m.attrs.knockback_resistance += knockback;
+    let z = zs_mut(m);
+    z.reinforcement_base = base;
+    z.knockback_bonus = knockback;
+    z.refresh_reinforcement();
     let follow = random.next_double() * 1.5 * f64::from(special);
     if follow > 1.0 {
         m.attrs.follow_range *= 1.0 + follow;
+        zs_mut(m).follow_bonus = follow;
     }
     if random.next_float() < special * 0.05 {
         let bonus = random.next_double() * 0.25 + 0.5;
-        zs_mut(m).reinforcement += bonus;
         let health = random.next_double() * 3.0 + 1.0;
+        let z = zs_mut(m);
+        z.leader_reinforcement = bonus;
+        z.leader_health = health;
+        z.refresh_reinforcement();
         m.attrs.max_health *= 1.0 + health;
         if !matches!(
             reason,

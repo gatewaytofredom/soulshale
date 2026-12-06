@@ -160,7 +160,7 @@ fn attributes_round_trip() {
     m.attrs.max_health = 50.0;
     m.attrs.follow_range = 70.0;
     m.attrs.knockback_resistance = 0.03;
-    zs_mut(&mut m).reinforcement = 0.6;
+    zs_mut(&mut m).reinforcement_base = 0.6;
     let mut out = Compound::new();
     save_attributes(&m, &mut out);
     let mut n = MobData::new(Kind::Zombie, 2);

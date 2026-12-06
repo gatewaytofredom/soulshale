@@ -227,11 +227,28 @@ pub(super) fn set_menu_stack(
         true
     })
     .ok_or_else(|| Error::not_found("the player has no open menu"))?;
-    if set {
-        Ok(())
-    } else {
-        Err(Error::invalid("the open menu has no such slot"))
+    if !set {
+        return Err(Error::invalid("the open menu has no such slot"));
     }
+    // `CraftingContainer.setItem` calls `slotsChanged` at once: Bukkit's
+    // `PrepareItemCraftEvent` of the new result comes within the call.
+    let dimension = w.0.dimension().to_owned();
+    let hooks = crate::plugins::Hooks::of(w.1, &dimension);
+    container::craft_prepare_now(w.0.level_mut(), id, &hooks, uuid);
+    Ok(())
+}
+
+/// `AbstractContainerMenu.broadcastChanges` as a plugin asks for it: the changed slots of
+/// the player's inventory are sent and fire `INVENTORY_SLOT_CHANGE` and their
+/// `inventory_changed` triggers now; what they complete is awarded.
+fn broadcast_changes(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
+    let id = player(w.0.entities(), uuid)?;
+    let mut env = super::player_props::env(w);
+    items::sync_inventory(&mut env.level.entities, id);
+    let global = env.global;
+    let dimension = global.dimensions.name_or_overworld(env.world);
+    crate::progress::settle(&mut env, dimension);
+    Ok(())
 }
 
 /// `InventoryView.setTitle`: the open container menu's screen opens again with the title.
@@ -459,6 +476,10 @@ impl InventoriesWrite for PluginWorld<'_> {
             Some(false) => Err(Error::invalid("the open menu has no such data slot")),
             None => Err(Error::not_found("the player has no open menu")),
         }
+    }
+
+    fn broadcast_changes(&mut self, player: Uuid) -> Result<()> {
+        broadcast_changes(self, player.to_u128())
     }
 
     fn set_anvil(&mut self, player: Uuid, state: &AnvilState) -> Result<()> {

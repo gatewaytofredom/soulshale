@@ -699,4 +699,37 @@ mod tests {
                 .is_none()
         );
     }
+
+    /// Counts the `INVENTORY_SLOT_CHANGE` events plugins would see.
+    #[derive(Default)]
+    struct SlotChanges(std::sync::atomic::AtomicUsize);
+
+    impl crate::hooks::GameHooks for SlotChanges {
+        fn wants(&self, kind: u32) -> bool {
+            kind == soulshale_abi::v2::events::event::INVENTORY_SLOT_CHANGE
+        }
+
+        fn event(&self, _world: crate::hooks::HookWorld<'_>, _event: &mut crate::hooks::Event) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// A plugin's `broadcast_changes` reports a slot change at once; the player's next tick
+    /// checks the same inventory and does not report it again.
+    #[test]
+    fn broadcast_then_tick_reports_a_change_once() {
+        let mut p = PlayerAdvancements::load(set(), None);
+        let mut inventory = PlayerInventory::default();
+        let hooks = SlotChanges::default();
+        let count = || hooks.0.load(std::sync::atomic::Ordering::Relaxed);
+        p.check_inventory(&inventory, Some((&hooks, 1)));
+        let before = count();
+        inventory.items[0] = crate::item::ItemStack::new(1, 1);
+        // `broadcast_changes` within the plugin's call.
+        p.check_inventory(&inventory, Some((&hooks, 1)));
+        assert_eq!(count(), before + 1);
+        // The player's tick.
+        p.check_inventory(&inventory, Some((&hooks, 1)));
+        assert_eq!(count(), before + 1);
+    }
 }

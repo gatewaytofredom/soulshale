@@ -799,6 +799,18 @@ pub(super) fn set_attribute_base(
         .map_err(|_| status::INVALID_ARGUMENT)
 }
 
+/// `AttributeMap.getInstance` of an attribute the entity's type has (`NOT_FOUND` for one it
+/// does not have): its instance is saved from now on.
+pub(super) fn touch_attribute(w: &mut PluginWorld<'_>, entity: u128, name: &str) -> Result<()> {
+    let entities = w.0.entities_mut();
+    let id = any_entity(entities, entity)?;
+    let a = attribute_named(name)?;
+    soulshale_game::effect::attribute_map::touch(entities, id, a).map_err(|e| match e {
+        soulshale_game::effect::attribute_map::AttributeError::NoAttribute => status::NOT_FOUND,
+        _ => status::INVALID_ARGUMENT,
+    })
+}
+
 /// `/attribute ... modifier add` (`INVALID_ARGUMENT` when the id is already there) and
 /// `... modifier remove` (`NOT_FOUND` when it is not); the value and the trackers follow
 /// with the entity's next effect sync.
