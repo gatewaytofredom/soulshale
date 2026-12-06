@@ -158,7 +158,7 @@ pub(crate) struct Conn {
 }
 
 mod handover;
-pub(crate) use handover::adopt;
+pub(crate) use handover::{adopt, unix_millis};
 
 mod handshake_tap;
 #[cfg(test)]

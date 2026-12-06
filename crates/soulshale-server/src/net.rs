@@ -370,6 +370,9 @@ fn load_language(root: &Path, pack: &VanillaPack) -> soulshale_protocol::text::L
 
 /// The running network.
 pub(crate) struct NetState {
+    /// The players of a restart with `restart.keep-players` while the server starts; declared
+    /// before `network` so it is dropped first (a failed start tells them why).
+    adoption: Option<soulshale_net::Adoption>,
     pub(crate) network: Network,
     arrivals: soulshale_net::Arrivals,
     status: StatusInfo,
@@ -512,15 +515,18 @@ impl NetState {
             Network::start_inherited(net, status.clone(), configuration, None, inherited).map_err(
                 |e| StartError::Io(format!("cannot listen on {ip}:{}: {e}", p.server_port)),
             )?;
-        if let Some(handed) = handed {
-            network.adopt(handed);
-        }
+        let bedrock_sockets = handed
+            .as_mut()
+            .and_then(soulshale_net::handover::Package::take_bedrock);
+        let adoption = handed.map(|handed| network.adopt(handed));
         let bedrock = if config.server.bedrock.enabled {
-            Some(start_bedrock(config, &network, ip, listen, language)?)
+            let start = (ip, listen, bedrock_sockets);
+            Some(start_bedrock(config, &network, start, language)?)
         } else {
             None
         };
         let mut state = NetState {
+            adoption,
             network,
             arrivals,
             status,
@@ -536,6 +542,9 @@ impl NetState {
 
     /// Stops the Bedrock frontend and the network.
     pub(crate) fn shutdown(self) {
+        if let Some(adoption) = self.adoption {
+            adoption.finish();
+        }
         drop(self.tunnel);
         if let Some((frontend, _)) = self.bedrock {
             frontend.shutdown();
@@ -611,8 +620,11 @@ impl NetState {
 fn start_bedrock(
     config: &Config,
     network: &Network,
-    ip: std::net::IpAddr,
-    listen: bool,
+    (ip, listen, inherited): (
+        std::net::IpAddr,
+        bool,
+        Option<soulshale_net::handover::BedrockSockets>,
+    ),
     language: Arc<soulshale_protocol::text::Language>,
 ) -> Result<(soulshale_bedrock::Frontend, Arc<soulshale_bedrock::Status>), StartError> {
     let b = &config.server.bedrock;
@@ -645,11 +657,12 @@ fn start_bedrock(
         log_ips: p.log_ips,
         ..soulshale_bedrock::BedrockConfig::default()
     };
-    let frontend = soulshale_bedrock::Frontend::start(
+    let frontend = soulshale_bedrock::Frontend::start_inherited(
         bedrock,
         connector,
         Arc::clone(&status),
         usize::from(b.threads),
+        inherited,
     )
     .map_err(|e| StartError::Io(format!("cannot listen on UDP {bind} for Bedrock: {e}")))?;
     Ok((frontend, status))
