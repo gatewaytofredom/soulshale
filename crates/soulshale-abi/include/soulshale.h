@@ -9072,7 +9072,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 3
+#define SS_DATA_MINOR 4
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -11447,6 +11447,7 @@ struct SsMaps {
 #define SS_BLOCK_TYPE_FLAG_LIQUID 256u
 #define SS_BLOCK_TYPE_FLAG_ITEM 512u
 #define SS_BLOCK_TYPE_FLAG_COLLISION 1024u
+#define SS_BLOCK_TYPE_FLAG_INTERACTABLE 2048u
 
 /**
  * Flags of `ItemTypeInfo`.

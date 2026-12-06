@@ -65,6 +65,7 @@ fn block_flags(block: BlockId) -> u32 {
         (state.has(flags::LIQUID), block_type_flag::LIQUID),
         (info.item != u16::MAX, block_type_flag::ITEM),
         (collides(info), block_type_flag::COLLISION),
+        (info.interactable, block_type_flag::INTERACTABLE),
     ]
     .into_iter()
     .filter(|&(on, _)| on)
