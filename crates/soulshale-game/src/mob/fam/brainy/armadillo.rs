@@ -196,7 +196,7 @@ fn can_stay_rolled_up(t: &Tick<'_, '_>) -> bool {
 }
 
 /// `rollUp`.
-fn roll_up(t: &mut Tick<'_, '_>) {
+pub fn roll_up(t: &mut Tick<'_, '_>) {
     if is_scared(t.mob_ref()) {
         return;
     }
@@ -214,7 +214,7 @@ fn roll_up(t: &mut Tick<'_, '_>) {
 }
 
 /// `rollOut`.
-fn roll_out(t: &mut Tick<'_, '_>) {
+pub fn roll_out(t: &mut Tick<'_, '_>) {
     if !is_scared(t.mob_ref()) {
         return;
     }

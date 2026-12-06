@@ -119,6 +119,7 @@ impl DataGlobal for Services {
             .registry(registry)
             .and_then(|r| r.entries().iter().find(|e| e.id == entry))
             .map(|e| e.json.get().to_owned())
+            .or_else(|| super::builtin_entries::entry(registry, entry))
             .ok_or_else(|| Error::not_found(format!("no entry {entry} in {registry}")))
     }
 

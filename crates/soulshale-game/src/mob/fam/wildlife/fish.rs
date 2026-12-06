@@ -69,7 +69,7 @@ pub(crate) fn common_variant(i: usize) -> i32 {
 }
 
 /// `getMaxSchoolSize`: salmon swim in fives, the others in eights.
-fn max_school_size(kind: Kind) -> i32 {
+pub fn max_school_size(kind: Kind) -> i32 {
     if kind == Kind::Salmon { 5 } else { 8 }
 }
 
