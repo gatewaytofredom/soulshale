@@ -163,6 +163,11 @@ decl! {
             pub attacker: Uuid,
             /// The entity that hit directly (the projectile; [`Uuid::NIL`] for none).
             pub direct: Uuid,
+            /// Since 2.21. The damage protection of the entity's enchanted equipment against
+            /// this damage (`EnchantmentHelper.getDamageProtection`, before the cap of 20); 0
+            /// for none or damage that bypasses enchantments. Chance conditions of an
+            /// enchantment's effect count as met.
+            pub protection: f32,
         }
         /// `ENTITY_DEATH`.
         pub struct EntityDeathEvent {

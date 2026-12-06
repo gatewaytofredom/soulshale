@@ -115,6 +115,9 @@ pub enum Effect {
         pos: Vec3,
         owner: u128,
     },
+    /// The plugins' pose change of a mob that died (`setPose(DYING)` at the end of `die`),
+    /// told after its drops entered the world as on Paper.
+    DyingPose(EntityId),
 }
 
 /// Queues `gameEvent(event, pos, Context.of(source))`.

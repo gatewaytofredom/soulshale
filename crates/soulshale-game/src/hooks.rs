@@ -528,8 +528,9 @@ pub trait GameHooks: Sync {
     }
 
     /// An entity is about to take `amount` damage of `damage_type` (e.g. `minecraft:fall`)
-    /// from `attacker` (the responsible entity) and `direct` (e.g. its projectile). Returns
-    /// the damage to apply, or `None` to cancel it.
+    /// from `attacker` (the responsible entity) and `direct` (e.g. its projectile);
+    /// `protection` is its enchantments' damage protection against it. Returns the damage to
+    /// apply, or `None` to cancel it.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn entity_damage(
         &self,
@@ -538,6 +539,7 @@ pub trait GameHooks: Sync {
         _entity_type: &str,
         _damage_type: &str,
         amount: f32,
+        _protection: f32,
         _attacker: Option<u128>,
         _direct: Option<u128>,
     ) -> Option<f32> {

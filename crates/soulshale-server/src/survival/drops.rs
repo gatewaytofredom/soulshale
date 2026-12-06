@@ -99,6 +99,13 @@ pub(super) fn spawn_drops(
             );
             entities.spawned(level, id, soulshale_abi::spawn_reason::DEFAULT, 0);
         }
+        if let Effect::DyingPose(id) = *effect {
+            soulshale_game::gameplay_actions::pose_changed(
+                entities,
+                id,
+                soulshale_world::entity::Pose::Dying,
+            );
+        }
     }
 }
 

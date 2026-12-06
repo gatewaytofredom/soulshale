@@ -443,8 +443,8 @@ impl PluginHost {
         );
     }
 
-    /// An entity is about to take `amount` damage. Returns the damage to apply, `None` when a
-    /// plugin cancelled it.
+    /// An entity is about to take `amount` damage (`protection`: its enchantments' damage
+    /// protection against it). Returns the damage to apply, `None` when a plugin cancelled it.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn entity_damage(
         &self,
@@ -454,6 +454,7 @@ impl PluginHost {
         entity_type: &str,
         damage_type: &str,
         amount: f32,
+        protection: f32,
         attacker: Option<u128>,
         direct: Option<u128>,
     ) -> Option<f32> {
@@ -497,6 +498,7 @@ impl PluginHost {
                             amount: amount.get(),
                             attacker: uuid(attacker),
                             direct: uuid(direct),
+                            protection,
                         }
                     );
                     amount.set(r.amount);

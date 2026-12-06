@@ -71,6 +71,8 @@ use body::hurt_armor;
 use body::update_swimming;
 mod direct_death;
 use direct_death::player_sound;
+mod enchanted;
+use enchanted::{immune_to_damage, protection, protection_preview};
 mod kept;
 mod totem;
 mod velocity;
@@ -1152,6 +1154,8 @@ pub struct PlayerHurt {
     stage: HurtStage,
     /// A death without a hurt ([`PlayerHurt::die`]): no hurt's end.
     direct: bool,
+    /// The enchantments' damage protection the damage event reports.
+    protection: f32,
 }
 
 /// Where a [`PlayerHurt`] goes on; the stages before a plugin event hold its answer.
@@ -1206,6 +1210,7 @@ impl PlayerHurt {
             names,
             stage: HurtStage::Start(amount),
             direct: false,
+            protection: 0.0,
         }
     }
 
@@ -1227,6 +1232,7 @@ impl PlayerHurt {
                     };
                     self.stage = HurtStage::Damage(Some(damage));
                     if env.hooks.wants(soulshale_abi::event::ENTITY_DAMAGE) {
+                        self.protection = protection_preview(entity, player, env, &source);
                         return None;
                     }
                 }
@@ -1312,6 +1318,7 @@ impl PlayerHurt {
     ) {
         let damage_type = &types.get(self.source.kind).id;
         let (uuid, (attacker, direct)) = (self.uuid, self.attackers);
+        let protection = self.protection;
         match &mut self.stage {
             HurtStage::Damage(damage) => {
                 if let Some(amount) = *damage {
@@ -1321,6 +1328,7 @@ impl PlayerHurt {
                         "minecraft:player",
                         damage_type,
                         amount,
+                        protection,
                         attacker,
                         direct,
                     );
@@ -1733,101 +1741,6 @@ pub fn armor_values(player: &PlayerData) -> (f32, f32) {
         crate::item::attribute_value(0.0, &armor, 0.0, 30.0) as f32,
         crate::item::attribute_value(0.0, &toughness, 0.0, 20.0) as f32,
     )
-}
-
-/// `EnchantmentHelper.getDamageProtection` of a player's equipment.
-fn protection(
-    entity: &EntityMut<'_>,
-    player: &PlayerData,
-    env: &mut Env<'_>,
-    source: &DamageSource,
-) -> f32 {
-    with_damage_context(
-        entity,
-        player,
-        env,
-        source,
-        |enchants, equipment, cx, random| enchants.damage_protection(equipment, cx, random),
-    )
-    .unwrap_or(0.0)
-}
-
-/// `EnchantmentHelper.isImmuneToDamage` of a player's equipment (Frost Walker on magma).
-fn immune_to_damage(
-    entity: &EntityMut<'_>,
-    player: &PlayerData,
-    env: &mut Env<'_>,
-    source: &DamageSource,
-) -> bool {
-    with_damage_context(
-        entity,
-        player,
-        env,
-        source,
-        |enchants, equipment, cx, random| enchants.immune_to_damage(equipment, cx, random),
-    )
-    .unwrap_or(false)
-}
-
-/// Runs `f` with the enchantment context of `source` hurting the player and its non-empty
-/// equipment; `None` without equipment.
-fn with_damage_context<R>(
-    entity: &EntityMut<'_>,
-    player: &PlayerData,
-    env: &mut Env<'_>,
-    source: &DamageSource,
-    f: impl FnOnce(
-        &crate::enchant::Enchantments,
-        &[(crate::item::EquipmentSlot, &crate::item::ItemStack)],
-        &crate::enchant::EnchantContext<'_>,
-        &mut dyn crate::enchant::FloatRandom,
-    ) -> R,
-) -> Option<R> {
-    let data = crate::player::play::game_data()?;
-    let equipment: Vec<(crate::item::EquipmentSlot, &crate::item::ItemStack)> =
-        crate::player::encode::EQUIPMENT_SLOTS
-            .iter()
-            .map(|&s| (s, player.inventory.equipment(s)))
-            .filter(|(_, s)| !s.is_empty())
-            .collect();
-    if equipment.is_empty() {
-        return None;
-    }
-    let flags = entity.as_ref().flags();
-    let this = crate::predicate::EntityFacts {
-        kind: Some(entity.as_ref().kind()),
-        on_fire: player.survival.fire_ticks > 0,
-        baby: false,
-        sneaking: flags.contains(EntityFlags::CROUCHING),
-        sprinting: flags.contains(EntityFlags::SPRINTING),
-        swimming: flags.contains(EntityFlags::SWIMMING),
-        on_ground: flags.contains(EntityFlags::ON_GROUND),
-        smelts_loot: false,
-        sheep_color: None,
-        sheared: false,
-        villager_variant: None,
-        ..Default::default()
-    };
-    let cx = crate::enchant::EnchantContext {
-        types: env.types,
-        tags: &*data,
-        this: Some(this),
-        attacker: None,
-        direct_attacker: None,
-        attacking_player: None,
-        source: Some(crate::predicate::SourceFacts {
-            kind: source.kind,
-            is_direct: source.cause.is_some() && source.cause == source.direct,
-            direct: None,
-            cause: None,
-        }),
-        raining: false,
-        thundering: false,
-        location: None,
-        enchantment_active: None,
-        block_state: None,
-    };
-    Some(f(&data.enchants, &equipment, &cx, env.random))
 }
 
 /// `applyItemBlocking`: the item a player blocks with (`blocks_attacks`, raised for its block

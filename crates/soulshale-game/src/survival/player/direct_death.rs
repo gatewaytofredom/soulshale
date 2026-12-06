@@ -27,6 +27,7 @@ impl PlayerHurt {
                 revive: false,
             },
             direct: true,
+            protection: 0.0,
         }
     }
 }

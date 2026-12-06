@@ -76,6 +76,14 @@ impl<'a> EntityDamageEvent<'a> {
     pub fn direct(&self) -> abi::Uuid {
         self.raw.direct
     }
+
+    ///  Since 2.21. The damage protection of the entity's enchanted equipment against
+    ///  this damage (`EnchantmentHelper.getDamageProtection`, before the cap of 20); 0
+    ///  for none or damage that bypasses enchantments. Chance conditions of an
+    ///  enchantment's effect count as met.
+    pub fn protection(&self) -> f32 {
+        self.raw.protection
+    }
 }
 
 ///  `ENTITY_DEATH`.
