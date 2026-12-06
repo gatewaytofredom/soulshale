@@ -986,19 +986,21 @@ impl Connection {
             }
             ServerboundPlay::SetCarriedItem(p) => match usize::try_from(p.slot) {
                 Ok(slot) if slot < crate::inventory::HOTBAR => {
-                    // Bukkit's `PlayerItemHeldEvent`: cancelled, the client goes back.
+                    // Bukkit's `PlayerItemHeldEvent` (as Paper, not for the same slot):
+                    // cancelled, the client goes back.
                     let old = play.inventory.selected;
-                    let cancelled = super::player_event(
-                        play.hooks,
-                        play.hook_world(),
-                        soulshale_abi::event::PLAYER_ITEM_HELD,
-                        play.actor.uuid,
-                        |e| {
-                            e.value = i64::try_from(slot).unwrap_or(0);
-                            e.extra = i64::try_from(old).unwrap_or(0);
-                        },
-                    )
-                    .is_some_and(|e| e.cancelled);
+                    let cancelled = slot != old
+                        && super::player_event(
+                            play.hooks,
+                            play.hook_world(),
+                            soulshale_abi::event::PLAYER_ITEM_HELD,
+                            play.actor.uuid,
+                            |e| {
+                                e.value = i64::try_from(slot).unwrap_or(0);
+                                e.extra = i64::try_from(old).unwrap_or(0);
+                            },
+                        )
+                        .is_some_and(|e| e.cancelled);
                     if cancelled {
                         sink.send(&SetHeldSlot {
                             slot: i32::try_from(old).unwrap_or(0),
@@ -1070,6 +1072,7 @@ impl Connection {
                     }
                     play.inventory.close(infinite, play.drops);
                 }
+                play.slot_changes();
             }
             ServerboundPlay::PickItemFromBlock(p) => {
                 self.pick_item_from_block(p.pos, p.include_data, play);

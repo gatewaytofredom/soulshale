@@ -182,7 +182,7 @@ pub fn regain(
     player: &mut PlayerData,
     env: &mut Env<'_>,
     amount: f32,
-    reason: u32,
+    reason: (u32, bool),
 ) -> Option<f32> {
     if !crate::hook_events::wants_regain(env.hooks) {
         return Some(amount);

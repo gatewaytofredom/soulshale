@@ -1451,6 +1451,11 @@ struct SsLoginEvent {
      * Replaces the refusal message.
      */
     const SsTextOut *message_out;
+    /**
+     * Since 2.18. The address and port the client connected to, from its handshake
+     * (e.g. `mc.example.org:25565`); empty when unknown.
+     */
+    SsStr hostname;
 };
 
 /**
@@ -2026,6 +2031,16 @@ struct SsAdvancementEvent {
      * The advancement, e.g. `minecraft:story/mine_stone`.
      */
     SsStr advancement;
+    /**
+     * Since 2.18. `PLAYER_ADVANCEMENT_DONE`: the chat announcement as a JSON text
+     * component; empty when none is shown.
+     */
+    SsStr message;
+    /**
+     * Since 2.18. `PLAYER_ADVANCEMENT_DONE`: replaces the announcement; an empty text
+     * shows none (null for the other kinds).
+     */
+    const SsTextOut *message_out;
 };
 
 /**
@@ -2803,6 +2818,10 @@ struct SsRegainHealthEvent {
      * One of `regain_reason`.
      */
     uint32_t reason;
+    /**
+     * Since 2.18. `SATIATED`: the fast regeneration of a full food bar with saturation.
+     */
+    SsBool fast;
 };
 
 /**
@@ -9321,7 +9340,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 17
+#define SS_EVENTS_MINOR 18
 struct SsEvents {
     uint32_t size;
     uint16_t major;

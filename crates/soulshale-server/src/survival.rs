@@ -867,11 +867,48 @@ impl WorldSurvival {
             id,
             events,
             // `/kill`: `hurtServer(genericKill, Float.MAX_VALUE)`.
-            soulshale_game::survival::damage::DamageSource::of(
-                global.level.damage_types.generic_kill,
-            ),
-            f32::MAX,
-            (None, None),
+            |uuid| {
+                let source = soulshale_game::survival::damage::DamageSource::of(
+                    global.level.damage_types.generic_kill,
+                );
+                player::PlayerHurt::new(
+                    uuid,
+                    source,
+                    f32::MAX,
+                    (None, None),
+                    soulshale_game::survival::combat::SourceNames::default(),
+                )
+            },
+        )
+    }
+
+    /// A plugin's `setHealth(0)` of a player: `die(generic)` at once, without a hurt.
+    pub(crate) fn die(
+        entities: &mut Entities,
+        chunks: Option<&Chunks>,
+        random: &mut LegacyRandom,
+        global: &Global,
+        dimension: &str,
+        id: EntityId,
+        events: &mut Vec<PendingGameEvent>,
+    ) -> bool {
+        let generic = global.level.damage_types.generic;
+        let source = soulshale_game::survival::damage::DamageSource::of(generic);
+        if let Some(p) = entities.player_mut(id) {
+            if p.survival.is_dead_or_dying() {
+                return false;
+            }
+            p.survival.health = 0.0;
+        }
+        Self::on_player(
+            entities,
+            chunks,
+            random,
+            global,
+            dimension,
+            id,
+            events,
+            |uuid| player::PlayerHurt::die(uuid, source),
         )
     }
 
@@ -899,7 +936,22 @@ impl WorldSurvival {
             (None, None)
         };
         Self::on_player(
-            entities, chunks, random, global, dimension, id, events, source, amount, attackers,
+            entities,
+            chunks,
+            random,
+            global,
+            dimension,
+            id,
+            events,
+            |uuid| {
+                player::PlayerHurt::new(
+                    uuid,
+                    source,
+                    amount,
+                    attackers,
+                    soulshale_game::survival::combat::SourceNames::default(),
+                )
+            },
         )
     }
 
@@ -1013,9 +1065,7 @@ impl WorldSurvival {
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
-        source: soulshale_game::survival::damage::DamageSource,
-        amount: f32,
-        attackers: (Option<u128>, Option<u128>),
+        hurt: impl FnOnce(u128) -> player::PlayerHurt,
     ) -> bool {
         struct NoBlocks;
         impl BlockAccess for NoBlocks {
@@ -1063,7 +1113,7 @@ impl WorldSurvival {
         let Some(uuid) = entities.store.get(id).map(|e| e.uuid()) else {
             return false;
         };
-        let mut hurt = player::PlayerHurt::new(uuid, source, amount, attackers, Default::default());
+        let mut hurt = hurt(uuid);
         let done = loop {
             let Some((mut entity, data)) = entities.player_entity_mut(id) else {
                 return false;

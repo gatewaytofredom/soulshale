@@ -433,7 +433,7 @@ pub fn player_knockback(
     hooks: &dyn GameHooks,
     world: HookWorld<'_>,
     uuid: u128,
-    by: Option<soulshale_world::entity::EntityId>,
+    (by, by_uuid): (Option<soulshale_world::entity::EntityId>, Option<u128>),
     power: f64,
     velocity: Vec3,
     v: Vec3,
@@ -441,7 +441,7 @@ pub fn player_knockback(
     if !wants(hooks, action::KNOCKBACK) {
         return Some(v);
     }
-    let cause = if by.is_some() {
+    let cause = if by.is_some() || by_uuid.is_some() {
         knockback_cause::ENTITY_ATTACK
     } else {
         knockback_cause::DAMAGE
@@ -454,7 +454,9 @@ pub fn player_knockback(
                 .store
                 .get(by)
         })
-        .map(|e| (e.uuid(), e.kind().name()));
+        .map(|e| (e.uuid(), e.kind().name()))
+        // A lent attacker (another player) by its UUID.
+        .or(by_uuid.map(|u| (u, "")));
     let (by, by_kind) = by.unwrap_or((0, ""));
     let f = Action::new(action::KNOCKBACK, uuid, "minecraft:player")
         .other(by, by_kind)

@@ -387,6 +387,17 @@ impl PlayContext<'_> {
         }
     }
 
+    /// Paper's `PlayerInventorySlotChangeEvent` of the inventory's changes at once (the
+    /// container listener of a menu closed by the client).
+    pub fn slot_changes(&mut self) {
+        let kind = soulshale_abi::v2::events::event::INVENTORY_SLOT_CHANGE;
+        if let Some(advancements) = self.advancements.as_deref_mut()
+            && self.hooks.wants(kind)
+        {
+            advancements.check_inventory(self.inventory, Some((self.hooks, self.actor.uuid)));
+        }
+    }
+
     /// `causeFoodExhaustion` with Bukkit's reason (`exhaustion_reason`): `EntityExhaustionEvent`
     /// fires at once, as Paper fires it.
     pub fn exhaust(&mut self, reason: u32, amount: f32) {
@@ -840,7 +851,8 @@ fn open_menu(
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);
     crate::menu::container::open(ctx.inventory, level, request, who, ctx.drops, sink);
-    if let Some(stat) = stat {
+    // As Paper: a menu a plugin kept shut awards nothing.
+    if let Some(stat) = stat.filter(|_| ctx.inventory.container.is_some()) {
         ctx.award_stat(stat, 1);
     }
 }

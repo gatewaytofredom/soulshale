@@ -415,6 +415,8 @@ decl! {
             pub amount: f32,
             /// One of [`regain_reason`].
             pub reason: u32,
+            /// Since 2.18. `SATIATED`: the fast regeneration of a full food bar with saturation.
+            pub fast: Bool,
         }
         /// `ENTITY_COMBUST`. Since 2.3.
         pub struct CombustEvent {

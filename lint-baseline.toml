@@ -4,7 +4,7 @@
 
 # Source files longer than 1500 lines: they may not grow.
 [lines]
-"crates/soulshale-game/src/survival/player.rs" = 4480
+"crates/soulshale-game/src/survival/player.rs" = 4466
 "crates/soulshale-server/src/mobs.rs" = 2032
 "crates/soulshale-server/src/server.rs" = 2906
 "crates/soulshale-server/src/world.rs" = 1830
@@ -2312,7 +2312,6 @@
 "clippy::format_push_string" = 1
 
 [lints."crates/soulshale-server/src/survival.rs"]
-"clippy::default_trait_access" = 1
 "clippy::doc_markdown" = 1
 "clippy::unused_self" = 1
 
