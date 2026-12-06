@@ -70,7 +70,6 @@ use body::exhaustion_events;
 use body::hurt_armor;
 use body::update_swimming;
 mod totem;
-use totem::use_totem;
 
 pub mod entity_event {
     pub const DEATH: i8 = 3;
@@ -1153,10 +1152,9 @@ enum HurtStage {
     Totem {
         tail: HurtTail,
         took_full: bool,
-        hand: Option<(
-            crate::item::EquipmentSlot,
-            Vec<crate::consumable::ConsumeEffect>,
-        )>,
+        hand: totem::Hand,
+        /// Saved without a totem: a plugin allowed the resurrection the server refused.
+        revive: bool,
     },
     /// Dead, with the death the plugins may change (`PLAYER_DEATH`).
     Death {
@@ -1241,21 +1239,14 @@ impl PlayerHurt {
                         }
                         return Some(hurt_tail(entity, player, env, source, tail));
                     }
-                    // `checkTotemDeathProtection`.
-                    let hand = if crate::totem::can_protect(env.types, source.kind) {
-                        crate::totem::protecting_hand(
-                            player.inventory.selected_item(),
-                            &player.inventory.offhand,
-                        )
-                    } else {
-                        None
-                    };
+                    let (hand, protectable) = totem::protection(player, env, source.kind);
                     let ask =
-                        hand.is_some() && env.hooks.wants(soulshale_abi::event::ENTITY_RESURRECT);
+                        protectable && env.hooks.wants(soulshale_abi::event::ENTITY_RESURRECT);
                     self.stage = HurtStage::Totem {
                         tail,
                         took_full,
                         hand,
+                        revive: false,
                     };
                     if ask {
                         return None;
@@ -1265,9 +1256,9 @@ impl PlayerHurt {
                     tail,
                     took_full,
                     hand,
+                    revive,
                 } => {
-                    if let Some((slot, effects)) = hand {
-                        use_totem(entity, player, env, slot, effects);
+                    if totem::save(entity, player, env, hand, revive) {
                         return Some(hurt_tail(entity, player, env, source, tail));
                     }
                     if took_full {
@@ -1320,10 +1311,12 @@ impl PlayerHurt {
                     );
                 }
             }
-            HurtStage::Totem { hand, .. } => {
-                if hand.is_some() && !hooks.entity_resurrect(world, uuid, "minecraft:player") {
+            HurtStage::Totem { hand, revive, .. } => {
+                let saved = hooks.entity_resurrect(world, uuid, "minecraft:player", hand.is_none());
+                if !saved {
                     *hand = None;
                 }
+                *revive = saved && hand.is_none();
             }
             HurtStage::Death { death, .. } => {
                 hooks.player_death(world, uuid, damage_type, attacker, &mut death.death);

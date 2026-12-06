@@ -4,7 +4,7 @@
 
 # Source files longer than 1500 lines: they may not grow.
 [lines]
-"crates/soulshale-game/src/survival/player.rs" = 4493
+"crates/soulshale-game/src/survival/player.rs" = 4492
 "crates/soulshale-server/src/mobs.rs" = 2236
 "crates/soulshale-server/src/server.rs" = 2907
 "crates/soulshale-server/src/world.rs" = 1850

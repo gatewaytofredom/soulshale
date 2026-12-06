@@ -39,20 +39,31 @@ pub(super) fn mob_totem(
     let Some(m) = ents.mob(target) else {
         return false;
     };
-    let Some((slot, effects)) = crate::totem::protecting_hand(
+    let hand = crate::totem::protecting_hand(
         m.equipment.get(EquipmentSlot::MainHand),
         m.equipment.get(EquipmentSlot::OffHand),
-    ) else {
-        return false;
-    };
+    );
     let kind_name = m.kind.type_id().name();
-    if let Some(uuid) = ents.store.get(target).map(|e| e.uuid())
-        && !env
-            .hooks
-            .entity_resurrect(crate::hooks::HookWorld::split(level, ents), uuid, kind_name)
-    {
+    // Plugins hear of every death a totem could prevent, refused beforehand without one.
+    let saved = match ents.store.get(target).map(|e| e.uuid()) {
+        Some(uuid) => env.hooks.entity_resurrect(
+            crate::hooks::HookWorld::split(level, ents),
+            uuid,
+            kind_name,
+            hand.is_none(),
+        ),
+        None => hand.is_some(),
+    };
+    if !saved {
         return false;
     }
+    let Some((slot, effects)) = hand else {
+        // allowed by a plugin without a totem: one health point, nothing used up
+        if let Some(m) = ents.mob_mut(target) {
+            m.health = 1.0;
+        }
+        return true;
+    };
     if let Some(m) = ents.mob_mut(target) {
         let mut stack = m.equipment.get(slot).clone();
         stack.shrink(1);
