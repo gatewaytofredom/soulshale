@@ -140,7 +140,7 @@ fn tick_world(
             attempts += usize::from(*want);
         }
         if let Some(c) = &here {
-            prefetch_starts(round.level, c, chunk, attempts);
+            prefetch_starts(round.level, round.level.random_ref(), c, chunk, attempts);
         }
         let spawns = round.spawns;
         for (&want, &c) in wants.iter().zip(&categories) {
@@ -215,10 +215,16 @@ fn tick_spawning_chunk(level: &mut Level, chunk: ChunkPos, input: &SpawnInput<'_
 }
 
 /// Prefetch hint for the start blocks of a chunk's next `attempts` spawn attempts
-/// (`getRandomPosWithin`), on a copy of the level's random and as if each attempt ended at its
+/// (`getRandomPosWithin`), on a copy of the round's random and as if each attempt ended at its
 /// start block, as most do: first their sections, then the blocks. Only reads.
-fn prefetch_starts(level: &Level, chunk: &ProtoChunk, pos: ChunkPos, attempts: usize) {
-    let mut random = level.random_ref().clone();
+fn prefetch_starts(
+    level: &Level,
+    random: &LegacyRandom,
+    chunk: &ProtoChunk,
+    pos: ChunkPos,
+    attempts: usize,
+) {
+    let mut random = random.clone();
     let min_y = level.min_y();
     let mut starts = [(0u32, 0i32, 0u32); 7];
     let mut n = 0;
@@ -370,7 +376,6 @@ pub fn tick_tiled(
     let (seed, time) = (shared.seed(), shared.game_time());
     let caps = &state.local;
     let categories = &categories;
-    let no_flags = SpawnFlags::default();
     let timed = shared.timings.is_some();
     let replies = run.map(
         Phase::Spawning,
@@ -395,38 +400,14 @@ pub fn tick_tiled(
                 out: Vec::new(),
             };
             let mut spent = CategoryTimes::new(timed);
-            if !categories.is_empty() {
-                for &chunk in &spawning {
-                    if !can_spawn_entities_in_chunk(shared, chunk) {
-                        continue;
-                    }
-                    let mut here = None;
-                    let unreachable = if reach.on {
-                        here = shared.chunks.chunk(chunk).cloned();
-                        let despawn = |c| input.limits.despawn_distance(c);
-                        own.reach.unreachable(
-                            reach,
-                            despawn,
-                            chunk,
-                            here.as_deref(),
-                            shared.min_y(),
-                        )
-                    } else {
-                        0
-                    };
-                    for &c in categories {
-                        if unreachable & 1 << c.index() == 0
-                            && round.can_spawn_local(c, nearby, chunk)
-                        {
-                            let mark = spent.start();
-                            spawn_category_for_chunk(
-                                &mut round, table, nearby, &no_flags, input, c, chunk, &mut here,
-                            );
-                            spent.record(c, mark);
-                        }
-                    }
-                }
-            }
+            let attempts = TileAttempts {
+                table,
+                nearby,
+                reach,
+                input,
+                categories,
+            };
+            attempts.run(&mut round, &own.reach, &spawning, &mut spent);
             let mobs = round.out;
             (own, spawning, mobs, spent)
         },
@@ -474,6 +455,77 @@ pub fn tick_tiled(
         }
     }
     spawner.chunks = chunks;
+}
+
+/// What the spawn attempts of every tile in [`tick_tiled`] share.
+struct TileAttempts<'a> {
+    table: &'a SpawnTable,
+    nearby: &'a NearbyPlayers,
+    reach: &'a super::reach::ReachIndex,
+    input: &'a SpawnInput<'a>,
+    categories: &'a [Category],
+}
+
+impl TileAttempts<'_> {
+    /// One attempt per category in each of the tile's shuffled `spawning` chunks.
+    fn run(
+        &self,
+        round: &mut TileRound<'_>,
+        memo: &super::reach::ReachMemo,
+        spawning: &[ChunkPos],
+        spent: &mut CategoryTimes,
+    ) {
+        if self.categories.is_empty() {
+            return;
+        }
+        let shared = round.level;
+        let no_flags = SpawnFlags::default();
+        for (i, &chunk) in spawning.iter().enumerate() {
+            // The chunks ahead start loading into the cache while this one spawns.
+            for (ahead, stage) in [(3, 0), (2, 3)] {
+                if let Some(&next) = spawning.get(i + ahead) {
+                    shared.chunks.prefetch(next, stage);
+                }
+            }
+            if !can_spawn_entities_in_chunk(shared, chunk) {
+                continue;
+            }
+            let mut here = shared.chunks.chunk(chunk).cloned();
+            let unreachable = if self.reach.on {
+                let despawn = |c| self.input.limits.despawn_distance(c);
+                memo.unreachable(self.reach, despawn, chunk, here.as_deref(), shared.min_y())
+            } else {
+                0
+            };
+            let attempts = self
+                .categories
+                .iter()
+                .filter(|c| unreachable & 1 << c.index() == 0)
+                .count();
+            if let Some(c) = &here
+                && attempts > 0
+            {
+                prefetch_starts(shared, &round.random, c, chunk, attempts);
+            }
+            for &c in self.categories {
+                if unreachable & 1 << c.index() == 0 && round.can_spawn_local(c, self.nearby, chunk)
+                {
+                    let mark = spent.start();
+                    spawn_category_for_chunk(
+                        round,
+                        self.table,
+                        self.nearby,
+                        &no_flags,
+                        self.input,
+                        c,
+                        chunk,
+                        &mut here,
+                    );
+                    spent.record(c, mark);
+                }
+            }
+        }
+    }
 }
 
 /// Per tile the close players with their number of the tile's spawning chunks.
@@ -719,6 +771,21 @@ pub(super) fn mobs_at<'t>(
     // nether bricks) and those with an override for this category. The block below is only
     // read inside a fortress.
     let monster = category == Category::Monster;
+    let in_biome = || {
+        table
+            .biome(level.biome_near(pos, near))
+            .map_or(&[][..], |b| &b.by_category[category.index()])
+    };
+    // Where every override of the category only empties the list (axolotls, bats, ...), the
+    // structures can only change a biome list with mobs: an empty one answers at once.
+    let mut biome = None;
+    if !monster && !table.override_spawns(category) {
+        let list = in_biome();
+        if list.is_empty() {
+            return list;
+        }
+        biome = Some(list);
+    }
     let below_bricks =
         || level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)).block() == ids::NETHER_BRICKS;
     let overrides = |name: &str| {
@@ -750,9 +817,7 @@ pub(super) fn mobs_at<'t>(
     if let Some(list) = overridden {
         return list;
     }
-    table
-        .biome(level.biome_near(pos, near))
-        .map_or(&[], |b| &b.by_category[category.index()])
+    biome.unwrap_or_else(in_biome)
 }
 
 /// `Mob.getMaxSpawnClusterSize`.

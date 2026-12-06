@@ -59,7 +59,7 @@ pub(crate) fn flat_level_with(behaviours: Behaviours) -> Level {
 }
 
 /// [`flat_level_with`] with another chunk generator.
-fn level_with(
+pub(crate) fn level_with(
     behaviours: Behaviours,
     generator: impl FnOnce(&WorldInfo) -> Arc<dyn ChunkGenerator>,
 ) -> Level {

@@ -235,9 +235,10 @@ pub struct SpawnTable {
     pub biomes: Vec<BiomeSpawns>,
     /// `Structure.spawnOverrides` by structure id and category.
     pub structures: FxHashMap<Box<str>, [Option<StructureOverride>; 7]>,
-    /// Per category whether any structure overrides its spawns, worked out on first use (a
-    /// table is not changed once spawning uses it).
-    overridden: std::sync::OnceLock<[bool; 7]>,
+    /// Per category whether any structure overrides its spawns, and whether any of those
+    /// overrides lists mobs; worked out on first use (a table is not changed once spawning
+    /// uses it).
+    overridden: std::sync::OnceLock<[(bool, bool); 7]>,
     /// Per category how far its attempts walk ([`SpawnTable::walk`]).
     walk: std::sync::OnceLock<[i32; 7]>,
 }
@@ -286,17 +287,30 @@ impl SpawnTable {
         })[category.index()]
     }
 
-    /// Whether any structure overrides the spawns of `category`.
-    fn any_override(&self, category: Category) -> bool {
+    /// Per category whether any structure overrides its spawns and whether any override
+    /// lists mobs.
+    fn overrides(&self, category: Category) -> (bool, bool) {
         self.overridden.get_or_init(|| {
-            let mut any = [false; 7];
+            let mut any = [(false, false); 7];
             for o in self.structures.values() {
                 for (a, o) in any.iter_mut().zip(o) {
-                    *a |= o.is_some();
+                    a.0 |= o.is_some();
+                    a.1 |= o.as_ref().is_some_and(|o| !o.spawns.is_empty());
                 }
             }
             any
         })[category.index()]
+    }
+
+    /// Whether any structure overrides the spawns of `category`.
+    fn any_override(&self, category: Category) -> bool {
+        self.overrides(category).0
+    }
+
+    /// Whether a structure's override of `category` lists any mob (else every override
+    /// empties the list).
+    fn override_spawns(&self, category: Category) -> bool {
+        self.overrides(category).1
     }
 
     /// The spawn settings of a biome by protocol id.
