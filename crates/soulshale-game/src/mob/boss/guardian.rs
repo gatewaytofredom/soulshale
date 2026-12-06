@@ -135,6 +135,28 @@ impl GuardianGoal {
     }
 }
 
+/// The `attackTime` of the guardian's attack goal (Paper's `getLaserTicks`), 0 while the goal
+/// does not run, `None` without the goal.
+pub fn laser_ticks(m: &MobData) -> Option<i32> {
+    m.goals.slots.iter().find_map(|s| match s.goal {
+        Goal::Guardian(GuardianGoal::Attack { attack_time }) => {
+            Some(if s.running { attack_time } else { 0 })
+        }
+        _ => None,
+    })
+}
+
+/// Sets that `attackTime` (Paper's `setLaserTicks`); false without the goal.
+pub fn set_laser_ticks(m: &mut MobData, ticks: i32) -> bool {
+    m.goals.slots.iter_mut().any(|s| match &mut s.goal {
+        Goal::Guardian(GuardianGoal::Attack { attack_time }) => {
+            *attack_time = ticks;
+            true
+        }
+        _ => false,
+    })
+}
+
 /// `Guardian.registerGoals` (and the elder's longer stroll interval), with the water-bound
 /// navigation and the elder's persistence.
 pub fn register_goals(m: &mut MobData) {

@@ -64,6 +64,7 @@ mod items;
 mod loot;
 mod maps;
 mod menu_extras;
+mod mob_more_props;
 mod mob_props;
 mod mob_state_props;
 mod network;

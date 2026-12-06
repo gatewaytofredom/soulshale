@@ -557,15 +557,27 @@ fn egg_or_bottle_hit(
             _ => velocity * -1.0,
         };
         let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
-        crate::experience_orb::award_in(
-            t.ents,
-            Some(t.level),
-            &network_ids,
-            t.env.random,
-            at,
-            direction,
-            amount,
+        // Paper's cause: the bottle, thrown by its owner.
+        let uuid =
+            |id: Option<EntityId>| id.and_then(|i| t.ents.store.get(i)).map_or(0, |e| e.uuid());
+        let owner = t.ents.missile(t.id).and_then(|d| d.owner);
+        let cause = crate::paper_more::orb_cause(
+            soulshale_abi::v2::entities::xp_orb_reason::EXP_BOTTLE,
+            uuid(Some(t.id)),
+            uuid(owner),
         );
+        let (level, random) = (t.level, &mut *t.env.random);
+        t.ents.with_orb_cause(cause, |ents| {
+            crate::experience_orb::award_in(
+                ents,
+                Some(level),
+                &network_ids,
+                random,
+                at,
+                direction,
+                amount,
+            );
+        });
     }
     if let Some(d) = t.data() {
         d.random_state = random.state();

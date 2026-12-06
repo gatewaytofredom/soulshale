@@ -255,6 +255,7 @@ pub(crate) fn spawn(
     data.random_state = random_state;
     data.fresh = true;
     let id = entities.spawn_experience_orb(new, data);
+    entities.record_orb(id);
     entities.spawned(level, id, soulshale_abi::spawn_reason::DEFAULT, 0);
     id
 }

@@ -443,9 +443,9 @@ impl GameWorld {
                     victim,
                 );
             }
-            if let Effect::Experience { pos, amount } = effect {
+            if let Effect::Experience { pos, amount, cause } = effect {
                 // The merge group comes from the level random (`tryMergeToExisting`).
-                soulshale_game::experience_orb::award(&mut self.level, pos, amount);
+                self.level.award_experience_by(pos, amount, cause);
             }
             if let Effect::DropItem {
                 uuid,

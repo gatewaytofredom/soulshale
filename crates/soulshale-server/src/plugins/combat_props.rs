@@ -103,7 +103,7 @@ fn write(ents: &mut Entities, entity: u128, p: u32, v: &Value) -> Result<()> {
 }
 
 /// The text an action takes ([`ActionSpec::data`]), empty when the record has none.
-fn data(spec: &ActionSpec) -> Result<&str> {
+pub(super) fn data(spec: &ActionSpec) -> Result<&str> {
     let end = std::mem::offset_of!(ActionSpec, data) + size_of::<Str>();
     if (spec.size as usize) < end || spec.data.len == 0 {
         return Ok("");

@@ -111,15 +111,17 @@ pub(super) fn award_experience(
     network_ids: &soulshale_world::entity::NetworkIds,
     random: &mut LegacyRandom,
 ) {
-    if let Effect::Experience { pos, amount } = *effect {
-        soulshale_game::experience_orb::award_in(
-            entities,
-            level,
-            network_ids,
-            random,
-            pos,
-            Vec3::default(),
-            amount,
-        );
+    if let Effect::Experience { pos, amount, cause } = *effect {
+        entities.with_orb_cause(cause, |entities| {
+            soulshale_game::experience_orb::award_in(
+                entities,
+                level,
+                network_ids,
+                random,
+                pos,
+                Vec3::default(),
+                amount,
+            );
+        });
     }
 }

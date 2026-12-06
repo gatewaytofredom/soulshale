@@ -426,7 +426,18 @@ pub(super) fn die(
         });
     }
     if experience > 0 {
-        award_experience(env, pos, experience);
+        let uuid =
+            |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
+        let cause = crate::paper_more::orb_cause(
+            soulshale_abi::v2::entities::xp_orb_reason::ENTITY_DEATH,
+            uuid(Some(target)),
+            uuid(credit.or(source.cause)),
+        );
+        env.out.push(Effect::Experience {
+            pos,
+            amount: experience,
+            cause,
+        });
     }
     create_wither_rose(level, ents, env, cx, pos, credit);
     env.out.push(Effect::Died {
@@ -497,5 +508,6 @@ pub fn create_wither_rose(
 
 /// `ExperienceOrb.award`: the world splits `amount` into orbs from the [`Effect::Experience`].
 pub fn award_experience(env: &mut Env<'_>, pos: Vec3, amount: i32) {
-    env.out.push(Effect::Experience { pos, amount });
+    let cause = crate::paper_more::OrbCause::default();
+    env.out.push(Effect::Experience { pos, amount, cause });
 }

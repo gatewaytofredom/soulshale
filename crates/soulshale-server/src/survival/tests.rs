@@ -10,6 +10,7 @@ fn experience_effects_spawn_orbs() {
     let effect = Effect::Experience {
         pos: Vec3::new(0.5, 64.0, 0.5),
         amount: 10,
+        cause: soulshale_game::paper_more::OrbCause::default(),
     };
     award_experience(&effect, &mut entities, None, &ids, &mut random);
     award_experience(&effect, &mut entities, None, &ids, &mut random);

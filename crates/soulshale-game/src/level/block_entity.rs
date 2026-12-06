@@ -830,7 +830,14 @@ impl Level {
                     }
                     if let BlockEntity::Furnace(_) = entity {
                         let at = crate::block::furnace::center(pos);
-                        crate::block::furnace::award_experience(self, pos, at);
+                        let cause = crate::paper_more::orb_cause(
+                            soulshale_abi::v2::entities::xp_orb_reason::FURNACE,
+                            0,
+                            0,
+                        );
+                        self.with_orb_cause(cause, |level| {
+                            crate::block::furnace::award_experience(level, pos, at);
+                        });
                     }
                 }
             }
