@@ -24,9 +24,11 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
     std::thread::scope(|scope| {
         for world in worlds.iter_mut() {
             let id = world.id();
+            // A world without its generator (#763) cannot search: it keeps the default spawn.
             if id == crate::world::WorldId(0)
                 || world.players.own_spawn.is_some()
                 || global.dimensions.folder(id).is_some()
+                || world.level().chunks.generator_failed()
             {
                 continue;
             }

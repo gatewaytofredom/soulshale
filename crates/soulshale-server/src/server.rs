@@ -873,6 +873,8 @@ impl ServerBuilder {
                 world_gen: &world_gen,
                 name: &level_name,
                 generator,
+                // An existing plugin dimension loads without its generator (#763).
+                keep_without_generator: spawn_known && !dimension.starts_with("minecraft:"),
             };
             worlds.push(factory.build(&global, &config, id, (dimension, kind), &place, players)?);
             phases.lap("build world");
@@ -2528,6 +2530,7 @@ impl Server {
             world_gen,
             name: &name,
             generator,
+            keep_without_generator: false,
         };
         let world =
             self.factory

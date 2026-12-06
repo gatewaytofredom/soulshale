@@ -3020,6 +3020,12 @@ impl Chunks {
             .is_some_and(|h| h.is_full() && !h.unpromoted)
     }
 
+    /// Whether the world's generator failed for good ([`ChunkGenerator::failed`]): chunks that
+    /// need generating wait.
+    pub fn generator_failed(&self) -> bool {
+        self.slots.generator.failed()
+    }
+
     /// Whether the chunk is loaded and full, whatever its level ([`Chunks::chunk`] is
     /// `Some`), without unpacking a cold chunk.
     pub fn is_loaded_full(&self, pos: ChunkPos) -> bool {
