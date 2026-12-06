@@ -115,7 +115,8 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     }
     fn heal(&mut self, amount: f32, reason: u32) {
         if self.player.survival.health > 0.0
-            && let Some(amount) = player::regain(self.entity, self.player, self.env, amount, reason)
+            && let Some(amount) =
+                player::regain(self.entity, self.player, self.env, amount, (reason, false))
         {
             player::heal(self.entity, self.player, amount);
         }

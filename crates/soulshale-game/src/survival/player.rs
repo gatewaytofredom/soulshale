@@ -69,6 +69,8 @@ mod body;
 use body::exhaustion_events;
 use body::hurt_armor;
 use body::update_swimming;
+mod direct_death;
+use direct_death::player_sound;
 mod totem;
 mod velocity;
 
@@ -1139,6 +1141,8 @@ pub struct PlayerHurt {
     attackers: (Option<u128>, Option<u128>),
     names: SourceNames,
     stage: HurtStage,
+    /// A death without a hurt ([`PlayerHurt::die`]): no hurt's end.
+    direct: bool,
 }
 
 /// Where a [`PlayerHurt`] goes on; the stages before a plugin event hold its answer.
@@ -1192,6 +1196,7 @@ impl PlayerHurt {
             attackers,
             names,
             stage: HurtStage::Start(amount),
+            direct: false,
         }
     }
 
@@ -1277,11 +1282,11 @@ impl PlayerHurt {
                         self.stage = HurtStage::Drops { tail, drops };
                         return None;
                     }
-                    return Some(hurt_tail(entity, player, env, source, tail));
+                    return Some(!self.direct && hurt_tail(entity, player, env, source, tail));
                 }
                 HurtStage::Drops { tail, drops } => {
                     die_end(entity, player, env, source, *drops);
-                    return Some(hurt_tail(entity, player, env, source, tail));
+                    return Some(!self.direct && hurt_tail(entity, player, env, source, tail));
                 }
                 HurtStage::Done => return Some(false),
             }
@@ -1411,7 +1416,7 @@ fn hurt_apply(
         damage = f32::MAX;
     }
     let cause_name = names.cause.as_ref().map(|a| a.name.clone());
-    let source_ids = (names.cause_id, names.direct_id);
+    let (source_ids, cause_uuid) = ((names.cause_id, names.direct_id), names.cause_uuid);
     let responsible_name = names.responsible.clone();
     let s = &mut player.survival;
     let took_full = if s.cooling_down() && !types.is(kind, tag::BYPASSES_COOLDOWN) {
@@ -1529,7 +1534,7 @@ fn hurt_apply(
                     env.hooks,
                     env.hook_world,
                     entity.as_ref().uuid(),
-                    source.cause,
+                    (source.cause, cause_uuid),
                     f64::from(0.4_f32),
                     velocity,
                     v,
@@ -1618,27 +1623,6 @@ fn hurt_tail(
     }
     // `success = !blocked || damage > 0`: a fully blocked hit did not hurt.
     !blocked || damage > 0.0
-}
-
-/// `Player.playSound`: heard by everyone near except the player itself (its client plays it).
-/// A player's voice pitch is constant (`Player.getVoicePitch`): no draws.
-fn player_sound(
-    env: &mut Env<'_>,
-    except: soulshale_world::entity::EntityId,
-    pos: Vec3,
-    sound: &str,
-) {
-    let seed = crate::survival::sound_seed();
-    play_sound(
-        env.out,
-        Some(except),
-        pos,
-        sound,
-        SoundSource::Players,
-        1.0,
-        1.0,
-        seed,
-    );
 }
 
 /// `Player.actuallyHurt` without armour items (the formula runs with zero armour).
@@ -2612,7 +2596,7 @@ pub fn do_tick_ai(
                     player,
                     env,
                     1.0,
-                    crate::hook_events::regain_reason::REGEN,
+                    (crate::hook_events::regain_reason::REGEN, false),
                 )
             {
                 heal(entity, player, amount);
@@ -2714,6 +2698,8 @@ pub fn do_tick_end(
     exhaustion_events(entity, player, env);
     let s = &mut player.survival;
     let (hooks, world, uuid) = (env.hooks, env.hook_world, entity.as_ref().uuid());
+    // `FoodData.tick`'s fast regeneration (Paper's `isFastRegen`).
+    let fast = s.food.saturation > 0.0 && s.food.food_level >= 20;
     let action = s.food.tick_with(
         env.difficulty,
         env.rules.bool(Rule::NATURAL_HEALTH_REGENERATION),
@@ -2729,7 +2715,7 @@ pub fn do_tick_end(
                 player,
                 env,
                 amount,
-                crate::hook_events::regain_reason::SATIATED,
+                (crate::hook_events::regain_reason::SATIATED, fast),
             ) {
                 heal(entity, player, amount);
             }

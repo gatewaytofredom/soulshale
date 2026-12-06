@@ -662,6 +662,25 @@ fn award_recipes(level: &mut Level, id: EntityId, recipes: &[String]) {
 
 /// `AdvancementRewards.grant` and the chat announcement of the advancements a player of this
 /// world completed.
+/// The chat announcement of a completed advancement (`announce_to_chat` and the game rule),
+/// `None` when it shows none.
+fn announcement(
+    global: &Global,
+    a: &soulshale_game::advancements::Advancement,
+    name: &str,
+    uuid: u128,
+) -> Option<Component> {
+    let display = a.display.as_ref()?;
+    (display.announce_to_chat && global.level.rules().bool(Rule::SHOW_ADVANCEMENT_MESSAGES)).then(
+        || {
+            Component::translatable(
+                format!("chat.type.advancement.{}", display.frame.name()),
+                vec![display_name(name, uuid), a.name.clone()],
+            )
+        },
+    )
+}
+
 pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
     let global = env.global;
     let Some(uuid) = env.level.entities.store.get(id).map(|e| e.uuid()) else {
@@ -677,9 +696,20 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
         let Some(a) = set.get(index) else {
             continue;
         };
-        global
-            .plugins
-            .advancement_done(u32::from(env.world.0), uuid, &a.id);
+        // `PlayerAdvancements.award`: the announcement, which Paper's
+        // `PlayerAdvancementDoneEvent` may change or drop.
+        let message = announcement(global, a, &name, uuid);
+        let json = message.as_ref().map(Component::to_json_string);
+        let message = match global.plugins.advancement_done(
+            u32::from(env.world.0),
+            uuid,
+            &a.id,
+            json.as_deref().unwrap_or(""),
+        ) {
+            None => message,
+            Some(text) if crate::plugins::text_is_empty(&text) => None,
+            Some(text) => Some(crate::plugins::new_component(&text)),
+        };
         let rewards = &a.rewards;
         crate::commands::add_experience(env.level, id, rewards.experience, false);
         give_loot(env, id, &rewards.loot);
@@ -696,14 +726,7 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
                 crate::commands::functions::run_function(f, &source, env);
             }
         }
-        if let Some(display) = &a.display
-            && display.announce_to_chat
-            && global.level.rules().bool(Rule::SHOW_ADVANCEMENT_MESSAGES)
-        {
-            let message = Component::translatable(
-                format!("chat.type.advancement.{}", display.frame.name()),
-                vec![display_name(&name, uuid), a.name.clone()],
-            );
+        if let Some(message) = message {
             // A vanished player's advancement reaches only who sees vanished players.
             global
                 .players

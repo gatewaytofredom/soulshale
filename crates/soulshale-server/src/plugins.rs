@@ -100,7 +100,8 @@ pub(crate) use client_events::{
 };
 pub(crate) use items::Stacks;
 pub(crate) use player_events::{
-    game_mode_change, login, new_component, player_kick, player_message, plugin_game_mode,
+    game_mode_change, is_empty as text_is_empty, login, new_component, player_kick, player_message,
+    plugin_game_mode, virtual_host,
 };
 pub(crate) use populators::with_populators;
 

@@ -1,4 +1,4 @@
-abi 2.17
+abi 2.18
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -556,7 +556,7 @@ struct PlayerJoinEvent size=80 align=8
   world: WorldHandle @48
   message: Str @56
   message_out: *constTextOut @72
-struct LoginEvent size=96 align=8
+struct LoginEvent size=112 align=8
   header: EventHeader @0
   player: Uuid @16
   name: Str @32
@@ -564,6 +564,7 @@ struct LoginEvent size=96 align=8
   reason: u32 @64
   message: Str @72
   message_out: *constTextOut @88
+  hostname: Str @96
 struct PlayerTextEvent size=72 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -691,10 +692,12 @@ struct GameModeEvent size=40 align=8
   player: Uuid @16
   from: u32 @32
   to: u32 @36
-struct AdvancementEvent size=48 align=8
+struct AdvancementEvent size=72 align=8
   header: EventHeader @0
   player: Uuid @16
   advancement: Str @32
+  message: Str @48
+  message_out: *constTextOut @64
 struct PluginMessageEvent size=64 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -874,6 +877,7 @@ struct RegainHealthEvent size=48 align=8
   kind: Key @32
   amount: f32 @36
   reason: u32 @40
+  fast: Bool @44
 struct CombustEvent size=80 align=8
   header: EventHeader @0
   entity: Uuid @16

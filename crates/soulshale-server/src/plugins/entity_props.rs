@@ -462,7 +462,29 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
     use entity_prop as p;
     if prop == p::HEALTH && value == 0.0 {
         let dimension = w.0.dimension().to_owned();
-        crate::commands::kill_any(w.0.level_mut(), w.1, &dimension, id);
+        let dragon =
+            w.0.entities()
+                .mob(id)
+                .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon);
+        if dragon {
+            crate::commands::kill_any(w.0.level_mut(), w.1, &dimension, id);
+            return Ok(());
+        }
+        // CraftBukkit: `setHealth(0)`, then `die(generic)` at once (no damage, as Paper).
+        let source =
+            soulshale_game::survival::damage::DamageSource::of(w.1.level.damage_types.generic);
+        crate::survival::WorldSurvival::with_entities(
+            w.0.level_mut(),
+            w.1,
+            &dimension,
+            |level, ents, e, cx| {
+                match ents.mob_mut(id) {
+                    Some(m) if !m.is_dead_or_dying() => m.health = 0.0,
+                    _ => return,
+                }
+                soulshale_game::mob::combat::blame_and_die(level, ents, e, cx, id, source);
+            },
+        );
         return Ok(());
     }
     let entities = w.0.entities_mut();

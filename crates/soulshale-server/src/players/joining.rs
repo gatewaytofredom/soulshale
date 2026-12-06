@@ -515,6 +515,13 @@ impl WorldPlayers {
                             Ok(()) => {
                                 player.stats.award(Stat::of(StatType::Dropped, item), count);
                                 player.stats.award(custom::DROP, 1);
+                                // As Paper: the statistic events right after the drop's.
+                                if soulshale_game::hooks::GameHooks::wants(
+                                    &hooks,
+                                    soulshale_abi::event::PLAYER_STATISTIC,
+                                ) {
+                                    player.stats.fire_new(&hooks, player_uuid);
+                                }
                                 continue;
                             }
                             Err(mut back) => {
@@ -605,6 +612,14 @@ impl WorldPlayers {
                 } else {
                     Pose::Standing
                 };
+                if entity.as_ref().pose() != pose {
+                    // Bukkit's `EntityPoseChangeEvent`, before the pose changes.
+                    let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
+                    let world = soulshale_game::hooks::HookWorld::NONE;
+                    soulshale_game::gameplay_actions::player_pose_changed(
+                        &hooks, world, actor.uuid, pose,
+                    );
+                }
                 entity.set_pose(pose);
                 entity.set_dims(soulshale_game::player::scaled_dimensions(
                     pose,

@@ -923,6 +923,11 @@ impl<'a> RegainHealthEvent<'a> {
     pub fn reason(&self) -> u32 {
         self.raw.reason
     }
+
+    ///  Since 2.18. `SATIATED`: the fast regeneration of a full food bar with saturation.
+    pub fn fast(&self) -> bool {
+        self.raw.fast != 0
+    }
 }
 
 ///  `ENTITY_COMBUST`. Since 2.3.
