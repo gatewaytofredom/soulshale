@@ -149,6 +149,20 @@ const SUBS: [Sub; 32] = [
         "Backups",
     ),
     sub(
+        "schedule",
+        "[<action>]",
+        &[
+            "[list [<page>]]",
+            "add <name> restart|backup <when>",
+            "add <name> announce|command \"<when>\" <text>",
+            "remove <task>",
+            "run <task>",
+            "skip <task>",
+            "pause|resume <task>",
+        ],
+        "Scheduled tasks",
+    ),
+    sub(
         "pregen",
         "[<action>]",
         &[

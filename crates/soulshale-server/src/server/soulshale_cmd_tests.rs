@@ -208,3 +208,78 @@ fn a_plugin_command_runs_at_once_with_its_result() {
     assert!(bad.known && !bad.parsed, "{bad:?}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// `/soulshale schedule` (#716): add, list, skip, pause, resume, run and remove, written into
+/// `soulshale.toml` with its comments, with completion of the task names.
+#[test]
+fn schedule_commands_change_the_file_and_answer() {
+    let toml = "# my comment\nprofile = \"vanilla\"\n";
+    let (dir, mut server) = start("schedule", toml);
+    step(&mut server);
+    let empty = run(&mut server, "soul schedule", "scheduled");
+    assert!(empty.contains("No tasks are scheduled"), "{empty}");
+    let added = run(
+        &mut server,
+        "soul schedule add hello announce \"every 30m\" &6Hi",
+        "Next",
+    );
+    assert!(
+        added.contains("Scheduled hello") && added.contains("Next run: "),
+        "{added}"
+    );
+    let file = fs::read_to_string(dir.join(SOULSHALE_FILE)).unwrap();
+    assert!(
+        file.starts_with(toml) && file.contains("[schedule.tasks.hello]"),
+        "{file}"
+    );
+    let bad = run(
+        &mut server,
+        "soul schedule add x backup daily 25:00",
+        "Invalid",
+    );
+    assert!(bad.contains("no time of day"), "{bad}");
+    let twice = run(
+        &mut server,
+        "soul schedule add hello backup daily 04:00",
+        "exists",
+    );
+    assert!(twice.contains("A task hello exists already"), "{twice}");
+    let list = run(&mut server, "soul schedule list", "hello");
+    assert!(list.contains("hello · announce · every 30m"), "{list}");
+    assert!(list.contains("[run] [skip] [pause] [remove]"), "{list}");
+    let skip = run(&mut server, "soul schedule skip hello", "skipped");
+    assert!(skip.contains("The next run of hello is skipped"), "{skip}");
+    let paused = run(&mut server, "soul schedule pause hello", "Paused");
+    assert!(paused.contains("Paused hello"), "{paused}");
+    assert!(
+        fs::read_to_string(dir.join(SOULSHALE_FILE))
+            .unwrap()
+            .contains("paused = true")
+    );
+    let resumed = run(&mut server, "soul schedule resume hello", "Resumed");
+    assert!(resumed.contains("Resumed hello"), "{resumed}");
+    let ran = run(&mut server, "soul schedule run hello", "Ran");
+    assert!(ran.contains("Ran hello"), "{ran}");
+    let (tx, rx) = mpsc::channel();
+    server.handle().run_global(move |s| {
+        let _ = tx.send(crate::commands::console_suggestions(
+            s.global(),
+            "soul schedule run ",
+        ));
+    });
+    step(&mut server);
+    let (_, names) = rx.recv_timeout(Duration::from_secs(5)).expect("an answer");
+    assert_eq!(names, ["hello"]);
+    let removed = run(&mut server, "soul schedule remove hello", "Removed");
+    assert!(removed.contains("Removed the task hello"), "{removed}");
+    let file = fs::read_to_string(dir.join(SOULSHALE_FILE)).unwrap();
+    assert!(file.starts_with(toml) && !file.contains("hello"), "{file}");
+    let unknown = run(&mut server, "soul schedule run nope", "There is");
+    assert!(
+        unknown.contains("There is no scheduled task nope"),
+        "{unknown}"
+    );
+    server.stop();
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}
