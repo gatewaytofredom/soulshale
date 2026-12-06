@@ -391,7 +391,9 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
     let entities = w.0.entities_mut();
     let is_player = entities.player(id).is_some();
     match prop {
-        p::YAW | p::PITCH | p::HEAD_YAW if !is_player => {
+        // A player's yaw and pitch only on the server (`Entity.lookAt`, whose client is told
+        // by the plugin): its client sends its own with its next move.
+        p::YAW | p::PITCH | p::HEAD_YAW if !is_player || prop != p::HEAD_YAW => {
             let mut v = float(value, f32::MIN..=f32::MAX)?;
             if prop == p::PITCH {
                 v = v.clamp(-90.0, 90.0);
@@ -401,7 +403,12 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
             let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
             let mut rot = e.as_ref().rot();
             match prop {
-                p::YAW => rot.y_rot = v,
+                p::YAW => {
+                    rot.y_rot = v;
+                    if is_player {
+                        rot.y_head_rot = v;
+                    }
+                }
                 p::PITCH => rot.x_rot = v,
                 _ => rot.y_head_rot = v,
             }
