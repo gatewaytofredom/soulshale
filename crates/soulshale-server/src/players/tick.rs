@@ -127,6 +127,7 @@ impl WorldPlayers {
                         own: &player.survival.effects.modifiers,
                         equipment: &player.survival.equipment_modifiers,
                         input: player.connection.vehicle.input,
+                        fall_distance: player.survival.fall_distance,
                     }),
                 };
                 player.connection.play.tick(&mut play, sink.as_ref());

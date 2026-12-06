@@ -461,6 +461,7 @@ impl WorldPlayers {
                         own: &player.survival.effects.modifiers,
                         equipment: &player.survival.equipment_modifiers,
                         input: player.connection.vehicle.input,
+                        fall_distance: player.survival.fall_distance,
                     }),
                 };
                 let handled = player.connection.handle_packets(
