@@ -218,14 +218,6 @@ pub fn tick(t: &mut SpecialTick<'_, '_>) {
     };
     p.owner = found;
     p.tick_count = p.tick_count.saturating_add(1);
-    // `Projectile.tick`: the first tick posts `PROJECTILE_SHOOT` from the thrower.
-    if !std::mem::replace(&mut p.has_been_shot, true) {
-        let owner = p.owner;
-        crate::mob::missile::shoot_event(t.env.out, pos, owner);
-    }
-    let Some(p) = thrown_mut(t.ents, id) else {
-        return;
-    };
     let (owner, left_owner, tick_count) = (p.owner, p.left_owner, p.tick_count);
     if !t.level.is_loaded(BlockPos::containing(pos.x, pos.y, pos.z)) {
         return;
@@ -311,6 +303,11 @@ pub fn tick(t: &mut SpecialTick<'_, '_>) {
         drag,
     );
     v = t.ents.store.get(id).map_or(v, |e| e.velocity());
+    // `Projectile.tick` (`super.tick()` after the move): the first tick posts
+    // `PROJECTILE_SHOOT` from the thrower at the new position.
+    if thrown_mut(t.ents, id).is_some_and(|p| !std::mem::replace(&mut p.has_been_shot, true)) {
+        crate::mob::missile::shoot_event(t.env.out, new_pos, owner);
+    }
     // `checkLeftOwner`.
     if !left_owner {
         let probe = new_box.expand_towards(v.x, v.y, v.z).inflate(1.0, 1.0, 1.0);

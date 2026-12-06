@@ -215,10 +215,26 @@ pub(super) fn entities_near(
 
 pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
     let entities = w.entities()?;
-    let mut nbt = crate::commands::entity_nbt(entities, any_entity(entities, entity)?)
-        .ok_or(status::NOT_FOUND)?;
+    let id = any_entity(entities, entity)?;
+    let mut nbt = crate::commands::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
     if let Some(global) = w.global() {
         crate::command_state::WaypointIcon::save_into(global, entity, &mut nbt);
+        // Paper's player data (`ServerPlayer.saveWithoutId`): the dimension and data version.
+        if entities.player(id).is_some()
+            && let Ok(world) = u16::try_from(w.world_id())
+        {
+            let dimension = global
+                .dimensions
+                .name_or_overworld(crate::world::WorldId(world));
+            nbt.insert(
+                "Dimension",
+                soulshale_nbt::Tag::String(dimension.to_owned()),
+            );
+            nbt.insert(
+                "DataVersion",
+                soulshale_nbt::Tag::Int(soulshale_data::version::DATA_VERSION),
+            );
+        }
     }
     Ok(nbt)
 }

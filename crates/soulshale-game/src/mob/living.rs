@@ -363,8 +363,17 @@ pub(crate) fn tick_death(t: &mut Tick<'_, '_>) {
     }
     t.mob().death_time += 1;
     if t.mob_ref().death_time >= 20 {
-        let id = t.id;
-        entity_event(t, id, event::POOF);
+        // The mob is removed right after: the packet goes where it was.
+        let e = t.core();
+        let (entity_id, pos) = (e.network_id().0, e.pos());
+        t.env.out.push(Effect::TrackingAt {
+            entity: t.id,
+            pos,
+            packet: SharedPacket::of(&EntityEvent {
+                entity_id,
+                event: event::POOF,
+            }),
+        });
         // `remove(KILLED)` → `triggerOnDeathMobEffects`.
         crate::effect::living::on_mob_killed(t);
         t.mob().removed = true;

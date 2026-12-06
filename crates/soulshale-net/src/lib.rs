@@ -55,7 +55,7 @@ pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
 pub use soulshale_protocol::{Inbound, SharedPacket};
 pub use status::{StatusCache, StatusInfo};
 
-use soulshale_protocol::text::Component;
+use soulshale_protocol::text::{Component, style};
 use soulshale_protocol::types::{GameProfile, Uuid};
 use std::net::SocketAddr;
 
@@ -459,7 +459,7 @@ impl Network {
         let accept = runtime
             .spawn(accept_loop(listener, Arc::clone(&shared)))
             .abort_handle();
-        log::info!("Listening on {local_addr}");
+        log::info!("Listening on {}", style::console(style::VALUE, local_addr));
         Ok((
             Self {
                 runtime,

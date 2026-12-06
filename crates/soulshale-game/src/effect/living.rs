@@ -706,6 +706,17 @@ pub fn player_equipment_update(
             changed.push(m.attribute);
         }
     }
+    // `AttributeMap.getInstance` keeps every instance an equipment modifier touched: they stay
+    // in the saved `attributes` after the item is gone.
+    for m in new.iter() {
+        let base = player
+            .survival
+            .effects
+            .modifiers
+            .base(m.attribute)
+            .unwrap_or_else(|| m.attribute.base_of(ids::PLAYER));
+        player.survival.attributes.entry(m.attribute, base);
+    }
     player.survival.equipment_modifiers = new;
     player.survival.equipment_dirty = false;
     let own = &player.survival.effects.modifiers;

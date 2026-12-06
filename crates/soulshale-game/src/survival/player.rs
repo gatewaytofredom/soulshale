@@ -2366,12 +2366,7 @@ pub fn do_tick_base(
         // Removed from the world while the credits roll.
         return Break(TickResult::Alive);
     }
-    {
-        let s = &mut player.survival;
-        s.tick_count = s.tick_count.wrapping_add(1);
-        // `ServerPlayer.tick`: `wardenSpawnTracker.tick()`.
-        s.warden_spawn_tracker.tick();
-    }
+    player.survival.tick_count = player.survival.tick_count.wrapping_add(1);
     // `Entity.baseTick`: `computeSpeed`.
     {
         let pos = entity.as_ref().pos();
@@ -3033,9 +3028,9 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
         {
             let source = DamageSource::of(env.types.hot_floor);
             hurt(entity, player, env, source, 1.0);
-        } else if on_state.is_some_and(|s| crate::block::contact::has_step_on(s.block()))
-            && !flags.contains(EntityFlags::CROUCHING)
-        {
+        } else if on_state.is_some_and(|s| {
+            crate::block::contact::steps_on(s.block(), flags.contains(EntityFlags::CROUCHING))
+        }) {
             // `RedStoneOreBlock.stepOn`, sculk sensors and shriekers.
             player
                 .survival
@@ -3377,9 +3372,14 @@ pub fn on_move(
     if mv.moved_upwards {
         reset_fall_distance(player);
     }
-    if player.game_mode != GameMode::Spectator && !(mv.on_ground && crouching) {
+    let mut moving = mv;
+    if mv.to.y - mv.from.y == 0.0 {
+        // `Entity.move` keeps the ground state from before the packet for a level move.
+        moving.on_ground = mv.was_on_ground;
+    }
+    if player.game_mode != GameMode::Spectator && !(moving.on_ground && crouching) {
         let flying = player.survival.flying;
-        movement_emission(entity, player, env, mv, crouching, !flying);
+        movement_emission(entity, player, env, moving, crouching, !flying);
     }
     update_climbable(entity, player, env);
     movement_statistics(player, entity, env, mv);
