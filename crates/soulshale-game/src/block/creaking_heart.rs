@@ -442,7 +442,7 @@ fn update_creaking_state(level: &Level, state: BlockState, pos: BlockPos) -> Blo
 fn nearest_player_near(level: &Level, pos: BlockPos) -> bool {
     let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     let range = PLAYER_DETECTION_RANGE * PLAYER_DETECTION_RANGE;
-    level.entities.players.iter().any(|(id, p)| {
+    level.entities.all_players().any(|(id, p)| {
         !p.unseen()
             && level
                 .entities

@@ -592,8 +592,8 @@ pub struct Env<'a> {
     /// scoreboard team.
     pub entity_team: &'a dyn Fn(&str) -> Option<crate::scoreboard::TeamFacts>,
     /// The players' walks through the blocks of this tick (`applyEffectsFromBlocks`) worked
-    /// out ahead, by player row ([`blocks::inside_blocks_ahead`]); empty: none.
-    pub inside_ahead: &'a [blocks::InsideAhead],
+    /// out ahead, by partition and player row ([`blocks::inside_blocks_ahead`]); empty: none.
+    pub inside_ahead: &'a [Vec<blocks::InsideAhead>],
 }
 
 impl std::fmt::Debug for Env<'_> {
@@ -3041,6 +3041,7 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let pos = e.pos();
     let id = e.id();
     let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
+    let part = entity.part();
     let flags = e.flags();
     let aabb = e.aabb();
     let dims = e.dims();
@@ -3093,7 +3094,8 @@ fn apply_block_effects(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
     let fast_fall = player.survival.fall_distance > 2.5;
     let ahead = env
         .inside_ahead
-        .get(row)
+        .get(part)
+        .and_then(|p| p.get(row))
         .and_then(|a| a.get(env.blocks, dims, fast_fall, &path));
     let inside = match ahead {
         Some((inside, cells)) => {
@@ -3894,12 +3896,8 @@ pub(crate) fn passenger_fall(
     multiplier: f32,
     kind: DamageKind,
 ) {
-    let crate::entities::Entities { store, players, .. } = ents;
-    if let Some(mut entity) = store.get_mut(player) {
-        let row = entity.as_ref().kind_row();
-        if let Some(data) = players.get_mut(row) {
-            cause_fall_damage(&mut entity, data, env, fall_distance, multiplier, kind);
-        }
+    if let Some((mut entity, data)) = ents.player_entity_mut(player) {
+        cause_fall_damage(&mut entity, data, env, fall_distance, multiplier, kind);
     }
 }
 
@@ -4086,11 +4084,7 @@ pub fn lift_player(
     player: EntityId,
     dy: f64,
 ) {
-    let crate::entities::Entities { store, players, .. } = ents;
-    let Some(mut entity) = store.get_mut(player) else {
-        return;
-    };
-    let Some(data) = players.get_mut(entity.as_ref().kind_row()) else {
+    let Some((mut entity, data)) = ents.player_entity_mut(player) else {
         return;
     };
     let v = entity.as_ref().velocity();

@@ -1150,7 +1150,7 @@ mod tests {
         for _ in 0..40 {
             spawn(&mut entities, None, &ids, pos, Vec3::default(), 1);
         }
-        let before = entities.experience_orbs.iter().count();
+        let before = entities.all_orbs().count();
         award_in(
             &mut entities,
             None,
@@ -1160,8 +1160,8 @@ mod tests {
             Vec3::default(),
             1,
         );
-        assert_eq!(entities.experience_orbs.iter().count(), before);
-        let total: i32 = entities.experience_orbs.iter().map(|(_, d)| d.count).sum();
+        assert_eq!(entities.all_orbs().count(), before);
+        let total: i32 = entities.all_orbs().map(|(_, d)| d.count).sum();
         assert_eq!(total, 41);
         // Another value never merges.
         award_in(
@@ -1173,7 +1173,7 @@ mod tests {
             Vec3::default(),
             3,
         );
-        assert_eq!(entities.experience_orbs.iter().count(), before + 1);
+        assert_eq!(entities.all_orbs().count(), before + 1);
     }
 
     #[test]

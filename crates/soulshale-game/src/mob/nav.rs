@@ -1025,7 +1025,7 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
     let mut due: Vec<soulshale_world::entity::EntityId> = Vec::new();
     {
         let ents = &level.entities;
-        for (id, m) in ents.mobs.iter() {
+        for (id, m) in ents.all_mobs() {
             let nav = &m.nav;
             if nav.has_delayed_recomputation {
                 continue;

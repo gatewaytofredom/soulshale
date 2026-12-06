@@ -489,7 +489,7 @@ pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
         for index in global.dimensions.worlds().map(|w| w.0) {
             global.run_in_world(crate::world::WorldId(index), move |w| {
                 let entities = w.entities();
-                for (id, player) in entities.players.iter() {
+                for (id, player) in entities.all_players() {
                     if let Some(e) = entities.store.get(id) {
                         player.connection.sink.send(
                             &soulshale_protocol::packets::play::clientbound::EntityEvent {

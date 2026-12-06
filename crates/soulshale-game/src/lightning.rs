@@ -393,8 +393,7 @@ fn strike_triggers(ents: &mut Entities, id: EntityId, pos: Vec3) {
     use crate::advancements::view;
     let kind = TriggerKind::LIGHTNING_STRIKE;
     let players: Vec<EntityId> = ents
-        .players
-        .iter()
+        .all_players()
         .map(|(p, _)| p)
         .filter(|&p| {
             view::listens(ents, p, kind)
@@ -543,12 +542,8 @@ pub fn thunder_hit(
 ) {
     if ents.player(target).is_some() {
         let bolt = ents.store.get(bolt).map_or(0, |e| e.uuid());
-        let Entities { store, players, .. } = ents;
-        if let Some(mut entity) = store.get_mut(target) {
-            let row = entity.as_ref().kind_row();
-            if let Some(data) = players.get_mut(row) {
-                player::thunder_hit(&mut entity, data, env, bolt);
-            }
+        if let Some((mut entity, data)) = ents.player_entity_mut(target) {
+            player::thunder_hit(&mut entity, data, env, bolt);
         }
         return;
     }

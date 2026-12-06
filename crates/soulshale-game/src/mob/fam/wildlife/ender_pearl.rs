@@ -259,7 +259,10 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
     };
     let (to, cooldown) = (
         e.old_pos(),
-        t.ents.portals.get(&t.id).is_some_and(|p| p.cooldown > 0),
+        t.ents
+            .part_of(t.id)
+            .and_then(|p| p.portals.get(&t.id))
+            .is_some_and(|p| p.cooldown > 0),
     );
     let spawn_monsters =
         t.env.rules.bool(Rule::SPAWN_MONSTERS) && t.env.difficulty != Difficulty::Peaceful;
@@ -366,7 +369,7 @@ fn pearl_event(
 fn arrive(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, pos: Vec3, turn: (f32, f32)) {
     let rotation = relative::Y_ROT | relative::X_ROT;
     // `ServerPlayer.teleport`: not `asPassenger`, so `removeVehicle` first.
-    if ents.riding.vehicle_of(player).is_some() {
+    if ents.vehicle_of(player).is_some() {
         crate::riding::stop_riding(ents, env, player);
     }
     if crate::player::movement::teleport_within_world(ents, player, pos, turn.0, turn.1, rotation)
@@ -379,12 +382,7 @@ fn arrive(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, pos: Vec3, t
 /// After the owner's teleport to a pearl (in the pearl's world or brought over from another
 /// one): `resetFallDistance`, `resetCurrentImpulseContext`, then 5 ender pearl damage.
 pub fn land(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
-    let Entities { store, players, .. } = ents;
-    let Some(mut entity) = store.get_mut(player) else {
-        return;
-    };
-    let row = entity.as_ref().kind_row();
-    let Some(data) = players.get_mut(row) else {
+    let Some((mut entity, data)) = ents.player_entity_mut(player) else {
         return;
     };
     // `ServerPlayer.resetFallDistance`: `FALL_FROM_HEIGHT` and the start of the fall.
@@ -416,8 +414,7 @@ pub const DIMENSION_TAG: &str = "ender_pearl_dimension";
 /// this world as entity NBT with their dimension, removed from the world.
 pub fn take_owned(ents: &mut Entities, owner: u128, dimension: &str) -> Vec<Compound> {
     let ids: Vec<EntityId> = ents
-        .missiles
-        .iter()
+        .all_missiles()
         .filter(|(_, d)| {
             d.kind == MissileKind::EnderPearl && !d.removed && d.owner_uuid == Some(owner)
         })

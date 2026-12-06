@@ -469,7 +469,7 @@ fn set_known(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) -> Re
             }
             player.listed = on;
             let update = soulshale_game::npc::info_update(uuid, player);
-            crate::border::broadcast_world(entities.players.iter(), &update);
+            crate::border::broadcast_world(entities.all_players(), &update);
             Ok(())
         }
         p::JUMP => {

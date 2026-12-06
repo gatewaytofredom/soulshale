@@ -188,8 +188,10 @@ pub fn load_base(ents: &mut Entities, id: EntityId, tag: &Compound, complete: bo
     if complete || cooldown.is_some() {
         let cooldown = cooldown.unwrap_or(0);
         if cooldown > 0 {
-            ents.portals.entry(id).or_default().cooldown = cooldown;
-        } else if let Some(p) = ents.portals.get_mut(&id) {
+            if let Some(part) = ents.part_of_mut(id) {
+                part.portals.entry(id).or_default().cooldown = cooldown;
+            }
+        } else if let Some(p) = ents.part_of_mut(id).and_then(|p| p.portals.get_mut(&id)) {
             p.cooldown = 0;
         }
     }
@@ -241,7 +243,10 @@ pub fn save_base(ents: &Entities, id: EntityId, out: &mut Compound) {
             }
         }
     }
-    let cooldown = ents.portals.get(&id).map_or(0, |p| p.cooldown);
+    let cooldown = ents
+        .part_of(id)
+        .and_then(|p| p.portals.get(&id))
+        .map_or(0, |p| p.cooldown);
     out.insert("PortalCooldown", cooldown);
     let extra = ents.extra(id);
     match extra.and_then(|x| x.data.clone()) {
@@ -528,26 +533,20 @@ fn vec3_list(v: Vec3) -> Tag {
 pub fn save_full(entities: &Entities, id: EntityId) -> Option<Compound> {
     let mut nbt = save_own(entities, id)?;
     // `Leashable.writeLeashData`: the holder, a knot by its block.
-    if let Some(holder) = entities
-        .leashes
-        .get(&id)
-        .and_then(|&h| entities.store.get(h))
+    if let Some(h) = entities.leash_holder(id)
+        && let Some(holder) = entities.store.get(h)
     {
-        let leash = match entities.knots.get(holder.kind_row()) {
-            Some(k) if holder.kind() == ids::LEASH_KNOT => {
-                Tag::IntArray(vec![k.pos.x, k.pos.y, k.pos.z])
-            }
-            _ => {
-                let mut c = Compound::new();
-                c.insert("UUID", super::nbt::uuid_tag(holder.uuid()));
-                Tag::Compound(c)
-            }
+        let leash = if let Some(k) = entities.knot(h) {
+            Tag::IntArray(vec![k.pos.x, k.pos.y, k.pos.z])
+        } else {
+            let mut c = Compound::new();
+            c.insert("UUID", super::nbt::uuid_tag(holder.uuid()));
+            Tag::Compound(c)
         };
         nbt.insert("leash", leash);
     }
     // `saveWithoutId`: the passengers as `saveAsPassenger` writes them (players are left out).
     let passengers: Vec<Tag> = entities
-        .riding
         .passengers_of(id)
         .iter()
         .filter(|&&p| entities.player(p).is_none())

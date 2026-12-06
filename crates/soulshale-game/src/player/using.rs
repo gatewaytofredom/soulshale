@@ -423,8 +423,7 @@ fn is_brush(stack: &ItemStack) -> bool {
 pub fn tick_brushes(level: &mut crate::level::Level) {
     let users: Vec<(EntityId, UsingItem)> = level
         .entities
-        .players
-        .iter()
+        .all_players()
         .filter_map(|(id, p)| p.survival.using_item.map(|u| (id, u)))
         .collect();
     for (player, u) in users {
@@ -701,10 +700,7 @@ fn with_host(
     player: EntityId,
     f: impl FnOnce(&mut crate::effect::living::PlayerHost<'_, '_, '_>),
 ) {
-    let Entities { store, players, .. } = &mut *ents;
-    if let Some(mut entity) = store.get_mut(player)
-        && let Some(data) = players.get_mut(entity.as_ref().kind_row())
-    {
+    if let Some((mut entity, data)) = ents.player_entity_mut(player) {
         let mut host = crate::effect::living::PlayerHost {
             entity: &mut entity,
             player: data,
