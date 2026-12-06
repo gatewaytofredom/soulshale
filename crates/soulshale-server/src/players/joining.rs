@@ -369,6 +369,7 @@ impl WorldPlayers {
             chunks: None,
             sleeping: false,
             fail_move: None,
+            solids: None,
         };
         let protection = self.spawn_protection(global, level);
         let dimension_name = self.level.dimension.clone();

@@ -939,7 +939,8 @@ fn move_boat(
             v.y = (compensation - delta.y) * restitution;
             bounced = Some(effect_state.block());
         } else {
-            v.y = 0.0;
+            // `(0 - y) * 1.0 * 0.0`: a boat pressed up against something keeps `-0.0`.
+            v.y = (0.0 - delta.y) * 0.0;
         }
     }
     if let Some(mut e) = ents.store.get_mut(id) {

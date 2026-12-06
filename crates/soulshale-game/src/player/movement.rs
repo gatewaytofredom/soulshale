@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use soulshale_base::Vec3;
+use soulshale_base::{Aabb, Vec3};
 use soulshale_config::MovementRules;
 use soulshale_protocol::packets::play::clientbound::{PlayerPosition, PositionMoveRotation};
 use soulshale_protocol::packets::play::serverbound::AcceptTeleportation;
@@ -121,6 +121,9 @@ pub struct MoveContext<'a> {
     /// failed a check (0 too quickly, 1 wrongly): whether it goes through after all, and
     /// whether the warning is logged (`None`: no plugin asks).
     pub fail_move: Option<&'a (dyn Fn(u32, Vec3, Vec3) -> (bool, bool) + Sync)>,
+    /// The boxes of the entities the player collides with (boats, shulkers, happy ghasts:
+    /// `getEntityCollisions`) around an area, into the list (`None`: none).
+    pub solids: Option<&'a SolidsFn<'a>>,
 }
 
 impl std::fmt::Debug for MoveContext<'_> {
@@ -133,6 +136,9 @@ impl std::fmt::Debug for MoveContext<'_> {
             .finish_non_exhaustive()
     }
 }
+
+/// Finds the boxes of the entities a player collides with around an area, into the list.
+pub type SolidsFn<'a> = dyn Fn(&Aabb, &mut Vec<Aabb>) + Sync + 'a;
 
 /// Per-connection movement state.
 #[derive(Clone, Debug)]
@@ -796,10 +802,32 @@ impl Movement {
             dims: ctx.dims,
             no_wrong_move_check: ctx.no_wrong_move_check,
         };
-        let answer = ctx
-            .ahead
-            .and_then(|ahead| ahead.answer(&input, blocks))
-            .unwrap_or_else(|| input.collide(blocks));
+        // `getEntityCollisions` of the move, `noCollision` and `isEntityCollidingWithAnythingNew`:
+        // with entities to collide with, the move collides anew (the answers worked out ahead
+        // only know the blocks).
+        let mut solids = Vec::new();
+        if let Some(find) = ctx.solids {
+            let old_box = ctx.dims.bounding_box(body.pos);
+            let new_box = ctx.dims.bounding_box(target);
+            let moved = old_box.expand_towards(delta.x, delta.y, delta.z);
+            let area = Aabb::new(
+                moved.min_x.min(new_box.min_x),
+                moved.min_y.min(new_box.min_y),
+                moved.min_z.min(new_box.min_z),
+                moved.max_x.max(new_box.max_x),
+                moved.max_y.max(new_box.max_y),
+                moved.max_z.max(new_box.max_z),
+            )
+            .inflate(1.0e-6, 1.0e-6, 1.0e-6);
+            find(&area, &mut solids);
+        }
+        let answer = if solids.is_empty() {
+            ctx.ahead
+                .and_then(|ahead| ahead.answer(&input, blocks))
+                .unwrap_or_else(|| input.collide(blocks, &[]))
+        } else {
+            input.collide(blocks, &solids)
+        };
         if let Some(on_ground) = answer.on_ground {
             body.on_ground = on_ground;
         }
@@ -882,7 +910,7 @@ impl Movement {
                 dims: ctx.dims,
                 no_wrong_move_check: ctx.no_wrong_move_check,
             };
-            let answer = input.collide(blocks);
+            let answer = input.collide(blocks, &[]);
             *slot = (input, answer);
             out.len = out.len.saturating_add(1);
             if !answer.allowed {
@@ -977,20 +1005,45 @@ impl CollideInput {
 
     /// `player.move` by `delta` from `pos`, then the "moved wrongly" and
     /// `isEntityCollidingWithAnythingNew` checks of the move to `target`.
-    fn collide(&self, blocks: &dyn crate::mob::physics::Blocks) -> Collided {
+    /// `solids`: the boxes of the entities the player collides with around the move.
+    fn collide(&self, blocks: &dyn crate::mob::physics::Blocks, solids: &[Aabb]) -> Collided {
         use crate::mob::physics;
         let (pos, delta, target) = (self.pos, self.delta, self.target);
         let old_box = self.dims.bounding_box(pos);
         let mut scratch = Vec::new();
-        // `Entity.move(MoverType.PLAYER, delta)`.
-        let movement = physics::collide(
-            blocks,
-            old_box,
-            delta,
-            PLAYER_STEP_HEIGHT,
-            self.on_ground,
-            &mut scratch,
-        );
+        // `Entity.move(MoverType.PLAYER, delta)`: the entities around
+        // `box.expandTowards(movement)`.
+        let movement = if solids.is_empty() {
+            physics::collide(
+                blocks,
+                old_box,
+                delta,
+                PLAYER_STEP_HEIGHT,
+                self.on_ground,
+                &mut scratch,
+            )
+        } else {
+            let area = old_box
+                .expand_towards(delta.x, delta.y, delta.z)
+                .inflate(1.0e-7, 1.0e-7, 1.0e-7);
+            let near: Vec<Aabb> = solids
+                .iter()
+                .copied()
+                .filter(|b| b.intersects(&area))
+                .collect();
+            physics::collide_with_entities(
+                blocks,
+                old_box,
+                delta,
+                PLAYER_STEP_HEIGHT,
+                self.on_ground,
+                &mut scratch,
+                false,
+                physics::SnowCollision::None,
+                false,
+                &near,
+            )
+        };
         let length = movement.length_sqr();
         let moved = length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7;
         let moved_to = if moved {
@@ -1002,7 +1055,24 @@ impl CollideInput {
         let (dx, dz) = (target.x - moved_to.x, target.z - moved_to.z);
         let fail = dx * dx + dz * dz > 0.0625 && !self.no_wrong_move_check;
         let new_box = self.dims.bounding_box(target);
-        let allowed = (!fail || !physics::no_collision(blocks, &old_box, &mut Vec::new()))
+        // `noCollision(player, oldAABB)` also finds the entities touching the box.
+        let old_free = || {
+            let touching = old_box.inflate(1.0e-7, 1.0e-7, 1.0e-7);
+            physics::no_collision(blocks, &old_box, &mut Vec::new())
+                && !solids.iter().any(|b| b.intersects(&touching))
+        };
+        // `isEntityCollidingWithAnythingNew`: an entity box in the new box (deflated by
+        // `1.0E-5F`) that does not already overlap the old one (deflated the same way).
+        let new_entity = || {
+            let d = f64::from(1.0e-5_f32);
+            let old = old_box.inflate(-d, -d, -d);
+            let new = new_box.inflate(-d, -d, -d).inflate(1.0e-7, 1.0e-7, 1.0e-7);
+            solids
+                .iter()
+                .any(|b| b.intersects(&new) && !b.intersects(&old))
+        };
+        let allowed = (!fail || !old_free())
+            && !new_entity()
             && !physics::collides_with_anything_new(blocks, &old_box, &new_box);
         Collided {
             allowed,
