@@ -208,7 +208,7 @@ decl! {
 
 interface! {
     /// Packets, plugin channels and transactions.
-    pub interface Network = "soulshale.network" (2, 1), export soulshale_network {
+    pub interface Network = "soulshale.network" (2, 2), export soulshale_network {
         /// Adds a packet listener; writes its handle. At any time and from any thread. Packet
         /// types without a listener cost the server nothing.
         fn subscribe(plugin: PluginId, spec: In<PacketSpec>) -> u64 [host];
@@ -265,6 +265,11 @@ interface! {
         fn hold_configuration(plugin: PluginId, connection: u64) [global];
         /// Since 2.1. Releases the plugin's hold on a connection; nothing when it holds none.
         fn release_configuration(plugin: PluginId, connection: u64) [global];
+        /// Since 2.2. Sends a player in play back to configuration (`start_configuration`,
+        /// as Paper's `reenterConfiguration`); the plugin holds the connection there as with
+        /// `hold_configuration` until it releases it. [`status::WRONG_PHASE`] for a player not
+        /// in play, [`status::NOT_FOUND`] for one not online.
+        fn reconfigure(plugin: PluginId, player: Uuid) [global];
     }
 }
 

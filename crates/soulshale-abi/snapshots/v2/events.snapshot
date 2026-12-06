@@ -1,4 +1,4 @@
-abi 2.14
+abi 2.15
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -1592,11 +1592,12 @@ struct SpawnLocationEvent size=96 align=8
   name: Str @32
   new_player: Bool @48
   location: Location @56
-struct ServerCommandEvent size=40 align=8
+struct ServerCommandEvent size=56 align=8
   header: EventHeader @0
   sender: u32 @12
   command: Str @16
   command_out: *constTextOut @32
+  address: Str @40
 struct UnknownCommandEvent size=72 align=8
   header: EventHeader @0
   player: Uuid @16

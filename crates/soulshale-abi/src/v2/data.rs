@@ -211,7 +211,7 @@ output_by_pointer!(
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (2, 5), export soulshale_data {
+    pub interface Data = "soulshale.data" (2, 6), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
@@ -249,7 +249,12 @@ interface! {
         /// "color", "instantaneous", "attribute_modifiers": [{"attribute", "id", "amount",
         /// "operation": "add_value" | "add_multiplied_base" | "add_multiplied_total"}]}`, the
         /// amounts for amplifier 0) and `minecraft:game_event` (`{"notification_radius",
-        /// "vibration_frequency"}`, 0 for events without one).
+        /// "vibration_frequency"}`, 0 for events without one). Since 2.6 also
+        /// `minecraft:attribute` (`{"default", "min", "max", "sentiment": "positive" |
+        /// "neutral" | "negative"}`), `minecraft:point_of_interest_type` (`{"states": [block
+        /// state texts], "max_tickets", "valid_range"}`), `minecraft:item`
+        /// (`{"crafting_remainder"}`: the item key, missing for none) and
+        /// `minecraft:data_component_type` (`{"persistent"}`: saved with item stacks).
         fn registry_entry(plugin: PluginId, registry: Str, entry: Str) -> Str [global];
         /// The tag names of a registry loaded from the data packs.
         fn registry_tags(plugin: PluginId, registry: Str) -> Each<Str> [global];
