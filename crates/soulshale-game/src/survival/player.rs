@@ -57,7 +57,7 @@ fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
 
 /// Entity event ids (`EntityEvent`).
 mod air;
-mod client_travel;
+pub mod client_travel;
 mod defaults;
 mod freeze;
 use client_travel::{handle_on_climbable, server_step, travel_motion};
@@ -2378,7 +2378,7 @@ pub fn do_tick(
     match do_tick_base(entity, player, env) {
         std::ops::ControlFlow::Break(result) => result,
         std::ops::ControlFlow::Continue(result) => {
-            let result = do_tick_ai(entity, player, env, result);
+            let result = do_tick_ai(entity, player, env, result, &[]);
             do_tick_end(entity, player, env, result)
         }
     }
@@ -2600,10 +2600,10 @@ pub fn do_tick_ai(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
     env: &mut Env<'_>,
-    result: TickResult,
+    mut result: TickResult,
+    solid: &[soulshale_base::Aabb],
 ) -> TickResult {
     let spectator = player.game_mode == GameMode::Spectator;
-    let mut result = result;
     {
         // `Player.aiStep`: flying (not riding) resets the fall distance; Slow Falling and
         // Levitation do too (`LivingEntity.aiStep`).
@@ -2661,7 +2661,7 @@ pub fn do_tick_ai(
             }
         } else {
             let climbing = handle_on_climbable(entity, player, env);
-            let (step, vertical) = server_step(entity, env);
+            let (step, vertical) = server_step(entity, env, solid);
             player.survival.server_step = step;
             travel_motion(entity, player, env, vertical, climbing);
             // `Entity.move` → `setOnGroundWithMovement(verticalCollisionBelow)` when it moved
