@@ -636,6 +636,14 @@ impl WorldSurvival {
         self.deliver(world, global);
     }
 
+    /// `ServerPlayer.tick`'s `wardenSpawnTracker.tick()` of every player, in the entity tick
+    /// before the block entities.
+    pub(crate) fn tick_warden_spawn_trackers(entities: &mut Entities) {
+        for (_, data) in entities.all_players_mut() {
+            soulshale_game::block::sculk_shrieker::tick_player_tracker(data);
+        }
+    }
+
     /// The entity tick of players (`ServerPlayer.tick`).
     pub(crate) fn tick_entities(&mut self, entities: &mut Entities) {
         for (_, data) in entities.all_players_mut() {

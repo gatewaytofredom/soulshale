@@ -569,9 +569,10 @@ fn explode(t: &mut MissileTick<'_, '_>, d: &MissileData) {
     if let Some(e) = t.ents.store.get(t.id) {
         let network_id = e.network_id().0;
         let id = t.id;
-        t.env.out.push(crate::survival::Effect::Tracking {
+        // The rocket is discarded right after: the packet goes where it was.
+        t.env.out.push(crate::survival::Effect::TrackingAt {
             entity: id,
-            with_self: true,
+            pos: e.pos(),
             packet: soulshale_protocol::SharedPacket::of(&EntityEvent {
                 entity_id: network_id,
                 event: 17,
