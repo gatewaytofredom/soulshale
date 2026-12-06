@@ -184,6 +184,8 @@ pub struct Entities {
     pub waypoint_retrack: FxHashSet<EntityId>,
     /// The UUIDs of the player NPCs removed since [`Entities::take_npcs_gone`].
     pub(crate) npcs_gone: Vec<u128>,
+    /// The cause of the orbs added now ([`Entities::with_orb_cause`]).
+    pub(crate) orb_cause: Option<crate::paper_more::OrbCause>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,
@@ -241,6 +243,7 @@ impl Default for Entities {
             waypoint_mobs: FxHashSet::default(),
             waypoint_retrack: FxHashSet::default(),
             npcs_gone: Vec::new(),
+            orb_cause: None,
             destroyed: Vec::new(),
             players_by_uuid: FxHashMap::default(),
             departed: FxHashMap::default(),

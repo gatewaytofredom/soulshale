@@ -86,6 +86,12 @@ pub struct HookMods {
     pub min_lure_time: i32,
     /// `maxLureTime`.
     pub max_lure_time: i32,
+    /// Paper's `maxFishHookDistance`: how far the hook may be from its owner, in blocks.
+    pub max_distance: f32,
+    /// Paper's `rainInfluenced`: rain may shorten the wait.
+    pub rain: bool,
+    /// Paper's `skyInfluenced`: a covered sky may lengthen the wait.
+    pub sky: bool,
 }
 
 impl Default for HookMods {
@@ -98,6 +104,9 @@ impl Default for HookMods {
             apply_lure: true,
             min_lure_time: 20,
             max_lure_time: 80,
+            max_distance: 32.0,
+            rain: true,
+            sky: true,
         }
     }
 }

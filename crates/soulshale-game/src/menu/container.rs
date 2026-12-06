@@ -7,6 +7,7 @@
 //! click code ([`super::click`]) its slots: the container's first, then the main inventory
 //! (27) and the hotbar (9), like `addStandardInventorySlots`.
 
+use soulshale_abi::v2::entities::xp_orb_reason;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockId;
 
@@ -497,11 +498,16 @@ impl ContainerView<'_> {
             hooks.event(crate::hooks::HookWorld::of(self.level), &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
             let at = self.player_pos;
+            let cause = crate::paper_more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
             for xp in rewards {
-                self.level.award_experience(at, xp);
+                self.level.award_experience_by(at, xp, cause);
             }
         } else {
-            crate::block::furnace::award_experience(self.level, pos, self.player_pos);
+            let cause = crate::paper_more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
+            let player_pos = self.player_pos;
+            self.level.with_orb_cause(cause, |level| {
+                crate::block::furnace::award_experience(level, pos, player_pos);
+            });
         }
         if !known.is_empty() {
             self.inv.awards.push(Award::Recipes(known.clone()));

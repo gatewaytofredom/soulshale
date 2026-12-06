@@ -89,7 +89,7 @@ fn class_use_duration(stack: &ItemStack) -> i32 {
 /// `getUseDuration` of a stack, 0 when it is not used over time: the item's own, else
 /// `Item.getUseDuration` (the `consumable` ticks, or 72000 with `blocks_attacks` or
 /// `kinetic_weapon`).
-fn use_duration(stack: &ItemStack) -> i32 {
+pub(crate) fn use_duration(stack: &ItemStack) -> i32 {
     let class = class_use_duration(stack);
     if class > 0 {
         return class;

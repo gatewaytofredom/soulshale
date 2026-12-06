@@ -2190,10 +2190,10 @@ fn die_end(
             }
             amount = crate::hooks::experience_value(ev.value);
         }
-        let pos = entity.as_ref().pos();
+        let (pos, dead) = (entity.as_ref().pos(), entity.as_ref().uuid());
         throw_drops(drops, &mut player.survival.random, from, env);
         if amount > 0 && !consumed {
-            env.out.push(Effect::Experience { pos, amount });
+            crate::paper_more::player_death_orbs(env, pos, amount, dead, source.cause);
         }
     }
     // `getKillCredit`: `ENTITY_KILLED_BY`, `awardKillScore` (`entity_killed_player`).

@@ -65,6 +65,9 @@ pub struct KindPart {
     /// Why and where entities were added while plugins were loaded
     /// ([`super::Entities::spawn_info`]); empty in a world without plugins.
     pub(crate) spawn_info: FxHashMap<EntityId, crate::paper_extra::SpawnInfo>,
+    /// Why experience orbs were added while plugins were loaded
+    /// ([`super::Entities::orb_cause`]); empty in a world without plugins.
+    pub(crate) orb_info: FxHashMap<EntityId, crate::paper_more::OrbCause>,
     /// `DATA_ARROW_COUNT_ID` and `removeArrowTime` of the mobs with arrows stuck in them
     /// (players keep theirs in their survival state).
     pub stuck_arrows: FxHashMap<EntityId, crate::mob::projectile::StuckArrows>,
@@ -223,6 +226,7 @@ impl KindPart {
             one.foreign.extend(p.foreign);
             one.paper.extend(p.paper);
             one.spawn_info.extend(p.spawn_info);
+            one.orb_info.extend(p.orb_info);
             one.stuck_arrows.extend(p.stuck_arrows);
             one.combat.extend(p.combat);
             one.extras.extend(p.extras);
@@ -276,6 +280,7 @@ impl KindPart {
         mv(&mut self.foreign, &mut to.foreign, id);
         mv(&mut self.paper, &mut to.paper, id);
         mv(&mut self.spawn_info, &mut to.spawn_info, id);
+        mv(&mut self.orb_info, &mut to.orb_info, id);
         mv(&mut self.stuck_arrows, &mut to.stuck_arrows, id);
         mv(&mut self.combat, &mut to.combat, id);
         mv(&mut self.extras, &mut to.extras, id);
@@ -326,6 +331,9 @@ impl KindPart {
         }
         if !self.spawn_info.is_empty() {
             self.spawn_info.remove(&id);
+        }
+        if !self.orb_info.is_empty() {
+            self.orb_info.remove(&id);
         }
         self.extras.remove(&id);
         if !self.stuck_arrows.is_empty() {

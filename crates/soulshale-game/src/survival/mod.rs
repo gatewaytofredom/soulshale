@@ -74,8 +74,13 @@ pub enum Effect {
         pickup_delay: i16,
         stack: crate::item::ItemStack,
     },
-    /// Experience orbs (`ExperienceOrb.award`).
-    Experience { pos: Vec3, amount: i32 },
+    /// Experience orbs (`ExperienceOrb.award`) and why they drop (Paper's spawn reason, source
+    /// and trigger).
+    Experience {
+        pos: Vec3,
+        amount: i32,
+        cause: crate::paper_more::OrbCause,
+    },
     /// A mob an effect releases (`EntityType.create(level, TRIGGERED)` + `addFreshEntity`):
     /// silverfish of Infested, slimes of Oozing. Kinds the mob system does not simulate yet
     /// are skipped.

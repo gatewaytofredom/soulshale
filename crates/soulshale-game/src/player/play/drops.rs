@@ -108,7 +108,9 @@ pub(super) fn drop_resources(
             pop_resource(ctx.level, pos, stack);
         }
         if let Some(level) = ctx.level.level_mut() {
-            crate::block::break_hooks::spawn_after_break_with(level, state, pos, tool, xp);
+            level.with_orb_cause(break_cause(ctx.actor.uuid), |level| {
+                crate::block::break_hooks::spawn_after_break_with(level, state, pos, tool, xp);
+            });
         }
         return;
     }
@@ -116,8 +118,19 @@ pub(super) fn drop_resources(
         pop_resource(ctx.level, pos, stack);
     }
     if let Some(level) = ctx.level.level_mut() {
-        crate::block::break_hooks::spawn_after_break(level, state, pos, tool, true);
+        level.with_orb_cause(break_cause(ctx.actor.uuid), |level| {
+            crate::block::break_hooks::spawn_after_break(level, state, pos, tool, true);
+        });
     }
+}
+
+/// The cause of the orbs of a block the player `player` broke.
+fn break_cause(player: u128) -> crate::paper_more::OrbCause {
+    crate::paper_more::orb_cause(
+        soulshale_abi::v2::entities::xp_orb_reason::BLOCK_BREAK,
+        0,
+        player,
+    )
 }
 
 /// The world's random source for loot rolls.

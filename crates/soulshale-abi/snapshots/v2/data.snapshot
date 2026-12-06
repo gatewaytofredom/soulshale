@@ -1,4 +1,4 @@
-abi 2.5
+abi 2.6
 const block_type_flag::AIR: u32 = 1
 const block_type_flag::SOLID: u32 = 2
 const block_type_flag::OCCLUDING: u32 = 4

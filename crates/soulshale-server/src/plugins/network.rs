@@ -160,4 +160,9 @@ impl NetworkGlobal for Services {
         );
         Ok(())
     }
+
+    /// Not yet: the play connection cannot go back to configuration without closing.
+    fn reconfigure(&self, _caller: &Caller<'_>, _player: Uuid) -> Result<()> {
+        Err(Error::unsupported())
+    }
 }

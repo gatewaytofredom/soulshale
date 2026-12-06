@@ -39,6 +39,8 @@ pub(super) fn get(w: &impl ReadWorld, prop: u32) -> Result<Value> {
         world_prop::TICKING_BLOCK_ENTITIES => {
             int(i64::try_from(level.block_entities.ticking()).unwrap_or(i64::MAX))
         }
+        // Kept with the world's players, which a view while the world ticks does not reach.
+        world_prop::HARDCORE => return Err(Error::wrong_owner()),
         _ => return Err(invalid()),
     })
 }
@@ -62,6 +64,9 @@ fn number(v: &Value) -> Result<f64> {
 
 /// Sets a property of the world.
 pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<()> {
+    if prop == world_prop::HARDCORE {
+        return super::world_queries::set_hardcore(w, value);
+    }
     let mut v = w.0.level().settings.void_damage;
     match prop {
         world_prop::VOID_DAMAGE => {

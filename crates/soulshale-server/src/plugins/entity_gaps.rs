@@ -133,7 +133,7 @@ pub(super) fn boolean(v: &Value) -> Result<bool> {
     clippy::cast_precision_loss,
     reason = "property values are far inside f64's exact integers"
 )]
-fn number(v: &Value) -> Result<f64> {
+pub(super) fn number(v: &Value) -> Result<f64> {
     let n = match v.tag {
         value_tag::BOOL | value_tag::INT => v.i as f64,
         value_tag::FLOAT => v.f,
@@ -181,7 +181,7 @@ fn mob(ents: &Entities, id: EntityId) -> Result<&MobData> {
     ents.mob(id).ok_or(status::INVALID_ARGUMENT)
 }
 
-fn bobber(ents: &Entities, id: EntityId) -> Result<()> {
+pub(super) fn bobber(ents: &Entities, id: EntityId) -> Result<()> {
     ents.missile(id)
         .filter(|d| d.kind == MissileKind::FishingBobber)
         .map(|_| ())

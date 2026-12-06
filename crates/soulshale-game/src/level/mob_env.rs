@@ -120,7 +120,7 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                 );
                 level.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
             }
-            Effect::Experience { pos, amount } => level.output().experience.push((pos, amount)),
+            Effect::Experience { pos, amount, .. } => level.output().experience.push((pos, amount)),
             Effect::GameEvent {
                 event,
                 pos,

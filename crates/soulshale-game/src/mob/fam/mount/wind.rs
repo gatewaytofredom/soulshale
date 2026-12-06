@@ -308,6 +308,29 @@ fn update_left_owner(t: &mut MissileTick<'_, '_>, owner: Option<EntityId>, veloc
     }
 }
 
+/// Paper's `Projectile.hitEntity` of a wind charge: its hit on `target` at `at` (the damage,
+/// the burst, `PROJECTILE_LAND`), then it is gone; false for another kind.
+pub(crate) fn forced_hit(t: &mut MissileTick<'_, '_>, target: EntityId, at: Vec3) -> bool {
+    let Some(owner) = t
+        .ents
+        .missile(t.id)
+        .filter(|d| {
+            matches!(
+                d.kind,
+                MissileKind::WindCharge | MissileKind::BreezeWindCharge
+            )
+        })
+        .map(|d| d.owner)
+    else {
+        return false;
+    };
+    crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
+    on_hit_entity(t, target, owner, at);
+    crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, None, at);
+    discard(t);
+    true
+}
+
 /// `AbstractWindCharge.onHitEntity`: 1 wind charge damage, then the burst.
 fn on_hit_entity(t: &mut MissileTick<'_, '_>, target: EntityId, owner: Option<EntityId>, at: Vec3) {
     // `owner.setLastHurtMob(target)` of any living owner, players too.

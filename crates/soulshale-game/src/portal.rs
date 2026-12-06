@@ -248,10 +248,10 @@ pub fn can_use_portal(ents: &Entities, id: EntityId) -> bool {
         return false;
     };
     let kind = e.kind();
-    if kind == entity_ids::ENDER_DRAGON
-        || kind == entity_ids::WITHER
-        || kind == entity_ids::FISHING_BOBBER
-    {
+    // Paper's `canPortal` lets a wither through.
+    let wither_stays =
+        kind == entity_ids::WITHER && ents.paper(id).is_none_or(|p| !p.more.wither_portals);
+    if kind == entity_ids::ENDER_DRAGON || wither_stays || kind == entity_ids::FISHING_BOBBER {
         return false;
     }
     // `ThrowableProjectile.canUsePortal` ignores riding.

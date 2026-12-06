@@ -25,8 +25,10 @@ mod touch;
 pub use touch::player_touch;
 
 mod interact;
+mod paper;
 mod sulfur;
 pub use interact::*;
+pub use paper::*;
 pub use sulfur::*;
 
 /// The state of a cube mob.
@@ -1014,6 +1016,12 @@ fn tempting_player(t: &mut Tick<'_, '_>) -> Option<EntityId> {
     best.map(|(id, _)| id)
 }
 
+/// Paper's `canWander`: whether the cube wanders and jumps on its own (true without a
+/// plugin's change).
+fn wanders(t: &Tick<'_, '_>) -> bool {
+    t.ents.paper(t.id).is_none_or(|p| p.more.cube_wander)
+}
+
 pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     match g {
         Goal::CubeFloat => {
@@ -1025,14 +1033,16 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             .target
             .is_some_and(|id| goals::can_attack(t, id)),
         Goal::CubeRandomDirection { .. } => {
+            let wanders = wanders(t);
             let m = t.mob_ref();
-            m.target.is_none()
+            wanders
+                && m.target.is_none()
                 && (t.on_ground()
                     || m.fluids.in_water()
                     || m.fluids.in_lava()
                     || m.effects.has(crate::effect::MobEffect::LEVITATION))
         }
-        Goal::CubeKeepOnJumping => t.ents.vehicle_of(t.id).is_none(),
+        Goal::CubeKeepOnJumping => wanders(t) && t.ents.vehicle_of(t.id).is_none(),
         Goal::SulfurTempt { player, calm_down } => {
             if *calm_down > 0 {
                 *calm_down -= 1;

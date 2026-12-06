@@ -6,10 +6,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use soulshale_abi::v2::worlds::{
-    BiomeHit, BiomeSearch, BorderInfo, DragonFightInfo, ExplosionSpec, FeatureBlock, FeatureSpec,
-    MoveQuery, MoveResult, RayHit, RaySpec, StructureHit, WeatherInfo, WorldCreate, WorldInfo,
-    collide_flag, distance_limits, environment, explode_flag, feature_flag, lightning_flag,
-    move_flag, query_limits, raytrace_flag, weather, world_create_flag, world_flag,
+    BiomeHit, BiomeSearch, BorderInfo, ClockInfo, DragonFightInfo, ExplosionSpec, FeatureBlock,
+    FeatureSpec, MoveQuery, MoveResult, PoiHit, RayHit, RaySpec, StructureHit, WeatherInfo,
+    WorldCreate, WorldInfo, collide_flag, distance_limits, environment, explode_flag, feature_flag,
+    lightning_flag, move_flag, query_limits, raytrace_flag, weather, world_create_flag, world_flag,
+    world_prop,
 };
 use soulshale_abi::v2::{
     Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, status,
@@ -554,11 +555,29 @@ impl WorldsRead for PluginWorld<'_> {
     }
 
     fn prop(&self, _world: WorldHandle, prop: u32) -> Result<Value> {
+        if prop == world_prop::HARDCORE {
+            return Ok(super::world_queries::hardcore(self));
+        }
         super::world_props::get(self, prop)
     }
 
     fn plugin_data(&self, _world: WorldHandle, scope: u32, x: i32, z: i32) -> Result<Vec<u8>> {
         super::world_props::plugin_data(self.0.level(), Some(self.1), scope, x, z)
+    }
+
+    fn poi(
+        &self,
+        _world: WorldHandle,
+        center: AbiPos,
+        radius: i32,
+        occupancy: u32,
+        out: &mut dyn FnMut(&PoiHit),
+    ) -> Result<()> {
+        super::world_queries::poi(self.0.level(), center, radius, occupancy, out)
+    }
+
+    fn clock(&self, _world: WorldHandle, clock: Key) -> Result<ClockInfo> {
+        super::world_queries::clock(self.1, clock)
     }
 }
 
@@ -632,6 +651,22 @@ impl WorldsRead for LevelView<'_> {
 
     fn prop(&self, _world: WorldHandle, prop: u32) -> Result<Value> {
         super::world_props::get(self, prop)
+    }
+
+    fn poi(
+        &self,
+        _world: WorldHandle,
+        center: AbiPos,
+        radius: i32,
+        occupancy: u32,
+        out: &mut dyn FnMut(&PoiHit),
+    ) -> Result<()> {
+        super::world_queries::poi(self.level()?, center, radius, occupancy, out)
+    }
+
+    /// The clocks are the server's, which a view while the world ticks does not reach.
+    fn clock(&self, _world: WorldHandle, _clock: Key) -> Result<ClockInfo> {
+        Err(Error::wrong_owner())
     }
 
     /// The world's data is kept beside the level, which a view while the world ticks does not
@@ -839,6 +874,14 @@ impl WorldsWrite for PluginWorld<'_> {
 
     fn dragon_fight_act(&mut self, _world: WorldHandle, action: u32, arg: i64) -> Result<bool> {
         world_extras::dragon_fight_act(self, action, arg)
+    }
+
+    fn set_clock(&mut self, _world: WorldHandle, clock: Key, info: &ClockInfo) -> Result<()> {
+        super::world_queries::set_clock(self.1, clock, info)
+    }
+
+    fn structure_at(&mut self, _world: WorldHandle, pos: AbiPos, structure: &str) -> Result<bool> {
+        super::world_queries::structure_at(self, pos, structure)
     }
 }
 
