@@ -115,9 +115,14 @@ impl Level {
     /// `ServerChunkCache.tickChunks` as far as blocks go: random ticks of every chunk in
     /// simulation distance (`ServerLevel.tickChunk`).
     pub fn tick_chunks(&mut self, scratch: &mut Vec<ChunkPos>, phases: &Phases<'_>) {
-        let speed = self.settings.random_tick_speed;
         scratch.clear();
         self.random_ticking_chunks(scratch, phases);
+        self.tick_listed_chunks(scratch);
+    }
+
+    /// [`Level::tick_chunks`] over its chunks, already chosen.
+    pub(super) fn tick_listed_chunks(&mut self, scratch: &[ChunkPos]) {
+        let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
             // The chunks ahead start loading into the cache while this one ticks.
             for (ahead, stage) in [(4, 0), (3, 1), (2, 2)] {
