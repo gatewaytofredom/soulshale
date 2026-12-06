@@ -397,6 +397,11 @@ moves it, so a later pre-release never takes `latest` back from a stable.
 `scripts/release/meta.sh [<tag>]` derives all names from the sources and fails for a tag that
 does not match them.
 
+The server's update check (`[updates]`, see [Updating](updating.md)) reads GitHub's release list
+and these names. To test it against a fake release, set `SOULSHALE_TEST_RELEASES_URL` to a
+release list in GitHub's format (`tag_name`, `html_url`, `assets[].name`,
+`assets[].browser_download_url`); the list and its files may then be served over plain HTTP.
+
 To release: set the workspace version (and the `version` of every internal crate in
 `[workspace.dependencies]`), land it on dev, promote dev to main and push the tag
 `v<version>+mc<minecraft>` on that commit. The tag starts `.github/workflows/release.yml`:
