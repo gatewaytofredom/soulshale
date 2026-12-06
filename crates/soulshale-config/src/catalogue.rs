@@ -217,6 +217,8 @@ rules! {
             /// compressed already, so higher levels gain little.
             compression_level: u8 = "compression-level", Performance, range = [0, 9],
                 vanilla = 1;
+            /// Leaves the forks of worlds (`/soulshale fork`) out of the backups.
+            skip_forks: bool = "skip-forks", Setting, vanilla = true;
         }
         /// Copies of the backups on S3-compatible storage (AWS S3, `MinIO`, Backblaze B2,
         /// Cloudflare R2), uploaded in the background after each backup. What the rotation

@@ -88,7 +88,7 @@ pub(crate) struct WorldGen {
     /// World seed.
     pub(crate) seed: i64,
     /// `generate_structures`.
-    generate_structures: bool,
+    pub(crate) generate_structures: bool,
     /// `bonus_chest` (Bukkit's `hasBonusChest`; this server places none).
     pub(crate) bonus_chest: bool,
     /// The dimensions in Vanilla's order (`WorldDimensions.keysInOrder`).

@@ -159,6 +159,22 @@ pub enum SoulshaleOp {
     TunnelOff,
     /// `soulshale tunnel name [<name>]`: an own tunnel name, or the default one.
     TunnelName,
+    /// `soulshale fork <world> [<name>]`: copies a world into a new fork (#717).
+    Fork,
+    /// `soulshale fork <world> [<name>] creative`: a fork whose visitors play in creative.
+    ForkCreative,
+    /// `soulshale fork [list]`: the forks.
+    ForkList,
+    /// `soulshale fork tp <name>`: the sender to the fork's spawn.
+    ForkTp,
+    /// `soulshale fork reset <name>`: asks for `confirm`.
+    ForkReset,
+    /// `soulshale fork reset <name> confirm`: copies the source again.
+    ForkResetConfirm,
+    /// `soulshale fork delete <name>`: asks for `confirm`.
+    ForkDelete,
+    /// `soulshale fork delete <name> confirm`.
+    ForkDeleteConfirm,
     /// `soulshale voice [status]`: the built-in voice chat and its players.
     Voice,
 }
@@ -179,7 +195,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 34] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 35] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -376,6 +392,12 @@ impl SoulshaleOp {
             SoulshaleOp::Tunnel,
             "tunnel",
             "soulshale.command.tunnel",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::ForkList,
+            "fork",
+            "soulshale.command.fork",
             level::OWNERS,
         ),
         (

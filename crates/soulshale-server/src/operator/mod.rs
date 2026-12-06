@@ -5,6 +5,7 @@
 
 pub(crate) mod dump;
 pub(crate) mod events;
+pub(crate) mod fork;
 pub(crate) mod generator_notices;
 pub(crate) mod maintenance;
 pub(crate) mod pregen;
@@ -44,6 +45,8 @@ pub(crate) struct OperatorState {
     pub(crate) pregen: pregen::Jobs,
     /// The block log, once it was turned on (#668).
     pub(crate) blocklog: crate::blocklog::Slot,
+    /// The forks of worlds (#717).
+    pub(crate) forks: fork::Forks,
     /// The scheduled tasks (`[schedule]`, #716).
     pub(crate) schedule: schedule::Scheduler,
     /// What the players were told about failed plugin world generators.
@@ -64,6 +67,7 @@ impl OperatorState {
             backups: Backups::default(),
             pregen: pregen::Jobs::default(),
             blocklog: crate::blocklog::Slot::new(),
+            forks: fork::Forks::load(dir),
             schedule: schedule::Scheduler::default(),
             generator_notices: generator_notices::Notices::default(),
             trim: trim::Trims::default(),

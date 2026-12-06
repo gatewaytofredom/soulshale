@@ -968,13 +968,7 @@ impl ServerBuilder {
             crate::admin::start_rcon(&server.config, &net.network, server.handle());
             crate::admin::start_query(&server.config, &net.network, Arc::clone(&net.query));
         }
-        for world in &server.config.extra_worlds.clone() {
-            let opened = crate::worlds::WorldSpec::from_config(world)
-                .and_then(|spec| server.open_world(&spec, true).map_err(|e| e.to_string()));
-            if let Err(e) = opened {
-                log::error!("Cannot load the extra world {:?}: {e}", world.name);
-            }
-        }
+        server.open_extra_worlds();
         let global = Arc::clone(&server.global);
         global
             .plugins
@@ -2865,6 +2859,7 @@ impl Server {
 
 #[path = "server/backup.rs"]
 pub(crate) mod backup;
+pub(crate) mod fork;
 #[path = "server/idle.rs"]
 mod idle;
 mod shutdown;

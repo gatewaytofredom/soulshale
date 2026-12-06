@@ -505,10 +505,53 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
                 ),
             ),
     ))
+    .then(guarded(SoulshaleOp::ForkList, fork_node()))
     .then(guarded(
         SoulshaleOp::Voice,
         status("voice", SoulshaleOp::Voice).then(status("status", SoulshaleOp::Voice)),
     ))
+}
+
+/// `soulshale fork [list | <world> [<name>] [creative] | tp <name> | reset <name> [confirm] |
+/// delete <name> [confirm]]` (#717).
+fn fork_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let fork = || {
+        argument("name", ArgumentType::String(StringKind::SingleWord))
+            .suggests(suggest::SOULSHALE_FORKS)
+    };
+    let creative = || literal("creative").executes(run(SoulshaleOp::ForkCreative));
+    let confirmed = |name: &str, op: SoulshaleOp, confirm: SoulshaleOp| {
+        literal(name).then(
+            fork()
+                .executes(run(op))
+                .then(literal("confirm").executes(run(confirm))),
+        )
+    };
+    literal("fork")
+        .executes(run(SoulshaleOp::ForkList))
+        .then(literal("list").executes(run(SoulshaleOp::ForkList)))
+        .then(literal("tp").then(fork().executes(run(SoulshaleOp::ForkTp))))
+        .then(confirmed(
+            "reset",
+            SoulshaleOp::ForkReset,
+            SoulshaleOp::ForkResetConfirm,
+        ))
+        .then(confirmed(
+            "delete",
+            SoulshaleOp::ForkDelete,
+            SoulshaleOp::ForkDeleteConfirm,
+        ))
+        .then(
+            argument("world", ArgumentType::Dimension)
+                .executes(run(SoulshaleOp::Fork))
+                .then(creative())
+                .then(
+                    argument("name", ArgumentType::String(StringKind::SingleWord))
+                        .executes(run(SoulshaleOp::Fork))
+                        .then(creative()),
+                ),
+        )
 }
 
 /// The subcommands of `soulshale schedule` (#716).

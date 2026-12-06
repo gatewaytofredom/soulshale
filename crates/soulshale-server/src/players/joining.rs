@@ -50,6 +50,13 @@ impl WorldPlayers {
         weather: &[soulshale_protocol::packets::play::clientbound::GameEvent],
         state: &join::LevelPackets,
     ) {
+        let mut arrival = arrival;
+        // Creative forks (#717): creative inside, the game mode from before back outside.
+        if let Some(mode) =
+            crate::operator::fork::visitor_mode(global, world, arrival.uuid, arrival.game_mode)
+        {
+            arrival.game_mode = mode;
+        }
         let mut survival = arrival
             .saved
             .as_ref()

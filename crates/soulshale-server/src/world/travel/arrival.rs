@@ -228,6 +228,15 @@ impl ServerWorld {
             }
         }
         drop(rules);
+        // Creative forks (#717): creative inside, the game mode from before back outside.
+        if traveller.from != self.id
+            && let Some(mode) =
+                crate::operator::fork::visitor_mode(global, self.id, traveller_uuid, data.game_mode)
+        {
+            data.previous_game_mode = Some(data.game_mode);
+            data.game_mode = mode;
+            data.survival.update_abilities(mode);
+        }
         // A respawn position that is gone (`NO_RESPAWN_BLOCK_AVAILABLE`): cleared, the world
         // spawn stands in.
         let respawn_missing = keep_all.is_some() && landing.missing;

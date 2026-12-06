@@ -179,6 +179,7 @@ These apply to the whole server.
 | `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the backups, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
 | `format` | setting |  | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"`: every backup is a complete snapshot, but a file that did not change since an earlier backup (most region files) is stored only once, and only changed files are read; `/soulshale backup export` writes one as a zip. `"zip"`: one self-contained zip archive per backup with every file. Values: `"incremental"`, `"zip"`. Environment: `SOULSHALE_BACKUP__FORMAT`. |
 | `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | `1` | Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental backups, deflate for zip archives; 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
+| `skip-forks` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Leaves the forks of worlds (`/soulshale fork`) out of the backups. Environment: `SOULSHALE_BACKUP__SKIP_FORKS`. |
 
 #### `[backup.remote]`
 
