@@ -340,6 +340,10 @@ impl OreFeature {
                                 z,
                                 replacement,
                             );
+                            // `getSection` of a read-only chunk is its own: the ore lands in it.
+                            if level.is_read_only_slot(slot) {
+                                level.note_read_only_write(pos, replacement);
+                            }
                             placed += 1;
                         }
                     }

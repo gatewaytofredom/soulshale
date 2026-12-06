@@ -7,9 +7,8 @@
 "crates/soulshale-game/src/survival/player.rs" = 4337
 "crates/soulshale-server/src/mobs.rs" = 1972
 "crates/soulshale-server/src/server.rs" = 2885
-"crates/soulshale-server/src/world.rs" = 1825
-"crates/soulshale-world/src/chunks/mod.rs" = 3961
-"crates/soulshale-worldgen/src/generator.rs" = 1535
+"crates/soulshale-server/src/world.rs" = 1818
+"crates/soulshale-world/src/chunks/mod.rs" = 3924
 
 [lints."crates/soulshale-base/src/aabb.rs"]
 "clippy::needless_bitwise_bool" = 1
@@ -2611,8 +2610,8 @@
 
 [lints."crates/soulshale-world/src/chunks/mod.rs"]
 "clippy::cast_lossless" = 1
-"clippy::cast_possible_truncation" = 22
-"clippy::cast_possible_wrap" = 19
+"clippy::cast_possible_truncation" = 14
+"clippy::cast_possible_wrap" = 11
 "clippy::cast_sign_loss" = 12
 "clippy::inline_always" = 2
 "clippy::nonminimal_bool" = 2
@@ -2958,8 +2957,8 @@
 "clippy::manual_midpoint" = 1
 
 [lints."crates/soulshale-worldgen/src/generator.rs"]
-"clippy::cast_possible_truncation" = 7
-"clippy::cast_possible_wrap" = 6
+"clippy::cast_possible_truncation" = 5
+"clippy::cast_possible_wrap" = 4
 "clippy::cast_sign_loss" = 15
 "clippy::items_after_statements" = 2
 "clippy::unused_self" = 1

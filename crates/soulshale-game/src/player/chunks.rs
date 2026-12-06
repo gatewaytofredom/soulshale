@@ -152,6 +152,8 @@ pub struct PlayerChunks {
     /// Pending chunks the client still has from an earlier send ([`PlayerChunks::resend`]).
     refreshing: FxHashSet<ChunkPos>,
     memory_connection: bool,
+    /// All pending chunks go out at once (Vanilla's `memoryConnection`), not in batches.
+    all_at_once: bool,
     desired_chunks_per_tick: f32,
     batch_quota: f32,
     unacknowledged_batches: i32,
@@ -206,6 +208,7 @@ impl PlayerChunks {
             pending: FxHashSet::default(),
             refreshing: FxHashSet::default(),
             memory_connection,
+            all_at_once: memory_connection,
             desired_chunks_per_tick: START_CHUNKS_PER_TICK,
             batch_quota: 0.0,
             unacknowledged_batches: 0,
@@ -246,6 +249,15 @@ impl PlayerChunks {
     /// Whether the player is an in-process client (test bots).
     pub fn is_memory_connection(&self) -> bool {
         self.memory_connection
+    }
+
+    /// Sends the chunks of an in-process client in batches within the quota, as over a
+    /// network connection, and lets its view stand still (a parity client stands in for the
+    /// Vanilla recorder's player, whose connection is not a memory connection and which joins
+    /// where it stands: its first chunks are those nearest to it).
+    pub fn send_in_batches(&mut self) {
+        self.all_at_once = false;
+        self.motion = (0, 0);
     }
 
     /// Where a moving view heads: its centre moved ahead in the direction of its last step
@@ -513,7 +525,7 @@ impl PlayerChunks {
             max = max.max(near);
         }
         let key = |pos: &ChunkPos| distance_squared(center, *pos);
-        if !self.memory_connection && chosen.len() > max {
+        if !self.all_at_once && chosen.len() > max {
             // The `max` nearest in linear time, then only those sorted.
             chosen.select_nth_unstable_by_key(max, key);
             chosen.truncate(max);
