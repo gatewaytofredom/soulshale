@@ -279,7 +279,11 @@ const SCENARIOS: &[Scenario] = &[
                storage, then loading the same chunks from disk). Paper: the Chunky plugin \
                (radius 800, square) in the running server, with as many chunk worker threads \
                as CPUs (`chunk-system.worker-threads`). Soulshale's rule profile does not \
-               change chunk generation; Vanilla has no pre-generation command.",
+               change chunk generation. Vanilla has no pre-generation command: `tick freeze`, \
+               then `forceload add` over the chunks within 48 of 0, 0 until `execute if loaded` \
+               passes for all of them (a forced chunk is ready once every chunk within 2 of it \
+               is generated: the same 101 × 101 chunks), with its default chunk worker \
+               threads.",
         servers: WORLD_SERVERS,
         headline: ("chunks generated per second", "chunks/s", Better::Higher),
         kind: Kind::Pregen,
@@ -824,11 +828,64 @@ fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {
                 "cpu_ms_per_chunk": round(median(cpu)),
             }))
         }
+        Target::Vanilla => pregen_forceload(ctx, target, RADIUS, REPS),
         _ => Ok(json!({
             "status": "unsupported",
             "note": "no pre-generation tool",
         })),
     }
+}
+
+/// [`pregen`] with Vanilla commands only (`soulshale-bench forceload`): `tick freeze`, then
+/// `forceload add` until `execute if loaded` passes everywhere. Runs on Paper too, to compare
+/// the method with Chunky.
+fn pregen_forceload(ctx: &mut Ctx, target: Target, radius: u32, reps: usize) -> Result<Value> {
+    let name = target.name();
+    let mut rates = Vec::new();
+    let mut cpu = Vec::new();
+    let mut last_error = None;
+    for _ in 0..reps {
+        let profile = ctx.profile.clone();
+        reset(ctx, name, &profile)?;
+        let run = (|| -> Result<(f64, f64)> {
+            let started = bench_json(&ctx.host, &["start", name])?;
+            if let Some(v) = started["version"].as_str() {
+                ctx.versions.insert(name.into(), v.to_owned());
+            }
+            let cpu_s = || -> Result<f64> {
+                Ok(bench_json(&ctx.host, &["cpu", name])?["cpu_s"]
+                    .as_f64()
+                    .unwrap_or(0.0))
+            };
+            let cpu0 = cpu_s()?;
+            let r = bench_json(&ctx.host, &["forceload", name, &radius.to_string(), "1800"])?;
+            let cpu1 = cpu_s()?;
+            let chunks = r["chunks"].as_f64().ok_or("no chunk count")?;
+            let seconds = r["seconds"].as_f64().ok_or("no time")?;
+            Ok((chunks / seconds, (cpu1 - cpu0) * 1000.0 / chunks))
+        })();
+        let _ = bench_cmd(&ctx.host, &["stop", name]);
+        match run {
+            Ok((rate, ms)) => {
+                rates.push(rate);
+                cpu.push(ms);
+            }
+            Err(e) => last_error = Some(e),
+        }
+    }
+    if rates.is_empty() {
+        return Err(last_error.unwrap_or_default());
+    }
+    Ok(json!({
+        "method": format!(
+            "tick freeze; forceload add over the chunks within {} of 0, 0 (in 16 x 16 pieces) \
+             until execute if loaded passes for all; default chunk worker threads",
+            radius - 2
+        ),
+        "runs": rates.len(),
+        "chunks_per_s": round(median(rates)),
+        "cpu_ms_per_chunk": round(median(cpu)),
+    }))
 }
 
 fn median(mut v: Vec<f64>) -> Option<f64> {
