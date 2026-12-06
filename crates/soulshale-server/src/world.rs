@@ -16,10 +16,10 @@ use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{EntityTracker, TrackerInput, TrackerOutput, Viewer};
 
 use crate::blocks::LevelEffects;
+use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
 use crate::players::{FanOut, WorldBlocks, WorldPlayers};
-use crate::world_setup::ChunkPackets;
 use crate::world_updates::WorldUpdates;
 use tickets::{place_player_tickets, release_center};
 
@@ -1176,9 +1176,9 @@ impl ServerWorld {
         // still pending for this tick's tracking and become visible from the next one.
         WorldPlayers::send_chunks(
             &mut self.level.entities,
-            &self
-                .packets
-                .source(&self.level.chunks, &self.level.block_entities),
+            &mut self.packets,
+            (&self.level.chunks, &self.level.block_entities),
+            ctx.compute,
         );
         lap!(self, ChunkSending);
         let mut portals = std::mem::take(&mut self.portal_requests);

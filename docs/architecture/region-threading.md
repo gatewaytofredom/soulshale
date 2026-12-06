@@ -51,9 +51,30 @@ ticks in Vanilla's serial order with the code path it always had.
 | Random ticks (`ServerLevel.tickChunk`, `Level::tick_chunks_tiled`) | picking the positions of every chunk and keeping those whose block or fluid ticks randomly, and the precipitation rolls | the random tick of each kept position (the block is read again), `tickPrecipitation` |
 
 Everything else ticks serially as before: the players' packets, scheduled block and fluid
-ticks, block events, entities, block entities, chunk loading and what is sent to clients.
-Their in-place writes need tiles that own their chunks and entities (the entity store is one
-store per world today); that is the next step of this mode, not part of it yet.
+ticks, block events, entities, block entities and chunk loading. The per-player work after the
+world tick (chunk sending) runs on the compute pool in every profile, rule on or off, because it
+is exact (see "Per-player work" below).
+
+## What is never tiled
+
+These rules hold for this mode now and for any later extension of it:
+
+- **Scheduled block and fluid ticks, block events and neighbour and shape updates never run per
+  tile**, in any profile. They run in Vanilla's serial order with the whole world writable, so
+  redstone (repeaters, comparators, observers, pistons, dust, of any size and across any tile
+  border) behaves exactly as in Vanilla with the rule on. Their share of a tick is small (a few
+  percent with many spread players), so little is given up for it.
+- **Entities do not run per tile.** A design that tiles them must keep two things:
+  - *Plugins, per phase:* a phase runs per tile only if every plugin listening to an event that
+    phase can fire, or owning region or entity tasks in the world, declares itself region-safe;
+    otherwise the phase runs serially and the operator is told which plugin and event caused it
+    (startup line and `/soul profile`). Plugins are never refused and never see a handler run
+    beside another tile's writes.
+  - *Redstone, coupled tiles:* tiles that exchange block updates (traffic through the halo, or
+    redstone components near a shared edge) are coupled and tick together serially in the
+    entities' global order with the whole world writable, with a hysteresis so a clock does not
+    flap. Effects across tiles are never dropped.
+- Tile mode stays opt-in and off in the `vanilla` profile.
 
 ## Deviations from Vanilla
 
@@ -134,6 +155,26 @@ keep it that way: the tracked chunk read (`Chunks::mark_read`, only while a sync
 load's `unknown` ticket was not read yet this tick) stays out of line so block reads do not pay for it, and the
 world round draws from the level's random in place (`Round::with_level_random` swaps it out
 only around `finalizeSpawn`).
+
+## Per-player work
+
+Exact parallelism needs no tiles where the work is per player and only reads the world. The
+chunk sending after the world tick (`ChunkPackets::send`, `ChunkMap.tick`'s `sendNextChunks`)
+runs in three steps when a world has enough players and more than one phase thread:
+
+1. Each player chooses its batch on the pool (`PlayerChunks::choose_next_chunks`): it reads the
+   chunk map and changes only its own chunk state.
+2. The chunk packets that no player has yet are encoded once each on the pool, then cached in
+   the order the players asked for them; the cache's bookkeeping (light stamps, packets asked
+   for again) runs for the requests in the players' order.
+3. Each connection gets its batch on the pool (`PlayerChunks::send_chosen_chunks`).
+
+Each connection gets the same packets in the same order and tick as with one thread (test
+`parallel_chunk_sending_sends_what_one_thread_sends`), so it runs in every profile. Packet
+listeners of plugins see a connection's packets on the writer of that connection as before;
+nothing here calls a plugin. With one phase thread or few players the players are served one
+after the other, without any hand-off. The flush at the end of the tick stays serial: waking
+the connections' writers from several threads at once was slower than from one.
 
 ## Sharing the level between threads
 

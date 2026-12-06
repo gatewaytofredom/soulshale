@@ -15,6 +15,7 @@ mod border;
 mod bossbars;
 pub mod budget;
 mod chat;
+mod chunk_packets;
 mod chunk_tickets;
 mod clock;
 mod command_state;
