@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -873,6 +873,7 @@ impl ServerBuilder {
                 world_gen: &world_gen,
                 name: &level_name,
                 generator,
+                keep_without_generator: spawn_known && !dimension.starts_with("minecraft:"),
             };
             worlds.push(factory.build(&global, &config, id, (dimension, kind), &place, players)?);
             phases.lap("build world");
@@ -989,27 +990,6 @@ impl ServerBuilder {
         server.release_memory_soon();
         Ok(server)
     }
-}
-
-pub(crate) fn lock_world(level_dir: &Path) -> Result<File, StartError> {
-    fs::create_dir_all(level_dir).map_err(|e| StartError::io(level_dir, e))?;
-    let path = level_dir.join("session.lock");
-    let mut file = File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .map_err(|e| StartError::io(&path, e))?;
-    match file.try_lock() {
-        Ok(()) => {}
-        Err(fs::TryLockError::WouldBlock) => return Err(StartError::WorldInUse(path)),
-        Err(fs::TryLockError::Error(e)) => return Err(StartError::io(&path, e)),
-    }
-    // Vanilla writes a snowman into the lock file.
-    file.set_len(0)
-        .and_then(|()| file.write_all("\u{2603}".as_bytes()))
-        .map_err(|e| StartError::io(&path, e))?;
-    Ok(file)
 }
 
 /// A handle to a running server, usable from any thread (console, network, signals).
@@ -2528,6 +2508,7 @@ impl Server {
             world_gen,
             name: &name,
             generator,
+            keep_without_generator: false,
         };
         let world =
             self.factory
@@ -2872,6 +2853,7 @@ use settings::{changed_rules, chat_settings, command_limits};
 
 #[path = "server/startup.rs"]
 mod startup;
+pub(crate) use startup::lock_world;
 use startup::{open_tick_log, prepare_levels};
 
 #[path = "server/plugin_reload.rs"]
