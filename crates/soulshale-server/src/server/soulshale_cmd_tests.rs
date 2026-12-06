@@ -118,7 +118,6 @@ fn soulshale_commands_answer() {
     let profile = run(&mut server, "soul profile 1", "Report");
     assert!(profile.contains("Profiling for 1 s"), "{profile}");
     assert!(profile.contains("Profile of "), "{profile}");
-    assert!(profile.contains("overworld: "), "{profile}");
     let reports: Vec<_> = fs::read_dir(dir.join("profiles"))
         .expect("profiles folder")
         .flatten()
@@ -126,6 +125,8 @@ fn soulshale_commands_answer() {
     assert_eq!(reports.len(), 1);
     let text = fs::read_to_string(reports[0].path()).unwrap();
     assert!(text.contains("Tick phases:"), "{text}");
+    // The chat shows only the top phases; the report lists all of them.
+    assert!(text.contains("overworld: "), "{text}");
     assert!(!server.global.diagnostics.profiler.is_active());
 
     server.stop();
