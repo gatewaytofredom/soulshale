@@ -109,7 +109,7 @@ impl WorldPlayers {
                     advancements: Some(&mut player.advancements),
                     cooldowns: Some(&mut player.survival.cooldowns),
                     attributes: Some(soulshale_game::hooks::LentAttributes {
-                        uuid: uuid,
+                        uuid,
                         own: &player.survival.effects.modifiers,
                         equipment: &player.survival.equipment_modifiers,
                     }),

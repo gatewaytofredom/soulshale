@@ -9103,7 +9103,7 @@ struct SsLifecycle {
  */
 #define SS_DATA_NAME "soulshale.data"
 #define SS_DATA_MAJOR 2
-#define SS_DATA_MINOR 4
+#define SS_DATA_MINOR 5
 struct SsData {
     uint32_t size;
     uint16_t major;
@@ -9163,7 +9163,14 @@ struct SsData {
     SsStatus (*registry_entries)(SsPluginId plugin, SsStr registry, const SsListSink_Str *out);
     /**
      * The data of an entry of a data-driven registry as loaded from the data packs, as
-     * JSON; `status::NOT_FOUND` for an unknown registry or entry.
+     * JSON; `status::NOT_FOUND` for an unknown registry or entry. Since 2.5 also the
+     * static facts of entries of three built-in registries: `minecraft:game_rule`
+     * (`{"type": "bool" | "int", "default", "min", "max"}`, the bounds for numbers),
+     * `minecraft:mob_effect` (`{"category": "beneficial" | "harmful" | "neutral",
+     * "color", "instantaneous", "attribute_modifiers": [{"attribute", "id", "amount",
+     * "operation": "add_value" | "add_multiplied_base" | "add_multiplied_total"}]}`, the
+     * amounts for amplifier 0) and `minecraft:game_event` (`{"notification_radius",
+     * "vibration_frequency"}`, 0 for events without one).
      */
     SsStatus (*registry_entry)(SsPluginId plugin, SsStr registry, SsStr entry, SsStrBuf *out);
     /**
@@ -9868,7 +9875,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 11
+#define SS_ENTITIES_MINOR 12
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -12616,6 +12623,55 @@ struct SsMaps {
 #define SS_PROP_COMBAT_TAKING_DAMAGE 216u
 #define SS_PROP_COMBAT_DURATION 217u
 #define SS_PROP_COMBAT_LAST_DAMAGE_TIME 218u
+#define SS_PROP_FOX_INTERESTED 219u
+#define SS_PROP_FOX_LEAPING 220u
+#define SS_PROP_FOX_FACEPLANTED 221u
+#define SS_PROP_FOX_DEFENDING 222u
+#define SS_PROP_PANDA_UNHAPPY_TICKS 223u
+#define SS_PROP_PANDA_SNEEZE_TICKS 224u
+#define SS_PROP_PANDA_EAT_TICKS 225u
+#define SS_PROP_CAT_LYING 226u
+#define SS_PROP_CAT_HEAD_UP 227u
+#define SS_PROP_WOLF_INTERESTED 228u
+#define SS_PROP_WOLF_WET 229u
+#define SS_PROP_POLAR_BEAR_STANDING 230u
+#define SS_PROP_LLAMA_CARAVAN_HEAD 231u
+#define SS_PROP_LLAMA_CARAVAN_TAIL 232u
+#define SS_PROP_WITCH_DRINKING 233u
+#define SS_PROP_WITCH_POTION_TICKS 234u
+#define SS_PROP_WOLOLO_TARGET 235u
+#define SS_PROP_RAIDER_CELEBRATING 236u
+#define SS_PROP_RAIDER_TICKS_OUTSIDE_RAID 237u
+#define SS_PROP_CHARGING_CROSSBOW 238u
+#define SS_PROP_BEE_ROLLING 239u
+#define SS_PROP_BEE_TIME_SINCE_STING 240u
+#define SS_PROP_DOLPHIN_TREASURE 241u
+#define SS_PROP_TURTLE_GOING_HOME 242u
+#define SS_PROP_TURTLE_LAYING_EGG 243u
+#define SS_PROP_BAT_TARGET 244u
+#define SS_PROP_SNIFFER_STATE 245u
+#define SS_PROP_FROG_TONGUE_TARGET 246u
+#define SS_PROP_CREEPER_SWELL 247u
+#define SS_PROP_GUARDIAN_MOVING 248u
+#define SS_PROP_GUARDIAN_BEAM_TARGET 249u
+#define SS_PROP_WITHER_TARGET_CENTER 250u
+#define SS_PROP_WITHER_TARGET_LEFT 251u
+#define SS_PROP_WITHER_TARGET_RIGHT 252u
+#define SS_PROP_HORSE_EATING 253u
+#define SS_PROP_HORSE_REARING 254u
+#define SS_PROP_COPPER_GOLEM_STATE 255u
+#define SS_PROP_CREAKING_ACTIVE 256u
+#define SS_PROP_FISH_SCHOOL_LEADER 257u
+#define SS_PROP_FISH_SCHOOL_SIZE 258u
+#define SS_PROP_FISH_MAX_SCHOOL_SIZE 259u
+#define SS_PROP_TRIDENT_LOYALTY 260u
+#define SS_PROP_TRIDENT_GLINT 261u
+#define SS_PROP_LIGHTNING_FLASHES 262u
+#define SS_PROP_LIGHTNING_LIFE 263u
+#define SS_PROP_LIGHTNING_VISUAL_ONLY 264u
+#define SS_PROP_FIREWORK_ATTACHED 265u
+#define SS_PROP_DRAGON_DEATH_TICKS 266u
+#define SS_PROP_VEX_OWNER 267u
 
 /**
  * How `prop::ITEM_USE_END` ends an item use.
@@ -12670,6 +12726,10 @@ struct SsMaps {
 #define SS_ENTITY_ACTION_COMBAT_SET_ENTRIES 62u
 #define SS_ENTITY_ACTION_COMBAT_SIGNIFICANT_FALL 63u
 #define SS_ENTITY_ACTION_SET_POST_EFFECTS 64u
+#define SS_ENTITY_ACTION_ARMADILLO_ROLL_UP 65u
+#define SS_ENTITY_ACTION_ARMADILLO_ROLL_OUT 66u
+#define SS_ENTITY_ACTION_CREAKING_ACTIVATE 67u
+#define SS_ENTITY_ACTION_CREAKING_DEACTIVATE 68u
 #define SS_ENTITY_ACTION_COMBAT_ENTRIES 80u
 #define SS_ENTITY_ACTION_COMBAT_DEATH_MESSAGE 81u
 #define SS_ENTITY_ACTION_COMBAT_FALL_LOCATION 82u
