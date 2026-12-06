@@ -9340,7 +9340,7 @@ struct SsData {
  */
 #define SS_EVENTS_NAME "soulshale.events"
 #define SS_EVENTS_MAJOR 2
-#define SS_EVENTS_MINOR 19
+#define SS_EVENTS_MINOR 20
 struct SsEvents {
     uint32_t size;
     uint16_t major;

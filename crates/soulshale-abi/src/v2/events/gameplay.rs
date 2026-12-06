@@ -159,7 +159,9 @@ decl! {
             ITEM_COOLDOWN = 12,
             /// Paper's `EntityKnockbackEvent` family: `entity` is about to be pushed by `to`'s
             /// position as a vector (changeable) for `cause` ([`knockback_cause`]) by `other`
-            /// (nil for none); `amount` the strength. Cancellable.
+            /// (nil for none); `amount` the strength. Cancellable. Since 2.20: `amount` is the
+            /// strength after the knockback resistance and `from`'s position the velocity the
+            /// push starts from.
             KNOCKBACK = 13,
             /// `EntityAirChangeEvent`: the air of `entity` is about to become `value`
             /// (changeable). Cancellable.

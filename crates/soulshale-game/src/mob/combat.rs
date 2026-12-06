@@ -1229,6 +1229,7 @@ pub fn knock_living(
     ) else {
         return;
     };
+    let power = power * (1.0 - resistance);
     let Some(v) = knockback_event(ents, target, by.map(|b| b.0), power, velocity, v) else {
         return;
     };

@@ -427,7 +427,7 @@ pub fn air(
 }
 
 /// Paper's `EntityKnockbackEvent` of a player (`uuid`) whose hooks are at hand, about to go
-/// from `velocity` to `v` with `power`, pushed by the damage of the entity `by`
+/// from `velocity` to `v` with `power` (after the knockback resistance), pushed by the damage of the entity `by`
 /// (`EntityKnockbackByEntityEvent`) or of none: the velocity it gets, `None` when cancelled.
 pub fn player_knockback(
     hooks: &dyn GameHooks,
@@ -462,6 +462,7 @@ pub fn player_knockback(
         .other(by, by_kind)
         .cause(cause)
         .amount(power)
+        .from(velocity, 0.0, 0.0)
         .to(v - velocity, 0.0, 0.0)
         .fire(hooks, world);
     (!f.cancelled).then(|| velocity + f.to)

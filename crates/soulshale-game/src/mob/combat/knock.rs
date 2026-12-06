@@ -36,8 +36,8 @@ pub fn knockback(
 }
 
 /// Paper's `EntityKnockbackEvent` (`EntityKnockbackByEntityEvent` with an attacker `by`) of
-/// `target` about to go from `velocity` to `v` with `power`: the velocity it gets, `None` when
-/// cancelled.
+/// `target` about to go from `velocity` to `v` with `power` (after the knockback resistance):
+/// the velocity it gets, `None` when cancelled.
 pub(super) fn knockback_event(
     ents: &Entities,
     target: EntityId,
@@ -56,6 +56,7 @@ pub(super) fn knockback_event(
         a.other_of(ents, by)
             .cause(cause)
             .amount(power)
+            .from(velocity, 0.0, 0.0)
             .to(v - velocity, 0.0, 0.0)
     }) else {
         return Some(v);
@@ -108,6 +109,7 @@ pub fn apply_knockback_by(
     ) else {
         return;
     };
+    let power = power * (1.0 - resistance);
     let Some(v) = knockback_event(ents, target, by, power, velocity, v) else {
         return;
     };
