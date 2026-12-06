@@ -92,6 +92,11 @@ fn main() -> ExitCode {
         Some("upgrade-world") => upgrade_world(args),
         Some("backup") => backup(args),
         Some("trim") => trim(args),
+        // For the server it updates to: whether this program can take its players over.
+        Some("handover-format") => {
+            println!("{}", soulshale_net::handover::FORMAT);
+            ExitCode::SUCCESS
+        }
         Some("version" | "--version" | "-V") => {
             println!("{}\n{}", version(), about());
             ExitCode::SUCCESS

@@ -350,6 +350,25 @@ pub(crate) struct Arrival {
     pub(crate) spawn_at: Option<SpawnAt>,
 }
 
+impl Arrival {
+    /// A player the previous server process handed over (`restart.keep-players`): how long
+    /// the restart took for it. It joins without a join message.
+    pub(crate) fn resumed(&self) -> Option<std::time::Duration> {
+        self.details.as_ref().and_then(|d| d.resumed())
+    }
+}
+
+/// "<name> joined the game" with the player's display name.
+pub(crate) fn joined_message(
+    global: &crate::global::Global,
+    name: &str,
+    uuid: u128,
+) -> soulshale_protocol::text::Component {
+    soulshale_game::player::join::joined_message(crate::scoreboard::display_name(
+        global, name, uuid,
+    ))
+}
+
 /// The players' side of a world.
 pub(crate) struct WorldPlayers {
     pub(crate) level: LevelInfo,
