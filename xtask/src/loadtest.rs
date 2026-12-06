@@ -94,6 +94,7 @@ impl Target {
 }
 
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools, reason = "CLI switches")]
 pub(crate) struct Options {
     pub(crate) targets: Vec<Target>,
     pub(crate) steps: Vec<u64>,
@@ -121,8 +122,7 @@ pub(crate) struct Options {
     pub(crate) plugins: Vec<PluginSpec>,
     /// Delete the saved players of `soulshale@30901` first, so the bots start at the spawn.
     pub(crate) fresh_players: bool,
-    /// Stop the server and delete its world first (`soulshale-bench reset`): it starts in a
-    /// new world with the shared seed.
+    /// Delete the server's world first (`soulshale-bench reset`): a new world, the shared seed.
     pub(crate) fresh_world: bool,
 }
 
