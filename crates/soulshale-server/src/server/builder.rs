@@ -463,7 +463,7 @@ impl ServerBuilder {
             .unwrap_or_else(|| (Box::new(BfsLightEngineProvider), Origin::BuiltIn));
         slot("light-engine", &origin);
         phases.lap("slots");
-        let executor = Arc::new(crate::world_setup::ComputeExecutor(
+        let executor = Arc::new(crate::world_setup::ComputeExecutor::new(
             compute.clone(),
             Arc::clone(&budget),
         ));
