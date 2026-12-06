@@ -10070,7 +10070,7 @@ struct SsServer {
  */
 #define SS_ENTITIES_NAME "soulshale.entities"
 #define SS_ENTITIES_MAJOR 2
-#define SS_ENTITIES_MINOR 13
+#define SS_ENTITIES_MINOR 14
 struct SsEntities {
     uint32_t size;
     uint16_t major;
@@ -12974,6 +12974,7 @@ struct SsMaps {
 #define SS_PROP_XP_ORB_SOURCE 282u
 #define SS_PROP_XP_ORB_TRIGGER 283u
 #define SS_PROP_SNIFFER_CAN_DIG 284u
+#define SS_PROP_HURT_DIRECTION 285u
 
 /**
  * Since 2.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's

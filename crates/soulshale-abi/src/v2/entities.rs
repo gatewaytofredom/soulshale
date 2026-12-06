@@ -641,6 +641,10 @@ decl! {
             /// [`status::UNSUPPORTED`]. [`entity_action::SNIFFER_DIG_POSITION`] with `arg` 1
             /// answers it.
             SNIFFER_CAN_DIG = 284,
+            /// Since 2.14. Where a player's camera last tilted from a hit (`Player.hurtDir`,
+            /// degrees relative to its yaw, set by `ServerPlayer.indicateDamage`); 0 for other
+            /// entities. Players: settable (Paper's `setHurtDirection`). Not saved.
+            HURT_DIRECTION = 285,
         }
         /// Since 2.13. Why an experience orb was added ([`prop::XP_ORB_REASON`]; Paper's
         /// `ExperienceOrb.SpawnReason`).
@@ -1027,7 +1031,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (2, 13), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (2, 14), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

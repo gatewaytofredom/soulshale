@@ -453,6 +453,8 @@ pub struct Survival {
     pub simulate_movement: bool,
     /// `yBodyRot`: turned every tick towards the walk direction and the head (`tickHeadTurn`).
     pub y_body_rot: f32,
+    /// `hurtDir`: where the camera last tilted from a hit ([`body::indicate_damage`]).
+    pub hurt_dir: f32,
     /// `horizontalCollision` of the last server-side move.
     pub(crate) horizontal_collision: bool,
     /// `fallFlyTicks`: ticks gliding.
@@ -1565,18 +1567,7 @@ fn hurt_apply(
                 entity.set_flags(EntityFlags::HAS_IMPULSE, true);
             }
             if !blocked {
-                // `ServerPlayer.indicateDamage`: the camera tilts away from the source.
-                let yaw = (zd.atan2(xd) * 180.0 / f64::from(std::f32::consts::PI)
-                    - f64::from(entity.as_ref().rot().y_rot)) as f32;
-                env.out.push(Effect::To {
-                    player: id,
-                    packet: SharedPacket::of(
-                        &soulshale_protocol::packets::play::clientbound::HurtAnimation {
-                            entity_id: entity.as_ref().network_id().0,
-                            yaw,
-                        },
-                    ),
-                });
+                body::indicate_damage(entity, &mut player.survival, env, id, (xd, zd));
             }
         }
         velocity::hurt_marked(entity, &player.survival, env, before);

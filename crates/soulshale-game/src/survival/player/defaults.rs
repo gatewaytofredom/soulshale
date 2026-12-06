@@ -85,6 +85,7 @@ impl Default for Survival {
             raid_omen: crate::raid::PlayerOmen::default(),
             simulate_movement: false,
             y_body_rot: 0.0,
+            hurt_dir: 0.0,
             horizontal_collision: false,
             fall_fly_ticks: 0,
             fishing: None,

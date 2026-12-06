@@ -1,4 +1,4 @@
-abi 2.13
+abi 2.14
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -230,6 +230,7 @@ const prop::XP_ORB_REASON: u32 = 281
 const prop::XP_ORB_SOURCE: u32 = 282
 const prop::XP_ORB_TRIGGER: u32 = 283
 const prop::SNIFFER_CAN_DIG: u32 = 284
+const prop::HURT_DIRECTION: u32 = 285
 const xp_orb_reason::UNKNOWN: u32 = 0
 const xp_orb_reason::PLAYER_DEATH: u32 = 1
 const xp_orb_reason::ENTITY_DEATH: u32 = 2
