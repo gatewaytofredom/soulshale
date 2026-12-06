@@ -61,7 +61,8 @@ decl! {
             WIDTH = 23,
             /// The height of its bounding box in blocks (read only).
             HEIGHT = 24,
-            /// Its yaw (`yRot`) in degrees; setting it turns it in place without a teleport.
+            /// Its yaw (`yRot`) in degrees; setting it turns it in place without a teleport (a
+            /// player's only on the server: its client keeps its own).
             YAW = 25,
             /// Its pitch (`xRot`) in degrees, -90 to 90.
             PITCH = 26,
@@ -1059,7 +1060,8 @@ interface! {
         fn passengers(ctx: Ctx, entity: Uuid) -> Each<Uuid> [read(entity)];
         /// The vehicle; [`status::NOT_FOUND`] when it rides nothing.
         fn vehicle(ctx: Ctx, entity: Uuid) -> Uuid [read(entity)];
-        /// Mounts the entity on a vehicle as `/ride mount` (it leaves its old vehicle).
+        /// Mounts the entity on a vehicle as `/ride mount` (it leaves its old vehicle); a
+        /// player may be the vehicle too.
         fn mount(ctx: Ctx, entity: Uuid, vehicle: Uuid) [write(entity)];
         /// Dismounts the entity as `/ride dismount`.
         fn dismount(ctx: Ctx, entity: Uuid) [write(entity)];
