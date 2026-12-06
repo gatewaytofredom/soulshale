@@ -60,6 +60,9 @@ impl Level {
         } else {
             self.redstone_memo.block_changed(before, after, pos);
         }
+        self.explosion_scratch
+            .exposures
+            .block_changed(before, after, (pos.x, pos.y, pos.z));
         let new_block = state.block();
         let block_changed = old.block() != new_block;
         let moved = flags & update::MOVE_BY_PISTON != 0;
