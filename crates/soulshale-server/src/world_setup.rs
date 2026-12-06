@@ -669,20 +669,32 @@ pub(crate) fn world_info(
 
 /// The compute pool as the chunk runtime's executor: background jobs by priority, with the
 /// budget told when a world waits for them. Jobs queued while a world waits can also be run by
-/// the waiting thread ([`Executor::help`]).
+/// the waiting thread ([`Executor::help`]). With `plugin` the jobs run plugin code (a world of a
+/// plugin generator, [`Compute::spawn_plugin`]).
 #[derive(Debug)]
 pub(crate) struct ComputeExecutor {
     compute: Compute,
     budget: Arc<crate::budget::Budget>,
+    plugin: bool,
     waited: WaitedJobs,
 }
 
 impl ComputeExecutor {
-    pub(crate) fn new(compute: Compute, budget: Arc<crate::budget::Budget>) -> Self {
+    pub(crate) fn new(compute: Compute, budget: Arc<crate::budget::Budget>, plugin: bool) -> Self {
         ComputeExecutor {
             compute,
             budget,
+            plugin,
             waited: WaitedJobs::default(),
+        }
+    }
+
+    /// Queues `job` on the pool: on its plugin threads with `plugin`.
+    fn queue(&self, priority: u32, job: impl FnOnce() + Send + 'static) {
+        if self.plugin {
+            self.compute.spawn_plugin(priority, job);
+        } else {
+            self.compute.spawn_background(priority, job);
         }
     }
 }
@@ -716,7 +728,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Executor for ComputeExecutor {
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
         if self.waited.waiting.load(Ordering::Acquire) == 0 {
-            self.compute.spawn_background(priority, job);
+            self.queue(priority, job);
             return;
         }
         // The spawner's game data, for whichever thread runs it.
@@ -727,7 +739,7 @@ impl Executor for ComputeExecutor {
         });
         let slot: JobSlot = Arc::new(Mutex::new(Some(job)));
         lock(&self.waited.queue).push((priority, Arc::clone(&slot)));
-        self.compute.spawn_background(priority, move || {
+        self.queue(priority, move || {
             let job = lock(&slot).take();
             if let Some(job) = job {
                 job();

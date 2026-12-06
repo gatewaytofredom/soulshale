@@ -469,6 +469,12 @@ impl ServerBuilder {
         let executor = Arc::new(crate::world_setup::ComputeExecutor::new(
             compute.clone(),
             Arc::clone(&budget),
+            false,
+        ));
+        let plugin_executor = Arc::new(crate::world_setup::ComputeExecutor::new(
+            compute.clone(),
+            Arc::clone(&budget),
+            true,
         ));
 
         let clock = Clock::new();
@@ -646,6 +652,7 @@ impl ServerBuilder {
             generator: generator_provider,
             light: light_provider,
             executor: executor as Arc<dyn soulshale_world::chunks::Executor>,
+            plugin_executor: plugin_executor as Arc<dyn soulshale_world::chunks::Executor>,
             compression,
             own_level,
             save: save_settings,
