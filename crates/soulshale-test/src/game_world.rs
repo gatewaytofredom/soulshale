@@ -483,8 +483,15 @@ impl GameWorld {
             scoreboard: soulshale_game::scoreboard::Scoreboard::new(),
             board_lent: false,
         };
+        // A snapshot's missing chunks decorate one at a time in the recorder's order first
+        // (`ScenarioRecorder.predecorate`); its tickets expire with the settle's first purge.
+        let predecorated = if spec.snapshot.is_some() {
+            crate::snapshot::predecorate(&mut world.level, &spec.forced)?
+        } else {
+            Vec::new()
+        };
         world
-            .set_forced(&spec.forced, true)
+            .force(&spec.forced, true, predecorated)
             .map_err(|_| "the scenario region does not become ticking".to_owned())?;
         if spec.snapshot.is_some() && !spec.snapshot_entities {
             // What chunk generation spawned (see the scenario documentation).
