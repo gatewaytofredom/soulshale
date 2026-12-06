@@ -130,6 +130,7 @@ pub(crate) fn plan_in(
             }
         }
     };
+    format::sync_hint(&level_dir, plan.format).map_err(error)?;
     if plan.format == WorldFormat::Soulshale {
         let stray: usize = dimension_dirs
             .iter()
@@ -143,6 +144,25 @@ pub(crate) fn plan_in(
         }
     }
     Ok(plan)
+}
+
+/// The seed of new world generation settings (`level-seed`, else random). An existing world
+/// without `world_gen_settings.dat` gets them too: say so, Vanilla stays silent (#713).
+pub(crate) fn new_world_seed(level_dir: &Path, level_seed: &str) -> i64 {
+    let seed =
+        crate::world_setup::parse_seed(level_seed).unwrap_or_else(crate::world_setup::random_seed);
+    if level_dir.join("dimensions").is_dir() || level_dir.join("region").is_dir() {
+        log::warn!(
+            "{} is missing, but the world has saved chunks: it gets new world generation \
+             settings with seed {seed}, and new chunks will not match the existing terrain. \
+             Restore the file from a backup, or stop the server, delete it again and set \
+             level-seed in server.properties to the world's old seed.",
+            level_dir
+                .join("data/minecraft/world_gen_settings.dat")
+                .display()
+        );
+    }
+    seed
 }
 
 /// The conversion settings of the configuration.

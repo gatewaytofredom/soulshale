@@ -13,6 +13,12 @@ are in the [configuration reference](configuration.md).
 `level.dat`, player data (`players/`) and the saved data in `data/` are Vanilla files in both
 formats. A world keeps the format it was found in until it is converted.
 
+Vanilla, Paper and Spigot cannot read the own format: an own-format world copied into them is
+generated anew. Use `soulshale export` (below) first. As a reminder, Soulshale keeps a short
+note, `<level>/README-SOULSHALE.txt`, in every own-format world (rewritten at startup only when
+its text changed) and removes it when the world is in the Anvil format. The other servers
+ignore it.
+
 The own format keeps Anvil's 32 × 32 chunk grid per file, so conversion is 1:1 per file. Its
 records are zstd-compressed (`storage.compression-level`), and every record carries a
 checksum that is checked on every read. Each file has two copies of its index: a save writes
