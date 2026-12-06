@@ -1014,6 +1014,7 @@ impl Connection {
                         };
                         let world = crate::hooks::HookWorld {
                             player: Some((uuid, &*play.inventory)),
+                            attributes: None,
                             ..crate::hooks::HookWorld::of(level)
                         };
                         hooks.event(world, &mut ev);

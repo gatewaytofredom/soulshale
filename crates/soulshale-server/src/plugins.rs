@@ -326,6 +326,11 @@ pub(crate) trait ReadWorld {
     fn entities(&self) -> Result<&Entities, i32>;
     /// Its level; `WRONG_OWNER` when it is not readable here.
     fn level(&self) -> Result<&Level, i32>;
+    /// The attributes of `player` when the hook site lends them (the acting player, whose data
+    /// is out of the level while its packets are handled).
+    fn lent_attributes(&self, _player: u128) -> Option<soulshale_game::hooks::LentAttributes<'_>> {
+        None
+    }
 }
 
 impl ReadWorld for PluginWorld<'_> {
@@ -438,6 +443,10 @@ impl<'a> LevelView<'a> {
 impl ReadWorld for LevelView<'_> {
     fn world_id(&self) -> u32 {
         self.id
+    }
+
+    fn lent_attributes(&self, player: u128) -> Option<soulshale_game::hooks::LentAttributes<'_>> {
+        self.world.attributes.filter(|a| a.uuid == player)
     }
 
     fn entities(&self) -> Result<&Entities, i32> {

@@ -147,6 +147,21 @@ pub struct HookWorld<'a> {
     /// The acting player (UUID) and its inventory, which is out of the level while its own
     /// packets are handled: plugins read its slots from here.
     pub player: Option<(u128, &'a crate::inventory::PlayerInventory)>,
+    /// The acting player's attribute modifiers, out of the level with it while its own packets
+    /// are handled: plugins read its attributes from here.
+    pub attributes: Option<LentAttributes<'a>>,
+}
+
+/// A player's own attribute modifiers (effects, plugins) and its equipment's, lent to the
+/// hooks of its own actions.
+#[derive(Clone, Copy, Debug)]
+pub struct LentAttributes<'a> {
+    /// The player's UUID.
+    pub uuid: u128,
+    /// Its own modifiers and attribute bases.
+    pub own: &'a crate::effect::attribute::Modifiers,
+    /// The modifiers of its equipment.
+    pub equipment: &'a crate::effect::attribute::Modifiers,
 }
 
 impl<'a> HookWorld<'a> {
@@ -155,6 +170,7 @@ impl<'a> HookWorld<'a> {
         level: None,
         entities: None,
         player: None,
+        attributes: None,
     };
 
     /// A whole level.
@@ -163,6 +179,7 @@ impl<'a> HookWorld<'a> {
             level: Some(level),
             entities: Some(&level.entities),
             player: None,
+            attributes: None,
         }
     }
 
@@ -172,6 +189,7 @@ impl<'a> HookWorld<'a> {
             level: Some(level),
             entities: Some(entities),
             player: None,
+            attributes: None,
         }
     }
 
@@ -181,6 +199,7 @@ impl<'a> HookWorld<'a> {
             level: None,
             entities: Some(entities),
             player: None,
+            attributes: None,
         }
     }
 }
@@ -194,6 +213,13 @@ impl<'a> HookWorld<'a> {
         inventory: &'a crate::inventory::PlayerInventory,
     ) -> Self {
         self.player = Some((uuid, inventory));
+        self
+    }
+
+    /// With the acting player's attributes readable.
+    #[must_use]
+    pub fn with_attributes(mut self, attributes: Option<LentAttributes<'a>>) -> Self {
+        self.attributes = attributes;
         self
     }
 }

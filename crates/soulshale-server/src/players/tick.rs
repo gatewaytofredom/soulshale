@@ -108,6 +108,11 @@ impl WorldPlayers {
                     stats: Some(&mut player.stats),
                     advancements: Some(&mut player.advancements),
                     cooldowns: Some(&mut player.survival.cooldowns),
+                    attributes: Some(soulshale_game::hooks::LentAttributes {
+                        uuid: uuid,
+                        own: &player.survival.effects.modifiers,
+                        equipment: &player.survival.equipment_modifiers,
+                    }),
                 };
                 player.connection.play.tick(&mut play, sink.as_ref());
                 for pos in std::mem::take(&mut player.connection.paper.breaks) {
@@ -182,6 +187,7 @@ impl WorldPlayers {
                         let snbt = soulshale_game::hooks::item_snbt(&item.stack);
                         let world = soulshale_game::hooks::HookWorld {
                             player: Some((uuid, &player.inventory)),
+                            attributes: None,
                             ..soulshale_game::hooks::HookWorld::of(level)
                         };
                         if room > 0

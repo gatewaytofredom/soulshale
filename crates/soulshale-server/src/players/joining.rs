@@ -447,6 +447,11 @@ impl WorldPlayers {
                     stats: Some(&mut player.stats),
                     advancements: Some(&mut player.advancements),
                     cooldowns: Some(&mut player.survival.cooldowns),
+                    attributes: Some(soulshale_game::hooks::LentAttributes {
+                        uuid: player_uuid,
+                        own: &player.survival.effects.modifiers,
+                        equipment: &player.survival.equipment_modifiers,
+                    }),
                 };
                 let handled = player.connection.handle_packets(
                     &mut state,

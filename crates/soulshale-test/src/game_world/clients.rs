@@ -194,6 +194,7 @@ impl GameWorld {
                     stats: Some(&mut player.stats),
                     advancements: Some(&mut player.advancements),
                     cooldowns: Some(&mut player.survival.cooldowns),
+                    attributes: None,
                 };
                 let handled = player.connection.handle_packets(
                     &mut state,
@@ -410,6 +411,7 @@ impl GameWorld {
                     stats: Some(&mut player.stats),
                     advancements: Some(&mut player.advancements),
                     cooldowns: Some(&mut player.survival.cooldowns),
+                    attributes: None,
                 };
                 player.connection.play.tick(&mut play, &NoSink);
             }
