@@ -73,6 +73,22 @@ joined unless `voice.host` says otherwise.
 When the Bukkit layer runs the Simple Voice Chat plugin, the plugin serves the mod and the
 built-in voice chat stays off, with a line in the log; both never compete for the port.
 
+## Plugins
+
+Native plugins see the built-in voice chat through three events (`soulshale.events` 2.13), each with
+the player (`VoiceEvent`):
+
+- `VOICE_CONNECTED` (`event::VoiceConnected`): the player's voice connection is up.
+- `VOICE_DISCONNECTED` (`event::VoiceDisconnected`): it is gone (timeout, leave or quit).
+- `VOICE_SPEAK` (`event::VoiceSpeak`): the player speaks, once per audio frame (about 50 a
+  second), with whether it whispers. Cancelling it drops the frame, so a plugin can mute players.
+  The audio itself is not passed.
+
+They run on the voice thread, not on a world: handlers touch no world and should return quickly,
+since every frame waits for them. `VOICE_SPEAK` is only built while a handler is subscribed. Plugins
+of the Bukkit layer do not see these events: the Simple Voice Chat plugin's own API exists only
+when that plugin serves the voice chat itself.
+
 ## Security and cost
 
 Every player gets its own random key over the game connection; voice packets are encrypted and
