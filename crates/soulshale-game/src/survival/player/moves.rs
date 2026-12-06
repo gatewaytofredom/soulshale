@@ -1,0 +1,708 @@
+//! The survival effects of a player's moves: jumps, step sounds, climbing, fall damage and movement statistics.
+
+#[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
+use super::*;
+
+/// The survival effects of one accepted client move, in Vanilla's order: the jump's exhaustion,
+/// `doCheckFallDamage`, the fall reset after moving up and `checkMovementStatistics`.
+pub fn on_move(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    mv: MoveRecord,
+) {
+    if player.survival.is_dead_or_dying() {
+        return;
+    }
+    let flags = entity.as_ref().flags();
+    let sprinting = flags.contains(EntityFlags::SPRINTING);
+    let crouching = flags.contains(EntityFlags::CROUCHING);
+    if mv.was_on_ground && !mv.on_ground && mv.moved_upwards {
+        // `ServerPlayer.jumpFromGround`.
+        let cost = if sprinting {
+            exhaustion::SPRINT_JUMP
+        } else {
+            exhaustion::JUMP
+        };
+        jump_from_ground(entity, player, env, mv.from, sprinting);
+        crate::gameplay_actions::player_jump(
+            env.hooks,
+            env.hook_world,
+            entity.as_ref(),
+            mv.from,
+            mv.to,
+        );
+        player.stats.award(custom::JUMP, 1);
+        let reason = if sprinting {
+            crate::gameplay_events::exhaustion_reason::JUMP_SPRINT
+        } else {
+            crate::gameplay_events::exhaustion_reason::JUMP
+        };
+        cause_food_exhaustion(player, cost, reason);
+    }
+    let dy = mv.to.y - mv.from.y;
+    check_fall_damage(entity, player, env, dy, mv.on_ground, crouching);
+    if !mv.accepted {
+        // The rejected move only checks the fall damage before the player goes back.
+        return;
+    }
+    if mv.moved_upwards {
+        reset_fall_distance(player);
+    }
+    let mut moving = mv;
+    if mv.to.y - mv.from.y == 0.0 {
+        // `Entity.move` keeps the ground state from before the packet for a level move.
+        moving.on_ground = mv.was_on_ground;
+    }
+    if player.game_mode != GameMode::Spectator && !(moving.on_ground && crouching) {
+        let flying = player.survival.flying;
+        movement_emission(entity, player, env, moving, crouching, !flying);
+    }
+    update_climbable(entity, player, env);
+    movement_statistics(player, entity, env, mv);
+}
+
+/// `LivingEntity.jumpFromGround` of a jump the client reported, from where it jumped: the jump
+/// power (`JUMP_STRENGTH` times the block's jump factor plus Jump Boost) as upward motion, a
+/// push in the facing while sprinting, and the viewers get the motion (`needsSync`). A hit
+/// in the air then keeps the jump's motion like in Vanilla.
+fn jump_from_ground(
+    entity: &mut EntityMut<'_>,
+    player: &PlayerData,
+    env: &Env<'_>,
+    from: Vec3,
+    sprinting: bool,
+) {
+    let factor = |pos: BlockPos| {
+        env.blocks
+            .block_state(pos)
+            .map_or(1.0, |s| s.block().info().jump_factor)
+    };
+    let here = factor(block_pos(from));
+    let block_factor = if here == 1.0 {
+        factor(pos_below_affecting_movement(from))
+    } else {
+        here
+    };
+    let strength = crate::mob::attack::player_data_attribute(
+        player,
+        "minecraft:jump_strength",
+        f64::from(0.42_f32),
+        0.0,
+        32.0,
+    );
+    let boost = player
+        .survival
+        .effects
+        .amplifier(crate::effect::MobEffect::JUMP_BOOST)
+        .map_or(0.0, |a| 0.1 * (a as f32 + 1.0));
+    let power = strength as f32 * block_factor + boost;
+    if power <= 1.0e-5 {
+        return;
+    }
+    let v = entity.as_ref().velocity();
+    let mut v = Vec3::new(v.x, f64::from(power).max(v.y), v.z);
+    if sprinting {
+        let angle = f64::from(entity.as_ref().rot().y_rot * crate::mob::DEG_TO_RAD);
+        v.x += f64::from(-soulshale_base::math::sin(angle)) * 0.2;
+        v.z += f64::from(soulshale_base::math::cos(angle)) * 0.2;
+    }
+    entity.set_velocity(v);
+    entity.set_flags(EntityFlags::HAS_IMPULSE, true);
+}
+
+/// [`on_move`] of the tick's accepted client moves of a player, in order. An attack of the
+/// tick learns the fall distance of the moves before its packet
+/// ([`crate::player::AttackPose::fall_distance`]: a falling hit stays critical when the
+/// client lands in the same batch).
+pub fn apply_moves(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
+    let moves = std::mem::take(&mut player.connection.movement.moves);
+    let end = entity.as_ref().pos();
+    let last = moves.len().saturating_sub(1);
+    for (i, mv) in moves.iter().enumerate() {
+        // Vanilla handles each packet where that move put the player: an earlier move of the
+        // batch checks the fluids, the block below and the climbable at its own target, not
+        // where the tick's last move left the player.
+        let here = i < last && mv.to != end;
+        if here {
+            entity.set_pos(mv.to);
+        }
+        let fall = player.survival.fall_distance;
+        for action in &mut player.connection.entity_actions {
+            if let crate::player::EntityAction::Attack { pose, .. } = action
+                && pose.moves == i
+            {
+                pose.fall_distance = Some(fall);
+            }
+        }
+        on_move(entity, player, env, *mv);
+        if here && entity.as_ref().pos() == mv.to {
+            entity.set_pos(end);
+        }
+    }
+    let mut moves = moves;
+    moves.clear();
+    player.connection.movement.moves = moves;
+}
+
+/// `Entity.applyMovementEmissionAndPlaySound` for a player's move: the step and swim sounds
+/// for the others (`sounds`: not while flying) and the `STEP` and `SWIM` game events.
+pub(super) fn movement_emission(
+    entity: &EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    mv: MoveRecord,
+    crouching: bool,
+    sounds: bool,
+) {
+    let delta = mv.to - mv.from;
+    let (moved, horizontal) = (
+        (delta.length() * f64::from(0.6_f32)) as f32,
+        ((delta.x * delta.x + delta.z * delta.z).sqrt() * f64::from(0.6_f32)) as f32,
+    );
+    let pos = mv.to;
+    let at = |dy: f64| {
+        BlockPos::new(
+            soulshale_base::math::floor(pos.x),
+            soulshale_base::math::floor(pos.y - dy),
+            soulshale_base::math::floor(pos.z),
+        )
+    };
+    // `getOnPos()` and `getOnPosLegacy()` from the feet (the supporting block search of
+    // `mainSupportingBlockPos` is approximated by the block below the feet).
+    let supporting_pos = at(1.0e-5);
+    let effect_pos = at(0.2);
+    let state = |p: BlockPos| env.blocks.block_state(p);
+    let Some(supporting) = state(supporting_pos) else {
+        return;
+    };
+    let climbing = env.facts.is_climbable(supporting.block());
+    let swimming = entity.as_ref().flags().contains(EntityFlags::SWIMMING);
+    let s = &mut player.survival;
+    s.move_dist += if climbing { moved } else { horizontal };
+    if s.move_dist <= s.next_step || supporting.is_air() {
+        return;
+    }
+    let step = |p: BlockPos, vibrate: bool, out: &mut Vec<_>| -> bool {
+        let Some(st) = state(p) else {
+            return false;
+        };
+        if st.is_air() {
+            return false;
+        }
+        let climbable = env.facts.is_climbable(st.block());
+        if (mv.on_ground || climbable || crouching && delta.y == 0.0) && !swimming {
+            if vibrate {
+                out.push((crate::level::game_event::events().step, pos, Some(st)));
+            }
+            true
+        } else {
+            false
+        }
+    };
+    let only_effect = supporting_pos == effect_pos;
+    let mut produced = step(effect_pos, only_effect, &mut s.game_events);
+    let effect_stepped = produced;
+    if !only_effect {
+        produced |= step(supporting_pos, true, &mut s.game_events);
+    }
+    let me = entity.as_ref();
+    let (id, velocity) = (me.id(), me.velocity());
+    if produced {
+        s.next_step = next_step(s.move_dist);
+    } else if s.fluids.in_water() {
+        s.next_step = next_step(s.move_dist);
+        if sounds {
+            player_swim_sound(player, env, id, pos, velocity);
+        }
+        player
+            .survival
+            .game_events
+            .push((crate::level::game_event::events().swim, pos, None));
+    }
+    if effect_stepped
+        && sounds
+        && let Some(on_state) = state(effect_pos)
+    {
+        player_walking_step_sound(player, env, id, pos, velocity, effect_pos, on_state);
+    }
+}
+
+/// `Player.playSound`: heard by everybody but the player.
+fn step_sound_event(
+    env: &mut Env<'_>,
+    id: EntityId,
+    pos: Vec3,
+    sound: soulshale_protocol::packets::play::clientbound::SoundEvent,
+    volume: f32,
+    pitch: f32,
+) {
+    let seed = crate::survival::sound_seed();
+    crate::survival::play_sound_event(
+        env.out,
+        Some(id),
+        pos,
+        sound,
+        SoundSource::Players,
+        volume,
+        pitch,
+        seed,
+    );
+}
+
+/// `Entity.playStepSound` / `playMuffledStepSound` of a block's sound type.
+fn block_step_sound(
+    env: &mut Env<'_>,
+    id: EntityId,
+    pos: Vec3,
+    state: soulshale_data::block::BlockState,
+    muffled: bool,
+) {
+    let st = state.block().sound();
+    let sound =
+        soulshale_protocol::packets::play::clientbound::SoundEvent(i32::from(st.step_sound));
+    if muffled {
+        step_sound_event(env, id, pos, sound, st.volume * 0.05, st.pitch * 0.8);
+    } else {
+        step_sound_event(env, id, pos, sound, st.volume * 0.15, st.pitch);
+    }
+}
+
+/// `Entity.waterSwimSound` of a player (`entity.player.swim`).
+fn player_swim_sound(player: &mut PlayerData, env: &mut Env<'_>, id: EntityId, pos: Vec3, v: Vec3) {
+    let point_two = f64::from(0.2_f32);
+    let volume =
+        ((v.x * v.x * point_two + v.y * v.y + v.z * v.z * point_two).sqrt() as f32 * 0.35).min(1.0);
+    let r = &mut player.survival.random;
+    let pitch = 1.0 + (r.next_float() - r.next_float()) * 0.4;
+    step_sound_event(
+        env,
+        id,
+        pos,
+        crate::survival::sound_event("minecraft:entity.player.swim"),
+        volume,
+        pitch,
+    );
+}
+
+/// `Entity.walkingStepSound` of a player: `Player.playStepSound` (in water the swim sound and
+/// a muffled step; else the block above for carpets and snow, combined with the muffled block
+/// below for `#combination_step_sound_blocks`), then the amethyst chime.
+fn player_walking_step_sound(
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    id: EntityId,
+    pos: Vec3,
+    velocity: Vec3,
+    on_pos: BlockPos,
+    on_state: soulshale_data::block::BlockState,
+) {
+    use crate::mob::spawn::in_block_tag;
+    if player.survival.fluids.in_water() {
+        player_swim_sound(player, env, id, pos, velocity);
+        block_step_sound(env, id, pos, on_state, true);
+    } else {
+        let above_pos = BlockPos::new(on_pos.x, on_pos.y + 1, on_pos.z);
+        let above = env.blocks.block_state(above_pos);
+        let combination =
+            above.is_some_and(|a| in_block_tag(a, "minecraft:combination_step_sound_blocks"));
+        let inside = above.is_some_and(|a| in_block_tag(a, "minecraft:inside_step_sound_blocks"));
+        match above {
+            Some(a) if combination => {
+                block_step_sound(env, id, pos, a, false);
+                block_step_sound(env, id, pos, on_state, true);
+            }
+            Some(a) if inside => block_step_sound(env, id, pos, a, false),
+            _ => block_step_sound(env, id, pos, on_state, false),
+        }
+    }
+    let s = &mut player.survival;
+    if s.tick_count >= s.last_crystal_tick.saturating_add(20)
+        && in_block_tag(on_state, "minecraft:crystal_sound_blocks")
+    {
+        let decay = 0.997_f64.powi(s.tick_count - s.last_crystal_tick) as f32;
+        s.crystal_intensity = (s.crystal_intensity * decay + 0.07).min(1.0);
+        let pitch = 0.5 + s.crystal_intensity * s.random.next_float() * 1.2;
+        let volume = 0.1 + s.crystal_intensity * 1.2;
+        s.last_crystal_tick = s.tick_count;
+        step_sound_event(
+            env,
+            id,
+            pos,
+            crate::survival::sound_event("minecraft:block.amethyst_block.chime"),
+            volume,
+            pitch,
+        );
+    }
+}
+
+/// `Entity.nextStep`: `(int) moveDist + 1`.
+fn next_step(move_dist: f32) -> f32 {
+    (move_dist as i32).saturating_add(1) as f32
+}
+
+/// `onClimbable`: remembers the climbable block the player is in for the fall message.
+fn update_climbable(entity: &EntityMut<'_>, player: &mut PlayerData, env: &Env<'_>) {
+    if player.game_mode == GameMode::Spectator {
+        return;
+    }
+    let pos = block_pos(entity.as_ref().pos());
+    if let Some(state) = env.blocks.block_state(pos) {
+        let block = state.block();
+        if env.facts.is_climbable(block) {
+            player.survival.last_climbable = Some(FallLocation::of_block(
+                block.name(),
+                env.facts.is_trapdoor(block),
+            ));
+        }
+    }
+}
+
+/// `LivingEntity.checkFallDamage` → `Entity.checkFallDamage` → `Block.fallOn`.
+fn check_fall_damage(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    dy: f64,
+    on_ground: bool,
+    crouching: bool,
+) {
+    if !player.survival.fluids.in_water() {
+        update_fluids(entity, player, env);
+    }
+    let pos = entity.as_ref().pos();
+    let on_pos = BlockPos::new(
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y - 0.2),
+        soulshale_base::math::floor(pos.z),
+    );
+    let Some(on_state) = env.blocks.block_state(on_pos) else {
+        // `touchingUnloadedChunk`.
+        return;
+    };
+    if !player.survival.fluids.in_water() && dy < 0.0 {
+        player.survival.fall_distance -= dy;
+    }
+    // `ServerPlayer.checkFallDamage`: the landing after a mace smash on the ground bursts
+    // block particles.
+    if player.survival.spawn_extra_particles_on_fall
+        && on_ground
+        && player.survival.fall_distance > 0.0
+    {
+        let center = Vec3::new(
+            f64::from(on_pos.x) + 0.5,
+            f64::from(on_pos.y) + 1.0,
+            f64::from(on_pos.z) + 0.5,
+        );
+        let count = (50.0 * player.survival.fall_distance).clamp(0.0, 200.0) as i32;
+        let mut particle = crate::level::particles::simple("minecraft:block");
+        soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
+        let packet = crate::level::particles::packet(
+            particle,
+            center,
+            count,
+            Vec3::new(0.3, 0.3, 0.3),
+            f64::from(0.15_f32),
+        );
+        env.out.push(Effect::Nearby {
+            pos: center,
+            range: 32.0,
+            except: None,
+            packet: SharedPacket::of(&packet),
+        });
+        player.survival.spawn_extra_particles_on_fall = false;
+    }
+    if on_ground {
+        let fall = player.survival.fall_distance;
+        if fall > 0.0 {
+            // `onChangedBlock` of a landing.
+            if crate::enchant::location::on_changed_block(entity, player, env) {
+                player.survival.equipment_dirty = true;
+            }
+            player.survival.game_events.push((
+                crate::level::game_event::events().hit_ground,
+                pos,
+                Some(on_state),
+            ));
+            // `TurtleEggBlock.fallOn`: one egg in three breaks (spawn protection is not
+            // checked).
+            if on_state.block() == soulshale_data::block::ids::TURTLE_EGG {
+                player
+                    .survival
+                    .world_actions
+                    .push(crate::mob::WorldAction::TrampleTurtleEgg {
+                        pos: on_pos,
+                        can_destroy: true,
+                        randomness: 3,
+                    });
+            }
+            match env.facts.landing(on_state) {
+                Landing::Fall(multiplier) => {
+                    cause_fall_damage(entity, player, env, fall, multiplier, env.types.fall);
+                }
+                Landing::Slime => {
+                    // `SlimeBlock.fallOn`: a sneaking player neither bounces nor takes damage.
+                    if !crouching {
+                        cause_fall_damage(entity, player, env, fall, 0.0, env.types.fall);
+                    }
+                }
+                Landing::Honey => {
+                    let id = entity.as_ref().id();
+                    player_sound(env, id, pos, "minecraft:block.honey_block.slide");
+                    env.out.push(Effect::Tracking {
+                        entity: id,
+                        with_self: true,
+                        packet: SharedPacket::of(&EntityEvent {
+                            entity_id: entity.as_ref().network_id().0,
+                            event: entity_event::HONEY_SLIDE,
+                        }),
+                    });
+                    if cause_fall_damage(entity, player, env, fall, 0.2, env.types.fall) {
+                        // The honey block's fall sound (`soundType.getFallSound()`).
+                        let sound =
+                            crate::survival::sound_event("minecraft:block.honey_block.fall");
+                        step_sound_event(env, id, pos, sound, 0.5, 0.75);
+                    }
+                }
+                Landing::Stalagmite => {
+                    let kind = env.types.stalagmite;
+                    cause_fall_damage(entity, player, env, fall + 2.5, 2.0, kind);
+                }
+                Landing::Bed => {
+                    let fall = fall * f64::from(1.0_f32 - 0.5);
+                    cause_fall_damage(entity, player, env, fall, 1.0, env.types.fall);
+                }
+                Landing::Farmland => {
+                    // `FarmlandBlock.fallOn` (spawn protection is not checked).
+                    if f64::from(env.random.next_float()) < fall - 0.5 {
+                        let dims = entity.as_ref().dims();
+                        if crate::block::contact::can_trample(dims.width, dims.height) {
+                            let id = entity.as_ref().id();
+                            player
+                                .survival
+                                .world_actions
+                                .push(crate::mob::WorldAction::TrampleFarmland(on_pos, id));
+                        }
+                    }
+                    cause_fall_damage(entity, player, env, fall, 1.0, env.types.fall);
+                }
+                Landing::PowderSnow => {
+                    if fall >= 4.0 {
+                        let id = entity.as_ref().id();
+                        let sound = if fall < 7.0 {
+                            "minecraft:entity.player.small_fall"
+                        } else {
+                            "minecraft:entity.player.big_fall"
+                        };
+                        player_sound(env, id, pos, sound);
+                    }
+                }
+            }
+        }
+        reset_fall_distance(player);
+        player.survival.last_climbable = None;
+    }
+}
+
+/// `ShelfMushroomBlock.bounceOn`: the bounce sound at the block below that affects the
+/// movement (`getBlockPosBelowThatAffectsMyMovement`) of an entity at `pos`.
+pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
+    let below = BlockPos::new(
+        soulshale_base::math::floor(pos.x),
+        soulshale_base::math::floor(pos.y - 0.500_001),
+        soulshale_base::math::floor(pos.z),
+    );
+    play_sound(
+        out,
+        None,
+        Vec3::new(
+            f64::from(below.x) + 0.5,
+            f64::from(below.y) + 0.5,
+            f64::from(below.z) + 0.5,
+        ),
+        "minecraft:block.shelf_mushroom.bounce",
+        soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
+        1.0,
+        1.0,
+        crate::survival::sound_seed(),
+    );
+}
+
+/// `calculateFallDamage`.
+pub fn fall_damage(fall_distance: f64, multiplier: f32) -> i32 {
+    fall_damage_with(fall_distance, multiplier, SAFE_FALL_DISTANCE)
+}
+
+/// `calculateFallDamage` with the `safe_fall_distance` attribute value (Jump Boost raises it).
+pub fn fall_damage_with(fall_distance: f64, multiplier: f32, safe_fall_distance: f64) -> i32 {
+    let power = fall_distance + 1.0e-6 - safe_fall_distance;
+    // `Mth.floor(double)`.
+    soulshale_base::math::floor(power * f64::from(multiplier))
+}
+
+/// `Entity.propagateFallToPassengers` for a player riding a falling mob.
+pub(crate) fn passenger_fall(
+    ents: &mut crate::entities::Entities,
+    env: &mut Env<'_>,
+    player: EntityId,
+    fall_distance: f64,
+    multiplier: f32,
+    kind: DamageKind,
+) {
+    if let Some((mut entity, data)) = ents.player_entity_mut(player) {
+        cause_fall_damage(&mut entity, data, env, fall_distance, multiplier, kind);
+    }
+}
+
+/// `Player.causeFallDamage` → `LivingEntity.causeFallDamage`.
+fn cause_fall_damage(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    fall_distance: f64,
+    multiplier: f32,
+    kind: DamageKind,
+) -> bool {
+    if player.survival.abilities.mayfly && player.connection.paper.flying_spares_falls() {
+        return false;
+    }
+    // `LivingEntity.causeFallDamage`: a fall after an impulse counts from its impact point.
+    let fall_distance = match player.survival.impulse_impact {
+        Some(impact) => {
+            let effective = fall_distance.min(impact.y - entity.as_ref().pos().y);
+            if effective <= 0.0 || player.survival.impulse_grace == 0 {
+                player.survival.impulse_impact = None;
+                player.survival.impulse_grace = 0;
+            }
+            effective
+        }
+        None => fall_distance,
+    };
+    if fall_distance >= 2.0 {
+        let cm = (fall_distance * 100.0).round() as i32;
+        player.stats.award(custom::FALL_ONE_CM, cm);
+    }
+    let safe = player.survival.effects.attribute(
+        crate::effect::attribute::Attribute::SAFE_FALL_DISTANCE,
+        SAFE_FALL_DISTANCE,
+    );
+    let damage = fall_damage_with(fall_distance, multiplier, safe);
+    if damage > 0 {
+        let id = entity.as_ref().id();
+        let pos = entity.as_ref().pos();
+        let sound = if damage > 4 {
+            "minecraft:entity.player.big_fall"
+        } else {
+            "minecraft:entity.player.small_fall"
+        };
+        player_sound(env, id, pos, sound);
+        // `playBlockFallSound`: the block 0.2 below the feet.
+        if let Some(st) = env.blocks.block_state(BlockPos::new(
+            soulshale_base::math::floor(pos.x),
+            soulshale_base::math::floor(pos.y - f64::from(0.2_f32)),
+            soulshale_base::math::floor(pos.z),
+        )) && !st.is_air()
+        {
+            let t = st.block().sound();
+            let sound =
+                soulshale_protocol::packets::play::clientbound::SoundEvent(i32::from(t.fall_sound));
+            step_sound_event(env, id, pos, sound, t.volume * 0.5, t.pitch * 0.75);
+        }
+        player.survival.impulse_impact = None;
+        player.survival.impulse_grace = 0;
+        let amount = damage as f32;
+        hurt(entity, player, env, DamageSource::of(kind), amount);
+    }
+    damage > 0
+}
+
+/// `ServerPlayer.checkMovementStatistics`: the distance statistics and the exhaustion of
+/// swimming, walking in water and sprinting (players never ride yet).
+fn movement_statistics(
+    player: &mut PlayerData,
+    entity: &EntityMut<'_>,
+    env: &Env<'_>,
+    mv: MoveRecord,
+) {
+    let (dx, dy, dz) = (
+        mv.to.x - mv.from.x,
+        mv.to.y - mv.from.y,
+        mv.to.z - mv.from.z,
+    );
+    // `didNotMove`.
+    if dx * dx + dy * dy + dz * dz < 1.0e-5 {
+        return;
+    }
+    // `Math.round((float)Math.sqrt(...) * 100.0F)`.
+    let cm = |d: f64| ((d.sqrt() as f32) * 100.0).round() as i32;
+    let cost = |per_meter: f32, cm: i32| per_meter * cm as f32 * 0.01;
+    let flags = entity.as_ref().flags();
+    let fluids = player.survival.fluids;
+    // `onClimbable`.
+    let climbable = player.game_mode != GameMode::Spectator
+        && env
+            .blocks
+            .block_state(block_pos(entity.as_ref().pos()))
+            .is_some_and(|s| env.facts.is_climbable(s.block()));
+    let in_fluid = |player: &mut PlayerData, stat, d: i32, reason: u32| {
+        if d > 0 {
+            player.stats.award(stat, d);
+            cause_food_exhaustion(player, cost(exhaustion::SWIM, d), reason);
+        }
+    };
+    if flags.contains(EntityFlags::SWIMMING) {
+        let d = cm(dx * dx + dy * dy + dz * dz);
+        in_fluid(
+            player,
+            custom::SWIM_ONE_CM,
+            d,
+            crate::gameplay_events::exhaustion_reason::SWIM,
+        );
+    } else if fluids.eye_in_water {
+        let d = cm(dx * dx + dy * dy + dz * dz);
+        in_fluid(
+            player,
+            custom::WALK_UNDER_WATER_ONE_CM,
+            d,
+            crate::gameplay_events::exhaustion_reason::WALK_UNDERWATER,
+        );
+    } else if fluids.in_water() {
+        let d = cm(dx * dx + dz * dz);
+        in_fluid(
+            player,
+            custom::WALK_ON_WATER_ONE_CM,
+            d,
+            crate::gameplay_events::exhaustion_reason::WALK_ON_WATER,
+        );
+    } else if climbable {
+        if dy > 0.0 {
+            let up = (dy * 100.0).round() as i32;
+            player.stats.award(custom::CLIMB_ONE_CM, up);
+        }
+    } else if mv.on_ground {
+        let d = cm(dx * dx + dz * dz);
+        if d > 0 {
+            if flags.contains(EntityFlags::SPRINTING) {
+                player.stats.award(custom::SPRINT_ONE_CM, d);
+                cause_food_exhaustion(
+                    player,
+                    cost(exhaustion::SPRINT, d),
+                    crate::gameplay_events::exhaustion_reason::SPRINT,
+                );
+            } else if entity.as_ref().pose() == Pose::Crouching {
+                player.stats.award(custom::CROUCH_ONE_CM, d);
+            } else {
+                player.stats.award(custom::WALK_ONE_CM, d);
+            }
+        }
+    } else if flags.contains(EntityFlags::FALL_FLYING) {
+        player
+            .stats
+            .award(custom::AVIATE_ONE_CM, cm(dx * dx + dy * dy + dz * dz));
+    } else {
+        let d = cm(dx * dx + dz * dz);
+        if d > 25 {
+            player.stats.award(custom::FLY_ONE_CM, d);
+        }
+    }
+}
