@@ -40,6 +40,13 @@ rules! {
             /// core with a worker about 90 % of it. 0 = the same priority as the tick threads.
             compute_nice: u8 = "compute-nice", Setting, range = [0, 19], restart = true,
                 vanilla = 10;
+            /// Runs the compute workers at the idle CPU priority (Linux `SCHED_IDLE`) when the
+            /// server may use two cores or more: a tick thread, tick helper or network thread
+            /// that wakes takes a core from a worker at once instead of waiting for the end of the
+            /// worker's time slice. Workers still get every core nobody else wants, so
+            /// generation runs as fast as before on a machine with spare cores. `false`: only
+            /// `compute-nice`. With less than two cores `compute-nice` applies anyway.
+            compute_idle: bool = "compute-idle", Setting, restart = true, vanilla = true;
             /// I/O threads of the network (connections, encryption, compression of outgoing
             /// packets). 0 = one per two cores, at least 2; 1 with less than two cores, so the
             /// tick keeps the only core.

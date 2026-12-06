@@ -233,6 +233,30 @@ fn player_view<'a>(
     v
 }
 
+/// The structure lookups' caches of the parallel advancement checks, kept from tick to tick
+/// (each part of a tick takes one): the location triggers do not parse the structure data of
+/// the same chunks again every time. A cached chunk is checked against the chunk's current
+/// data on every lookup.
+#[derive(Default)]
+pub(crate) struct StructureCaches(std::sync::Mutex<Vec<StructureIndex>>);
+
+impl StructureCaches {
+    fn take(&self) -> StructureIndex {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .pop()
+            .unwrap_or_default()
+    }
+
+    fn put(&self, index: StructureIndex) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(index);
+    }
+}
+
 /// The per-tick work of the players' statistics and advancements.
 pub(crate) fn tick(
     level: &mut Level,
@@ -240,6 +264,7 @@ pub(crate) fn tick(
     world: WorldId,
     dimension: &str,
     compute: &crate::compute::Compute,
+    caches: &StructureCaches,
 ) {
     let tags = global.systems.tags();
     let no_biomes = Vec::new();
@@ -302,10 +327,11 @@ pub(crate) fn tick(
         let mut rows: Vec<(EntityId, &mut PlayerData)> = players.iter_mut().collect();
         let check = |_: usize, part: &mut [(EntityId, &mut PlayerData)]| {
             // The structure lookups' cache, one per part.
-            let structures = RefCell::new(StructureIndex::default());
+            let structures = RefCell::new(caches.take());
             for (id, player) in part.iter_mut() {
                 check_player(&ctx, &structures, *id, player);
             }
+            caches.put(structures.into_inner());
         };
         compute.parts(&mut rows, PLAYERS_PER_PART, check);
     }

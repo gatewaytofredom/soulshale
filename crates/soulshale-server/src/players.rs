@@ -397,6 +397,8 @@ pub(crate) struct WorldPlayers {
     /// The collisions of the players' moves, worked out ahead on the tick phase threads (by
     /// player row; empty while the packets are handled on one thread).
     moves_ahead: Vec<soulshale_game::player::movement::MovesAhead>,
+    /// The structure lookups of the advancement checks, kept from tick to tick.
+    structures: crate::progress::StructureCaches,
 }
 
 fn chunk_of(pos: Vec3) -> ChunkPos {
@@ -419,6 +421,7 @@ impl WorldPlayers {
             respawns: Vec::new(),
             dirty_attributes: Vec::new(),
             moves_ahead: Vec::new(),
+            structures: crate::progress::StructureCaches::default(),
             recording: crate::session_recording::SessionRecording::default(),
             waypoints: crate::waypoints::Waypoints::default(),
         }
