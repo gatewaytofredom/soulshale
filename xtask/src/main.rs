@@ -16,6 +16,7 @@
 //! cargo xtask parity soak [--jobs N] [--minutes N] [<scenario>...]
 //! cargo xtask parity quick
 //! cargo xtask parity worlds [--ticks N] [--jobs N] [--minutes N] [--heap SIZE] [--prepare-only] [<world>...]
+//! cargo xtask parity farms [--profile NAME] [--config FILE] [--no-overload] [--ticks N] [--tolerance PERCENT] [--slack ITEMS] [--jobs N] [--heap SIZE] [<world>...]
 //! cargo xtask parity coverage [--jobs N] [--heap SIZE] [--fuzz-minutes N] [--report-only] [--history FILE] [<scenario>...]
 //! cargo xtask parity coverage --trend [FILE]
 //! cargo xtask roundtrip [--legs a,b] [--jobs N] [--release] [--compare-only]
@@ -60,6 +61,7 @@ mod lints;
 mod loadtest;
 mod merge;
 mod parity;
+mod parity_farms;
 mod parity_fluids;
 mod parity_worlds;
 mod realclients;
@@ -175,6 +177,17 @@ pub const USAGE: &str = "usage:
       Vanilla server, then run like soak scenarios (blocks, ticks, entities and block entities
       per tick). --heap sets each recorder JVM's -Xmx (default 4G). Writes
       target/parity-worlds/summary.md and <world>.md. Runs nightly.
+  cargo xtask parity farms [--profile NAME] [--config FILE] [--no-overload] [--ticks N]
+                           [--tolerance PERCENT] [--slack ITEMS] [--jobs N] [--heap SIZE]
+                           [<world>...]
+      Farm-rate and dupe check for a non-vanilla profile (#799, default paper): the farm,
+      sorter and flying machine worlds of the parity corpus run --ticks (default 3600) in
+      Soulshale with the profile (plus --config), and again under a forced overload
+      (regulators at 1 ms; --no-overload skips it). The items per kind in the region after the
+      last tick (item entities and container contents) must be within --tolerance percent
+      (default 3) or --slack items (default 2) of Vanilla's run; where Soulshale's vanilla
+      profile already differs from Vanilla, of that run. More is a possible dupe, less a rate
+      drop. Writes target/parity-farms/summary.md and <world>.md. Runs nightly.
   cargo xtask parity fluids [--synthetic] [--worlds N] [--seed N] [--count N] [--minutes N]
                             [--jobs N] [--ticks N] [--profiles a,b] [--adopt N]
       The fluid fuzzer (#372): random air becomes water or lava (sources, flowing and falling
@@ -514,6 +527,7 @@ fn main() -> ExitCode {
         ["parity", "quick"] => parity::quick(&repo_root(), &[]),
         ["parity", "quick", "--", beside @ ..] => parity::quick(&repo_root(), beside),
         ["parity", "worlds", rest @ ..] => parity_worlds::worlds(&repo_root(), rest),
+        ["parity", "farms", rest @ ..] => parity_farms::farms(&repo_root(), rest),
         ["parity", "fluids", rest @ ..] => parity_fluids::fluids(&repo_root(), rest),
         ["parity", "coverage", rest @ ..] => coverage::run_coverage(&repo_root(), rest),
         ["roundtrip", rest @ ..] => roundtrip::run_roundtrip(&repo_root(), rest),

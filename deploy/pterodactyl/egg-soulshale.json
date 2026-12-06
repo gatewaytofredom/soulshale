@@ -774,7 +774,7 @@
     },
     {
       "name": "Performance: Survival › Time Sync Interval",
-      "description": "Ticks between the game time packets every player gets (Vanilla: every second). Clients run the clocks themselves in between; a longer interval saves traffic with many players, the game time on the client may then lag behind a little. Range: 1 to 1200. Empty: soulshale.toml decides, else the profile (paper profile: 20). soulshale.toml: performance.survival.time-sync-interval.",
+      "description": "Ticks between the game time packets every player gets (Vanilla: every second). Clients run the clocks themselves in between; a longer interval saves traffic with many players, the game time on the client may then lag behind a little. Range: 1 to 1200. Empty: soulshale.toml decides, else the profile (paper profile: 60). soulshale.toml: performance.survival.time-sync-interval.",
       "env_variable": "SOULSHALE_PERFORMANCE__SURVIVAL__TIME_SYNC_INTERVAL",
       "default_value": "",
       "user_viewable": true,
@@ -894,7 +894,7 @@
     },
     {
       "name": "Performance: Entity Tracking › Overload Tick Millis",
-      "description": "Overload protection: while a world tick takes longer than this many milliseconds (smoothed), movement updates of tracked entities (position, rotation, head) are sent less often, up to `overload-max-interval-scale` times their Vanilla interval, and back at the Vanilla rate once ticks are fast again. Spawns, removals and entity data are never delayed. \"disabled\" keeps Vanilla's intervals: an overloaded server then slows down like Vanilla. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: disabled). soulshale.toml: performance.entity-tracking.overload-tick-millis.",
+      "description": "Overload protection: while a world tick takes longer than this many milliseconds (smoothed), movement updates of tracked entities (position, rotation, head) are sent less often, up to `overload-max-interval-scale` times their Vanilla interval, and back at the Vanilla rate once ticks are fast again. Spawns, removals and entity data are never delayed. \"disabled\" keeps Vanilla's intervals: an overloaded server then slows down like Vanilla. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: 45). soulshale.toml: performance.entity-tracking.overload-tick-millis.",
       "env_variable": "SOULSHALE_PERFORMANCE__ENTITY_TRACKING__OVERLOAD_TICK_MILLIS",
       "default_value": "",
       "user_viewable": true,
@@ -954,7 +954,7 @@
     },
     {
       "name": "Performance: Chunks › Unload Delay",
-      "description": "Ticks a chunk stays loaded after no player or ticket needs it, so walking back does not load it again. Applies to every world. Range: 0 to 6000. Empty: soulshale.toml decides, else the profile (paper profile: 100). soulshale.toml: performance.chunks.unload-delay.",
+      "description": "Ticks a chunk stays loaded after no player or ticket needs it, so walking back does not load it again. Applies to every world. Range: 0 to 6000. Empty: soulshale.toml decides, else the profile (paper profile: 40). soulshale.toml: performance.chunks.unload-delay.",
       "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__UNLOAD_DELAY",
       "default_value": "",
       "user_viewable": true,
@@ -1174,7 +1174,7 @@
     },
     {
       "name": "Performance: Mobs › Parallel Pathfinding",
-      "description": "Path searches of mobs run in parallel on the compute threads after the entities have ticked, against the world as it is then; each mob gets its path at its next tick, in the order the mobs asked. Saves most of the path finding time on the world thread with many hunting mobs. On less than two cores or with one tick thread the searches run inline as in Vanilla. The node budget counts each queued search at its node limit; nodes it did not use are added to the next tick's budget. Deviation: mobs start a new path one tick (50 ms) later, a melee attack starts when its path is there, and a path move counts as started before its search ran. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: false). soulshale.toml: performance.mobs.parallel-pathfinding.",
+      "description": "Path searches of mobs run in parallel on the compute threads after the entities have ticked, against the world as it is then; each mob gets its path at its next tick, in the order the mobs asked. Saves most of the path finding time on the world thread with many hunting mobs. On less than two cores or with one tick thread the searches run inline as in Vanilla. The node budget counts each queued search at its node limit; nodes it did not use are added to the next tick's budget. Deviation: mobs start a new path one tick (50 ms) later, a melee attack starts when its path is there, and a path move counts as started before its search ran. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: true). soulshale.toml: performance.mobs.parallel-pathfinding.",
       "env_variable": "SOULSHALE_PERFORMANCE__MOBS__PARALLEL_PATHFINDING",
       "default_value": "default",
       "user_viewable": true,
@@ -1504,7 +1504,7 @@
     },
     {
       "name": "Performance: Items › Idle Interval",
-      "description": "Items lying still on the ground (not moving, not burning, not in a fluid) run their movement, fluid and fire checks only every this many ticks; in between they only age, so they despawn and can be picked up at Vanilla's times, and merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks late when the block below it goes, and notices fire or lava that late. 1 = Vanilla. Applies to every world. Range: 1 to 20. Empty: soulshale.toml decides, else the profile (paper profile: 1). soulshale.toml: performance.items.idle-interval.",
+      "description": "Items lying still on the ground (not moving, not burning, not in a fluid) run their movement, fluid and fire checks only every this many ticks; in between they only age, so they despawn and can be picked up at Vanilla's times, and merging keeps Vanilla's rhythm. Deviation: an item falls up to this many ticks late when the block below it goes, and notices fire or lava that late. 1 = Vanilla. Applies to every world. Range: 1 to 20. Empty: soulshale.toml decides, else the profile (paper profile: 4). soulshale.toml: performance.items.idle-interval.",
       "env_variable": "SOULSHALE_PERFORMANCE__ITEMS__IDLE_INTERVAL",
       "default_value": "",
       "user_viewable": true,
@@ -1714,7 +1714,7 @@
     },
     {
       "name": "Performance: Overload › Tick Millis",
-      "description": "Smoothed world tick time in milliseconds above which the regulator sheds load. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: disabled). soulshale.toml: performance.overload.tick-millis.",
+      "description": "Smoothed world tick time in milliseconds above which the regulator sheds load. Applies to every world. Range: 1 to 1000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: 45). soulshale.toml: performance.overload.tick-millis.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__TICK_MILLIS",
       "default_value": "",
       "user_viewable": true,
@@ -1754,7 +1754,7 @@
     },
     {
       "name": "Performance: Overload › Spawn Interval Scale",
-      "description": "Factor on the natural spawn intervals under overload; 1 = no step. Applies to every world. Range: 1 to 100. Empty: soulshale.toml decides, else the profile (paper profile: 4). soulshale.toml: performance.overload.spawn-interval-scale.",
+      "description": "Factor on the natural spawn intervals under overload; 1 = no step. Applies to every world. Range: 1 to 100. Empty: soulshale.toml decides, else the profile (paper profile: 1). soulshale.toml: performance.overload.spawn-interval-scale.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__SPAWN_INTERVAL_SCALE",
       "default_value": "",
       "user_viewable": true,
@@ -1764,7 +1764,7 @@
     },
     {
       "name": "Performance: Overload › Pause Wake Ups",
-      "description": "Under overload, inactive mobs are not woken up; false = no step. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: true). soulshale.toml: performance.overload.pause-wake-ups.",
+      "description": "Under overload, inactive mobs are not woken up; false = no step. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: false). soulshale.toml: performance.overload.pause-wake-ups.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__PAUSE_WAKE_UPS",
       "default_value": "default",
       "user_viewable": true,
@@ -1784,7 +1784,7 @@
     },
     {
       "name": "Performance: Overload › Min Simulation Distance",
-      "description": "Lowest simulation distance the regulator steps down to; \"disabled\" keeps it. Applies to every world. Range: 2 to 32. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: 5). soulshale.toml: performance.overload.min-simulation-distance.",
+      "description": "Lowest simulation distance the regulator steps down to; \"disabled\" keeps it. Applies to every world. Range: 2 to 32. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: disabled). soulshale.toml: performance.overload.min-simulation-distance.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__MIN_SIMULATION_DISTANCE",
       "default_value": "",
       "user_viewable": true,
@@ -1794,7 +1794,7 @@
     },
     {
       "name": "Performance: Overload › Memory Percent",
-      "description": "Share of the memory limit (`performance.budget.memory`, or the container's) in percent above which the server's resident memory lowers the view distance one chunk every `step-seconds`, down to `min-view-distance`; below this share minus 10 it gives the chunks back one every two `step-seconds`. Checked once a second, only with a memory limit. \"disabled\": the view distance never changes. Applies to every world. Range: 20 to 100. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: disabled). soulshale.toml: performance.overload.memory-percent.",
+      "description": "Share of the memory limit (`performance.budget.memory`, or the container's) in percent above which the server's resident memory lowers the view distance one chunk every `step-seconds`, down to `min-view-distance`; below this share minus 10 it gives the chunks back one every two `step-seconds`. Checked once a second, only with a memory limit. \"disabled\": the view distance never changes. Applies to every world. Range: 20 to 100. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: 85). soulshale.toml: performance.overload.memory-percent.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__MEMORY_PERCENT",
       "default_value": "",
       "user_viewable": true,
