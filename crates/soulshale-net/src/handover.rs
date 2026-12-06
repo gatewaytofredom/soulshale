@@ -456,6 +456,27 @@ pub fn new_program(program: &Path) -> PathBuf {
     PathBuf::from(new)
 }
 
+/// `<program>.old`: the program an update replaced, kept to go back to.
+pub fn old_program(program: &Path) -> PathBuf {
+    let mut old = program.as_os_str().to_owned();
+    old.push(".old");
+    PathBuf::from(old)
+}
+
+/// Gives `file` the permissions (and on Unix, where allowed, the owner) of `like`, so an
+/// update keeps the program's executable bit and owner.
+pub fn keep_access(like: &Path, file: &Path) {
+    let Ok(meta) = std::fs::metadata(like) else {
+        return;
+    };
+    let _ = std::fs::set_permissions(file, meta.permissions());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let _ = std::os::unix::fs::chown(file, Some(meta.uid()), Some(meta.gid()));
+    }
+}
+
 /// A new program checked for an update.
 #[derive(Debug, Clone)]
 pub struct Checked {

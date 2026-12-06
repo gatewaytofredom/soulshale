@@ -163,8 +163,10 @@ impl WorldsGlobal for Services {
             flags |= world_flag::EXTRA;
         }
         let (min_y, height) = bounds(&global, kind);
-        let key_dir = folder
-            .and_then(|_| dims.name(id))
+        // A plugin's dimension (not `minecraft:`) lives in the default world's dimension folder,
+        // also when it belongs to the default world: Paper's World.getWorldFolder (#763).
+        let key_dir = dims
+            .name(id)
             .and_then(|key| crate::worlds::plugin_key_dir(Path::new(&self.level_name), key))
             .map(|dir| dir.to_string_lossy().into_owned());
         out(&WorldInfo {
@@ -716,15 +718,13 @@ impl WorldsWrite for PluginWorld<'_> {
     }
 
     fn set_spawn(&mut self, _world: WorldHandle, to: &Location) -> Result<()> {
-        // As Paper, any block position (also beyond the world border) is a spawn.
-        let block =
-            |c: f64| c.is_finite() && c.floor() >= f64::from(i32::MIN) && c < 2_147_483_648.0;
-        if ![to.pos.x, to.pos.y, to.pos.z].into_iter().all(block)
-            || !to.yaw.is_finite()
-            || !to.pitch.is_finite()
-        {
+        // Any block position, as Paper's `setSpawnLocation` takes it (`BlockPos` of ints).
+        let block = [to.pos.x, to.pos.y, to.pos.z].iter().all(|c| {
+            c.is_finite() && c.floor() >= f64::from(i32::MIN) && c.floor() <= f64::from(i32::MAX)
+        });
+        if !block || !to.yaw.is_finite() || !to.pitch.is_finite() {
             return Err(Error::invalid(
-                "the spawn is not finite or no block position",
+                "the spawn is not finite or outside the world",
             ));
         }
         block_spawn::set_spawn(self, [to.pos.x, to.pos.y, to.pos.z], to.yaw, to.pitch);

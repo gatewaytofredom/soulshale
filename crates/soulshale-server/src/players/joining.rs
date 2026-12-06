@@ -33,6 +33,7 @@ use soulshale_nbt::Tag;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{SetHeldSlot, SwingAnimation};
 use soulshale_protocol::packets::play::serverbound::Hand;
+use soulshale_protocol::text::style;
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Rotation};
 use std::sync::Arc;
 
@@ -189,6 +190,7 @@ impl WorldPlayers {
         );
         entities.set_tags(id, tags);
         entities.set_persistent_data(id, persistent);
+        entities.record_player_origin(id);
         let Some(mut entity) = entities.store.get_mut(id) else {
             return;
         };
@@ -200,7 +202,8 @@ impl WorldPlayers {
             return;
         };
         log::info!(
-            "{name}[{}] logged in with entity id {network_id} at ({}, {}, {})",
+            "{}[{}] logged in with entity id {network_id} at ({}, {}, {})",
+            style::console(style::NAME, &name),
             arrival.address,
             pos.x,
             pos.y,
@@ -369,6 +372,7 @@ impl WorldPlayers {
             chunks: None,
             sleeping: false,
             fail_move: None,
+            solids: None,
         };
         let protection = self.spawn_protection(global, level);
         let dimension_name = self.level.dimension.clone();

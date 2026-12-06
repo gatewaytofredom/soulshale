@@ -402,6 +402,9 @@ pub(crate) struct NetState {
     pub(crate) bedrock: Option<(soulshale_bedrock::Frontend, Arc<soulshale_bedrock::Status>)>,
     /// The tunnel to the relay (`tunnel.enabled`, #673).
     pub(crate) tunnel: Option<soulshale_net::tunnel::Tunnel>,
+    /// The check for new releases (`updates`); only the server binary turns it on
+    /// ([`crate::Server::check_updates`]).
+    pub(crate) updates: Option<crate::updates::Updates>,
 }
 
 impl NetState {
@@ -552,9 +555,17 @@ impl NetState {
             random: u64::from_le_bytes(soulshale_net::rand_bytes()) | 1,
             bedrock,
             tunnel: None,
+            updates: None,
         };
         crate::tunnel::apply(&mut state, config, dir);
         Ok(state)
+    }
+
+    /// Starts or stops the check for new releases (`updates`).
+    pub(crate) fn apply_updates(&mut self, config: &Config) {
+        if let Some(updates) = &mut self.updates {
+            updates.apply(&config.server.updates);
+        }
     }
 
     /// Stops the Bedrock frontend and the network.

@@ -9,7 +9,7 @@ Soulshale reads two files from the server directory, both created with every key
 
 Every key of `soulshale.toml` can also be viewed and changed while the server runs with [`/soulshale config`](commands.md) (`get`, `set`, `reset`, `search`, with tab completion): it writes the file with its comments kept and applies the change at once, or after a restart for the keys marked in the *Restart* column.
 
-Every key of both files can also be set with an environment variable for one run (it is not written to the files): `SOULSHALE_` plus the key in upper case, `-` becomes `_` and `.` becomes `__`, e.g. `SOULSHALE_MAX_PLAYERS=50` or `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`. Empty variables are ignored. `SOULSHALE_EULA=true` accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA). `SOULSHALE_LOG` sets the log level (`error` to `trace`, default `info`). The console shows colours (WARN yellow, ERROR red, `§` colour codes of chat, plugin messages and command output) on a terminal and in Pterodactyl's console, otherwise plain text; `SOULSHALE_COLOR=always` or `never` overrides that, and `NO_COLOR` turns colours off.
+Every key of both files can also be set with an environment variable for one run (it is not written to the files): `SOULSHALE_` plus the key in upper case, `-` becomes `_` and `.` becomes `__`, e.g. `SOULSHALE_MAX_PLAYERS=50` or `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`. Empty variables are ignored. `SOULSHALE_EULA=true` accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA). `SOULSHALE_LOG` sets the log level (`error` to `trace`, default `info`). The console shows colours (time and thread dim, WARN yellow, ERROR red, the start, plugins, logins and the stop marked like the commands, `§` colour codes of chat, plugin messages and command output) on a terminal and in Pterodactyl's console, otherwise plain text; `logs/latest.log` is always plain. `SOULSHALE_COLOR=always` or `never` overrides that, `NO_COLOR` or `TERM=dumb` turns colours off, `FORCE_COLOR` or `CLICOLOR_FORCE` on (a panel that reads a pipe).
 
 ## Profiles
 
@@ -208,6 +208,13 @@ These apply to the whole server.
 | `schedule` | setting |  | `[]` | `[]` | `[]` | `[]` | `[]` | `[]` | Times of day (`HH:MM`, local time) of automatic restarts, after `countdown`. Environment: `SOULSHALE_RESTART__SCHEDULE`. |
 | `countdown` | setting |  | `60` | `60` | `60` | `60` | `60` | `60` | Seconds of the countdown of `/soulshale restart` without seconds and `schedule`. Integer from 0 to 86400. Environment: `SOULSHALE_RESTART__COUNTDOWN`. |
 | `keep-players` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Players stay connected (Linux): the server saves and replaces itself with its program (`<name>.new` next to it first), which takes them over. Else: `exit-code`. Environment: `SOULSHALE_RESTART__KEEP_PLAYERS`. |
+
+#### `[updates]`
+
+| Key | Kind | Restart | `vanilla` | `technical` | `paper` | `spigot` | `performance` | `crowd` | Description |
+|---|---|---|---|---|---|---|---|---|---|
+| `check` | setting |  | `true` | `true` | `true` | `true` | `true` | `true` | Say in the console when a newer release is out (once per release). Asks `https://api.github.com/repos/hthoene/soulshale/releases` shortly after the start and then once a day; nothing is sent but the request, with `Soulshale/<version>` as its User-Agent. Off: no request at all. Environment: `SOULSHALE_UPDATES__CHECK`. |
+| `auto-update` | setting |  | `false` | `false` | `false` | `false` | `false` | `false` | Also download a newer release for the same Minecraft version in the background, verified against the checksums the release publishes, as `<program>.new` next to the server program: it replaces the program on the next start or restart (or at once with `/soulshale restart update`); the previous one is kept as `<program>.old`. Never restarts the server by itself. Needs `check`. Environment: `SOULSHALE_UPDATES__AUTO_UPDATE`. |
 
 #### `[pregen]`
 

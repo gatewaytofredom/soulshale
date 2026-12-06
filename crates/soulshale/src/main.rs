@@ -11,6 +11,7 @@ mod runtime;
 #[cfg(unix)]
 mod sleep;
 mod terminal;
+mod update;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -137,6 +138,10 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
             }
         }
     }
+    // A waiting update (`<program>.new`) replaces the program before anything else.
+    if let update::Start::Exit(code) = update::on_start() {
+        return code;
+    }
     // The CPU build first, then the plugin runtime: with plugins, the static build gives way to
     // `soulshale-gnu`. In this order the process that logs is the one that decided.
     let baseline = cpu::dispatch();
@@ -144,6 +149,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     // SAFETY: the process has one thread yet (the logger starts below).
     let handed = unsafe { soulshale_net::handover::Package::inherited() };
     let program = handover::program();
+    let update_note = update::take_note();
     #[cfg(unix)]
     let woken = sleep::woken();
     logger::init();
@@ -156,6 +162,7 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
     }
     license::write_missing(&dir);
     runtime.log();
+    update::log_note(update_note);
     #[cfg(unix)]
     let mut inherited = woken.map(|(inherited, why)| {
         log::info!("Waking up from sleep: {why}");
@@ -210,7 +217,10 @@ fn run(mut args: impl Iterator<Item = String>) -> ExitCode {
                     builder.adopt(package);
                 }
                 match builder.start() {
-                    Ok(server) => break server,
+                    Ok(mut server) => {
+                        server.check_updates();
+                        break server;
+                    }
                     Err(e @ StartError::Eula(_)) => {
                         log::error!("{e}");
                         if signals.stop_requested() || !terminal::accept_eula(&dir) {

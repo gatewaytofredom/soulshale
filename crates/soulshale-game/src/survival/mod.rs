@@ -38,6 +38,14 @@ pub enum Effect {
         with_self: bool,
         packet: Arc<SharedPacket>,
     },
+    /// [`Effect::Tracking`] of an entity that leaves the world before the delivery (the break
+    /// particles of a thrown item right before its discard): to the players that track it at
+    /// `pos`.
+    TrackingAt {
+        entity: EntityId,
+        pos: Vec3,
+        packet: Arc<SharedPacket>,
+    },
     /// To the players of this world within `range` blocks of `pos`, except `except`
     /// (`PlayerList.broadcast`).
     Nearby {

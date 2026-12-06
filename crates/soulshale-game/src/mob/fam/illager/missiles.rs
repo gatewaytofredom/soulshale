@@ -272,6 +272,7 @@ fn fireball_tick(t: &mut MissileTick<'_, '_>) {
     if let Some(slot) = t.ents.missile_mut(me) {
         *slot = d.clone();
     }
+    crate::mob::missile::shoot_after_move(t);
     // `shouldBurn`: the fireball itself burns.
     if let Some(mut e) = t.ents.store.get_mut(me) {
         e.set_flags(EntityFlags::ON_FIRE, true);
@@ -817,6 +818,7 @@ fn potion_tick(t: &mut MissileTick<'_, '_>) {
     if let Some(slot) = t.ents.missile_mut(me) {
         *slot = d.clone();
     }
+    crate::mob::missile::shoot_after_move(t);
     if hit != Hit::Miss && !deflected(t, hit, false) {
         potion_hit(t, &d, hit, new_pos);
     }

@@ -566,6 +566,34 @@ pub fn save_full(entities: &Entities, id: EntityId) -> Option<Compound> {
     Some(nbt)
 }
 
+/// The attribute instances every joined player has in `AttributeMap.pack` (looked up from its
+/// first tick and packets on: speed, reach, waypoint range), added with their base values when
+/// the player's own list lacks them.
+fn add_player_attributes(out: &mut Compound, kind: EntityTypeId) {
+    const CREATED: [&str; 4] = [
+        "minecraft:entity_interaction_range",
+        "minecraft:movement_speed",
+        "minecraft:waypoint_transmit_range",
+        "minecraft:block_interaction_range",
+    ];
+    let mut list = match out.remove("attributes") {
+        Some(Tag::List(List(l))) => l,
+        _ => Vec::new(),
+    };
+    for name in CREATED {
+        let has = list.iter().any(
+            |t| matches!(t, Tag::Compound(c) if c.get("id").and_then(Tag::as_str) == Some(name)),
+        );
+        if let (false, Some(a)) = (has, Attribute::by_name(name)) {
+            let mut c = Compound::new();
+            c.insert("id", name);
+            c.insert("base", a.base_of(kind));
+            list.push(Tag::Compound(c));
+        }
+    }
+    out.insert("attributes", List(list));
+}
+
 /// [`save_full`] without the passengers.
 fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
     let e = entities.store.get(id)?;
@@ -606,7 +634,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         Tag::List(List(vec![Tag::Float(rot.y_rot), Tag::Float(rot.x_rot)])),
     );
     out.insert("fall_distance", Tag::Double(0.0));
-    out.insert("Fire", Tag::Short(-1));
+    out.insert("Fire", Tag::Short(0));
     out.insert("Air", Tag::Short(300));
     out.insert(
         "OnGround",
@@ -627,6 +655,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         && let Some(p) = entities.player(id)
     {
         p.survival.save(&mut out);
+        add_player_attributes(&mut out, e.kind());
         p.inventory.save(&mut out);
         out.insert("playerGameType", Tag::Int(game_type(p.game_mode)));
         if let Some(prev) = p.previous_game_mode {
@@ -646,6 +675,21 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
             )),
         );
         out.insert("recipeBook", p.recipe_book.save());
+        // `LivingEntity.addAdditionalSaveData`: an empty brain and the impulse grace time.
+        let mut brain = Compound::new();
+        brain.insert("memories", Compound::new());
+        out.insert("Brain", brain);
+        out.insert("current_impulse_context_reset_grace_time", Tag::Int(0));
+        // `LivingEntity.addAdditionalSaveData`: the mob that hurt the player last.
+        if let Some((attacker, tick)) = p.survival.last_hurt_by_mob
+            && let Some(attacker) = entities.store.get(attacker)
+        {
+            out.insert("last_hurt_by_mob", uuid_tag(attacker.uuid()));
+            out.insert(
+                "ticks_since_last_hurt_by_mob",
+                Tag::Int(p.survival.tick_count.wrapping_sub(tick)),
+            );
+        }
         out.insert(
             "post_effects",
             Tag::List(List(
@@ -669,6 +713,11 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         out.insert(
             "Item",
             Tag::Compound(crate::inventory::stack_to_nbt(&item.stack)),
+        );
+        out.insert("Health", Tag::Short(item.health));
+        out.insert(
+            "Fire",
+            Tag::Short(item.fire_ticks.clamp(0, i32::from(i16::MAX)) as i16),
         );
         out.insert("Age", Tag::Short(item.age));
         out.insert("PickupDelay", Tag::Short(item.pickup_delay));

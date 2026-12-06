@@ -610,6 +610,16 @@ mod v2_fakes {
         fn hold_configuration(&self, _: &v2::Caller<'_>, _: u64) -> v2::Result<()> {
             Err(v2::Error::unsupported())
         }
+        fn set_login_profile(
+            &self,
+            _: &v2::Caller<'_>,
+            _: u64,
+            _: soulshale_abi::Uuid,
+            _: &str,
+            _: &str,
+        ) -> v2::Result<()> {
+            Err(v2::Error::unsupported())
+        }
         fn release_configuration(&self, _: &v2::Caller<'_>, _: u64) -> v2::Result<()> {
             Err(v2::Error::unsupported())
         }
