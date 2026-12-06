@@ -513,9 +513,10 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let (mut results, alone_failed) = std::thread::scope(|scope| {
-        let alone_run = test
-            .filter(|_| !alone.is_empty())
-            .map(|t| scope.spawn(|| check_alone(&alone, t, threads)));
+        let alone_run = test.as_deref().filter(|_| !alone.is_empty()).map(|t| {
+            let alone = &alone;
+            scope.spawn(move || check_alone(alone, t, threads))
+        });
         let workers: Vec<_> = (0..threads.min(todo.len()))
             .map(|_| {
                 scope.spawn(|| {
@@ -559,7 +560,7 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
 /// (`threads / 4`, at least 2): each runs test `test` for its share of them (every n-th in name
 /// order) with `SOULSHALE_SCENARIO_ALONE=serial`, one after the other in its own process.
 /// Returns one message per failing child, with its output.
-fn check_alone(alone: &[&Scenario], test: String, threads: usize) -> Vec<String> {
+fn check_alone(alone: &[&Scenario], test: &str, threads: usize) -> Vec<String> {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
         Err(e) => return vec![format!("data pack scenarios: test binary: {e}")],
@@ -575,7 +576,7 @@ fn check_alone(alone: &[&Scenario], test: String, threads: usize) -> Vec<String>
                     .map(|s| s.name.as_str())
                     .collect();
                 let mut cmd = std::process::Command::new(&exe);
-                cmd.args(["--exact", &test, "--include-ignored", "--test-threads", "1"])
+                cmd.args(["--exact", test, "--include-ignored", "--test-threads", "1"])
                     .env("SOULSHALE_SCENARIO", names.join(","))
                     .env("SOULSHALE_SCENARIO_ALONE", "serial")
                     .env_remove("SOULSHALE_SCENARIO_SHARD")
