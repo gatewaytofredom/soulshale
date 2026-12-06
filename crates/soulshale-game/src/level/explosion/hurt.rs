@@ -1,7 +1,7 @@
 //! Entity damage and knockback of explosions, with the exposure raycasts.
 
 use super::super::Level;
-use super::{ExplosionHurt, ExplosionStyle, MAX_CACHED_EXPOSURES, Shapes};
+use super::{ExplosionHurt, ExplosionStyle, Shapes};
 use soulshale_base::math::{floor, frac, lerp};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -315,37 +315,18 @@ impl Level {
 }
 
 impl Level {
-    /// [`Self::seen_percent`]; with `performance.explosions.exposure-cache` the explosions of a
-    /// tick share the result per centre and box.
+    /// [`Self::seen_percent`], shared by the explosions of a tick while no block changed on
+    /// the rays ([`super::exposure`]).
     fn exposure(&mut self, shapes: &mut Shapes, center: Vec3, bb: Aabb) -> f32 {
-        if !self.settings.exposure_cache {
-            return self.seen_percent(shapes, center, bb);
-        }
-        let key = [
-            center.x.to_bits(),
-            center.y.to_bits(),
-            center.z.to_bits(),
-            bb.min_x.to_bits(),
-            bb.min_y.to_bits(),
-            bb.min_z.to_bits(),
-            bb.max_x.to_bits(),
-            bb.max_y.to_bits(),
-            bb.max_z.to_bits(),
-        ];
+        let key = self.chunks.view().read_key();
         let time = self.game_time;
-        let cache = &mut self.explosion_scratch;
-        if cache.exposures_time != time {
-            cache.exposures.clear();
-            cache.exposures_time = time;
-        }
-        if let Some(&seen) = cache.exposures.get(&key) {
+        if let Some(seen) = self.explosion_scratch.exposures.get(time, key, center, &bb) {
             return seen;
         }
         let seen = self.seen_percent(shapes, center, bb);
-        let cache = &mut self.explosion_scratch.exposures;
-        if cache.len() < MAX_CACHED_EXPOSURES {
-            cache.insert(key, seen);
-        }
+        self.explosion_scratch
+            .exposures
+            .insert(key, center, &bb, seen);
         seen
     }
 

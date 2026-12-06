@@ -29,7 +29,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::hash::FxHashSet;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockKind, BlockState, ids};
@@ -40,6 +40,7 @@ use soulshale_worldgen::behaviour::StateExt;
 use super::{Level, update};
 use crate::block::{drops, tnt};
 
+mod exposure;
 mod hurt;
 #[allow(
     unused_imports,
@@ -120,17 +121,11 @@ pub(super) struct PendingBlast {
 pub(super) struct Scratch {
     /// The block states of [`Shapes`].
     states: Vec<u16>,
-    /// `performance.explosions.exposure-cache`: the exposures of this tick by centre and
-    /// entity box.
-    exposures: FxHashMap<[u64; 9], f32>,
-    /// The game time of `exposures`.
-    exposures_time: i64,
+    /// The exposures of this tick by centre and entity box.
+    pub(super) exposures: exposure::Exposures,
     /// The buffers of the block rays' [`Cube`].
     cube: CubeBuffers,
 }
-
-/// Exposures one tick keeps at most (about 1 MiB).
-const MAX_CACHED_EXPOSURES: usize = 16_384;
 
 /// The block states around an explosion's centre, read once for all its exposure rays
 /// (the rays of all entities meet at the centre). Blocks do not change while an explosion
@@ -1209,6 +1204,40 @@ mod tests {
                 assert_eq!(level.random, after);
             }
         }
+    }
+
+    /// Two explosions at one centre in one tick: the first destroys the glass between the
+    /// centre and a primed TNT, so the second one pushes the TNT with the exposure Vanilla
+    /// computes without the glass, not the cached one of the first explosion.
+    #[test]
+    fn exposure_cache_sees_blocks_the_first_explosion_destroyed() {
+        let push = |same_tick: bool| {
+            let mut level = crate::level::tests::flat_level();
+            let glass = BlockPos::new(6, 0, 8);
+            level.set_block(glass, ids::GLASS.default_state(), update::CLIENTS);
+            let tnt = tnt::spawn_primed(&mut level, Vec3::new(8.5, 0.0, 8.5), None, Some(|_| 80));
+            if let Some(mut e) = level.entities.store.get_mut(tnt) {
+                e.set_velocity(Vec3::ZERO);
+            }
+            let velocity = |level: &Level| level.entities.store.get(tnt).map(|e| e.velocity());
+            let center = Vec3::new(4.5, 0.5, 8.5);
+            level.explode(None, None, center, 4.0, BlockInteraction::Destroy);
+            level.finish_explosion();
+            let first = velocity(&level);
+            assert!(
+                level.block(glass).is_air(),
+                "the first explosion destroys the glass"
+            );
+            if !same_tick {
+                level.game_time += 1;
+            }
+            level.explode(None, None, center, 4.0, BlockInteraction::Keep);
+            (first, velocity(&level))
+        };
+        let (first, vanilla) = push(false);
+        assert_eq!(push(true).1, vanilla);
+        // A reused exposure from behind the glass would push the TNT the same again.
+        assert_ne!(vanilla, first.map(|v| v * 2.0));
     }
 
     #[test]

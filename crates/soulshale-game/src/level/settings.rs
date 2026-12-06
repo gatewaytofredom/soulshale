@@ -188,9 +188,6 @@ pub struct LevelSettings {
     pub hopper_check_cooldown: i32,
     /// Radius of the experience orb merge scan (Vanilla 0.5).
     pub xp_merge_radius: f64,
-    /// `performance.explosions.exposure-cache`: explosions of one tick share their entity
-    /// exposures (off in Vanilla).
-    pub exposure_cache: bool,
     /// The difficulty is peaceful (set by the server every tick).
     pub peaceful: bool,
     /// `spawnWardens` game rule (set by the server every tick).
@@ -306,7 +303,6 @@ impl Default for LevelSettings {
             piglins_zombify: true,
             increased_fire_burnout: false,
             tnt_explodes: true,
-            exposure_cache: false,
             tnt_explosion_drop_decay: false,
             spawning_monsters: true,
             has_sky_light: true,
