@@ -37,6 +37,7 @@
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]...
 //! cargo xtask bench all|<scenario>... [--servers <a,b>] [--publish] [--no-deploy] [--repeat <n>]
 //! cargo xtask bench list | report | publish <time|latest|results.json> | nightly [--no-push]
+//! cargo xtask bench gate <results.json> [--baseline <latest.json>] [--steps <done.txt>] [--present-only]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask lints [--update]
 //! cargo xtask size [--update] | size --binary <file> --key <os-arch/file> [--update] [--warn]
@@ -411,6 +412,16 @@ pub const USAGE: &str = "usage:
   cargo xtask bench commands <scenario>
       Prints the console commands of a command-built scenario (the observer's teleport first),
       to build it on a local server for profiling.
+  cargo xtask bench gate <results.json> [--baseline <latest.json>] [--steps <done.txt>]
+                        [--present-only]
+      Whether a finished run is normal enough to be published without review (#762): every
+      scenario on every server measured, no crash or timeout (also no failed step in the
+      series' done.txt), no new failure, no new failed bot logins, no overloaded host, repeated
+      runs within max_spread_percent and every headline within band_percent of the published
+      run (default baseline benchmarks/results/latest.json; thresholds in
+      benchmarks/gate.toml). --present-only checks only the scenarios in the run (the 1c1g
+      runs). Prints the verdict and fails when the run is not normal.
+      scripts/bench/publish-nightly.sh runs it before publishing a nightly run.
   cargo xtask bench nightly [--no-push]
       When origin/dev has code newer than the published results: runs `bench all --publish` in
       the worktree target/bench/tree and commits the results on the branch
