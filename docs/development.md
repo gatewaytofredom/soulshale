@@ -171,7 +171,8 @@ the last five. On the test server itself: `soulshale-incidents list|show <id>`, 
 ## Benchmarks
 
 `cargo xtask bench all|<scenario>...` runs the benchmark suite on the test server against
-Soulshale (soulshale@30901), Paper, Vanilla and Pumpkin (`cargo xtask bench list` shows the
+Soulshale (soulshale@30901) with the `vanilla` and the `paper` rule profile, Vanilla and Paper
+(`cargo xtask bench list` shows the
 scenarios; the test server is locked with `soulshale-bench lock` while it runs, about 3.5 h for
 `all`). Raw results stay on the test server under `/opt/soulshale/bench/suite/<time>/`
 (`<scenario>-<server>.json` plus `run.json`, the whole run).
@@ -196,11 +197,15 @@ machine's own noise.
 - `cargo xtask bench <scenarios> --publish` (clean checkout only) or, for a finished run,
   `cargo xtask bench publish <time|latest|path/to/results.json>` writes these files.
   `cargo xtask bench report` regenerates the README from them.
-- **Nightly, unattended:** a scheduled job at 03:00 CET runs `cargo xtask bench nightly`: when
-  origin/dev has code newer than the published results, it runs `bench all --publish` in the
-  worktree `target/bench/tree`, commits `benchmarks/` on the branch `bench/results-<date>` and
-  pushes it; that branch lands on dev like any other branch. When a run breaks
-  half-way, `cargo xtask bench publish <time>` publishes what it measured.
+- **Nightly, unattended:** the benchmark machine runs the whole series every night by itself
+  (`soulshale-bench-auto`, see `scripts/testserver/provision.sh`) and renders the results with
+  its own history (`bench publish`); it has no write access to the repository. A daily job
+  copies those results into `benchmarks/` of a fresh dev checkout, regenerates the READMEs with
+  that checkout's `cargo xtask bench report`, commits them on the branch
+  `bench/results-<date>` and hands it over; it lands on dev like any other branch. Changes
+  under `benchmarks/` alone start no CI run. `cargo xtask bench nightly` does the same on a
+  machine that may push. When a run breaks half-way, `cargo xtask bench publish <time>`
+  publishes what it measured.
 
 ## Docker image
 

@@ -1,13 +1,14 @@
 name: CI
 
-# Changes to Markdown files alone start no run; docs/configuration.md is generated from the
-# configuration schema and checked, so it still counts.
+# Changes to Markdown files or published benchmark results alone start no run (nothing checks
+# them); docs/configuration.md is generated from the configuration schema and checked, so it
+# still counts.
 on:
   push:
     branches: [dev, main]
-    paths: ['**', '!**.md', 'docs/configuration.md']
+    paths: ['**', '!**.md', '!benchmarks/**', 'docs/configuration.md']
   pull_request:
-    paths: ['**', '!**.md', 'docs/configuration.md']
+    paths: ['**', '!**.md', '!benchmarks/**', 'docs/configuration.md']
   workflow_dispatch:
 
 permissions:
