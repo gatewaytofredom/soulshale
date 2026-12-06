@@ -690,12 +690,13 @@ pub(super) fn modifiers(
     Ok(())
 }
 
-/// The players an entity is shown to: the tracker's `seenBy` of the last update.
+/// The players an entity is shown to: the tracker's `seenBy` (of the last update, or as the
+/// tracker pairs an entity added since).
 pub(super) fn viewers(w: &PluginWorld<'_>, entity: u128) -> Result<Vec<u128>> {
     let entities = w.0.entities();
     let id = any_entity(entities, entity)?;
     Ok(w.0
-        .seen_by(id)
+        .viewers_now(id)
         .iter()
         .filter_map(|&p| entities.store.get(p).map(|e| e.uuid()))
         .collect())
