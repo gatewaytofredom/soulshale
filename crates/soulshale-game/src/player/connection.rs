@@ -573,10 +573,16 @@ impl Connection {
                 | ServerboundPlay::MovePlayerRot(_)
                 | ServerboundPlay::MovePlayerStatusOnly(_)
         )
-        .then(|| (state.body, self.movement.moves.len()));
+        .then(|| {
+            (
+                state.body,
+                self.movement.moves.len(),
+                self.movement.floating,
+            )
+        });
         self.handle_packet_inner(packet, state, ctx, chat, play)?;
-        if let Some((before, moves)) = move_before {
-            self.player_move(before, moves, &mut state.body, play);
+        if let Some((before, moves, floating)) = move_before {
+            self.player_move(before, moves, floating, &mut state.body, play);
         }
         Ok(())
     }
