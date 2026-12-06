@@ -108,5 +108,6 @@
       "finalize": false
     }
   ],
+  "profile": "paper",
   "tier": "fast"
 }

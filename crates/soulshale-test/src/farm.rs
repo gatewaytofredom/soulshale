@@ -44,7 +44,13 @@ pub struct Limits {
 impl Limits {
     /// The allowed difference from `reference`.
     pub fn allowed(&self, reference: u64) -> u64 {
-        let share = (reference as f64 * self.tolerance / 100.0).ceil() as u64;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss,
+            reason = "item counts far below 2^52 and a non-negative share"
+        )]
+        let share = (reference as f64 * self.tolerance.max(0.0) / 100.0).ceil() as u64;
         share.max(self.slack)
     }
 

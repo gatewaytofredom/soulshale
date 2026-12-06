@@ -218,7 +218,7 @@ pub(crate) fn prepare_all(
     let (classpath, agent, work_dir) = crate::parity::recorder(root)?;
     let key = golden::Key::current(root)?;
     let cache = soulshale_datagen::cache::cache_root(root).join("parity-worlds");
-    remove_dir(&out)?;
+    remove_dir(out)?;
     let scenarios = out.join("scenarios");
     std::fs::create_dir_all(&scenarios).map_err(|e| format!("{}: {e}", scenarios.display()))?;
 
