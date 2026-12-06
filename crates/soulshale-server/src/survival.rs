@@ -404,6 +404,15 @@ pub(crate) fn game_time_sync(level: &LevelState) -> SetTime {
     }
 }
 
+/// The entities between the steps of a player's tick (`env.lend` is set while players tick).
+#[allow(clippy::expect_used, reason = "`env.lend` is set while players tick")]
+fn lent<R>(env: &mut Env<'_>, f: impl FnOnce(&mut Entities, &mut Env<'_>) -> R) -> R {
+    let lend = env.lend.take().expect("the players' world is lent");
+    let r = f(lend.entities(), env);
+    env.lend = Some(lend);
+    r
+}
+
 impl WorldSurvival {
     pub(crate) fn new(
         dimension: &str,
@@ -741,17 +750,7 @@ impl WorldSurvival {
                 env.border = Some(&world.border);
                 env.inside_ahead = &ahead;
                 env.lend = Some(&mut lend);
-                // The entities between the steps of a player's tick.
-                #[allow(clippy::expect_used, reason = "`env.lend` is set while players tick")]
-                fn lent<R>(
-                    env: &mut Env<'_>,
-                    f: impl FnOnce(&mut Entities, &mut Env<'_>) -> R,
-                ) -> R {
-                    let lend = env.lend.take().expect("the players' world is lent");
-                    let r = f(lend.entities(), env);
-                    env.lend = Some(lend);
-                    r
-                }
+                let mut solids = Vec::new();
                 for &id in &ids {
                     // The base tick with the effects.
                     let base = player::with_player(&mut env, id, |entity, data, env| {
@@ -772,10 +771,15 @@ impl WorldSurvival {
                             // `updatingUsingItem`, then `aiStep` and the rest of the tick.
                             lent(&mut env, |entities, env| {
                                 soulshale_game::player::using::tick(entities, env, id);
+                                player::client_travel::server_step_solids(
+                                    entities,
+                                    id,
+                                    &mut solids,
+                                );
                             });
                             let Some(result) =
                                 player::with_player(&mut env, id, |entity, data, env| {
-                                    player::do_tick_ai(entity, data, env, result)
+                                    player::do_tick_ai(entity, data, env, result, &solids)
                                 })
                             else {
                                 continue;
