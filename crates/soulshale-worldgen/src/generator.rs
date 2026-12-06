@@ -46,10 +46,13 @@ use crate::template::{BoundingBox, StructureTemplateManager};
 use crate::volume::DensityVolume;
 
 mod column;
+mod flat;
 mod memo;
 mod neighbours;
 mod regions;
 pub use column::NoiseColumn;
+pub use flat::FlatSettings;
+use flat::FlatTerrain;
 pub use memo::{TerrainMemo, memo_key};
 pub use neighbours::NeighbourBiomes;
 
@@ -206,137 +209,6 @@ pub struct TerrainGenerator {
     origin: OnceLock<ChunkPos>,
     /// The layers of a flat generator (`FlatLevelSource`); `None` for the noise generator.
     flat: Option<FlatTerrain>,
-}
-
-/// `FlatLevelGeneratorSettings`: the `settings` of a `minecraft:flat` generator.
-#[derive(Clone, Debug)]
-pub struct FlatSettings {
-    /// `layers`, one state per block row from the bottom of the level (`getLayers()`).
-    pub layers: Vec<BlockState>,
-    /// `biome` (default `minecraft:plains`).
-    pub biome: String,
-    /// `lakes`.
-    pub lakes: bool,
-    /// `features`.
-    pub features: bool,
-    /// `structure_overrides`: structure set ids and `#` tags; `None` for every set.
-    pub structure_overrides: Option<Vec<String>>,
-}
-
-impl FlatSettings {
-    /// `FlatLevelGeneratorSettings.getDefault`: bedrock, two dirt, grass block in plains, with
-    /// villages and strongholds.
-    pub fn classic() -> Self {
-        let state = |id: BlockId| id.default_state();
-        use soulshale_data::block::ids;
-        Self {
-            layers: vec![
-                state(ids::BEDROCK),
-                state(ids::DIRT),
-                state(ids::DIRT),
-                state(ids::GRASS_BLOCK),
-            ],
-            biome: "minecraft:plains".to_owned(),
-            lakes: false,
-            features: false,
-            structure_overrides: Some(vec![
-                "minecraft:strongholds".to_owned(),
-                "minecraft:villages".to_owned(),
-            ]),
-        }
-    }
-
-    /// Parses the settings as `FlatLevelGeneratorSettings.CODEC` reads them.
-    pub fn from_json(json: &Value) -> Result<Self, Error> {
-        let mut layers = Vec::new();
-        for layer in json
-            .get("layers")
-            .and_then(Value::as_array)
-            .ok_or_else(|| Error::new("flat settings: no layers"))?
-        {
-            let name = layer
-                .get("block")
-                .and_then(Value::as_str)
-                .ok_or_else(|| Error::new(format!("flat layer without block: {layer}")))?;
-            let block = BlockId::by_name(&crate::blocks::qualify(name))
-                .ok_or_else(|| Error::new(format!("flat layer: unknown block {name}")))?;
-            let height = layer
-                .get("height")
-                .and_then(Value::as_u64)
-                .filter(|h| *h <= 4064)
-                .ok_or_else(|| Error::new(format!("flat layer: bad height in {layer}")))?;
-            layers.extend(std::iter::repeat_n(block.default_state(), height as usize));
-        }
-        // `validateHeight`: the layers fit `DimensionType.Y_SIZE`.
-        if layers.len() > 4064 {
-            return Err(Error::new("flat settings: layers higher than 4064"));
-        }
-        let flag = |name: &str| json.get(name).and_then(Value::as_bool).unwrap_or(false);
-        let structure_overrides = match json.get("structure_overrides") {
-            None => None,
-            Some(Value::String(name)) => Some(vec![name.clone()]),
-            Some(Value::Array(names)) => Some(
-                names
-                    .iter()
-                    .filter_map(|n| n.as_str().map(str::to_owned))
-                    .collect(),
-            ),
-            Some(other) => {
-                return Err(Error::new(format!(
-                    "flat settings: unsupported structure_overrides {other}"
-                )));
-            }
-        };
-        Ok(Self {
-            layers,
-            biome: json
-                .get("biome")
-                .and_then(Value::as_str)
-                .map_or_else(|| "minecraft:plains".to_owned(), crate::blocks::qualify),
-            lakes: flag("lakes"),
-            features: flag("features"),
-            structure_overrides,
-        })
-    }
-}
-
-/// The layers of a flat generator after `adjustGenerationSettings`: layers that do not block
-/// motion are `None` (the `fill_layer` feature places them).
-#[derive(Debug)]
-struct FlatTerrain {
-    layers: Vec<Option<BlockState>>,
-}
-
-impl FlatTerrain {
-    /// `FlatLevelSource.getBaseHeight`.
-    fn base_height(&self, heightmap: HeightmapKind, level: LevelHeight) -> i32 {
-        let top = (self.layers.len() as i32 - 1).min(level.max_y());
-        for index in (0..=top).rev() {
-            if let Some(state) = self.layers[index as usize]
-                && heightmap.matches(facts::block_flags(state.0))
-            {
-                return level.min_y + index + 1;
-            }
-        }
-        level.min_y
-    }
-
-    /// `FlatLevelSource.buildTerrain`.
-    fn build(&self, chunk: &mut ProtoChunk) {
-        let rows = self.layers.len().min(chunk.height() as usize);
-        for (index, layer) in self.layers[..rows].iter().enumerate() {
-            let Some(state) = *layer else {
-                continue;
-            };
-            let y = chunk.min_y() + index as i32;
-            for z in 0..16 {
-                for x in 0..16 {
-                    chunk.set_block(x, y, z, state);
-                }
-            }
-        }
-        chunk.finish_terrain();
-    }
 }
 
 impl TerrainGenerator {

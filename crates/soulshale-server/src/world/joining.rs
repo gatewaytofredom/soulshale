@@ -1,0 +1,240 @@
+//! Joining players: their spawn chunk, prepared spawns and placing them in the world.
+
+#[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
+use super::*;
+
+impl ServerWorld {
+    /// The chunk a joining player appears in: its saved position, else the world spawn.
+    pub(super) fn spawn_chunk(&self, saved: Option<[f64; 3]>) -> ChunkPos {
+        let pos = saved.map_or(self.players.level.spawn.0, |p| {
+            soulshale_base::Vec3::new(p[0], p[1], p[2])
+        });
+        ChunkPos::new(
+            soulshale_base::math::floor(pos.x) >> 4,
+            soulshale_base::math::floor(pos.z) >> 4,
+        )
+    }
+
+    /// `PrepareSpawnTask`: an admitted login's spawn chunks (around `saved`, else the world
+    /// spawn) start loading while the client configures; [`ServerWorld::join_player`] takes
+    /// the ticket over. It goes [`PREPARED_SPAWN_TIMEOUT`] ticks after the connection ended.
+    pub(crate) fn prepare_spawn(
+        &mut self,
+        uuid: u128,
+        saved: Option<[f64; 3]>,
+        connection: std::sync::Weak<soulshale_net::ClientDetails>,
+    ) {
+        let chunk = self.spawn_chunk(saved);
+        let ticket = self
+            .level
+            .chunks
+            .add_ticket(chunk, FULL_LEVEL - PREPARE_CHUNK_RADIUS);
+        if let Some(old) = self.spawn_prepared.iter().position(|p| p.uuid == uuid) {
+            let old = self.spawn_prepared.swap_remove(old);
+            self.level.chunks.remove_ticket(old.ticket);
+        }
+        self.spawn_prepared.push(PreparedSpawn {
+            uuid,
+            ticket,
+            chunk,
+            connection,
+            closed_at: None,
+        });
+        self.update_urgent_spawns();
+    }
+
+    /// The spawn areas of the logins and joins still waiting for them go before all other
+    /// chunk work ([`Chunks::set_urgent`]): a join into new terrain does not wait behind the
+    /// views of the players already online. Only the order of the work changes.
+    pub(super) fn update_urgent_spawns(&mut self) {
+        let mut areas: Vec<(ChunkPos, u8)> = Vec::new();
+        let centers = self
+            .spawn_waiting
+            .iter()
+            .map(|(_, center, _)| *center)
+            .chain(self.spawn_prepared.iter().map(|p| p.chunk));
+        for center in centers {
+            if areas.len() >= MAX_FOCUS {
+                break;
+            }
+            if !areas.iter().any(|(c, _)| *c == center) {
+                areas.push((center, PREPARE_CHUNK_RADIUS));
+            }
+        }
+        self.level.chunks.set_urgent(&areas);
+    }
+
+    /// `performance.chunks.warm-spawn`: from now on the chunks around the world spawn stay
+    /// loaded below full (no ticks, no live entities; generated first in new terrain), so a
+    /// joining player there only waits for them to become full. Called by the server after
+    /// the start; the area follows the world spawn.
+    pub(crate) fn warm_spawn(&mut self) {
+        self.warm_spawn.0 = true;
+        self.update_warm_spawn();
+    }
+
+    /// Places, moves or removes the tickets of [`ServerWorld::warm_spawn`].
+    pub(super) fn update_warm_spawn(&mut self) {
+        let wanted =
+            (self.warm_spawn.0 && self.rules.chunks.warm_spawn).then(|| self.spawn_chunk(None));
+        let current = self.warm_spawn.1.as_ref().map(|(center, _)| *center);
+        if wanted == current {
+            return;
+        }
+        let chunks = &mut self.level.chunks;
+        if let Some((_, tickets)) = self.warm_spawn.1.take() {
+            for ticket in tickets {
+                chunks.remove_ticket(ticket);
+            }
+        }
+        self.warm_spawn.1 = wanted.map(|center| {
+            let r = WARM_SPAWN_RADIUS;
+            let tickets = (-r..=r)
+                .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
+                .map(|(dx, dz)| {
+                    let pos = ChunkPos::new(center.x.wrapping_add(dx), center.z.wrapping_add(dz));
+                    chunks.add_ticket_deferred(pos, MAX_TICKET_LEVEL)
+                })
+                .collect();
+            (center, tickets)
+        });
+    }
+
+    /// Drops the prepared spawn tickets whose connection ended [`PREPARED_SPAWN_TIMEOUT`]
+    /// ticks ago.
+    pub(super) fn expire_prepared_spawns(&mut self, now: u64) {
+        let before = self.spawn_prepared.len();
+        let chunks = &mut self.level.chunks;
+        self.spawn_prepared.retain_mut(|p| {
+            if p.connection.strong_count() > 0 {
+                return true;
+            }
+            let closed = *p.closed_at.get_or_insert(now);
+            if now.saturating_sub(closed) < PREPARED_SPAWN_TIMEOUT {
+                return true;
+            }
+            chunks.remove_ticket(p.ticket);
+            false
+        });
+        if self.spawn_prepared.len() != before {
+            self.update_urgent_spawns();
+        }
+    }
+
+    /// Places the waiting joins whose spawn chunks are full.
+    pub(super) fn place_ready_spawns(&mut self, global: &Global) {
+        if self.spawn_waiting.is_empty() {
+            return;
+        }
+        let radius = i32::from(PREPARE_CHUNK_RADIUS);
+        let chunks = &self.level.chunks;
+        let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.spawn_waiting)
+            .into_iter()
+            .partition(|(_, center, _)| {
+                (-radius..=radius).all(|dz| {
+                    (-radius..=radius)
+                        .all(|dx| chunks.is_full(ChunkPos::new(center.x + dx, center.z + dz)))
+                })
+            });
+        self.spawn_waiting = waiting;
+        if !ready.is_empty() {
+            self.update_urgent_spawns();
+        }
+        for (ticket, _, arrival) in ready {
+            self.place_player(global, arrival);
+            // The player's own tickets hold the chunks now.
+            self.level.chunks.remove_ticket(ticket);
+        }
+    }
+
+    /// `PrepareSpawnTask.Ready.spawn`: places a player whose spawn chunks are ready.
+    pub(super) fn place_player(&mut self, global: &Global, arrival: crate::players::Arrival) {
+        let weather = self.survival.join_weather();
+        let (uuid, name) = (arrival.uuid, arrival.profile.name.clone());
+        let back = arrival.resumed().is_some();
+        let vehicle = arrival
+            .saved
+            .as_ref()
+            .and_then(|saved| saved.other.get("RootVehicle"))
+            .and_then(soulshale_nbt::Tag::as_compound)
+            .cloned();
+        let saved_pearls = arrival
+            .saved
+            .as_ref()
+            .and_then(|saved| saved.other.get("ender_pearls"))
+            .cloned();
+        let state = crate::border::level_packets(&self.level.border, global);
+        // `PrepareSpawnTask`: a new player lands around the world spawn
+        // (`PlayerSpawnFinder.findSpawn`).
+        let fresh = (arrival.saved.is_none() && arrival.spawn_at.is_none()).then(|| {
+            let (spawn, _) = effective_spawn(&self.level, self.players.level.spawn);
+            let radius = global
+                .level
+                .rules()
+                .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
+            soulshale_game::survival::respawn::find_spawn(
+                &mut self.level,
+                soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z),
+                radius,
+                crate::players::game_mode_by_id(global.level.default_game_type())
+                    == Some(soulshale_config::GameMode::Adventure),
+            )
+        });
+        self.players.join(
+            &mut self.level.entities,
+            global,
+            self.id,
+            arrival,
+            fresh,
+            &weather,
+            &state,
+        );
+        // `PrepareSpawnTask`: the player rides back in.
+        if let Some(vehicle) = vehicle
+            && let Some(id) = self.level.entities.player_by_uuid(uuid)
+        {
+            self.level.spawn_root_vehicle(id, &vehicle);
+        }
+        let pearls = self.players.take_saved_pearls(uuid, saved_pearls.as_ref());
+        self.load_pearls(global, pearls);
+        let plugins = global.plugins.clone();
+        if plugins.wants(soulshale_abi::event::PLAYER_JOIN) {
+            let message = crate::players::joined_message(global, &name, uuid);
+            let message = crate::plugins::player_message(global, message, |json| {
+                plugins.player_join(
+                    &mut crate::plugins::PluginWorld(self, global),
+                    uuid,
+                    &name,
+                    json,
+                )
+            });
+            if let Some(message) = message.filter(|_| !back && !global.players.is_vanished(uuid)) {
+                global.players.broadcast_system(message, false, None);
+            }
+        }
+        // After the join listeners (they may move the player).
+        if let Some(id) = self.level.entities.player_by_uuid(uuid) {
+            WorldPlayers::send_first_chunks(
+                &mut self.level.entities,
+                id,
+                &self
+                    .packets
+                    .source(&self.level.chunks, &self.level.block_entities),
+                &self.rules.chunks,
+            );
+        }
+    }
+
+    /// The UUIDs and positions of this world's players.
+    pub(super) fn player_positions(&self) -> Vec<(u128, [f64; 3])> {
+        let entities = &self.level.entities;
+        entities
+            .all_players()
+            .filter_map(|(id, _)| {
+                let e = entities.store.get(id)?;
+                let pos = e.pos();
+                Some((e.uuid(), [pos.x, pos.y, pos.z]))
+            })
+            .collect()
+    }
+}

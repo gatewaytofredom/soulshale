@@ -1,0 +1,239 @@
+//! What the parity harness drives: the tick loop without its clock, the worlds, and players without a network.
+
+#[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
+use super::*;
+
+/// A score for the parity harness: objective, holder, value, locked.
+#[cfg(feature = "test-support")]
+pub type ScoreLine = (String, String, i32, bool);
+
+/// What the parity harness of `soulshale-test` drives (feature `test-support`): the tick loop
+/// without its clock, the worlds, and players without a network.
+#[cfg(feature = "test-support")]
+impl ServerBuilder {
+    /// Parity harness mode: every chunk ticket loads its chunks before the tick goes on
+    /// ([`ChunkSettings::blocking_tickets`]), like Vanilla's synchronous loads.
+    pub fn harness(&mut self) -> &mut Self {
+        self.harness = true;
+        self
+    }
+
+    /// Wraps the provider that fills the `chunk-generator` slot (the built-in one unless a
+    /// plugin fills it), e.g. to serve some dimensions from it and others from a test
+    /// generator.
+    pub fn wrap_chunk_generator(
+        &mut self,
+        wrap: impl FnOnce(Box<dyn ChunkGeneratorProvider>) -> Box<dyn ChunkGeneratorProvider>
+        + Send
+        + 'static,
+    ) -> &mut Self {
+        self.wrap_generator = Some(GeneratorWrap(Box::new(wrap)));
+        self
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl Server {
+    /// One iteration of [`Server::run`] without the clock: the messages that arrived while it
+    /// waited, the tick, then the work queued during the tick.
+    pub fn step(&mut self) {
+        self.wait_until_next_tick(0, true);
+        self.tick_server();
+        self.wait_until_next_tick(0, true);
+    }
+
+    /// A world (sequential dimensions only).
+    ///
+    /// # Panics
+    ///
+    /// If the dimensions tick in parallel or the world does not exist.
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test-harness API with documented panics; the server itself never calls it"
+    )]
+    pub fn world(&mut self, id: WorldId) -> &mut ServerWorld {
+        match &mut self.worlds {
+            Worlds::Sequential(worlds) => worlds[id.index()].as_mut().expect("world not loaded"),
+            Worlds::Parallel(_) => panic!("the harness needs sequential dimensions"),
+        }
+    }
+
+    /// [`ServerWorld::move_player`] (`ServerChunkCache.move`) in a world (sequential
+    /// dimensions only).
+    ///
+    /// # Panics
+    ///
+    /// If the dimensions tick in parallel or the world does not exist.
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test-harness API with documented panics; the server itself never calls it"
+    )]
+    pub fn move_player(&mut self, world: WorldId, id: soulshale_world::entity::EntityId) {
+        let global = &self.global;
+        match &mut self.worlds {
+            Worlds::Sequential(worlds) => worlds[world.index()]
+                .as_mut()
+                .expect("world not loaded")
+                .move_player(global, id),
+            Worlds::Parallel(_) => panic!("the harness needs sequential dimensions"),
+        }
+    }
+
+    /// A world for reading (sequential dimensions only).
+    ///
+    /// # Panics
+    ///
+    /// If the dimensions tick in parallel or the world does not exist.
+    #[allow(
+        clippy::expect_used,
+        clippy::panic,
+        reason = "test-harness API with documented panics; the server itself never calls it"
+    )]
+    pub fn world_ref(&self, id: WorldId) -> &ServerWorld {
+        match &self.worlds {
+            Worlds::Sequential(worlds) => worlds[id.index()].as_ref().expect("world not loaded"),
+            Worlds::Parallel(_) => panic!("the harness needs sequential dimensions"),
+        }
+    }
+
+    /// Runs a console command now, as the global pre-phase runs one.
+    pub fn command(&mut self, line: &str) {
+        self.run_console_command(line);
+    }
+
+    /// Runs a command as the console at `pos` of the overworld now (parity scenarios) and
+    /// returns what the console got (`msg <network JSON>`, `result <success> <value>`;
+    /// sequential worlds only: a world thread runs it later).
+    pub fn command_at(&mut self, line: &str, pos: soulshale_base::Vec3) -> Vec<String> {
+        let global = Arc::clone(&self.global);
+        let line = line.to_owned();
+        let feedback = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&feedback);
+        self.run_on_overworld(move |w, others| {
+            crate::commands::run_console_command_at(w, others, &global, &line, pos, sink);
+        });
+        std::mem::take(&mut feedback.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The scoreboard's scores (objective, holder, value, locked) and the command storage
+    /// (id, contents), for the parity harness's `"scores"` frames.
+    pub fn scores_and_storage(&self) -> (Vec<ScoreLine>, Vec<(String, soulshale_nbt::Compound)>) {
+        let scores = {
+            let board = self.global.systems.scoreboard();
+            board
+                .holders()
+                .flat_map(|holder| {
+                    board.scores_of(holder).into_iter().flat_map(move |scores| {
+                        scores.iter().map(move |(objective, score)| {
+                            (
+                                objective.clone(),
+                                holder.to_owned(),
+                                score.value,
+                                score.locked,
+                            )
+                        })
+                    })
+                })
+                .collect()
+        };
+        let storage = {
+            let storage = self.global.systems.storage();
+            storage
+                .keys()
+                .filter_map(|id| storage.get(id).map(|c| (id.clone(), c.clone())))
+                .collect()
+        };
+        (scores, storage)
+    }
+
+    /// Sets the game time of the server and every world (the overworld data's `setGameTime`).
+    pub fn set_game_time(&mut self, time: i64) {
+        self.global
+            .level
+            .game_time
+            .store(time, std::sync::atomic::Ordering::Relaxed);
+        if let Worlds::Sequential(worlds) = &mut self.worlds {
+            for world in worlds.iter_mut().flatten() {
+                world.level_mut().set_game_time(time);
+            }
+        }
+    }
+
+    /// A survival player without saved data joins like [`Server::accept`] admits one, on a
+    /// connection nobody reads. Its packets go through the returned sender.
+    pub fn join_without_network(
+        &mut self,
+        name: &str,
+        uuid: u128,
+    ) -> soulshale_protocol::InboundSender {
+        self.join_unread(name, uuid, None)
+    }
+
+    /// [`Server::join_without_network`] with the packets the player gets going to `sink`
+    /// (what its client would receive).
+    pub fn join_into_sink(
+        &mut self,
+        name: &str,
+        uuid: u128,
+        sink: Arc<dyn soulshale_game::player::sink::PacketSink>,
+    ) -> soulshale_protocol::InboundSender {
+        self.join_unread(name, uuid, Some(sink))
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Server {
+    /// [`Server::join_without_network`].
+    pub(super) fn join_unread(
+        &mut self,
+        name: &str,
+        uuid: u128,
+        sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
+    ) -> soulshale_protocol::InboundSender {
+        /// A connection nobody reads.
+        struct Unread;
+        impl soulshale_game::player::sink::PacketSink for Unread {
+            fn send_body(&self, _: Vec<u8>) -> bool {
+                true
+            }
+            fn send_shared(&self, _: &Arc<soulshale_protocol::SharedPacket>) -> bool {
+                true
+            }
+            fn close(&self) {}
+            fn is_closed(&self) -> bool {
+                false
+            }
+            fn latency_ms(&self) -> u32 {
+                0
+            }
+        }
+        let (tx, inbound) = soulshale_protocol::inbound_queue(64);
+        let arrival = crate::players::Arrival {
+            uuid,
+            profile: soulshale_game::player::GameProfile {
+                name: name.to_owned(),
+                properties: Vec::new(),
+            },
+            client: soulshale_game::player::ClientInformation::default(),
+            game_mode: soulshale_config::GameMode::Survival,
+            sink: sink.unwrap_or_else(|| Arc::new(Unread)),
+            inbound,
+            memory_connection: true,
+            virtual_connection: true,
+            saved: None,
+            stats: None,
+            advancements: None,
+            address: "harness".to_owned(),
+            inbox: Arc::new(Mutex::new(
+                soulshale_game::player::chat::ChatInbox::default(),
+            )),
+            transferred: false,
+            details: None,
+            spawn_at: None,
+        };
+        self.place_new_player(arrival, "127.0.0.1".to_owned());
+        tx
+    }
+}
