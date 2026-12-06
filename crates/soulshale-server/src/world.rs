@@ -121,6 +121,8 @@ pub struct ServerWorld {
     tracker: Box<dyn EntityTracker>,
     /// The tracker's result of the last tick.
     entity_updates: TrackerOutput,
+    /// The gathered entity rows the tracker reads while the world has several partitions.
+    flat_rows: soulshale_world::entity::FlatScratch,
     /// Buffers of the batched sending of `entity_updates`.
     fan_out: FanOut,
     /// Overload protection of the tracker.
@@ -241,7 +243,7 @@ impl ServerWorld {
     fn post_player_game_events(&mut self) {
         let mut pending = Vec::new();
         let mut actions = Vec::new();
-        for (id, p) in self.level.entities.players.iter_mut() {
+        for (id, p) in self.level.entities.all_players_mut() {
             pending.extend(
                 p.survival
                     .game_events
@@ -318,6 +320,7 @@ impl ServerWorld {
             lent: Arc::default(),
             tracker,
             entity_updates: TrackerOutput::default(),
+            flat_rows: soulshale_world::entity::FlatScratch::default(),
             fan_out: FanOut::default(),
             overload: Overload::default(),
             regulator: overload::Regulator::default(),
@@ -416,7 +419,7 @@ impl ServerWorld {
         let chunks = &mut self.level.chunks;
         // Full chunks reach this far around the tickets.
         let radius = i32::from(FULL_LEVEL.saturating_sub(chunks.player_ticket_level()));
-        for (id, player) in self.level.entities.players.iter() {
+        for (id, player) in self.level.entities.all_players() {
             // `ChunkMap.move`: the tickets stay where the player entered the world or the
             // server took its last client move (`updatePlayerStatus`, `move`).
             let to = self.load_rates.target(
@@ -442,8 +445,7 @@ impl ServerWorld {
         focus.extend(
             self.level
                 .entities
-                .players
-                .iter()
+                .all_players()
                 .filter_map(|(_, player)| player.connection.chunks.focus())
                 .take(soulshale_world::chunks::MAX_FOCUS),
         );
@@ -787,8 +789,7 @@ impl ServerWorld {
     fn player_positions(&self) -> Vec<(u128, [f64; 3])> {
         let entities = &self.level.entities;
         entities
-            .players
-            .iter()
+            .all_players()
             .filter_map(|(id, _)| {
                 let e = entities.store.get(id)?;
                 let pos = e.pos();
@@ -826,11 +827,11 @@ impl ServerWorld {
             self.due_between.clear();
             return;
         }
-        let players = &self.level.entities.players;
+        let entities = &self.level.entities;
         let waiting = &mut self.waiting_players;
         self.due_between.retain(|&pos| {
             let mut wanted = false;
-            for (id, player) in players.iter() {
+            for (id, player) in entities.all_players() {
                 if player.connection.chunks.is_pending(pos) {
                     wanted = true;
                     if !waiting.contains(&id) {
@@ -903,7 +904,7 @@ impl ServerWorld {
         self.level.entities.elsewhere.set_tick(ctx.tick);
         self.update_warm_spawn();
         self.place_ready_spawns(ctx.global);
-        if self.memory_released && self.level.entities.players.iter().next().is_some() {
+        if self.memory_released && self.level.entities.all_players().next().is_some() {
             // Players are back: the generator is built ahead, off the tick.
             self.prepare_generator();
         }
@@ -1118,7 +1119,7 @@ impl ServerWorld {
             if self.level.entities.has_npcs_gone() {
                 for uuid in self.level.entities.take_npcs_gone() {
                     crate::border::broadcast_world(
-                        self.level.entities.players.iter(),
+                        self.level.entities.all_players(),
                         &soulshale_game::player::join::player_info_remove(uuid),
                     );
                 }
@@ -1250,7 +1251,7 @@ impl ServerWorld {
         self.place_ready_spawns(ctx.global);
         crate::blocklog::tick_world(self, ctx.global);
         // One write per connection and tick.
-        for (_, player) in self.level.entities.players.iter() {
+        for (_, player) in self.level.entities.all_players() {
             player.connection.sink.flush();
         }
         lap!(self, NetworkOut);
@@ -1388,7 +1389,7 @@ impl ServerWorld {
         use soulshale_game::block::plate;
         self.player_scratch.clear();
         self.player_scratch
-            .extend(self.level.entities.players.iter().map(|(id, _)| id));
+            .extend(self.level.entities.all_players().map(|(id, _)| id));
         let ahead = crate::players::works_ahead(compute, self.player_scratch.len());
         if ahead {
             self.plates_ahead
@@ -1530,7 +1531,7 @@ impl ServerWorld {
         let packet = soulshale_protocol::packets::play::clientbound::SetChunkCacheRadius {
             radius: i32::from(distance),
         };
-        for (_, player) in self.level.entities.players.iter() {
+        for (_, player) in self.level.entities.all_players() {
             player.connection.sink.send(&packet);
         }
     }
@@ -1554,7 +1555,7 @@ impl ServerWorld {
         let packet = soulshale_protocol::packets::play::clientbound::SetSimulationDistance {
             distance: i32::from(distance),
         };
-        for (_, player) in self.level.entities.players.iter() {
+        for (_, player) in self.level.entities.all_players() {
             player.connection.sink.send(&packet);
         }
     }
@@ -1565,7 +1566,7 @@ impl ServerWorld {
         self.collect_viewers();
         let entities = &self.level.entities;
         let input = TrackerInput {
-            entities: &entities.store,
+            entities: entities.store.flat_rows(&mut self.flat_rows),
             viewers: &self.viewers,
             chunk_pending: &|player, chunk| WorldPlayers::chunk_pending(entities, player, chunk),
             moved_viewers: &self.moved_viewers,
@@ -1590,16 +1591,7 @@ impl ServerWorld {
     pub(crate) fn release_memory(&mut self, keep_generator: bool) {
         self.level.chunks.release_memory(keep_generator);
         self.packets.release_memory();
-        let entities = &mut self.level.entities;
-        entities.store.shrink_to_fit();
-        entities.mobs.shrink_to_fit();
-        entities.items.shrink_to_fit();
-        entities.players.shrink_to_fit();
-        entities.falling_blocks.shrink_to_fit();
-        entities.arrows.shrink_to_fit();
-        entities.primed_tnts.shrink_to_fit();
-        entities.by_network_id.shrink_to_fit();
-        entities.stuck_arrows.shrink_to_fit();
+        self.level.entities.shrink_to_fit();
         self.tracker.release_memory();
         self.entity_updates.release_memory();
         self.memory_released = !keep_generator;

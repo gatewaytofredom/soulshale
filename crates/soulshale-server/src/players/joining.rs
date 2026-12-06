@@ -364,10 +364,11 @@ impl WorldPlayers {
         // handlers can change the level (`setBlock` with its updates) meanwhile. Nothing in
         // between adds or removes players.
         self.recording.begin_tick(&mut level.entities);
-        let mut players = std::mem::take(&mut level.entities.players);
+        let mut players = level.entities.lend_players();
         let ahead = self.collide_ahead(&mut players, level, ctx, compute);
         // The holders of leads (`FenceBlock.useWithoutItem` ties their mobs to fences).
-        let lead_holders: FxHashSet<EntityId> = level.entities.leashes.values().copied().collect();
+        let lead_holders: FxHashSet<EntityId> =
+            level.entities.all_leashes().map(|(_, h)| h).collect();
         let spectators: FxHashSet<EntityId> = players
             .iter()
             .filter(|(_, p)| p.unseen())
@@ -646,7 +647,7 @@ impl WorldPlayers {
                 );
             }
         }
-        level.entities.players = players;
+        level.entities.restore_players(players);
         soulshale_game::block::contact::push_up_deferred(level);
         // The bed and anchor clicks, then `STOP_SLEEPING`.
         {
@@ -654,8 +655,7 @@ impl WorldPlayers {
             soulshale_game::survival::sleep::run_block_uses(level, &hooks);
             let leaving: Vec<EntityId> = level
                 .entities
-                .players
-                .iter_mut()
+                .all_players_mut()
                 .filter_map(|(id, p)| std::mem::take(&mut p.connection.leave_bed).then_some(id))
                 .collect();
             for id in leaving {
@@ -717,7 +717,7 @@ impl WorldPlayers {
     /// [`Connection::take_ahead`]: soulshale_game::player::connection::Connection::take_ahead
     fn collide_ahead(
         &mut self,
-        players: &mut soulshale_world::entity::Dense<PlayerData>,
+        players: &mut soulshale_game::entities::LentPlayers,
         level: &Level,
         ctx: MoveContext<'_>,
         compute: &Compute,
@@ -730,45 +730,62 @@ impl WorldPlayers {
         }
         self.moves_ahead.clear();
         self.moves_ahead.resize(players.len(), Default::default());
-        let (ids, rows) = players.rows_mut();
         let store = &level.entities.store;
-        compute.parts_zip(
-            rows,
-            &mut self.moves_ahead,
-            AHEAD_PART,
-            |offset, rows, out| {
-                for (i, (player, out)) in rows.iter_mut().zip(out).enumerate() {
-                    let Some(entity) = ids.get(offset + i).and_then(|&id| store.get(id)) else {
-                        continue;
-                    };
-                    let flags = entity.flags();
-                    let rot = entity.rot();
-                    let body = Body {
-                        pos: entity.pos(),
-                        velocity: entity.velocity(),
-                        y_rot: rot.y_rot,
-                        x_rot: rot.x_rot,
-                        on_ground: flags.contains(EntityFlags::ON_GROUND),
-                        horizontal_collision: false,
-                        fall_flying: flags.contains(EntityFlags::FALL_FLYING),
-                    };
-                    let ctx = MoveContext {
-                        no_wrong_move_check: matches!(
-                            player.game_mode,
-                            GameMode::Spectator | GameMode::Creative
-                        ),
-                        no_physics: player.game_mode == GameMode::Spectator,
-                        dims: entity.dims(),
-                        blocks: Some(level),
-                        sleeping: player.survival.sleeping_pos.is_some(),
-                        ..ctx
-                    };
-                    player
-                        .connection
-                        .take_ahead(PACKETS_PER_TICK, &body, ctx, out);
-                }
-            },
-        );
+        // Partition by partition, in the order the handling walks the players.
+        let mut base = 0;
+        for part in players.parts_mut() {
+            let n = part.len();
+            let (ids, rows) = part.rows_mut();
+            let Some(moves) = self.moves_ahead.get_mut(base..base + n) else {
+                break;
+            };
+            base += n;
+            collide_part(compute, store, level, ctx, ids, rows, moves);
+        }
         true
     }
+}
+
+/// The collisions ahead (`collide_ahead`) of the players of one partition.
+fn collide_part(
+    compute: &Compute,
+    store: &soulshale_world::entity::EntityStore,
+    level: &Level,
+    ctx: MoveContext<'_>,
+    ids: &[EntityId],
+    rows: &mut [PlayerData],
+    moves: &mut [soulshale_game::player::movement::MovesAhead],
+) {
+    compute.parts_zip(rows, moves, AHEAD_PART, |offset, rows, out| {
+        for (i, (player, out)) in rows.iter_mut().zip(out).enumerate() {
+            let Some(entity) = ids.get(offset + i).and_then(|&id| store.get(id)) else {
+                continue;
+            };
+            let flags = entity.flags();
+            let rot = entity.rot();
+            let body = Body {
+                pos: entity.pos(),
+                velocity: entity.velocity(),
+                y_rot: rot.y_rot,
+                x_rot: rot.x_rot,
+                on_ground: flags.contains(EntityFlags::ON_GROUND),
+                horizontal_collision: false,
+                fall_flying: flags.contains(EntityFlags::FALL_FLYING),
+            };
+            let ctx = MoveContext {
+                no_wrong_move_check: matches!(
+                    player.game_mode,
+                    GameMode::Spectator | GameMode::Creative
+                ),
+                no_physics: player.game_mode == GameMode::Spectator,
+                dims: entity.dims(),
+                blocks: Some(level),
+                sleeping: player.survival.sleeping_pos.is_some(),
+                ..ctx
+            };
+            player
+                .connection
+                .take_ahead(PACKETS_PER_TICK, &body, ctx, out);
+        }
+    });
 }

@@ -938,14 +938,8 @@ fn instant(
             if m.health > 0.0 {
                 m.health = (m.health + amount).min(m.max_health());
             }
-        } else if t.ents.player(target).is_some() {
-            let Entities { store, players, .. } = &mut *t.ents;
-            if let Some(mut e) = store.get_mut(target) {
-                let row = e.as_ref().kind_row();
-                if let Some(p) = players.get_mut(row) {
-                    crate::survival::player::heal(&mut e, p, amount);
-                }
-            }
+        } else if let Some((mut e, p)) = t.ents.player_entity_mut(target) {
+            crate::survival::player::heal(&mut e, p, amount);
         }
         if let Some(mut e) = t.ents.store.get_mut(target) {
             e.mark_data_dirty();

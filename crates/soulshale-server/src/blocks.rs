@@ -781,7 +781,10 @@ pub fn tick_item(
     scratch.gone.clear();
     item_entity::solid_boxes(entities, id, &mut scratch.solid);
     let friction = entities.friction(id);
-    let Entities { store, items, .. } = entities;
+    let Some((store, part)) = entities.split_at(id) else {
+        return burn;
+    };
+    let items = &mut part.items;
     let Some(entity) = store.get(id) else {
         return burn;
     };

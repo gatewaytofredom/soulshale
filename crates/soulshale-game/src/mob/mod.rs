@@ -1040,7 +1040,7 @@ impl std::fmt::Debug for Tick<'_, '_> {
 /// is a mob that can control vehicles (not in `#non_controlling_rider`). Player controllers
 /// (saddled horses, pigs, striders) are not mobs and never steer through the AI.
 pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<EntityId> {
-    let &first = ents.riding.passengers_of(vehicle).first()?;
+    let &first = ents.passengers_of(vehicle).first()?;
     if ents.mob(vehicle)?.no_ai {
         return None;
     }
@@ -1058,8 +1058,7 @@ pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<E
 
 /// `hasControllingPassenger`: a player steers `vehicle` or a mob rider does.
 pub fn has_controlling_passenger(ents: &Entities, vehicle: EntityId) -> bool {
-    ents.riding
-        .passengers_of(vehicle)
+    ents.passengers_of(vehicle)
         .first()
         .is_some_and(|&p| crate::riding::controls(ents, p, vehicle))
         || controlling_mob_passenger(ents, vehicle).is_some()

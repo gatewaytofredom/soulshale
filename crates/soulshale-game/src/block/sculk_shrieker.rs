@@ -194,7 +194,7 @@ pub fn try_get_player(level: &Level, entity: Option<EntityId>) -> Option<EntityI
         return Some(entity);
     }
     // `getControllingPassenger() instanceof ServerPlayer`.
-    if let Some(&rider) = level.entities.riding.passengers_of(entity).first()
+    if let Some(&rider) = level.entities.passengers_of(entity).first()
         && level.entities.player(rider).is_some()
         && crate::riding::controls(&level.entities, rider, entity)
     {
@@ -204,7 +204,7 @@ pub fn try_get_player(level: &Level, entity: Option<EntityId>) -> Option<EntityI
         return level.entities.player(owner).is_some().then_some(owner);
     }
     let thrower = level.entities.item(entity)?.thrower?;
-    level.entities.players.iter().map(|(id, _)| id).find(|&id| {
+    level.entities.all_players().map(|(id, _)| id).find(|&id| {
         level
             .entities
             .store
@@ -266,8 +266,7 @@ pub fn try_warn(level: &mut Level, pos: BlockPos, trigger: EntityId) -> Option<i
     }
     let mut players: Vec<EntityId> = level
         .entities
-        .players
-        .iter()
+        .all_players()
         .filter(|(_, p)| !p.unseen() && !p.survival.is_dead_or_dying())
         .filter_map(|(id, _)| {
             let e = level.entities.store.get(id)?;

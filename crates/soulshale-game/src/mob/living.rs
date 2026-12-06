@@ -289,15 +289,21 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         }
     }
     // `LivingEntity.tick`: stuck arrows fall out one by one.
-    if !t.ents.stuck_arrows.is_empty() {
+    if t.ents.any_part(|p| !p.stuck_arrows.is_empty()) {
         let id = t.id;
         let changed = t
             .ents
-            .stuck_arrows
-            .get_mut(&id)
+            .part_of_mut(id)
+            .and_then(|p| p.stuck_arrows.get_mut(&id))
             .is_some_and(super::projectile::StuckArrows::tick);
-        if t.ents.stuck_arrows.get(&id).is_some_and(|a| a.is_empty()) {
-            t.ents.stuck_arrows.remove(&id);
+        if t.ents
+            .part_of(id)
+            .and_then(|p| p.stuck_arrows.get(&id))
+            .is_some_and(|a| a.is_empty())
+        {
+            t.ents
+                .part_of_mut(id)
+                .and_then(|p| p.stuck_arrows.remove(&id));
         }
         if changed {
             t.core_mut().mark_data_dirty();
@@ -335,7 +341,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     }
     // `Mob.baseTick`: the ambient sound (armor stands and mannequins are no `Mob`).
     if t.mob_ref().is_alive() && t.mob_ref().kind.family() != super::Family::Decor {
-        let vehicle = !t.ents.riding.passengers_of(t.id).is_empty();
+        let vehicle = !t.ents.passengers_of(t.id).is_empty();
         let m = t.mob();
         let roll = m.random.next_int_bounded(1000);
         let time = m.ambient_sound_time;
@@ -399,9 +405,12 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     {
         let (level, dimension) = (t.level, t.env.dimension);
         let crate::entities::Entities {
-            poi, mobs, store, ..
+            poi, parts, store, ..
         } = &mut *t.ents;
-        if let Some(m) = store.get(t.id).and_then(|e| mobs.get_mut(e.kind_row())) {
+        if let Some(m) = store
+            .loc(t.id)
+            .and_then(|loc| parts.get_mut(loc.part as usize)?.mobs.get_mut(loc.kind_row))
+        {
             crate::carried::tick_mob_compasses(level, poi, dimension, m);
         }
     }
@@ -442,7 +451,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     // authority: no `serverAiStep` (`isEffectiveAi`) and no movement of its own on the server.
     let rider = t
         .ents
-        .riding
         .passengers_of(t.id)
         .first()
         .copied()
@@ -976,7 +984,7 @@ fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bo
 
 /// `Entity.propagateFallToPassengers`: every passenger takes the fall too.
 fn propagate_fall(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) {
-    let passengers = t.ents.riding.passengers_of(t.id).to_vec();
+    let passengers = t.ents.passengers_of(t.id).to_vec();
     for p in passengers {
         if t.ents.mob(p).is_some() {
             let mut pt = Tick {
@@ -1103,8 +1111,8 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
     // `isPersistenceRequired || requiresCustomPersistence` (a passenger or leashed).
     let persistent = t.mob_ref().persistent
         || super::fam::requires_custom_persistence(t.mob_ref())
-        || t.ents.riding.vehicle_of(t.id).is_some()
-        || t.ents.leashes.contains_key(&t.id);
+        || t.ents.vehicle_of(t.id).is_some()
+        || t.ents.is_leashed(t.id);
     let category = super::spawn::Category::of(t.core().kind());
     let despawn = f64::from(category.map_or(128, super::spawn::Category::despawn_distance));
     let p = t.pos();

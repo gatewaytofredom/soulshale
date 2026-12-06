@@ -14,10 +14,6 @@ fn experience_effects_spawn_orbs() {
     };
     award_experience(&effect, &mut entities, None, &ids, &mut random);
     award_experience(&effect, &mut entities, None, &ids, &mut random);
-    let total: i32 = entities
-        .experience_orbs
-        .iter()
-        .map(|(_, d)| d.value * d.count)
-        .sum();
+    let total: i32 = entities.all_orbs().map(|(_, d)| d.value * d.count).sum();
     assert_eq!(total, 20);
 }

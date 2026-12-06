@@ -92,12 +92,7 @@ pub fn apply_knockback_by(
     }) else {
         return;
     };
-    let Entities { store, mobs, .. } = ents;
-    let Some(e) = store.get_mut(target) else {
-        return;
-    };
-    let row = e.as_ref().kind_row();
-    let Some(m) = mobs.get_mut(row) else {
+    let Some((e, m)) = ents.mob_entity_mut(target) else {
         return;
     };
     let on_ground = e.as_ref().flags().contains(EntityFlags::ON_GROUND);

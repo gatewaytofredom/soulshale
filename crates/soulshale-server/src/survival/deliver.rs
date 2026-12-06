@@ -26,7 +26,7 @@ impl WorldSurvival {
             list.clear();
         }
         self.receivers.clear();
-        for ((id, player), row) in entities.players.iter().zip(0u32..) {
+        for ((id, player), row) in entities.all_players().zip(0u32..) {
             let pos = entities.store.get(id).map(|e| e.pos());
             if let Some(pos) = pos {
                 self.grid.entry(chunk_of(pos)).or_default().push(row);
@@ -102,8 +102,11 @@ impl WorldSurvival {
                         continue;
                     };
                     let pos = source.pos();
-                    let own_row =
-                        (*with_self && source.kind() == ids::PLAYER).then(|| source.kind_row());
+                    let own_row = if *with_self && source.kind() == ids::PLAYER {
+                        entities.player_index(*entity)
+                    } else {
+                        None
+                    };
                     let reach = Reach::Tracking {
                         entity: *entity,
                         pos,
@@ -128,9 +131,9 @@ impl WorldSurvival {
                     (reach, packet)
                 }
                 Effect::To { player, packet } if entities.player(*player).is_some() => {
-                    match entities.store.get(*player) {
-                        Some(e) if e.kind() == ids::PLAYER => (Reach::Row(e.kind_row()), packet),
-                        _ => continue,
+                    match entities.player_index(*player) {
+                        Some(row) => (Reach::Row(row), packet),
+                        None => continue,
                     }
                 }
                 Effect::To { player, packet } => {
@@ -180,8 +183,7 @@ impl WorldSurvival {
             return;
         }
         let sinks: Vec<&Arc<dyn PacketSink>> = entities
-            .players
-            .iter()
+            .all_players()
             .map(|(_, player)| &player.connection.sink)
             .collect();
         let n = sinks.len().min(out.batches.len());
@@ -469,7 +471,7 @@ pub(super) fn deliver_simple(
                 };
                 let chunk = chunk_of(source.pos());
                 let hidden = hidden_player(entities, Some(*entity));
-                for (id, p) in entities.players.iter() {
+                for (id, p) in entities.all_players() {
                     if id != *entity && hidden && !p.connection.chunks.vanish.sees {
                         continue;
                     }
@@ -492,7 +494,7 @@ pub(super) fn deliver_simple(
                 packet,
             } => {
                 let hidden = hidden_player(entities, *except);
-                for (id, p) in entities.players.iter() {
+                for (id, p) in entities.all_players() {
                     if Some(id) == *except || hidden && !p.connection.chunks.vanish.sees {
                         continue;
                     }

@@ -660,8 +660,8 @@ mod tests {
             Rotation::default(),
             d,
         );
-        let row = level.entities.store.get(player).map(|e| e.kind_row());
-        let mut players = std::mem::take(&mut level.entities.players);
+        let row = level.entities.player_slot(player);
+        let mut players = level.entities.lend_players();
         let data = row.and_then(|r| players.get_mut(r)).expect("player data");
         level.entities.elsewhere = crate::presence::Elsewhere(Some(std::sync::Arc::new(Away)));
         assert!(!try_pickup(&mut level.entities, trident, data, player));

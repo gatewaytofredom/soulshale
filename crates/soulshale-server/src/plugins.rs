@@ -778,12 +778,14 @@ impl Hooks<'_> {
         };
         self.host.game_event(world, &mut e);
         event.cancelled = e.cancelled;
-        event.to = soulshale_game::hooks::Place {
-            world: (e.to.world != self.world).then_some(e.to.world),
-            pos: e.to.pos,
-            yaw: e.to.yaw,
-            pitch: e.to.pitch,
+        let back = |l: soulshale_plugin_host::Location| soulshale_game::hooks::Place {
+            world: (l.world != self.world).then_some(l.world),
+            pos: l.pos,
+            yaw: l.yaw,
+            pitch: l.pitch,
         };
+        event.from = back(e.from);
+        event.to = back(e.to);
         event.amount = e.amount;
         event.value = e.value;
         event.extra = e.extra;

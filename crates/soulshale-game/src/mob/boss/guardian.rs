@@ -753,7 +753,7 @@ pub fn needs_curse(current: Option<&EffectInstance>) -> bool {
 pub fn curse_targets(ents: &Entities, pos: Vec3) -> Vec<EntityId> {
     let curse = curse_effect();
     let mut out = Vec::new();
-    for (id, p) in ents.players.iter() {
+    for (id, p) in ents.all_players() {
         if !matches!(p.game_mode, GameMode::Survival | GameMode::Adventure) {
             continue;
         }

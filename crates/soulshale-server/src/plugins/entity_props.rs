@@ -103,7 +103,10 @@ fn set_decor_flag(entities: &mut Entities, id: EntityId, key: &str, on: bool) ->
 fn portal_cooldown(entities: &Entities, id: EntityId) -> i32 {
     match entities.player(id) {
         Some(p) => p.survival.portal.cooldown,
-        None => entities.portals.get(&id).map_or(0, |p| p.cooldown),
+        None => entities
+            .part_of(id)
+            .and_then(|p| p.portals.get(&id))
+            .map_or(0, |p| p.cooldown),
     }
 }
 
@@ -323,7 +326,11 @@ pub(super) fn entity_set(
             let entities = w.0.entities_mut();
             match entities.player_mut(id) {
                 Some(player) => player.survival.portal.cooldown = cooldown,
-                None => entities.portals.entry(id).or_default().cooldown = cooldown,
+                None => {
+                    if let Some(part) = entities.part_of_mut(id) {
+                        part.portals.entry(id).or_default().cooldown = cooldown;
+                    }
+                }
             }
             return Ok(());
         }
@@ -576,7 +583,6 @@ pub(super) fn passengers(w: &impl ReadWorld, entity: u128) -> Result<Vec<u128>> 
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     Ok(entities
-        .riding
         .passengers_of(id)
         .iter()
         .filter_map(|&p| entities.store.get(p).map(|e| e.uuid()))

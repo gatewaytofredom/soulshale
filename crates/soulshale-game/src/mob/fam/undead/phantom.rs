@@ -636,8 +636,7 @@ pub fn phantom_spawner_tick(
     }
     let players: Vec<(EntityId, Vec3)> = level
         .entities
-        .players
-        .iter()
+        .all_players()
         .filter(|(_, p)| !p.unseen())
         .filter_map(|(id, _)| level.entities.store.get(id).map(|e| (id, e.pos())))
         .collect();
