@@ -43,12 +43,13 @@ impl super::Chunks {
     /// never its result.
     pub fn set_urgent(&mut self, areas: &[(ChunkPos, u8)]) {
         let old = std::mem::take(&mut self.urgent);
-        self.urgent.extend(
-            areas
-                .iter()
-                .take(MAX_FOCUS)
-                .map(|&(center, radius)| (center, radius.saturating_add(RADIUS_AROUND_FULL as u8))),
-        );
+        self.urgent
+            .extend(areas.iter().take(MAX_FOCUS).map(|&(center, radius)| {
+                (
+                    center,
+                    radius.saturating_add(u8::try_from(RADIUS_AROUND_FULL).unwrap_or(u8::MAX)),
+                )
+            }));
         for i in 0..self.urgent.len() {
             let area = self.urgent[i];
             if !old.contains(&area) {
