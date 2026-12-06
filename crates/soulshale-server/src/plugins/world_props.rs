@@ -79,6 +79,26 @@ fn number(v: &Value) -> Result<f64> {
     }
 }
 
+/// Sets the server's rain or thunder flag (`prop` is [`world_prop::RAINING`] or
+/// [`world_prop::THUNDERING`]) as Paper's `setStorm` and `setThundering`: the flag's duration and
+/// the clear weather's start at 0, the other flag stays.
+pub(super) fn set_weather_flag(
+    weather: &mut soulshale_game::survival::weather::WeatherData,
+    prop: u32,
+    value: &Value,
+) -> Result<()> {
+    let on = boolean(value).map_err(|_| Error::invalid("not a boolean"))?;
+    if prop == world_prop::RAINING {
+        weather.raining = on;
+        weather.rain_time = 0;
+    } else {
+        weather.thundering = on;
+        weather.thunder_time = 0;
+    }
+    weather.clear_weather_time = 0;
+    Ok(())
+}
+
 /// Sets a property of the world.
 pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<()> {
     if prop == world_prop::HARDCORE {
@@ -88,17 +108,7 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
         return set_difficulty(w, value);
     }
     if matches!(prop, world_prop::RAINING | world_prop::THUNDERING) {
-        let on = boolean(value).map_err(|_| Error::invalid("not a boolean"))?;
-        let mut weather = w.1.level.weather();
-        if prop == world_prop::RAINING {
-            weather.raining = on;
-            weather.rain_time = 0;
-        } else {
-            weather.thundering = on;
-            weather.thunder_time = 0;
-        }
-        weather.clear_weather_time = 0;
-        return Ok(());
+        return set_weather_flag(&mut w.1.level.weather(), prop, value);
     }
     let mut v = w.0.level().settings.void_damage;
     match prop {

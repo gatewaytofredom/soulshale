@@ -492,6 +492,7 @@ impl GameWorld {
         self.with_env(|level, ents, env, cx| {
             let mut solids = Vec::new();
             for &id in &players {
+                survival_player::forget_last_hurt_by_mob(ents, id, true);
                 let result = {
                     let Some((mut entity, data)) = ents.player_entity_mut(id) else {
                         continue;

@@ -63,7 +63,7 @@ mod freeze;
 use client_travel::{handle_on_climbable, server_step, travel_motion};
 use freeze::{player_can_freeze, tick_freezing};
 mod lend;
-pub use lend::{LendSpares, PlayerLend, regain, with_player};
+pub use lend::{LendSpares, PlayerLend, forget_last_hurt_by_mob, regain, with_player};
 use lend::{event_world, exhaust_now, fire_stats, lend_world};
 mod body;
 use body::exhaustion_events;
@@ -417,6 +417,8 @@ pub struct Survival {
     pub spawn_extra_particles_on_fall: bool,
     /// `lastHurtByMob` with the tick it hit (`lastHurtByMobTimestamp`).
     pub last_hurt_by_mob: Option<(soulshale_world::entity::EntityId, i32)>,
+    /// The UUID of `lastHurtByMob` (its `EntityReference`): saved also while the mob is gone.
+    pub last_hurt_by_mob_uuid: u128,
     /// `lastHurtByPlayer` with the ticks it is still remembered (`lastHurtByPlayerMemoryTime`).
     pub last_hurt_by_player: Option<(soulshale_world::entity::EntityId, i32)>,
     /// The display names of `lastHurtByMob` and `lastHurtByPlayer` (`getKillCredit` of the
@@ -1476,6 +1478,7 @@ fn hurt_apply(
         && cause != id
     {
         player.survival.last_hurt_by_mob = Some((cause, player.survival.tick_count));
+        player.survival.last_hurt_by_mob_uuid = cause_uuid.unwrap_or(0);
         player.survival.last_hurt_by_names.0 = cause_name;
     }
     // `resolvePlayerResponsibleForDamage`: remembered for 100 ticks.
@@ -2423,17 +2426,13 @@ pub fn base_tick_after_portal(
         }
     }
     {
-        // `baseTick`: `lastHurtByPlayer` and `lastHurtByMob` are forgotten after 100 ticks.
+        // `baseTick`: `lastHurtByPlayer` is forgotten after 100 ticks (`lastHurtByMob` before
+        // the tick, where its world is at hand: `forget_last_hurt_by_mob`).
         let s = &mut player.survival;
         s.last_hurt_by_player = match s.last_hurt_by_player {
             Some((by, time)) if time > 0 => Some((by, time - 1)),
             _ => None,
         };
-        if s.last_hurt_by_mob
-            .is_some_and(|(_, at)| s.tick_count.wrapping_sub(at) > 100)
-        {
-            s.last_hurt_by_mob = None;
-        }
         // `LivingEntity.tick`: every 20 ticks.
         if s.tick_count.wrapping_rem(20) == 0 {
             let alive = s.health > 0.0;

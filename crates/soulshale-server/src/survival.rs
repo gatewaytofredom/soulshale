@@ -765,6 +765,9 @@ impl WorldSurvival {
                 env.lend = Some(&mut lend);
                 let mut solids = Vec::new();
                 for &id in &ids {
+                    if let Some(lend) = env.lend.as_deref_mut() {
+                        player::forget_last_hurt_by_mob(lend.entities(), id, arrived.is_none());
+                    }
                     // The base tick with the effects.
                     let base = player::with_player(&mut env, id, |entity, data, env| {
                         if arrived.is_some() {
@@ -933,13 +936,18 @@ impl WorldSurvival {
         amount: f32,
         events: &mut Vec<PendingGameEvent>,
     ) -> bool {
+        let uuid_of =
+            |id: Option<EntityId>| id.and_then(|i| entities.store.get(i)).map(|e| e.uuid());
+        // The causing entity's UUID: the player remembers it (`last_hurt_by_mob`).
+        let names = soulshale_game::survival::combat::SourceNames {
+            cause_uuid: uuid_of(source.cause),
+            ..soulshale_game::survival::combat::SourceNames::default()
+        };
         // The causing and direct entities for the plugins' damage and death events.
         let attackers = if global.plugins.wants(soulshale_abi::event::ENTITY_DAMAGE)
             || global.plugins.wants(soulshale_abi::event::PLAYER_DEATH)
         {
-            let uuid_of =
-                |id: Option<EntityId>| id.and_then(|i| entities.store.get(i)).map(|e| e.uuid());
-            (uuid_of(source.cause), uuid_of(source.direct))
+            (names.cause_uuid, uuid_of(source.direct))
         } else {
             (None, None)
         };
@@ -951,15 +959,7 @@ impl WorldSurvival {
             dimension,
             id,
             events,
-            |uuid| {
-                player::PlayerHurt::new(
-                    uuid,
-                    source,
-                    amount,
-                    attackers,
-                    soulshale_game::survival::combat::SourceNames::default(),
-                )
-            },
+            |uuid| player::PlayerHurt::new(uuid, source, amount, attackers, names),
         )
     }
 

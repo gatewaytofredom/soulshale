@@ -600,11 +600,12 @@ impl WorldPlayers {
         live.insert("current_impulse_context_reset_grace_time", Tag::Int(0));
         live.insert("spawn_extra_particles_on_fall", Tag::Byte(0));
         if let Some((attacker, tick)) = player.survival.last_hurt_by_mob
-            && let Some(attacker) = entities.store.get(attacker)
+            && let Some(uuid) =
+                soulshale_game::mob::entity_nbt::last_hurt_by_mob_uuid(player, entities, attacker)
         {
             live.insert(
                 "last_hurt_by_mob",
-                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(attacker.uuid()).to_vec()),
+                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
             );
             live.insert(
                 "ticks_since_last_hurt_by_mob",

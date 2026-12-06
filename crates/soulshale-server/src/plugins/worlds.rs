@@ -901,7 +901,21 @@ impl WorldsWrite for PluginWorld<'_> {
     }
 }
 
-impl WorldsWrite for LevelView<'_> {}
+/// The server's weather flags, which no world owns, are set at once; every other write is
+/// `WRONG_OWNER` during a hook.
+impl WorldsWrite for LevelView<'_> {
+    fn set_prop(&mut self, _world: WorldHandle, prop: u32, value: &Value) -> Result<()> {
+        match self.weather() {
+            Some(weather) if matches!(prop, world_prop::RAINING | world_prop::THUNDERING) => {
+                let mut data = weather
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                super::world_props::set_weather_flag(&mut data, prop, value)
+            }
+            _ => Err(Error::wrong_owner()),
+        }
+    }
+}
 
 // --- Time, weather and game rules (server-wide) -------------------------------------------
 

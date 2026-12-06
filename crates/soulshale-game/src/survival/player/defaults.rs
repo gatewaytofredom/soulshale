@@ -69,6 +69,7 @@ impl Default for Survival {
             spawn_extra_particles_on_fall: false,
             swing: None,
             last_hurt_by_mob: None,
+            last_hurt_by_mob_uuid: 0,
             last_hurt_by_player: None,
             last_hurt_by_names: (None, None),
             using_item: None,

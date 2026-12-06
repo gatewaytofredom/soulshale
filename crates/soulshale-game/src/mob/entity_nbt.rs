@@ -693,9 +693,9 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         out.insert("current_impulse_context_reset_grace_time", Tag::Int(0));
         // `LivingEntity.addAdditionalSaveData`: the mob that hurt the player last.
         if let Some((attacker, tick)) = p.survival.last_hurt_by_mob
-            && let Some(attacker) = entities.store.get(attacker)
+            && let Some(uuid) = last_hurt_by_mob_uuid(p, entities, attacker)
         {
-            out.insert("last_hurt_by_mob", uuid_tag(attacker.uuid()));
+            out.insert("last_hurt_by_mob", uuid_tag(uuid));
             out.insert(
                 "ticks_since_last_hurt_by_mob",
                 Tag::Int(p.survival.tick_count.wrapping_sub(tick)),
@@ -780,4 +780,17 @@ pub fn abilities_nbt(
     out: Compound,
 ) -> Compound {
     abilities.save(flying, out)
+}
+
+/// The UUID of the mob that hurt player `p` last (its `EntityReference`): the remembered one,
+/// also while the mob is gone, else the entity's.
+pub fn last_hurt_by_mob_uuid(
+    p: &crate::player::PlayerData,
+    entities: &Entities,
+    attacker: EntityId,
+) -> Option<u128> {
+    if p.survival.last_hurt_by_mob_uuid != 0 {
+        return Some(p.survival.last_hurt_by_mob_uuid);
+    }
+    entities.store.get(attacker).map(|a| a.uuid())
 }
