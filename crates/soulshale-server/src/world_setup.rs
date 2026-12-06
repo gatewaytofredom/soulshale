@@ -29,6 +29,7 @@ use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator}
 
 use crate::compute::Compute;
 
+mod flat_settings;
 mod nbt_json;
 mod spawn_table;
 use crate::server::StartError;
@@ -209,6 +210,13 @@ impl WorldGen {
         properties: &soulshale_config::ServerProperties,
         packs: Option<&LoadedPacks>,
     ) -> Result<Self, StartError> {
+        let generator_settings =
+            flat_settings::parse(&properties.generator_settings).map_err(|message| {
+                StartError::Config(soulshale_config::ConfigError {
+                    path: PathBuf::from("server.properties"),
+                    message,
+                })
+            })?;
         if let Some(world_gen) = Self::load(level_dir)? {
             return world_gen.bake(packs).with_own_seeds(level_dir);
         }
@@ -245,6 +253,16 @@ impl WorldGen {
             }
             .bake(packs));
         };
+        let mut dimensions = dimensions;
+        if preset == "minecraft:flat"
+            && let Some(generator) = flat_settings::flat_generator(&generator_settings, &|r, id| {
+                flat_settings::registry_has(packs, r, id)
+            })
+            && let Some(serde_json::Value::Object(overworld)) =
+                dimensions.get_mut("minecraft:overworld")
+        {
+            overworld.insert("generator".to_owned(), generator);
+        }
         let mut stems = soulshale_nbt::Compound::new();
         for (key, stem) in &dimensions {
             if let soulshale_nbt::Tag::Compound(stem) = json_to_nbt(stem) {
