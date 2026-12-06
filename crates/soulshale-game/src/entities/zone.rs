@@ -81,6 +81,12 @@ impl Entities {
             .collect()
     }
 
+    /// Fills a zone's slot table from its world's entities (on the zone's job, before its
+    /// first use).
+    pub fn fill_zone_rows(&mut self, world: &Entities) {
+        self.store.fill_zone_rows(&world.store);
+    }
+
     /// Takes the zones of [`Self::split_zones`] back, zone by zone. Returns their escapes
     /// (writes they wanted outside themselves).
     pub fn join_zones(&mut self, zones: Vec<Entities>) -> u32 {

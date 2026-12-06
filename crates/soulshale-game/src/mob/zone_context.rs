@@ -5,14 +5,17 @@
 use soulshale_world::entity::EntityId;
 
 use super::MobContext;
+use super::path::PathFinder;
 
 impl MobContext {
     /// One context per zone of a tiled round; `zone_of` places the mobs whose waiting path
-    /// searches move along. The path budget is shared out evenly with the world's.
+    /// searches move along. The path budget is shared out evenly with the world's. The path
+    /// finders come from `finders` (kept across rounds: their buffers are large).
     pub fn split_zones(
         &mut self,
         count: usize,
         zone_of: impl Fn(EntityId) -> Option<usize>,
+        finders: &mut Vec<PathFinder>,
     ) -> Vec<MobContext> {
         let share = self.path_budget / (count as u64 + 1);
         if self.path_budget != u64::MAX {
@@ -28,6 +31,7 @@ impl MobContext {
             .into_iter()
             .map(|paths| MobContext {
                 team_push: self.team_push.clone(),
+                finder: finders.pop().unwrap_or_default(),
                 paths,
                 env: self.env,
                 settings: self.settings,
@@ -40,8 +44,12 @@ impl MobContext {
     }
 
     /// Takes a zone's context back: its queued world changes and requests follow the world's
-    /// (the caller applies the actions), its path searches join the world's queue.
-    pub fn absorb(&mut self, mut zone: MobContext) {
+    /// (the caller applies the actions), its path searches join the world's queue, and its
+    /// path finder goes back into `finders`.
+    pub fn absorb(&mut self, mut zone: MobContext, finders: &mut Vec<PathFinder>) {
+        let mut finder = std::mem::take(&mut zone.finder);
+        finder.take_visited();
+        finders.push(finder);
         self.paths.absorb(std::mem::take(&mut zone.paths));
         self.actions.append(&mut zone.actions);
         self.block_causes.append(&mut zone.block_causes);

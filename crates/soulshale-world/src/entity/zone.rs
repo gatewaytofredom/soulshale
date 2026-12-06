@@ -4,7 +4,7 @@
 //! puts everything back at the barrier.
 //!
 //! A zone's store numbers its own partitions from 0, in its own copy of the slot table where
-//! every other entity is invisible ([`Locator::zone_copy`]): a lookup of another one misses (a
+//! every other entity is invisible ([`Locator::fill_from`]): a lookup of another one misses (a
 //! write is an *escape*, counted; the caller's island predicate keeps the entities that reach
 //! beyond their zone out of the zones). The world-wide indexes a zone reads (the players'
 //! regions, the UUID index, the row order) wait in a shared read-only [`Idle`]. What a zone changes of the world-wide state (tick order, UUID index, row
@@ -18,11 +18,11 @@ use super::store::{CELL_SHIFT, CorePart, EntityStore};
 use super::{EntityId, RowOrder, SectionIndex, tick_order};
 
 /// Vacant entity slots leased to each zone at the split (spawns during the round take them).
-pub const ZONE_LEASE: usize = 8192;
+pub const ZONE_LEASE: usize = 256;
 
 /// A zone job ticks no further entity while fewer leased slots than this are left
 /// ([`EntityStore::zone_room`]); the rest ticks serially after the join.
-pub const ZONE_MARGIN: usize = 2048;
+pub const ZONE_MARGIN: usize = 64;
 
 /// The world's state that zones share read-only during a round.
 #[derive(Debug)]
@@ -38,6 +38,8 @@ pub(super) struct ZoneLink {
     idle: Arc<Idle>,
     /// The world's partition of each of the zone's.
     world_parts: Vec<u32>,
+    /// The zone's partition of each world partition (`u32::MAX`: not the zone's).
+    local_of: Vec<u32>,
     /// The zone's entities in the world's tick order: what its job ticks.
     walk: Vec<EntityId>,
     /// Tick-order slots at and above this are the zone's own tick order; below, the world's.
@@ -57,8 +59,10 @@ pub(super) struct ZoneLink {
 
 impl EntityStore {
     /// Splits off one store per zone with the partitions of its cells (made if missing), for a
-    /// tiled round; `zones` must not share cells, and zones without cells are skipped. Until
-    /// [`Self::join_zones`] takes them back, this store holds nothing and must not be used.
+    /// tiled round; `zones` must not share cells, and zones without cells are skipped. Each
+    /// zone's store needs [`Self::fill_zone_rows`] before its first use. Until
+    /// [`Self::join_zones`] takes them back, this store holds nothing but its slot table and
+    /// must not be used.
     /// Does nothing unless the store is partitioned.
     pub fn split_zones(&mut self, zones: &[Vec<(i32, i32)>]) -> Vec<EntityStore> {
         if self.order.is_none() || self.zone.is_some() {
@@ -100,13 +104,8 @@ impl EntityStore {
             stores.push(zone);
             world_parts.push(mine);
         }
-        for (z, zone) in stores.iter_mut().enumerate() {
-            zone.rows = self
-                .rows
-                .zone_copy(ZONE_LEASE, |p| match owner.get(p as usize) {
-                    Some(&Some((owner, local))) if owner == z => Some(local),
-                    _ => None,
-                });
+        for zone in &mut stores {
+            zone.rows = self.rows.zone_lease(ZONE_LEASE);
         }
         let mut walks: Vec<Vec<EntityId>> = vec![Vec::new(); stores.len()];
         for id in self.tick_order.ids() {
@@ -121,10 +120,20 @@ impl EntityStore {
             by_uuid: std::mem::take(&mut self.by_uuid),
             order: self.order.take(),
         });
-        for ((zone, world_parts), walk) in stores.iter_mut().zip(world_parts).zip(walks) {
+        for (z, ((zone, world_parts), walk)) in
+            stores.iter_mut().zip(world_parts).zip(walks).enumerate()
+        {
+            let local_of = owner
+                .iter()
+                .map(|o| match o {
+                    Some((owner, local)) if *owner == z => *local,
+                    _ => u32::MAX,
+                })
+                .collect();
             zone.zone = Some(Box::new(ZoneLink {
                 idle: Arc::clone(&idle),
                 world_parts,
+                local_of,
                 walk,
                 slot_base,
                 untick: Vec::new(),
@@ -241,6 +250,17 @@ impl EntityStore {
         }
         self.removed.append(&mut zone.removed);
         self.next_seq = self.next_seq.max(zone.next_seq);
+    }
+
+    /// Fills a zone's slot table from its world's store (on the zone's job, before its
+    /// first lookup): the zone's entities with its partitions, every other one invisible.
+    pub fn fill_zone_rows(&mut self, world: &EntityStore) {
+        if let Some(link) = &self.zone {
+            let local_of = &link.local_of;
+            self.rows.fill_from(&world.rows, |p| {
+                local_of.get(p as usize).copied().filter(|&l| l != u32::MAX)
+            });
+        }
     }
 
     /// Whether this is a zone's store ([`Self::split_zones`]).
@@ -419,6 +439,9 @@ mod tests {
 
         let mut split = world();
         let mut zones = split.split_zones(&[vec![(0, 0)], vec![(1, 0)]]);
+        for zone in &mut zones {
+            zone.fill_zone_rows(&split);
+        }
         assert_eq!(zones.len(), 2);
         let walk = zones[0].take_zone_walk();
         assert_eq!(uuids(&zones[0], walk.into_iter()), [0, 1, 2]);
@@ -478,7 +501,10 @@ mod tests {
             1
         );
         // Another round reuses the slots given back.
-        let zones = split.split_zones(&[vec![(0, 0)]]);
+        let mut zones = split.split_zones(&[vec![(0, 0)]]);
+        for zone in &mut zones {
+            zone.fill_zone_rows(&split);
+        }
         assert_eq!(split.join_zones(zones), 0);
         assert_eq!(split.len(), serial.len());
     }
