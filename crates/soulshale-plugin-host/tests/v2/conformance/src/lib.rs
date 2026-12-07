@@ -611,10 +611,10 @@ fn run(phase: &str, ctx: Ctx) {
 /// Where the results go: `SOULSHALE_CONFORMANCE_OUT`, else `conformance.txt` in the plugin's
 /// data folder (a sandboxed plugin sees no environment).
 fn results_path() -> Option<std::path::PathBuf> {
+    use soulshale_abi::v2::lifecycle::Lifecycle;
     if let Some(path) = std::env::var_os("SOULSHALE_CONFORMANCE_OUT") {
         return Some(path.into());
     }
-    use soulshale_abi::v2::lifecycle::Lifecycle;
     let &(root, plugin) = ROOT.get()?;
     let mut minor = 0u16;
     // SAFETY: the host's root table; the name is valid for the call.
