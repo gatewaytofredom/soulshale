@@ -3,6 +3,45 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.18
+
+### Server and plugins
+
+- The Bukkit layer 0.1.27.
+- More plugins run: SetSpawn, connect, BetterStructures, FokusAPI, Brutal Nightmare and Nilla.
+  FartherViewDistance and BetterView can send more chunks than the server's view distance.
+- Items, item meta and players saved by plugins are serialised under Paper's names again, and
+  items saved by older versions stay readable.
+- Plugins that send a player back into the configuration phase get the same events as on Paper.
+- Plugins see the server as "Soulshale - Paper-compatible".
+- Plugins can raise the TNT limit per tick of a world (`spigotConfig.maxTntTicksPerTick`), as
+  benchmark plugins do on Paper.
+- Plugins see all entities of a world, not only those near players, and replacing furnaces or
+  hoppers no longer drops their contents.
+- Plugins load chunks and read many blocks much faster.
+- The Bukkit layer picks Java's garbage collector and heap from the server's own cores and
+  memory limit: a faster collector on strong machines, the frugal one on small ones.
+- World generators and background tasks of plugins (such as Iris) run at normal priority, so
+  they are no longer slowed down by the server's own background work.
+- A console hint at start when a map plugin that reads region files itself (Pl3xMap, BlueMap,
+  squaremap, Dynmap, Chunky trim) runs on a world in Soulshale's own format, with how to switch
+  that world to Anvil.
+- Velocity modern forwarding passes skins through.
+
+### Performance
+
+- Many players spread over the world need less time per tick: random ticks, spawners and
+  natural spawning do less work on the main thread, with the same results.
+
+### Fixes
+
+- Mobs no longer attack players in creative or spectator mode.
+- Chunks next to freshly generated ones are treated as in Vanilla.
+- Bees draw their random numbers as in Vanilla.
+- Effects of tracked entities only go to players who can see them.
+- The setting `performance.chunks.overload-flyer-radius` is gone; fast flyers are handled
+  without it.
+
 ## 0.1.0-beta.17
 
 ### Server and plugins
