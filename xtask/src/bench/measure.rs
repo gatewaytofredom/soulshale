@@ -296,6 +296,10 @@ pub(super) fn reset(ctx: &mut Ctx, name: &str, limits: &str) -> Result<()> {
 /// asked for: a run in another profile measures another configuration under this one's name
 /// (#656: `soulshale-paper` rows that ran the `vanilla` profile).
 fn start(host: &str, target: Target, profile: Option<&str>) -> Result<Value> {
+    if target == Target::Soulshale {
+        // A load test's rules drop-in sorts after the bench's profile drop-in and would win.
+        crate::loadtest::clear_rules(host)?;
+    }
     let mut args = vec!["start", target.name()];
     args.extend(profile);
     let started = bench_json(host, &args)?;
