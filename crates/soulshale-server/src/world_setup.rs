@@ -424,6 +424,8 @@ pub(crate) struct BuiltInGenerators {
     pub(crate) templates: Arc<soulshale_worldgen::template::StructureTemplateManager>,
     /// The configuration, for each world's `generation.feature-seed`.
     pub(crate) config: Arc<soulshale_config::Config>,
+    /// Most chunks per world with dense blocks ([`crate::budget::MemoryPlan::dense_chunks`]).
+    pub(crate) dense_chunks: usize,
 }
 
 /// The generator settings of the extra worlds by dimension key, shared with the server.
@@ -502,6 +504,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             let (seed, dimension) = (world_gen.seed_of(&world.dimension), world.dimension.clone());
             let templates = Arc::clone(&self.templates);
             let feature_seed = self.config.world_rules(&dimension).generation.feature_seed;
+            let dense_chunks = self.dense_chunks;
             soulshale_worldgen::SharedTerrain::deferred(move || {
                 let started = std::time::Instant::now();
                 let spec = DimensionSpec {
@@ -511,7 +514,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                     height,
                     has_sky_light,
                 };
-                let terrain = match &flat {
+                let mut terrain = match &flat {
                     Some(flat) => TerrainGenerator::flat_with_templates(
                         &packs,
                         flat,
@@ -537,7 +540,8 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                     "{dimension}: terrain generator built in {:.0?}",
                     started.elapsed()
                 );
-                if let Ok(terrain) = &terrain {
+                if let Ok(terrain) = &mut terrain {
+                    terrain.limit_dense_chunks(dense_chunks);
                     let seed = &terrain.features().feature_seed;
                     seed.store(feature_seed, std::sync::atomic::Ordering::Relaxed);
                 }

@@ -14,6 +14,8 @@
 //!   the tick wins a core whenever both want it, and generation still gets every core the tick
 //!   leaves.
 //! - Caches size themselves from [`Budget::cache_bytes`].
+//! - Below a few hundred MiB the memory tiers ([`MemoryPlan`]) size generation and the
+//!   workers smaller and start the view distance low; above them nothing changes.
 //! - [`Budget::release_memory`] hands freed memory back to the system (allocator specific,
 //!   registered by the binary).
 //!
@@ -33,6 +35,90 @@ const QUOTA_SHARE: f64 = 0.9;
 const MAX_HOLD: Duration = Duration::from_millis(50);
 
 const AVAILABLE_CORES: &str = "available cores";
+
+/// Memory limits below which the server sizes itself smaller (#852), each with what it changes,
+/// smallest first: the first tier whose limit lies above the server's applies. Without a limit
+/// and from the last one up, [`MemoryPlan::NORMAL`] keeps every value. Only how much memory
+/// work holds at once changes, never its result.
+const MEMORY_TIERS: [(u64, MemoryPlan); 2] = [
+    (
+        192 << 20,
+        MemoryPlan {
+            tier: "tiny",
+            dense_chunks: 32,
+            max_workers: Some(2),
+            min_unsaved_unloaded: 2 << 20,
+            packet_recompression: false,
+            relief_starts_low: true,
+        },
+    ),
+    (
+        384 << 20,
+        MemoryPlan {
+            tier: "small",
+            dense_chunks: 96,
+            max_workers: Some(4),
+            min_unsaved_unloaded: 4 << 20,
+            packet_recompression: false,
+            relief_starts_low: false,
+        },
+    ),
+];
+
+/// What the memory limit allows the parts that hold the most memory per unit of work
+/// ([`MEMORY_TIERS`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemoryPlan {
+    /// The tier's name for the log.
+    pub tier: &'static str,
+    /// Most chunks per world whose blocks stay dense (an array per section, about 190 KiB a
+    /// chunk) between the terrain step and full; further chunks generate on paletted blocks,
+    /// a little slower, with the same result.
+    pub dense_chunks: usize,
+    /// Most compute workers for `performance.threads.compute = 0`: every worker generating
+    /// keeps its own scratch (density, carvers, aquifers: about 10 MiB).
+    pub max_workers: Option<usize>,
+    /// Bytes of unloaded chunks waiting to be encoded per dimension from which their encode
+    /// jobs run before generation, at least (1/32 of the limit above it).
+    pub min_unsaved_unloaded: usize,
+    /// Chunk packets are compressed again for later players
+    /// (`performance.chunks.packet-recompression`): off, each job's compressor at the slow
+    /// levels holds a few MiB.
+    pub packet_recompression: bool,
+    /// The view distance under memory pressure (`performance.overload.memory-percent`)
+    /// starts at `min-view-distance` and comes back only while players are in the world: their
+    /// first chunks would otherwise take more memory within seconds than the limit leaves.
+    pub relief_starts_low: bool,
+}
+
+impl MemoryPlan {
+    /// Every value as without a memory limit.
+    pub const NORMAL: MemoryPlan = MemoryPlan {
+        tier: "normal",
+        dense_chunks: soulshale_worldgen::DENSE_CHUNKS,
+        max_workers: None,
+        min_unsaved_unloaded: 8 << 20,
+        packet_recompression: true,
+        relief_starts_low: false,
+    };
+
+    /// The plan of a memory limit in bytes.
+    pub fn of(memory: Option<u64>) -> MemoryPlan {
+        memory
+            .and_then(|limit| {
+                MEMORY_TIERS
+                    .iter()
+                    .find(|(below, _)| limit < *below)
+                    .map(|(_, plan)| *plan)
+            })
+            .unwrap_or(MemoryPlan::NORMAL)
+    }
+
+    /// Whether this is [`MemoryPlan::NORMAL`].
+    pub fn is_normal(&self) -> bool {
+        *self == MemoryPlan::NORMAL
+    }
+}
 
 /// The limits the server runs under.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,6 +187,7 @@ impl Limits {
 /// The budget service; shared by the server, its worlds and the compute pool.
 pub struct Budget {
     limits: Limits,
+    memory: MemoryPlan,
     scarce: bool,
     /// The CPU limit is a quota (not whole cores): background work is paced per period.
     paced: bool,
@@ -154,6 +241,7 @@ impl Budget {
     /// the idle scheduling class with `worker_idle` unless the cores are scarce.
     pub fn new(limits: Limits, worker_nice: u8, worker_idle: bool) -> Self {
         Budget {
+            memory: MemoryPlan::of(limits.memory),
             worker_nice: i32::from(worker_nice),
             worker_idle: worker_idle && limits.cpu >= SCARCE_CORES,
             scarce: limits.cpu < SCARCE_CORES,
@@ -190,6 +278,20 @@ impl Budget {
     /// The limits.
     pub fn limits(&self) -> &Limits {
         &self.limits
+    }
+
+    /// What the memory limit allows ([`MemoryPlan`]).
+    pub fn memory_plan(&self) -> &MemoryPlan {
+        &self.memory
+    }
+
+    /// Compute workers for `performance.threads.compute = 0`: one per core
+    /// ([`Limits::default_workers`]), at most [`MemoryPlan::max_workers`].
+    pub fn default_workers(&self) -> usize {
+        let workers = self.limits.default_workers();
+        self.memory
+            .max_workers
+            .map_or(workers, |max| workers.min(max))
     }
 
     /// Whether the hardware is scarce (less than two cores): background work then runs only
@@ -398,8 +500,13 @@ impl Budget {
             Some(bytes) => format!("{} MiB ({})", bytes >> 20, self.limits.memory_source),
             None => "no memory limit".to_owned(),
         };
+        let tier = if self.memory.is_normal() {
+            String::new()
+        } else {
+            format!(" ({} memory tier)", self.memory.tier)
+        };
         format!(
-            "{:.2} CPU cores ({}), {memory}{}",
+            "{:.2} CPU cores ({}), {memory}{tier}{}",
             self.limits.cpu,
             self.limits.cpu_source,
             if self.scarce {
@@ -622,4 +729,69 @@ pub(crate) fn hook_storage_threads(
             release();
         });
     }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn limits(cpu: f64, memory: Option<u64>) -> Limits {
+        Limits {
+            cpu,
+            cpu_source: "test",
+            memory,
+            memory_source: "test",
+        }
+    }
+
+    #[test]
+    fn memory_tiers() {
+        // Without a limit and from the largest tier up every value stays as it was.
+        for memory in [
+            None,
+            Some(384 << 20),
+            Some(512 << 20),
+            Some(1 << 30),
+            Some(64 << 30),
+        ] {
+            assert_eq!(MemoryPlan::of(memory), MemoryPlan::NORMAL);
+        }
+        assert_eq!(
+            MemoryPlan::NORMAL.dense_chunks,
+            soulshale_worldgen::DENSE_CHUNKS
+        );
+        assert_eq!(MemoryPlan::NORMAL.min_unsaved_unloaded, 8 << 20);
+        assert_eq!(MemoryPlan::of(Some(383 << 20)).tier, "small");
+        assert_eq!(MemoryPlan::of(Some(256 << 20)).tier, "small");
+        assert_eq!(MemoryPlan::of(Some(191 << 20)).tier, "tiny");
+        assert_eq!(MemoryPlan::of(Some(128 << 20)).tier, "tiny");
+        assert!(MemoryPlan::of(Some(128 << 20)).relief_starts_low);
+        // Smaller limits never allow more.
+        let mut plans: Vec<MemoryPlan> = MEMORY_TIERS.iter().map(|(_, plan)| *plan).collect();
+        plans.push(MemoryPlan::NORMAL);
+        for pair in plans.windows(2) {
+            let (small, large) = (pair[0], pair[1]);
+            assert!(small.dense_chunks <= large.dense_chunks);
+            assert!(small.min_unsaved_unloaded <= large.min_unsaved_unloaded);
+            let most = |v: Option<usize>| v.unwrap_or(usize::MAX);
+            assert!(most(small.max_workers) <= most(large.max_workers));
+        }
+        assert!(MEMORY_TIERS.windows(2).all(|t| t[0].0 < t[1].0));
+    }
+
+    #[test]
+    fn workers_follow_the_memory_tier() {
+        for memory in [None, Some(1 << 30)] {
+            assert_eq!(
+                Budget::new(limits(8.0, memory), 0, false).default_workers(),
+                8
+            );
+        }
+        let budget = Budget::new(limits(8.0, Some(128 << 20)), 0, false);
+        assert_eq!(budget.default_workers(), 2);
+        assert_eq!(
+            Budget::new(limits(1.0, Some(128 << 20)), 0, false).default_workers(),
+            1
+        );
+    }
 }

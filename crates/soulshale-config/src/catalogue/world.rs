@@ -693,7 +693,10 @@ rules! {
             /// percent above which the server's resident memory lowers the view distance one
             /// chunk every `step-seconds`, down to `min-view-distance`; below this share minus
             /// 10 it gives the chunks back one every two `step-seconds`. Checked once a second,
-            /// only with a memory limit. "disabled": the view distance never changes.
+            /// only with a memory limit. Below 192 MiB of memory it starts at
+            /// `min-view-distance` and gives chunks back only while players are in the world, as
+            /// a join fills a whole view faster than the steps follow. "disabled": the view
+            /// distance never changes.
             memory_percent: DisabledOr<u8> = "memory-percent", Performance, range = [20, 100],
                 vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(85),
                 performance = DisabledOr::Value(85);

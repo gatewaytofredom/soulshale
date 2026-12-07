@@ -69,16 +69,18 @@ rules! {
             /// CPU cores the server may use. 0 = detect: the cgroup CPU quota (`cpu.max`, Docker
             /// `--cpus`, Pterodactyl's CPU limit) and the CPU affinity.
             cpu: f64 = "cpu", Setting, range = [0.0, 1024.0], restart = true, vanilla = 0.0;
-            /// Memory in MiB the server should stay far below; caches are sized from it. 0 =
-            /// detect: the cgroup memory limit (`memory.max`); without one none, on weak
-            /// hardware the free physical memory (`performance.hardware`).
+            /// Memory in MiB the server should stay far below; caches are sized from it, and
+            /// below 384 MiB (and again below 192 MiB) also the chunks generating at once and
+            /// the compute workers. 0 = detect: the cgroup memory limit (`memory.max`); without
+            /// one none, on weak hardware the free physical memory (`performance.hardware`).
             memory: u32 = "memory", Setting, range = [0, 16_777_216], restart = true, vanilla = 0;
         }
         /// Weak hardware: a startup calibration of one core (cached in `cache/hardware.toml`),
         /// the cores, CPU quota, steal time and memory give the class. On weak hardware unset
         /// defaults change without capping anything: `network.compression-level` 2 and the
-        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4);
-        /// without a memory limit the free physical memory less an eighth is the limit.
+        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4),
+        /// below 384 MiB of memory also `performance.chunks.packet-recompression` 0; without a
+        /// memory limit the free physical memory less an eighth is the limit.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.
