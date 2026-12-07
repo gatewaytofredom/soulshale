@@ -236,6 +236,8 @@ pub(crate) struct WorldPlace<'a> {
 /// The slots and shared parts every world is built from, kept for worlds that load later.
 pub(crate) struct WorldFactory {
     pub(crate) packs: Option<Arc<LoadedPacks>>,
+    /// The data packs' biomes, shared by the simulation of all worlds.
+    pub(crate) biomes: Option<Arc<soulshale_worldgen::biome::BiomeRegistry>>,
     pub(crate) tracker: Box<dyn EntityTrackerProvider>,
     pub(crate) storage: Box<dyn ChunkStoreProvider>,
     /// The built-in storage's IO threads and settings when no plugin or embedder filled the
@@ -374,7 +376,8 @@ impl WorldFactory {
         };
         let level_settings =
             crate::world_setup::level_settings(packs, &info, kind, &rules, &config.properties);
-        let climate = crate::world_setup::climate(packs, place.world_gen, dimension);
+        let climate =
+            crate::world_setup::climate(packs, self.biomes.as_ref(), place.world_gen, dimension);
         let bounds = (info.min_y, info.height);
         let data = SavedDataStore::new(info.dir.clone(), self.writer.clone());
         let mut level = Level::new(
@@ -400,7 +403,7 @@ impl WorldFactory {
         let trees = if seed == self.seed {
             self.trees.clone()
         } else {
-            crate::world_setup::tree_features(packs, seed)
+            crate::world_setup::tree_features(packs, self.biomes.as_deref(), seed)
         };
         if let Some(trees) = &trees {
             level.set_tree_features(Arc::clone(trees));

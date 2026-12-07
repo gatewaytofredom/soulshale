@@ -50,6 +50,7 @@ const MEMORY_TIERS: [(u64, MemoryPlan); 2] = [
             min_unsaved_unloaded: 2 << 20,
             packet_recompression: false,
             relief_starts_low: true,
+            min_view_distance: 2,
         },
     ),
     (
@@ -61,6 +62,7 @@ const MEMORY_TIERS: [(u64, MemoryPlan); 2] = [
             min_unsaved_unloaded: 4 << 20,
             packet_recompression: false,
             relief_starts_low: false,
+            min_view_distance: 4,
         },
     ),
 ];
@@ -89,6 +91,9 @@ pub struct MemoryPlan {
     /// starts at `min-view-distance` and comes back only while players are in the world: their
     /// first chunks would otherwise take more memory within seconds than the limit leaves.
     pub relief_starts_low: bool,
+    /// The lowest view distance memory pressure takes a world to on weak hardware
+    /// (`performance.overload.min-view-distance`).
+    pub min_view_distance: u8,
 }
 
 impl MemoryPlan {
@@ -100,6 +105,7 @@ impl MemoryPlan {
         min_unsaved_unloaded: 8 << 20,
         packet_recompression: true,
         relief_starts_low: false,
+        min_view_distance: 4,
     };
 
     /// The plan of a memory limit in bytes.
@@ -766,6 +772,7 @@ mod tests {
         assert_eq!(MemoryPlan::of(Some(191 << 20)).tier, "tiny");
         assert_eq!(MemoryPlan::of(Some(128 << 20)).tier, "tiny");
         assert!(MemoryPlan::of(Some(128 << 20)).relief_starts_low);
+        assert_eq!(MemoryPlan::of(Some(128 << 20)).min_view_distance, 2);
         // Smaller limits never allow more.
         let mut plans: Vec<MemoryPlan> = MEMORY_TIERS.iter().map(|(_, plan)| *plan).collect();
         plans.push(MemoryPlan::NORMAL);
