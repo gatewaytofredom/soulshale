@@ -2,7 +2,7 @@
 //! biomes (`ServerLevel.tickPrecipitation`), lit redstone ore going dark and copper weathering
 //! (`ChangeOverTimeBlock`).
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use soulshale_abi::event::{BLOCK_FADE, BLOCK_FORM};
 use soulshale_base::random::RandomSource;
@@ -20,7 +20,7 @@ use crate::level::{Level, update};
 #[derive(Debug)]
 pub struct Climate {
     /// The world's biomes by protocol id (the ids its chunks store).
-    pub biomes: BiomeRegistry,
+    pub biomes: Arc<BiomeRegistry>,
     /// `BiomeManager` of the world seed.
     pub manager: BiomeManager,
     /// The dimension's sea level.

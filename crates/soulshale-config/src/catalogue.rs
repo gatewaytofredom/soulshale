@@ -78,9 +78,10 @@ rules! {
         /// Weak hardware: a startup calibration of one core (cached in `cache/hardware.toml`),
         /// the cores, CPU quota, steal time and memory give the class. On weak hardware unset
         /// defaults change without capping anything: `network.compression-level` 2 and the
-        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4),
-        /// below 384 MiB of memory also `performance.chunks.packet-recompression` 0; without a
-        /// memory limit the free physical memory less an eighth is the limit.
+        /// overload regulator on (`tick-millis` 45, `memory-percent` 85, `min-view-distance` 4,
+        /// 2 below 192 MiB of memory), below 384 MiB of memory also
+        /// `performance.chunks.packet-recompression` 0; without a memory limit the free
+        /// physical memory less an eighth is the limit.
         hardware: HardwareRules = "performance.hardware" {
             /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
             /// profiles) keeps the profile's values; the log then only names the class.

@@ -944,22 +944,31 @@ pub fn apply_simulation_rules(
     settings.structure_searches = crate::server::structure_searches(rules);
 }
 
+/// The biome registry of the data packs, loaded once for the simulation of all worlds. `None`
+/// without data packs.
+pub(crate) fn biomes(
+    packs: Option<&LoadedPacks>,
+) -> Option<Arc<soulshale_worldgen::biome::BiomeRegistry>> {
+    match soulshale_worldgen::biome::BiomeRegistry::load(packs?) {
+        Ok(biomes) => Some(Arc::new(biomes)),
+        Err(e) => {
+            log::warn!("biomes for the simulation: {e}");
+            None
+        }
+    }
+}
+
 /// The biomes of a world for the simulation: the biome registry, the seed's biome manager and
 /// the sea level of the dimension's generator (Vanilla's -63 for flat worlds). `None` without
 /// data packs.
 pub(crate) fn climate(
     packs: Option<&LoadedPacks>,
+    biomes: Option<&Arc<soulshale_worldgen::biome::BiomeRegistry>>,
     world_gen: &WorldGen,
     dimension: &str,
 ) -> Option<soulshale_game::block::weather::Climate> {
     let packs = packs?;
-    let biomes = match soulshale_worldgen::biome::BiomeRegistry::load(packs) {
-        Ok(biomes) => biomes,
-        Err(e) => {
-            log::warn!("{dimension}: biomes for the simulation: {e}");
-            return None;
-        }
-    };
+    let biomes = Arc::clone(biomes?);
     let generator = world_gen.generator(dimension);
     let sea_level = generator
         .and_then(|g| match g.get("settings")? {
@@ -984,11 +993,10 @@ pub(crate) fn climate(
 /// The trees saplings grow into, from the data packs; `None` without them.
 pub(crate) fn tree_features(
     packs: Option<&LoadedPacks>,
+    biomes: Option<&soulshale_worldgen::biome::BiomeRegistry>,
     seed: i64,
 ) -> Option<Arc<soulshale_game::block::tree::TreeFeatures>> {
-    let packs = packs?;
-    let biomes = soulshale_worldgen::biome::BiomeRegistry::load(packs).ok()?;
-    match soulshale_game::block::tree::TreeFeatures::load(packs, &biomes, seed, -64, 384, 63) {
+    match soulshale_game::block::tree::TreeFeatures::load(packs?, biomes?, seed, -64, 384, 63) {
         Ok(trees) => Some(Arc::new(trees)),
         Err(e) => {
             log::warn!("tree features: {e}");

@@ -240,7 +240,7 @@ fn weak_changes(plan: &MemoryPlan) -> Vec<(&'static str, Change)> {
         // it eases).
         (
             "performance.overload.min-view-distance",
-            or_cap(i64::MAX, 4),
+            or_cap(i64::MAX, i64::from(plan.min_view_distance)),
         ),
     ];
     if !plan.packet_recompression {

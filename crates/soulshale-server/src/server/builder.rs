@@ -645,13 +645,16 @@ impl ServerBuilder {
         phases.lap("network");
 
         crate::startup::log_preparing(&level_name);
+        let biomes = crate::world_setup::biomes(packs.as_deref());
         let factory = crate::worlds::WorldFactory {
             trees: {
-                let trees = crate::world_setup::tree_features(packs.as_deref(), seed);
+                let trees =
+                    crate::world_setup::tree_features(packs.as_deref(), biomes.as_deref(), seed);
                 phases.lap("tree features");
                 trees
             },
             packs: packs.clone(),
+            biomes,
             tracker: tracker_provider,
             storage: storage_provider,
             built_in_storage,
