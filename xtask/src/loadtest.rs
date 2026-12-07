@@ -370,9 +370,10 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 eprintln!("warning: cannot remove the plugins from {PLUGINS}: {e}");
             }
         }
+        // Always written for Soulshale (at least the profile): a drop-in left behind would
+        // override the rule profile of every later start of the instance, `xtask bench` too.
         if target == Target::Soulshale
-            && !o.rules.is_empty()
-            && let Err(e) = set_rules(&host, &[])
+            && let Err(e) = clear_rules(&host)
         {
             eprintln!("warning: cannot remove {RULES_DROPIN}: {e}");
         }
@@ -673,6 +674,11 @@ fn set_rules(host: &str, rules: &[(String, String)]) -> Result<()> {
         script.push_str(&format!("' > {RULES_DROPIN}"));
     }
     ssh(host, &format!("{script} && systemctl daemon-reload"))
+}
+
+/// Removes the drop-in of this or an earlier run (one that was killed before its cleanup).
+pub(crate) fn clear_rules(host: &str) -> Result<()> {
+    set_rules(host, &[])
 }
 
 fn deploy_or_restart(target: Target, o: &Options, host: &str, bin_dir: &Path) -> Result<()> {
