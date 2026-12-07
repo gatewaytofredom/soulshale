@@ -70,7 +70,7 @@ pub fn start_fall_flying(
 ) {
     // Bukkit's `EntityToggleGlideEvent` before the glide starts or a glide stops.
     if ents
-        .hooks_for(soulshale_abi::v2::events::event::ENTITY_TOGGLE)
+        .hooks_for(soulshale_abi::events::event::ENTITY_TOGGLE)
         .is_some()
         && let Some(entity) = ents.store.get(player)
         && let Some(data) = ents.player(player)

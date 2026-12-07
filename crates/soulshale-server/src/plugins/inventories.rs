@@ -1,17 +1,17 @@
-//! `soulshale.inventories` for plugins (ABI 2): slots of entities (as `/item` names them),
+//! `soulshale.inventories` for plugins: slots of entities (as `/item` names them),
 //! `/give`, plugin menus and the containers they share.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use soulshale_abi::v2::inventories::{AnvilState, MenuSpec, MerchantMenuInfo, SlotItem};
-use soulshale_abi::v2::{ItemStack as Handle, Key, Uuid, status};
+use soulshale_abi::inventories::{AnvilState, MenuSpec, MerchantMenuInfo, SlotItem};
+use soulshale_abi::{ItemStack as Handle, Key, Uuid, status};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::menu::container::{self, SharedContainer};
-use soulshale_plugin_host::v2::{
+use soulshale_plugin_host::api::{
     Caller, Error, InventoriesGlobal, InventoriesRead, InventoriesWrite, Result, generate,
 };
 use soulshale_protocol::packets::play::clientbound::ContainerSetSlot;
@@ -397,7 +397,7 @@ impl InventoriesWrite for PluginWorld<'_> {
             0 => None,
             h => Some(self.1.item_stacks.containers.get(h)?),
         };
-        // Since 2.3: a workstation bound to its block, a plugin merchant.
+        // Since 1.3: a workstation bound to its block, a plugin merchant.
         if size >= size_of::<MenuSpec>() {
             // SAFETY: the plugin's strings are valid for the call.
             let (menu_type, title, offers) = unsafe {

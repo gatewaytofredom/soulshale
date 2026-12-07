@@ -542,11 +542,11 @@ pub(crate) fn summon(
         pos,
         nbt,
         finalize,
-        soulshale_abi::spawn_reason::COMMAND,
+        soulshale_abi::events::spawn_reason::COMMAND,
     )
 }
 
-/// [`summon`] for a plugin's spawn reason (`soulshale_abi::spawn_reason`: `COMMAND`, or
+/// [`summon`] for a plugin's spawn reason (`soulshale_abi::events::spawn_reason`: `COMMAND`, or
 /// `PLUGIN` for `entity_spawn`); a plugin that cancels the spawn makes it fail. `finalize`:
 /// mobs get `finalizeSpawn` (`/summon` without NBT).
 pub(crate) fn summon_for(
@@ -753,7 +753,7 @@ fn summon_one(
             env.level,
             pos,
             false,
-            soulshale_abi::v2::events::lightning_cause::COMMAND,
+            soulshale_abi::events::lightning_cause::COMMAND,
         ) {
             return cancelled(made(env, kind, uuid), reason);
         }
@@ -920,7 +920,7 @@ fn spawned(
 /// still counts it as added, so `/summon` reports the entity it made (no longer in the world);
 /// a plugin's own spawn fails.
 fn cancelled(made: Target, reason: u32) -> Result<Target, CommandError> {
-    if reason != soulshale_abi::spawn_reason::COMMAND {
+    if reason != soulshale_abi::events::spawn_reason::COMMAND {
         return Err(CommandError::new("commands.summon.failed", vec![]));
     }
     Ok(Target {

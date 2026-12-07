@@ -11,7 +11,7 @@
 //! World generation has its own copy of the spreader (`sculk_patch` in soulshale-worldgen)
 //! with the world generation configuration and no side effects.
 
-use soulshale_abi::event::BLOCK_SPREAD;
+use soulshale_abi::events::event::BLOCK_SPREAD;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -218,7 +218,7 @@ pub fn on_mob_death(level: &mut Level, position: Vec3, experience: i32) -> bool 
     let mut experience = experience;
     if experience > 0
         && let Some(ev) =
-            super::hook_events::fire(level, soulshale_abi::host_slot::SCULK_BLOOM, || {
+            super::hook_events::fire(level, soulshale_abi::events::event::SCULK_BLOOM, || {
                 crate::hooks::Event {
                     pos,
                     value: i64::from(experience),

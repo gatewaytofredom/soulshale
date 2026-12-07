@@ -95,9 +95,9 @@ impl WorldSpec {
         world: &soulshale_plugin_host::WorldCreator<'_>,
     ) -> Result<Self, soulshale_abi::Status> {
         let environment = match world.environment {
-            soulshale_abi::environment::NORMAL => Environment::Normal,
-            soulshale_abi::environment::NETHER => Environment::Nether,
-            soulshale_abi::environment::THE_END => Environment::TheEnd,
+            soulshale_abi::worlds::environment::NORMAL => Environment::Normal,
+            soulshale_abi::worlds::environment::NETHER => Environment::Nether,
+            soulshale_abi::worlds::environment::THE_END => Environment::TheEnd,
             _ => return Err(soulshale_abi::status::INVALID_ARGUMENT),
         };
         let generator = if world.generator.is_empty() {

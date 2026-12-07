@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use soulshale_abi::gen_stage;
+use soulshale_abi::slots::gen_stage;
 use soulshale_base::ChunkPos;
 use soulshale_chunk::slots::{
     ChunkGenerator, ChunkGeneratorProvider, ChunkStatus, Neighbours, ProtoChunk, WorldInfo,

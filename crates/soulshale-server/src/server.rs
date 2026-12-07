@@ -783,14 +783,14 @@ impl Server {
     /// `PlayerList.canPlayerLogin`: why the player may not log in (a [`login_reason`] and the
     /// message), checked in Vanilla's order.
     ///
-    /// [`login_reason`]: soulshale_abi::login_reason
+    /// [`login_reason`]: soulshale_abi::events::login_reason
     fn can_player_login(
         &self,
         uuid: u128,
         ip: &str,
         memory: bool,
     ) -> (u32, Option<soulshale_protocol::text::Component>) {
-        use soulshale_abi::login_reason;
+        use soulshale_abi::events::login_reason;
         use soulshale_protocol::text::Component;
         let players = &self.global.players;
         let access = &self.global.access;
@@ -811,7 +811,7 @@ impl Server {
             .flatten()
         {
             (
-                soulshale_abi::v2::events::login_reason::MAINTENANCE,
+                soulshale_abi::events::login_reason::MAINTENANCE,
                 Some(message),
             )
         } else if let Some(reason) = crate::commands::ban_reason(access, uuid, Some(ip)) {

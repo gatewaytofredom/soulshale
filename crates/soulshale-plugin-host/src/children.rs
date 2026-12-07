@@ -1,4 +1,4 @@
-//! Child plugins (`soulshale.hosting` 2.1): plugins a plugin runs inside itself (a sandboxed
+//! Child plugins (`soulshale.hosting` 1.1): plugins a plugin runs inside itself (a sandboxed
 //! layer), each with an identity of its own. A child is an entry of the plugin list without a
 //! library: the host attributes its calls (timings, crash state, `/plugins`, its registrations)
 //! like a native plugin's, while its hosting plugin runs its lifecycle and calls into the host
@@ -7,12 +7,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use soulshale_abi::v2::hosting::{ChildPlugin, child_state, hosting_limits};
-use soulshale_abi::v2::{self as abi, status};
+use soulshale_abi::hosting::{ChildPlugin, child_state, hosting_limits};
+use soulshale_abi::{self as abi, status};
 
+use crate::api::generate::str_arg;
+use crate::api::{Error, Result};
 use crate::loader::{Manifest, Threading};
-use crate::v2::generate::str_arg;
-use crate::v2::{Error, Result};
 use crate::{Inner, Plugin, crash, entry, timing};
 
 /// The longest name, version, group or website of a child.

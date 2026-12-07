@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 
-use soulshale_abi::v2::events::tnt_cause;
+use soulshale_abi::events::tnt_cause;
 use soulshale_base::math::{floor, lerp};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -134,7 +134,7 @@ pub fn may_prime(
     entity: Option<EntityId>,
     block: Option<BlockPos>,
 ) -> bool {
-    super::hook_events::passes(level, soulshale_abi::host_slot::TNT_PRIME, || {
+    super::hook_events::passes(level, soulshale_abi::events::event::TNT_PRIME, || {
         let from = block.unwrap_or(pos);
         crate::hooks::Event {
             pos,
@@ -228,7 +228,7 @@ pub(crate) fn spawn_primed(
     let parent = owner
         .and_then(|o| level.entities.store.get(o))
         .map_or(0, |e| e.uuid());
-    level.spawned(id, soulshale_abi::spawn_reason::DEFAULT, parent);
+    level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, parent);
     id
 }
 

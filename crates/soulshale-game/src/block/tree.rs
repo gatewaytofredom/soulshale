@@ -375,7 +375,7 @@ pub fn grow_tree(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
 /// huge plant (`STRUCTURE_GROW`, Bukkit's `StructureGrowEvent`); `player` (0 for none) used
 /// bone meal on it. `true` when no plugin listens.
 pub fn structure_may_grow(level: &Level, pos: BlockPos, state: BlockState, player: u128) -> bool {
-    let Some(hooks) = level.hooks_for(soulshale_abi::event::STRUCTURE_GROW) else {
+    let Some(hooks) = level.hooks_for(soulshale_abi::events::event::STRUCTURE_GROW) else {
         return true;
     };
     let mut ev = crate::hooks::Event {
@@ -383,7 +383,7 @@ pub fn structure_may_grow(level: &Level, pos: BlockPos, state: BlockState, playe
         key: super::hook_events::state_text(state),
         state: Some(state),
         player,
-        ..crate::hooks::Event::new(soulshale_abi::event::STRUCTURE_GROW)
+        ..crate::hooks::Event::new(soulshale_abi::events::event::STRUCTURE_GROW)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled

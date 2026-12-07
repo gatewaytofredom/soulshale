@@ -1,18 +1,18 @@
-//! `soulshale.blocks` for plugins (ABI 2): block states by their run-scoped numeric ids, boxes
+//! `soulshale.blocks` for plugins: block states by their run-scoped numeric ids, boxes
 //! of states, block entities, biomes and light.
 
-use soulshale_abi::v2::blocks::{
+use soulshale_abi::blocks::{
     BellState, Light, ReadKey, block_limits, destroy_flag, set_mode, signal_kind, support_type,
     tick_kind,
 };
-use soulshale_abi::v2::{
+use soulshale_abi::{
     Aabb, BlockBox, BlockPos, BlockState, ItemStack as Handle, Key, Uuid, Value, Vec3, WorldHandle,
     block_state, status,
 };
 use soulshale_base::Direction;
 use soulshale_nbt::Tag;
 use soulshale_plugin_host::SetMode;
-use soulshale_plugin_host::v2::{
+use soulshale_plugin_host::api::{
     BlocksGlobal, BlocksRead, BlocksWrite, Caller, Error, Result, keys,
 };
 
@@ -244,7 +244,7 @@ impl HeldStacks for LevelView<'_> {
     }
 }
 
-/// A face a plugin passes ([`soulshale_abi::v2::face`]).
+/// A face a plugin passes ([`soulshale_abi::face`]).
 fn face(face: u32) -> Result<Direction> {
     usize::try_from(face)
         .ok()
@@ -505,7 +505,7 @@ impl BlocksWrite for PluginWorld<'_> {
         &mut self,
         _world: WorldHandle,
         pos: BlockPos,
-        spec: &soulshale_abi::v2::blocks::BlockActionSpec,
+        spec: &soulshale_abi::blocks::BlockActionSpec,
     ) -> Result<Value> {
         super::block_acts::act(self, pos, spec)
     }
