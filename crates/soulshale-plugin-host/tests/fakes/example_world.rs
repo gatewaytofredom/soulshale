@@ -196,6 +196,13 @@ impl v2::BlocksGlobal for FakeServer {
 }
 
 impl v2::BlocksRead for FakeWorld {
+    fn read_key(
+        &self,
+        _: soulshale_abi::v2::WorldHandle,
+    ) -> v2::Result<soulshale_abi::v2::blocks::ReadKey> {
+        Err(v2::Error::unsupported())
+    }
+
     fn prop(
         &self,
         _: soulshale_abi::v2::WorldHandle,

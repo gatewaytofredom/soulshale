@@ -158,6 +158,14 @@ decl! {
             /// Text the action takes, empty otherwise.
             pub data: Str,
         }
+        /// Since 2.9. A world's read key ([`Blocks::read_key`]): opaque, compared only for
+        /// equality of both fields.
+        pub struct ReadKey {
+            /// The world's chunk table: a world loaded again has another one.
+            pub table: u64,
+            /// The table's state: it only grows within a table.
+            pub epoch: u64,
+        }
         /// Since 2.3. A bell's state (`BellBlockEntity`).
         pub struct BellState {
             /// 1 while it swings (`shaking`).
@@ -174,12 +182,13 @@ decl! {
 
 output_by_pointer!(Light);
 output_by_pointer!(BellState);
+output_by_pointer!(ReadKey);
 
 interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (2, 8), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (2, 9), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.
@@ -278,6 +287,11 @@ interface! {
         /// Since 2.7. Runs an action of the block at `pos` ([`block_action`]); the
         /// [`Value`] it wrote. [`status::NOT_LOADED`] outside loaded chunks.
         fn act(ctx: Ctx, world: WorldHandle, pos: BlockPos, spec: In<BlockActionSpec>) -> Value [write(world, pos)];
+        /// Since 2.9. The world's read key: while it stays the same, the world's blocks and
+        /// its set of loaded chunks stay the same, whatever changes them (ticks, plugins,
+        /// players, world generation, other threads), so reads made under one key can be kept
+        /// until it changes. A key that differs says something may have changed, not what.
+        fn read_key(ctx: Ctx, world: WorldHandle) -> ReadKey [read(world)];
     }
 }
 

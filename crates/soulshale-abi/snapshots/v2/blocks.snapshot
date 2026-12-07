@@ -1,4 +1,4 @@
-abi 2.8
+abi 2.9
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const set_mode::SKIP_BLOCK_ENTITY_DROPS: u32 = 256
@@ -44,12 +44,15 @@ struct BlockActionSpec size=64 align=8
   target: Uuid @16
   at: BlockPos @32
   data: Str @48
+struct ReadKey size=16 align=8
+  table: u64 @0
+  epoch: u64 @8
 struct BellState size=16 align=4
   shaking: u32 @0
   shaking_ticks: i32 @4
   resonating: u32 @8
   resonating_ticks: i32 @12
-struct Blocks size=256 align=8
+struct Blocks size=264 align=8
   parse_state(plugin:PluginId,text:Str)->BlockState [global] @8
   state_text(plugin:PluginId,state:BlockState)->Str [global] @16
   state_type(plugin:PluginId,state:BlockState)->Key [global] @24
@@ -81,3 +84,4 @@ struct Blocks size=256 align=8
   prop(ctx:Ctx,world:WorldHandle,pos:BlockPos,prop:u32)->Value [read(world,pos)] @232
   set_prop(ctx:Ctx,world:WorldHandle,pos:BlockPos,prop:u32,value:In<Value>) [write(world,pos)] @240
   act(ctx:Ctx,world:WorldHandle,pos:BlockPos,spec:In<BlockActionSpec>)->Value [write(world,pos)] @248
+  read_key(ctx:Ctx,world:WorldHandle)->ReadKey [read(world)] @256
