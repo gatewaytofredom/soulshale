@@ -75,6 +75,7 @@ pub mod items;
 pub mod lifecycle;
 pub mod loot;
 pub mod maps;
+pub mod meta;
 pub mod network;
 pub mod players;
 pub mod raids;

@@ -1,4 +1,4 @@
-abi 2.4
+abi 2.5
 struct SlotItem size=16 align=8
   slot: u32 @0
   stack: ItemStack @8
@@ -20,7 +20,7 @@ struct AnvilState size=16 align=4
   repair_item_count_cost: i32 @4
   maximum_repair_cost: i32 @8
   bypass_enchantment_level_restriction: Bool @12
-struct Inventories size=200 align=8
+struct Inventories size=224 align=8
   slot(ctx:Ctx,holder:Uuid,slot:Str)->ItemStack [read(holder)] @8
   set_slot(ctx:Ctx,holder:Uuid,slot:Str,stack:ItemStack) [write(holder)] @16
   give(ctx:Ctx,player:Uuid,stack:ItemStack) [write(player)] @24
@@ -45,3 +45,6 @@ struct Inventories size=200 align=8
   merchant(ctx:Ctx,player:Uuid)->MerchantMenuInfo [read(player)] @176
   menu_offers(ctx:Ctx,player:Uuid)->Str [read(player)] @184
   broadcast_changes(ctx:Ctx,player:Uuid) [write(player)] @192
+  move_slot(ctx:Ctx,holder:Uuid,from:Str,to:Str,count:u32)->u32 [write(holder)] @200
+  swap_slots(ctx:Ctx,holder:Uuid,a:Str,b:Str) [write(holder)] @208
+  take_into(ctx:Ctx,holder:Uuid,slot:Str,container:u64,container_slot:u32,count:u32)->u32 [write(holder)] @216

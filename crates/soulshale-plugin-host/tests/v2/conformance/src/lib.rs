@@ -603,9 +603,45 @@ fn run(phase: &str, ctx: Ctx) {
     for (name, status) in out {
         let _ = writeln!(results, "{phase} {name} {status}");
     }
-    if let Some(path) = std::env::var_os("SOULSHALE_CONFORMANCE_OUT") {
+    if let Some(path) = results_path() {
         let _ = std::fs::write(path, results.as_bytes());
     }
+}
+
+/// Where the results go: `SOULSHALE_CONFORMANCE_OUT`, else `conformance.txt` in the plugin's
+/// data folder (a sandboxed plugin sees no environment).
+fn results_path() -> Option<std::path::PathBuf> {
+    use soulshale_abi::v2::lifecycle::Lifecycle;
+    if let Some(path) = std::env::var_os("SOULSHALE_CONFORMANCE_OUT") {
+        return Some(path.into());
+    }
+    let &(root, plugin) = ROOT.get()?;
+    let mut minor = 0u16;
+    // SAFETY: the host's root table; the name is valid for the call.
+    let table = unsafe {
+        (root.interface)(
+            plugin,
+            Str::new(Lifecycle::NAME),
+            Lifecycle::MAJOR,
+            0,
+            &raw mut minor,
+        )
+    };
+    // SAFETY: a table of this name and version.
+    let lifecycle = unsafe { table.cast::<Lifecycle>().as_ref() }?;
+    let mut bytes = vec![0u8; 4096];
+    let mut buf = StrBuf {
+        ptr: bytes.as_mut_ptr(),
+        cap: bytes.len(),
+        len: 0,
+    };
+    // SAFETY: the buffer lives for the call.
+    if unsafe { (lifecycle.data_dir)(plugin, &raw mut buf) } != status::OK {
+        return None;
+    }
+    bytes.truncate(buf.len);
+    let dir = String::from_utf8(bytes).ok()?;
+    Some(std::path::Path::new(&dir).join("conformance.txt"))
 }
 
 unsafe extern "C" fn load(root: *const HostRoot, plugin: PluginId) -> Status {
@@ -621,8 +657,14 @@ unsafe extern "C" fn load(root: *const HostRoot, plugin: PluginId) -> Status {
 unsafe extern "C" fn enable(ctx: Ctx) -> Status {
     run("enable", ctx);
     // Events 2.14: a handler added after `load`, from another thread, gets the next events.
-    let late = std::thread::spawn(subscribe_late).join();
-    record("late events.subscribe", late.unwrap_or(status::ERROR));
+    #[cfg(not(target_family = "wasm"))]
+    let late = std::thread::spawn(subscribe_late)
+        .join()
+        .unwrap_or(status::ERROR);
+    // A sandboxed plugin has no threads: from the same one.
+    #[cfg(target_family = "wasm")]
+    let late = subscribe_late();
+    record("late events.subscribe", late);
     status::OK
 }
 
@@ -630,7 +672,7 @@ unsafe extern "C" fn enable(ctx: Ctx) -> Status {
 fn record(name: &str, status: Status) {
     let mut results = RESULTS.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = writeln!(results, "{name} {status}");
-    if let Some(path) = std::env::var_os("SOULSHALE_CONFORMANCE_OUT") {
+    if let Some(path) = results_path() {
         let _ = std::fs::write(path, results.as_bytes());
     }
 }

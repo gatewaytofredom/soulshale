@@ -122,6 +122,8 @@ pub(crate) struct Commands {
     late: AtomicBool,
     /// During a development reload: the plugin and how many of its trees were registered again.
     reload: Mutex<Option<(u32, usize)>>,
+    /// Set when a child plugin's trees were dropped: the server builds its tree anew.
+    rebuild: AtomicBool,
 }
 
 /// The nodes of an ABI 1 spec.
@@ -320,6 +322,11 @@ impl Commands {
 
     /// Empties the trees of a restarted plugin: the next dispatcher the server builds leaves
     /// them out (their places stay, so the keys of the other trees do not change).
+    /// Asks the server to build its command tree anew ([`PluginHost::take_commands_rebuild`]).
+    pub(crate) fn request_rebuild(&self) {
+        self.rebuild.store(true, Ordering::Release);
+    }
+
     pub(crate) fn drop_plugin(&self, plugin: u32) {
         let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
         for tree in trees.iter_mut().filter(|t| t.plugin == plugin) {
@@ -401,6 +408,12 @@ impl PluginHost {
             .unwrap_or_else(PoisonError::into_inner);
         self.add_trees(dispatcher, &trees, 0, &key);
         commands.applied.store(trees.len(), Ordering::Release);
+    }
+
+    /// Whether a removed child plugin's commands must leave the server's command tree: the
+    /// server builds it anew ([`Self::register_commands`]); true once per removal.
+    pub fn take_commands_rebuild(&self) -> bool {
+        self.inner.commands.rebuild.swap(false, Ordering::AcqRel)
     }
 
     /// Whether plugins registered commands since the last [`Self::add_late_commands`].
