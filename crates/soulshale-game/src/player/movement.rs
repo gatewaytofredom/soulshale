@@ -721,7 +721,7 @@ impl Movement {
             if warn {
                 self.warn_moved_wrongly();
             }
-            let (y, x) = (y_rot, x_rot);
+            let (y, x, jump_y_rot) = (y_rot, x_rot, body.y_rot);
             self.teleport(body, from, y, x, sink);
             self.moves.push(crate::survival::player::MoveRecord {
                 from,
@@ -731,9 +731,11 @@ impl Movement {
                 moved_upwards,
                 accepted: false,
                 sprinting: false,
+                y_rot: jump_y_rot,
             });
             return;
         }
+        let jump_y_rot = body.y_rot;
         body.pos = Vec3::new(
             clamp_horizontal(target.x),
             target.y,
@@ -770,6 +772,7 @@ impl Movement {
             moved_upwards,
             accepted: true,
             sprinting: false,
+            y_rot: jump_y_rot,
         });
     }
 
