@@ -3,6 +3,15 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Server and plugins
+
+- The native plugin API has one stable version, 1.x: the former 2.x API is now 1.x, with the
+  same interfaces, records and minor versions, and the old 1.x API is gone. Native plugins set
+  `api = "1.0"` in `plugin.toml` and build against the 1.0 SDK; plugins built for another major
+  version are refused at load.
+
 ## 0.1.0-beta.18
 
 ### Server and plugins

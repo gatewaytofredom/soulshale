@@ -261,7 +261,7 @@ pub(crate) fn spawn(
     data.fresh = true;
     let id = entities.spawn_experience_orb(new, data);
     entities.record_orb(id);
-    entities.spawned(level, id, soulshale_abi::spawn_reason::DEFAULT, 0);
+    entities.spawned(level, id, soulshale_abi::events::spawn_reason::DEFAULT, 0);
     id
 }
 
@@ -924,7 +924,7 @@ fn follow_nearby_player(
                 id,
                 old,
                 following,
-                soulshale_abi::target_reason::CLOSEST_PLAYER,
+                soulshale_abi::events::target_reason::CLOSEST_PLAYER,
             );
     }
     if let Some(d) = level.entities.experience_orb_mut(id) {

@@ -2,8 +2,7 @@
 resolver = "3"
 members = [
     "crates/*",
-    "crates/soulshale-plugin-host/tests/v1/*",
-    "crates/soulshale-plugin-host/tests/v2/*",
+    "crates/soulshale-plugin-host/tests/plugins/*",
     "examples/*",
     "tools/loadbot",
     "tools/microbench",
@@ -41,8 +40,7 @@ soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.18"
 soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.18" }
 soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.18" }
 soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.18" }
-soulshale-plugin = { path = "crates/soulshale-plugin", version = "2.0.0" }
-soulshale-plugin-v1 = { path = "crates/soulshale-plugin-v1" }
+soulshale-plugin = { path = "crates/soulshale-plugin", version = "1.0.0" }
 soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.18" }
 soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.18" }
 soulshale-proxy = { path = "crates/soulshale-proxy", version = "0.1.0-beta.18" }

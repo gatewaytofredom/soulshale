@@ -128,13 +128,7 @@ pub(crate) fn enforce_game_mode(
     mode: GameMode,
 ) -> bool {
     if target.game_mode == mode
-        || !crate::plugins::game_mode_change(
-            global,
-            u32::from(target.world.0),
-            target.uuid,
-            target.game_mode,
-            mode,
-        )
+        || !crate::plugins::game_mode_change(global, target.uuid, target.game_mode, mode)
     {
         return false;
     }
@@ -159,13 +153,7 @@ pub(crate) fn game_mode(
     let mut count = 0;
     for target in targets {
         if target.game_mode == mode
-            || !crate::plugins::game_mode_change(
-                global,
-                u32::from(target.world.0),
-                target.uuid,
-                target.game_mode,
-                mode,
-            )
+            || !crate::plugins::game_mode_change(global, target.uuid, target.game_mode, mode)
         {
             continue;
         }
@@ -244,7 +232,7 @@ fn wrap_degrees(v: f32) -> f32 {
 }
 
 /// `TeleportCommand.performTeleport` for an entity in this world. Players fire the plugins'
-/// teleport event with `cause` (`soulshale_abi::teleport_cause`): cancelled, they stay; a
+/// teleport event with `cause` (`soulshale_abi::events::teleport_cause`): cancelled, they stay; a
 /// destination in another world sends them there.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn teleport_local(
@@ -269,7 +257,7 @@ pub(crate) fn teleport_local(
     };
     let (mut pos, mut y_rot, mut x_rot) = (pos, y_rot, x_rot);
     if level.entities.player(id).is_some()
-        && let Some(hooks) = level.hooks_for(soulshale_abi::event::PLAYER_TELEPORT)
+        && let Some(hooks) = level.hooks_for(soulshale_abi::events::event::PLAYER_TELEPORT)
     {
         let to = soulshale_game::hooks::Place::looking(pos, y_rot, x_rot);
         let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
@@ -560,7 +548,7 @@ pub(crate) fn teleport(
                             world,
                             pos,
                             Some((rot.y_rot, rot.x_rot)),
-                            Some(soulshale_abi::teleport_cause::COMMAND),
+                            Some(soulshale_abi::events::teleport_cause::COMMAND),
                         );
                     }
                     source.send_success(global, message, true);
@@ -577,7 +565,7 @@ pub(crate) fn teleport(
                         0,
                         y_rot,
                         x_rot,
-                        soulshale_abi::teleport_cause::COMMAND,
+                        soulshale_abi::events::teleport_cause::COMMAND,
                     )?;
                 } else {
                     if !in_spawnable_bounds(pos) {
@@ -594,7 +582,7 @@ pub(crate) fn teleport(
                             world,
                             pos,
                             Some((y_rot, x_rot)),
-                            Some(soulshale_abi::teleport_cause::COMMAND),
+                            Some(soulshale_abi::events::teleport_cause::COMMAND),
                         );
                     }
                 }
@@ -629,7 +617,7 @@ pub(crate) fn teleport(
                             source.world,
                             pos,
                             rot,
-                            Some(soulshale_abi::teleport_cause::COMMAND),
+                            Some(soulshale_abi::events::teleport_cause::COMMAND),
                         );
                     }
                     continue;
@@ -646,7 +634,7 @@ pub(crate) fn teleport(
                     bits,
                     y_rot,
                     x_rot,
-                    soulshale_abi::teleport_cause::COMMAND,
+                    soulshale_abi::events::teleport_cause::COMMAND,
                 )?;
             }
             let coords = [pos.x, pos.y, pos.z].map(|v| Arg::String(format_double(v)));

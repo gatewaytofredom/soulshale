@@ -515,7 +515,7 @@ fn split(t: &mut Tick<'_, '_>) {
             t.id,
             kind.type_id(),
             0,
-            soulshale_abi::transform_reason::SPLIT,
+            soulshale_abi::events::transform_reason::SPLIT,
         )
     {
         return;
@@ -560,7 +560,7 @@ fn split(t: &mut Tick<'_, '_>) {
             },
             new,
         );
-        t.spawned(id, soulshale_abi::spawn_reason::TRIGGERED, parent);
+        t.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, parent);
     }
 }
 

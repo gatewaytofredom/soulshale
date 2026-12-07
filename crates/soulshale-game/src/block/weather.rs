@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use soulshale_abi::event::{BLOCK_FADE, BLOCK_FORM};
+use soulshale_abi::events::event::{BLOCK_FADE, BLOCK_FORM};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_chunk::HeightmapKind;
@@ -136,7 +136,7 @@ fn handle_precipitation(
                 pos,
                 filled.default_state(),
                 0,
-                soulshale_abi::v2::events::cauldron_reason::NATURAL_FILL,
+                soulshale_abi::events::cauldron_reason::NATURAL_FILL,
             ) {
                 return;
             }
@@ -162,7 +162,7 @@ fn handle_precipitation(
                 pos,
                 new,
                 0,
-                soulshale_abi::v2::events::cauldron_reason::NATURAL_FILL,
+                soulshale_abi::events::cauldron_reason::NATURAL_FILL,
             ) {
                 return;
             }

@@ -1953,12 +1953,12 @@ dependencies = [
 name = "soulshale-packet-bench"
 version = "0.1.0-beta.18"
 dependencies = [
- "soulshale-plugin-v1",
+ "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-plugin"
-version = "2.0.0"
+version = "1.0.0"
 dependencies = [
  "soulshale-abi",
  "soulshale-protocol",
@@ -1983,14 +1983,6 @@ dependencies = [
  "soulshale-protocol",
  "toml",
  "zip",
-]
-
-[[package]]
-name = "soulshale-plugin-v1"
-version = "0.1.0-beta.18"
-dependencies = [
- "soulshale-abi",
- "soulshale-protocol",
 ]
 
 [[package]]
@@ -2105,27 +2097,6 @@ dependencies = [
  "soulshale-worldgen",
  "tokio",
  "toml",
-]
-
-[[package]]
-name = "soulshale-v1-anticheat"
-version = "0.1.0-beta.18"
-dependencies = [
- "soulshale-plugin-v1",
-]
-
-[[package]]
-name = "soulshale-v1-hello"
-version = "0.1.0-beta.18"
-dependencies = [
- "soulshale-plugin-v1",
-]
-
-[[package]]
-name = "soulshale-v1-packets"
-version = "0.1.0-beta.18"
-dependencies = [
- "soulshale-plugin-v1",
 ]
 
 [[package]]

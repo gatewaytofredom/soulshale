@@ -667,7 +667,7 @@ impl ServerWorld {
         }
         let plugins = ctx.global.plugins.clone();
         let positions = plugins
-            .wants(soulshale_abi::event::PLAYERS_MOVED)
+            .wants(soulshale_abi::events::event::PLAYERS_MOVED)
             .then(|| self.player_positions());
         self.profiling = ctx.global.diagnostics.profiler.is_active();
         self.mobs.profiling = self.profiling;
@@ -1250,10 +1250,15 @@ impl ServerWorld {
         log::debug!("Saving {} (flush: {flush})", self.dimension);
         self.players.save_all(&self.level);
         if !skip_chunks {
-            if let Some(hooks) = self.level.hooks_for(soulshale_abi::event::WORLD_SAVE) {
+            if let Some(hooks) = self
+                .level
+                .hooks_for(soulshale_abi::events::event::WORLD_SAVE)
+            {
                 hooks.event(
                     soulshale_game::hooks::HookWorld::NONE,
-                    &mut soulshale_game::hooks::Event::new(soulshale_abi::event::WORLD_SAVE),
+                    &mut soulshale_game::hooks::Event::new(
+                        soulshale_abi::events::event::WORLD_SAVE,
+                    ),
                 );
             }
             if let Some(border) = self.level.border.take_dirty() {

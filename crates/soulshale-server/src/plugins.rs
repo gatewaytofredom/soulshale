@@ -150,7 +150,7 @@ pub(crate) fn load<T>(
 pub(crate) fn grant_gate(global: &Global, player: u128) -> soulshale_game::advancements::GrantGate {
     let host = global.plugins.clone();
     soulshale_game::advancements::GrantGate(Arc::new(move |advancement: &str, criterion: &str| {
-        let kind = soulshale_abi::v2::events::event::PLAYER_ADVANCEMENT_CRITERION;
+        let kind = soulshale_abi::events::event::PLAYER_ADVANCEMENT_CRITERION;
         if !host.wants(kind) {
             return true;
         }
@@ -767,17 +767,17 @@ fn place(world: u32, p: soulshale_game::hooks::Place) -> Location {
 }
 
 impl Hooks<'_> {
-    /// Fires an event of the kinds since ABI 1.6 without world access; see
+    /// Fires an event of the generic kinds without world access; see
     /// [`Hooks::event_in`].
     pub(crate) fn event(&self, event: &mut soulshale_game::hooks::Event) {
         self.event_in(None, event);
     }
 
-    /// Fires an event of the kinds since ABI 1.6; `world` is the event's world when the
+    /// Fires an event of the generic kinds; `world` is the event's world when the
     /// caller owns it whole (handlers may then touch it).
     pub(crate) fn event_in(
         &self,
-        world: Option<&mut dyn soulshale_plugin_host::v2::World>,
+        world: Option<&mut dyn soulshale_plugin_host::api::World>,
         event: &mut soulshale_game::hooks::Event,
     ) {
         if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
@@ -874,7 +874,7 @@ impl GameHooks for Hooks<'_> {
         attacker: Option<u128>,
         direct: Option<u128>,
     ) -> Option<f32> {
-        if !self.host.wants(soulshale_abi::event::ENTITY_DAMAGE) {
+        if !self.host.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
             return Some(amount);
         }
         self.host.entity_damage(
@@ -897,7 +897,7 @@ impl GameHooks for Hooks<'_> {
         pos: BlockPos,
         state: BlockState,
     ) -> bool {
-        use soulshale_abi::event;
+        use soulshale_abi::events::event;
         if self.guarded(player) {
             return false;
         }
@@ -920,7 +920,7 @@ impl GameHooks for Hooks<'_> {
         state: BlockState,
         placed: &soulshale_game::hooks::BlockPlaced<'_>,
     ) -> bool {
-        use soulshale_abi::event;
+        use soulshale_abi::events::event;
         if self.guarded(player) {
             return false;
         }
@@ -942,16 +942,26 @@ impl GameHooks for Hooks<'_> {
     }
 
     fn bed_enter(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
-        self.player_block(soulshale_abi::event::PLAYER_BED_ENTER, player, pos, state)
+        self.player_block(
+            soulshale_abi::events::event::PLAYER_BED_ENTER,
+            player,
+            pos,
+            state,
+        )
     }
 
     fn bed_leave(&self, player: u128, pos: BlockPos, state: BlockState) {
-        self.player_block(soulshale_abi::event::PLAYER_BED_LEAVE, player, pos, state);
+        self.player_block(
+            soulshale_abi::events::event::PLAYER_BED_LEAVE,
+            player,
+            pos,
+            state,
+        );
     }
 
     fn spawn_change(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
         self.player_block(
-            soulshale_abi::event::PLAYER_SPAWN_CHANGE,
+            soulshale_abi::events::event::PLAYER_SPAWN_CHANGE,
             player,
             pos,
             state,
@@ -966,7 +976,7 @@ impl GameHooks for Hooks<'_> {
         killer: Option<u128>,
         death: &mut soulshale_game::hooks::Death,
     ) {
-        if !self.host.wants(soulshale_abi::event::PLAYER_DEATH) {
+        if !self.host.wants(soulshale_abi::events::event::PLAYER_DEATH) {
             return;
         }
         let message = death
@@ -999,7 +1009,7 @@ impl GameHooks for Hooks<'_> {
         damage_type: &str,
         killer: Option<u128>,
     ) {
-        if !self.host.wants(soulshale_abi::event::ENTITY_DEATH) {
+        if !self.host.wants(soulshale_abi::events::event::ENTITY_DEATH) {
             return;
         }
         self.host.entity_death(
@@ -1022,7 +1032,7 @@ impl GameHooks for Hooks<'_> {
         block: Option<soulshale_game::hooks::InteractBlock>,
     ) -> bool {
         // Stepping on a block names no item.
-        let item = if action == soulshale_abi::interact::PHYSICAL {
+        let item = if action == soulshale_abi::events::interact::PHYSICAL {
             ""
         } else {
             soulshale_game::item::item_id(stack).name()
@@ -1033,7 +1043,10 @@ impl GameHooks for Hooks<'_> {
         {
             return false;
         }
-        if !self.host.wants(soulshale_abi::event::PLAYER_INTERACT) {
+        if !self
+            .host
+            .wants(soulshale_abi::events::event::PLAYER_INTERACT)
+        {
             return true;
         }
         let state = block.map(|(_, _, state, _)| state_text(state));

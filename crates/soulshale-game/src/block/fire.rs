@@ -5,8 +5,8 @@
 
 use std::sync::OnceLock;
 
-use soulshale_abi::event::{BLOCK_BURN, BLOCK_FADE, BLOCK_SPREAD};
-use soulshale_abi::ignite_cause;
+use soulshale_abi::events::event::{BLOCK_BURN, BLOCK_FADE, BLOCK_SPREAD};
+use soulshale_abi::events::ignite_cause;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
@@ -504,7 +504,7 @@ fn check_burn_out(level: &mut Level, pos: BlockPos, chance: i32, age: i32) {
         && !super::tnt::may_prime(
             level,
             pos,
-            soulshale_abi::v2::events::tnt_cause::FIRE,
+            soulshale_abi::events::tnt_cause::FIRE,
             None,
             None,
         )

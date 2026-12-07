@@ -1,4 +1,4 @@
-//! The atomic slot operations of `soulshale.inventories` 2.5: `move_slot`, `swap_slots` and
+//! The atomic slot operations of `soulshale.inventories` 1.5: `move_slot`, `swap_slots` and
 //! `take_into`. Each reads both slots, computes both results and writes them within one call
 //! on the owner of the entity, so no event, tick or other plugin sees a state between the two
 //! writes. When the second write is refused, the first slot gets its old stack back: the call
@@ -7,7 +7,7 @@
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::menu::container::SharedItems;
-use soulshale_plugin_host::v2::{Error, Result};
+use soulshale_plugin_host::api::{Error, Result};
 use soulshale_world::entity::EntityId;
 
 use super::PluginWorld;

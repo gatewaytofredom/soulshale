@@ -11,14 +11,14 @@
 //!    server's hook points, runs scheduled tasks on their owners, and disables them at
 //!    shutdown.
 //!
-//! The server implements the traits generated from the ABI 2 definition ([`v2::Server`]
-//! server-wide, [`v2::World`] per world, borrowed by its owner for a call) and the few things
-//! the host itself needs ([`ServerHost`]); ABI 1 plugins run on a frozen adapter on top of
-//! them. Everything that crosses into plugin code goes through one guard: the plugin
+//! The server implements the traits generated from the ABI definition ([`api::Server`]
+//! server-wide, [`api::World`] per world, borrowed by its owner for a call) and the few things
+//! the host itself needs ([`ServerHost`]). Everything that crosses into plugin code goes through one guard: the plugin
 //! is recorded for crash reports, serialized plugins are locked, re-entrant calls are refused unless
 //! the handler allows nesting (to a limited depth),
 //! and a contained panic disables the plugin.
 
+pub mod api;
 mod children;
 mod commands;
 mod context;
@@ -36,8 +36,6 @@ mod scheduler;
 mod serial_lock;
 mod server;
 mod timing;
-mod v1;
-pub mod v2;
 
 pub use timing::PluginTime;
 
@@ -85,7 +83,7 @@ impl<'a> Text<'a> {
 pub struct WorldCreator<'a> {
     /// Name and folder.
     pub name: &'a str,
-    /// One of [`soulshale_abi::environment`].
+    /// One of [`soulshale_abi::worlds::environment`].
     pub environment: u32,
     /// The generator name or dimension key; empty for `normal`.
     pub generator: &'a str,
@@ -113,7 +111,7 @@ pub struct Location {
 }
 
 /// Work for a world's owner ([`ServerHost::run_on_world`]).
-pub type WorldTask = Box<dyn FnOnce(&mut dyn crate::v2::World) + Send>;
+pub type WorldTask = Box<dyn FnOnce(&mut dyn crate::api::World) + Send>;
 
 /// Every loaded world, for callbacks of the global owner (`enable`, global tasks): the server
 /// thread between ticks, while no world ticks. Such a callback may read and change any world,
@@ -129,12 +127,12 @@ pub trait GlobalWorlds {
     fn with_world(
         &mut self,
         world: u32,
-        f: &mut dyn FnMut(&mut dyn crate::v2::World) -> Status,
+        f: &mut dyn FnMut(&mut dyn crate::api::World) -> Status,
     ) -> Status;
 
     /// Opens an extra world now, created from `creator` when its folder holds none and
     /// `create`, and lends it as well; its world index (`world_open`). Its
-    /// [`soulshale_abi::event::WORLD_LOAD`] follows in the next global phase.
+    /// [`soulshale_abi::events::event::WORLD_LOAD`] follows in the next global phase.
     fn open_world(&mut self, creator: &WorldCreator<'_>, create: bool) -> Result<u32, Status>;
 
     /// The index of the loaded world that holds an entity (after [`GlobalWorlds::lend`]).
@@ -151,7 +149,7 @@ impl GlobalWorlds for NoWorlds {
     fn with_world(
         &mut self,
         _world: u32,
-        _f: &mut dyn FnMut(&mut dyn crate::v2::World) -> Status,
+        _f: &mut dyn FnMut(&mut dyn crate::api::World) -> Status,
     ) -> Status {
         soulshale_abi::status::NOT_FOUND
     }
@@ -165,7 +163,7 @@ impl GlobalWorlds for NoWorlds {
     }
 }
 
-/// How plugin block changes update the world ([`soulshale_abi::set_mode`]).
+/// How plugin block changes update the world ([`soulshale_abi::blocks::set_mode`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetMode {
     /// Vanilla's `setBlock` with neighbour and shape updates.
@@ -175,11 +173,11 @@ pub enum SetMode {
 }
 
 impl SetMode {
-    /// From [`soulshale_abi::set_mode`]; `None` for unknown values.
+    /// From [`soulshale_abi::blocks::set_mode`]; `None` for unknown values.
     pub fn from_abi(mode: u32) -> Option<SetMode> {
         match mode {
-            soulshale_abi::set_mode::UPDATE => Some(SetMode::Update),
-            soulshale_abi::set_mode::NO_PHYSICS => Some(SetMode::NoPhysics),
+            soulshale_abi::blocks::set_mode::UPDATE => Some(SetMode::Update),
+            soulshale_abi::blocks::set_mode::NO_PHYSICS => Some(SetMode::NoPhysics),
             _ => None,
         }
     }
@@ -289,7 +287,7 @@ pub(crate) struct Plugin {
     pub(crate) parent: Option<Arc<Plugin>>,
     /// The `/plugins` section of a child plugin.
     pub(crate) group: Option<String>,
-    /// A child plugin in [`abi::v2::hosting::child_state::LOADING`]: it may register.
+    /// A child plugin in [`abi::hosting::child_state::LOADING`]: it may register.
     pub(crate) child_loading: AtomicBool,
     /// A removed child plugin: its id is refused, `/plugins` no longer lists it.
     pub(crate) removed: AtomicBool,
@@ -468,7 +466,7 @@ pub(crate) struct Service {
 #[derive(Debug)]
 pub(crate) struct PermissionProvider {
     pub(crate) plugin: u32,
-    pub(crate) check: abi::PermissionFn,
+    pub(crate) check: abi::slots::PermissionFn,
     pub(crate) user: SendPtr,
 }
 
@@ -492,7 +490,7 @@ pub(crate) struct Inner {
     pub(crate) packets: packets::Packets,
     pub(crate) commands: commands::Commands,
     pub(crate) permission: RwLock<Option<PermissionProvider>>,
-    /// Registered permission nodes with their [`abi::permission_default`].
+    /// Registered permission nodes with their [`abi::commands::permission_default`].
     pub(crate) permission_defaults: RwLock<HashMap<String, u32>>,
     /// Services by registration order.
     pub(crate) services: RwLock<Vec<Service>>,
@@ -502,13 +500,13 @@ pub(crate) struct Inner {
     failed: RwLock<Vec<PluginEntry>>,
     /// Plugin message channels: (plugin, channel).
     pub(crate) channels: RwLock<Vec<(u32, String)>>,
-    pub(crate) generator: Mutex<Option<(u32, abi::ChunkGeneratorProvider)>>,
+    pub(crate) generator: Mutex<Option<(u32, abi::slots::GeneratorSpec)>>,
     /// Named generators (`register_generator`): name, plugin, provider.
-    pub(crate) named_generators: Mutex<Vec<(String, u32, abi::ChunkGeneratorProvider)>>,
+    pub(crate) named_generators: Mutex<Vec<(String, u32, abi::slots::GeneratorSpec)>>,
     /// Generators that failed while their worlds are loaded (#714).
     pub(crate) generator_failures: Mutex<Vec<generator::GeneratorFailure>>,
     /// Chunk populators in registration order.
-    pub(crate) populators: Mutex<Vec<(u32, abi::ChunkPopulatorProvider)>>,
+    pub(crate) populators: Mutex<Vec<(u32, abi::slots::PopulatorSpec)>>,
     pub(crate) tasks: scheduler::Tasks,
     pub(crate) server: OnceLock<Arc<dyn ServerHost>>,
     pub(crate) tick: AtomicU64,
@@ -1039,7 +1037,7 @@ impl PluginHost {
             let sink = abi::ByteSink {
                 size: abi::size_of::<abi::ByteSink>(),
                 state: std::ptr::from_mut(&mut state).cast(),
-                write: v1::collect_bytes,
+                write: collect_bytes,
             };
             // SAFETY: validated entry; the sink lives for the call.
             old.call("save_state", || unsafe { save(&sink) });
@@ -1133,7 +1131,7 @@ impl PluginHost {
 
     /// Whether a world's entity phase may run tiled (`performance.region-threading.entities`):
     /// every plugin with an event handler is region-safe
-    /// ([`abi::v2::plugin_flag::REGION_SAFE`]); otherwise it runs serially. Read once per tick.
+    /// ([`abi::plugin_flag::REGION_SAFE`]); otherwise it runs serially. Read once per tick.
     pub fn region_safe(&self) -> bool {
         let plugins = self
             .inner
@@ -1147,11 +1145,11 @@ impl PluginHost {
         })
     }
 
-    /// Whether any plugin listens to an event kind ([`abi::event`], or the ABI 2 kind of an
-    /// event of ABI 2 only); hook points check this before they build an event.
+    /// Whether any plugin listens to an event kind ([`abi::events::event`]); hook points check
+    /// this before they build an event.
     #[inline]
     pub fn wants(&self, kind: u32) -> bool {
-        self.inner.events.wants(events::kinds::host_kind(kind))
+        self.inner.events.wants(kind)
     }
 
     /// Runs the tasks due on the global owner (call once per tick in the global pre-phase).
@@ -1169,12 +1167,16 @@ impl PluginHost {
     }
 
     /// Runs the tasks due on a world (call once per world tick, with the world borrowed).
-    pub fn run_world_tasks(&self, world: &mut dyn crate::v2::World, tick: u64) {
+    pub fn run_world_tasks(&self, world: &mut dyn crate::api::World, tick: u64) {
         self.inner.tasks.run_world(&self.inner, world, tick);
     }
 
     /// Runs the callbacks of the chunk requests that ended in `world`.
-    pub fn chunk_requests_done(&self, world: &mut dyn crate::v2::World, done: &[ChunkRequestDone]) {
+    pub fn chunk_requests_done(
+        &self,
+        world: &mut dyn crate::api::World,
+        done: &[ChunkRequestDone],
+    ) {
         self.inner
             .tasks
             .chunk_requests_done(&self.inner, world, done);
@@ -1263,6 +1265,20 @@ fn pin_refusal(pins: &HashMap<&str, &str>, id: &str, sha256: &str) -> Option<Str
     }
 }
 
+/// Collects bytes into the `Vec<u8>` behind `state` (a plugin's saved state).
+unsafe extern "C" fn collect_bytes(state: *mut std::ffi::c_void, data: abi::Bytes) {
+    let _ = std::panic::catch_unwind(|| {
+        // SAFETY: the host passes its own `Vec<u8>` as state for the call.
+        let Some(out) = (unsafe { state.cast::<Vec<u8>>().as_mut() }) else {
+            return;
+        };
+        if data.len > 0 && !data.ptr.is_null() {
+            // SAFETY: the plugin passes bytes valid for the call.
+            out.extend_from_slice(unsafe { std::slice::from_raw_parts(data.ptr, data.len) });
+        }
+    });
+}
+
 fn parse_pins(pins: &str) -> HashMap<&str, &str> {
     pins.split(',')
         .filter_map(|p| p.split_once('='))
@@ -1274,9 +1290,9 @@ fn parse_pins(pins: &str) -> HashMap<&str, &str> {
 mod tests {
     use super::*;
 
-    fn record(name: &'static str, authors: &'static str) -> abi::HostedPlugin {
-        abi::HostedPlugin {
-            size: abi::size_of::<abi::HostedPlugin>(),
+    fn record(name: &'static str, authors: &'static str) -> abi::hosting::HostedPlugin {
+        abi::hosting::HostedPlugin {
+            size: abi::size_of::<abi::hosting::HostedPlugin>(),
             enabled: 1,
             group: abi::Str::new("Bukkit"),
             name: abi::Str::new(name),
@@ -1287,15 +1303,9 @@ mod tests {
         }
     }
 
-    fn copy(records: &[abi::HostedPlugin]) -> Option<Vec<PluginEntry>> {
+    fn copy(records: &[abi::hosting::HostedPlugin]) -> Option<Vec<PluginEntry>> {
         // SAFETY: the records and their strings live for the call.
-        unsafe {
-            v1::lifecycle::copy_hosted(
-                records.as_ptr(),
-                records.len(),
-                size_of::<abi::HostedPlugin>(),
-            )
-        }
+        unsafe { api::hosting::copy_hosted(records) }
     }
 
     fn names(host: &PluginHost) -> Vec<String> {

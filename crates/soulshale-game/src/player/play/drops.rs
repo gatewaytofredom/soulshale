@@ -90,7 +90,7 @@ pub(super) fn drop_resources(
             }
         }
     }
-    if ctx.hooks.wants(soulshale_abi::event::BLOCK_DROP) {
+    if ctx.hooks.wants(soulshale_abi::events::event::BLOCK_DROP) {
         let xp = ctx.level.level_mut().map_or(0, |level| {
             crate::block::break_hooks::break_experience(level, state, tool)
         });
@@ -128,7 +128,7 @@ pub(super) fn drop_resources(
 /// The cause of the orbs of a block the player `player` broke.
 fn break_cause(player: u128) -> crate::paper_more::OrbCause {
     crate::paper_more::orb_cause(
-        soulshale_abi::v2::entities::xp_orb_reason::BLOCK_BREAK,
+        soulshale_abi::entities::xp_orb_reason::BLOCK_BREAK,
         0,
         player,
     )
@@ -222,7 +222,7 @@ pub fn throw_item_event(
         other: uuid,
         other_type: "minecraft:item".to_owned(),
         item: crate::hooks::item_snbt(&stack),
-        ..crate::hooks::Event::new(soulshale_abi::event::PLAYER_DROP_ITEM)
+        ..crate::hooks::Event::new(soulshale_abi::events::event::PLAYER_DROP_ITEM)
     };
     hooks.event(
         crate::hooks::HookWorld::of(level).with_player(actor.uuid, inventory),
@@ -232,7 +232,7 @@ pub fn throw_item_event(
         level.entities.despawn_unspawned(id);
         return Err(stack);
     }
-    level.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0);
+    level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0);
     Ok(())
 }
 

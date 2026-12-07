@@ -9,6 +9,7 @@ use super::{
     within_melee_range,
 };
 use alert::alert_others;
+use soulshale_abi::events::target_reason;
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 
@@ -115,7 +116,7 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             timestamp,
             found,
         } => {
-            set_target_why(t, *found, soulshale_abi::target_reason::OWNER);
+            set_target_why(t, *found, target_reason::OWNER);
             state.unseen_ticks = 0;
             *timestamp = tame::owner_hurt_stamp(t, true);
         }
@@ -124,7 +125,7 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             timestamp,
             found,
         } => {
-            set_target_why(t, *found, soulshale_abi::target_reason::OWNER);
+            set_target_why(t, *found, target_reason::OWNER);
             state.unseen_ticks = 0;
             *timestamp = tame::owner_hurt_stamp(t, false);
         }
@@ -139,7 +140,7 @@ pub(crate) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             alert,
         } => {
             let by = t.mob_ref().last_hurt_by_mob;
-            set_target_why(t, by, soulshale_abi::target_reason::RETALIATE);
+            set_target_why(t, by, target_reason::RETALIATE);
             // `targetMob = mob.getTarget()`: none when the mob refused it (a creeper and a
             // goat) or a plugin cancelled it.
             state.target_mob = t.target();
@@ -366,7 +367,7 @@ pub(crate) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 *aggro_time -= 1;
                 if *aggro_time <= 0 {
                     // Screams and takes the player as its target.
-                    set_target_why(t, Some(id), soulshale_abi::target_reason::CLOSEST_PLAYER);
+                    set_target_why(t, Some(id), target_reason::CLOSEST_PLAYER);
                     state.target_mob = Some(id);
                     *pending = None;
                     kinds::play_sound(t, "minecraft:entity.enderman.stare", 2.5, 1.0);

@@ -598,7 +598,7 @@ impl DragonFight {
             },
             mob,
         );
-        if !level.spawned(id, soulshale_abi::spawn_reason::EVENT, 0) {
+        if !level.spawned(id, soulshale_abi::events::spawn_reason::EVENT, 0) {
             return None;
         }
         self.dragon_uuid = Some(uuid);
@@ -690,7 +690,7 @@ impl DragonFight {
             // `DRAGON_EGG_FORM` (Paper's `DragonEggFormEvent`).
             crate::block::hook_events::set_block_and_update(
                 level,
-                soulshale_abi::host_slot::DRAGON_EGG_FORM,
+                soulshale_abi::events::event::DRAGON_EGG_FORM,
                 BlockPos::new(self.origin.x, y, self.origin.z),
                 ids::DRAGON_EGG.default_state(),
             );
@@ -1035,7 +1035,7 @@ pub fn use_end_crystal(
     );
     // Bukkit's `EntityPlaceEvent`: cancelled, nothing is placed and the item stays.
     if !level.place_event(crate::gameplay_actions::action::ENTITY_PLACE, id, placing)
-        || !level.spawned(id, soulshale_abi::spawn_reason::DEFAULT, 0)
+        || !level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0)
     {
         return false;
     }
