@@ -272,6 +272,7 @@ typedef struct SsPoiHit SsPoiHit;
 typedef struct SsClockInfo SsClockInfo;
 typedef struct SsLight SsLight;
 typedef struct SsBlockActionSpec SsBlockActionSpec;
+typedef struct SsReadKey SsReadKey;
 typedef struct SsBellState SsBellState;
 typedef struct SsChunkSection SsChunkSection;
 typedef struct SsChunkData SsChunkData;
@@ -8219,6 +8220,21 @@ struct SsBlockActionSpec {
 };
 
 /**
+ * Since 2.9. A world's read key (`Blocks::read_key`): opaque, compared only for
+ * equality of both fields.
+ */
+struct SsReadKey {
+    /**
+     * The world's chunk table: a world loaded again has another one.
+     */
+    uint64_t table;
+    /**
+     * The table's state: it only grows within a table.
+     */
+    uint64_t epoch;
+};
+
+/**
  * Since 2.3. A bell's state (`BellBlockEntity`).
  */
 struct SsBellState {
@@ -10725,7 +10741,7 @@ struct SsWorlds {
  */
 #define SS_BLOCKS_NAME "soulshale.blocks"
 #define SS_BLOCKS_MAJOR 2
-#define SS_BLOCKS_MINOR 8
+#define SS_BLOCKS_MINOR 9
 struct SsBlocks {
     uint32_t size;
     uint16_t major;
@@ -10890,6 +10906,13 @@ struct SsBlocks {
      * `Value` it wrote. `status::NOT_LOADED` outside loaded chunks.
      */
     SsStatus (*act)(SsContext *ctx, SsWorldHandle world, SsBlockPos pos, const SsBlockActionSpec *spec, SsValue *out);
+    /**
+     * Since 2.9. The world's read key: while it stays the same, the world's blocks and
+     * its set of loaded chunks stay the same, whatever changes them (ticks, plugins,
+     * players, world generation, other threads), so reads made under one key can be kept
+     * until it changes. A key that differs says something may have changed, not what.
+     */
+    SsStatus (*read_key)(SsContext *ctx, SsWorldHandle world, SsReadKey *out);
 };
 
 /**
