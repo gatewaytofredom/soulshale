@@ -219,7 +219,7 @@ impl ServerBuilder {
         budget.set_thread_memory_release(self.thread_memory_release.unwrap_or(|| {}));
         log::info!("Hardware budget: {}", budget.describe());
         let workers = match config.server.threads.compute {
-            0 => budget.limits().default_workers(),
+            0 => budget.default_workers(),
             n => usize::from(n),
         };
         let (scheduler, origin) = match self.scheduler.take() {
@@ -397,7 +397,11 @@ impl ServerBuilder {
             commit_interval: u64::from(storage_rules.commit_interval) * 20,
             max_backlog: (storage_rules.max_pending_writes as usize) << 20,
             // Under a memory limit 1/32 of it per dimension (32 MiB at 1 GiB).
-            max_unsaved_unloaded: budget.cache_bytes(1.0 / 32.0, 8 << 20, 64 << 20),
+            max_unsaved_unloaded: budget.cache_bytes(
+                1.0 / 32.0,
+                budget.memory_plan().min_unsaved_unloaded,
+                64 << 20,
+            ),
         };
         slot("chunk-storage", &origin);
         let terrains = crate::world_setup::GeneratorsByDimension::default();
@@ -424,6 +428,7 @@ impl ServerBuilder {
             let extra = Arc::clone(&extra_gens);
             let templates = Arc::clone(&templates);
             let config = Arc::new(config.clone());
+            let dense_chunks = budget.memory_plan().dense_chunks;
             move || -> Box<dyn ChunkGeneratorProvider> {
                 Box::new(crate::world_setup::BuiltInGenerators {
                     packs,
@@ -432,6 +437,7 @@ impl ServerBuilder {
                     extra: Arc::clone(&extra),
                     templates: Arc::clone(&templates),
                     config: Arc::clone(&config),
+                    dense_chunks,
                 })
             }
         };
@@ -658,6 +664,7 @@ impl ServerBuilder {
             save: save_settings,
             scarce: budget.scarce(),
             memory_limit: budget.limits().memory,
+            relief_starts_low: budget.memory_plan().relief_starts_low,
             harness: self.harness,
             behaviours,
             terrains,

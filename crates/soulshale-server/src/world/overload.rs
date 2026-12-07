@@ -215,23 +215,44 @@ impl Regulator {
 /// goes down one chunk per `step-seconds` to `min-view-distance`; below the share minus 10 it
 /// comes back one chunk per two `step-seconds`. Reads the memory once a second, only when on
 /// and with a memory limit.
+///
+/// On the tiny memory tier ([`crate::budget::MemoryPlan::relief_starts_low`]) it starts at
+/// `min-view-distance` and gives chunks back only while players are in the world: a join
+/// loads and generates a whole view within seconds, faster than the steps could follow, and
+/// an empty world shows no memory cost of its view.
 #[derive(Debug, Default)]
 pub(crate) struct MemoryRelief {
     /// Chunks the view distance is lowered by.
     lowered: u8,
     /// Ticks since the last change.
     since_change: u32,
+    /// Starts lowered and holds while the world is empty.
+    starts_low: bool,
+    /// The first step ran.
+    started: bool,
 }
 
 impl MemoryRelief {
+    /// Starts lowered and holds while the world is empty (the tiny memory tier).
+    pub(crate) fn start_low(&mut self, starts_low: bool) {
+        self.starts_low = starts_low;
+    }
+
+    /// Whether the next update is the first one of a relief that starts low.
+    pub(crate) fn starting(&self) -> bool {
+        self.starts_low && !self.started
+    }
+
     /// Takes one tick: `Some` with the view distance to use when it changes. `view_distance`
-    /// is the world's own, `limit` the memory limit in bytes, `rss` reads the resident memory.
+    /// is the world's own, `limit` the memory limit in bytes, `occupied` whether players are in
+    /// the world, `rss` reads the resident memory.
     pub(crate) fn update(
         &mut self,
         tick: u64,
         rules: &OverloadRules,
         limit: Option<u64>,
         view_distance: u8,
+        occupied: bool,
         rss: impl FnOnce() -> Option<u64>,
     ) -> Option<u8> {
         self.since_change = self.since_change.saturating_add(1);
@@ -239,17 +260,26 @@ impl MemoryRelief {
             // Switched off: the whole view distance at once.
             return (std::mem::take(&mut self.lowered) > 0).then_some(view_distance);
         };
+        let most = view_distance.saturating_sub(rules.min_view_distance);
+        if self.starts_low && !std::mem::replace(&mut self.started, true) && most > 0 {
+            self.lowered = most;
+            self.since_change = 0;
+            return Some(view_distance - most);
+        }
         if !tick.is_multiple_of(20) {
             return None;
         }
         let rss = rss()?;
         let step = u32::from(rules.step_seconds.max(1)) * 20;
-        let most = view_distance.saturating_sub(rules.min_view_distance);
         let high = limit / 100 * u64::from(percent);
         let low = limit / 100 * u64::from(percent.saturating_sub(10));
         let lowered = if rss > high && self.lowered < most && self.since_change >= step {
             self.lowered + 1
-        } else if rss < low && self.lowered > 0 && self.since_change >= step * 2 {
+        } else if rss < low
+            && self.lowered > 0
+            && self.since_change >= step * 2
+            && (occupied || !self.starts_low)
+        {
             self.lowered - 1
         } else {
             return None;
@@ -339,6 +369,33 @@ mod tests {
     use soulshale_config::{Profile, RuleSet, WorldRules};
 
     use super::*;
+
+    /// The tiny memory tier starts at `min-view-distance` and gives chunks back only while
+    /// players are in the world; otherwise the relief starts at the whole view distance.
+    #[test]
+    fn memory_relief_starts_low_and_holds_while_empty() {
+        let rules = WorldRules::for_profile(Profile::Paper).overload;
+        let min = rules.min_view_distance;
+        let limit = Some(128 << 20);
+        let free = || Some(16 << 20);
+        let mut normal = MemoryRelief::default();
+        let mut low = MemoryRelief::default();
+        low.start_low(true);
+        assert_eq!(normal.update(1, &rules, limit, 10, false, free), None);
+        assert_eq!(low.update(1, &rules, limit, 10, false, free), Some(min));
+        let step = u64::from(rules.step_seconds) * 20;
+        for tick in 2..step * 4 {
+            assert_eq!(low.update(tick, &rules, limit, 10, false, free), None);
+        }
+        let mut distance = min;
+        for tick in step * 4..step * 40 {
+            if let Some(d) = low.update(tick, &rules, limit, 10, true, free) {
+                assert_eq!(d, distance + 1);
+                distance = d;
+            }
+        }
+        assert_eq!(distance, 10);
+    }
 
     /// Steps up one level per `step-seconds` under overload, back down with hysteresis.
     #[test]

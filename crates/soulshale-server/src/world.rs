@@ -1014,14 +1014,25 @@ impl ServerWorld {
         ) {
             self.apply_relief(&change, ctx.global);
         }
+        let starting = self.memory_relief.starting();
         if let Some(distance) = self.memory_relief.update(
             ctx.tick,
             &self.rules.overload,
             self.memory_limit,
             self.rule_view_distance,
+            self.level.entities.player_count() > 0,
             || crate::diagnostics::process().rss,
         ) {
-            self.apply_memory_relief(distance);
+            if starting {
+                log::info!(
+                    "{}: little memory, view distance {distance} to start with and more while \
+                     memory allows (performance.overload.memory-percent)",
+                    self.dimension
+                );
+                self.set_view_distance(distance);
+            } else {
+                self.apply_memory_relief(distance);
+            }
         }
         self.report_rules();
         // Save rounds take only the time left in the tick (#47).
@@ -1128,9 +1139,11 @@ impl ServerWorld {
         self.reported = now;
     }
 
-    /// The memory limit the view distance follows (`performance.overload.memory-percent`).
-    pub(crate) fn set_memory_limit(&mut self, limit: Option<u64>) {
+    /// The memory limit the view distance follows (`performance.overload.memory-percent`), and
+    /// whether it starts at the lowest one ([`crate::budget::MemoryPlan::relief_starts_low`]).
+    pub(crate) fn set_memory_limit(&mut self, limit: Option<u64>, starts_low: bool) {
         self.memory_limit = limit;
+        self.memory_relief.start_low(starts_low);
     }
 
     /// Applies a view distance memory pressure chose: logs it and sets it.

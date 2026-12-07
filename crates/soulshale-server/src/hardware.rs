@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use soulshale_config::{Config, HardwareClass, Profile, toml};
 
-use crate::budget::{Budget, Limits};
+use crate::budget::{Budget, Limits, MemoryPlan};
 
 /// Measurements cached per hardware before the best one is kept for good.
 const RUNS: i64 = 3;
@@ -52,6 +52,9 @@ pub(crate) struct Hardware {
     steal: f64,
     /// Memory the server may use: the limit, else the machine's.
     memory: Option<u64>,
+    /// What the memory limit allows (with the free physical memory as the limit on weak
+    /// hardware without one).
+    plan: MemoryPlan,
     /// Where the class comes from.
     source: String,
 }
@@ -62,7 +65,7 @@ impl Hardware {
     /// Returns the budget of the limits the server runs under.
     pub(crate) fn setup(dir: &Path, config: &mut Config, measure: bool) -> (Arc<Budget>, Hardware) {
         let mut limits = Limits::detect(config.server.budget.cpu, config.server.budget.memory);
-        let hardware = Hardware::detect(dir, &limits, config.server.hardware.class, measure);
+        let mut hardware = Hardware::detect(dir, &limits, config.server.hardware.class, measure);
         let weak = hardware.class == HardwareClass::Weak;
         if weak
             && limits.memory.is_none()
@@ -73,6 +76,7 @@ impl Hardware {
             limits.memory = Some(memory);
             limits.memory_source = "free physical memory, weak hardware";
         }
+        hardware.plan = MemoryPlan::of(limits.memory);
         let changes = hardware.adapt(config);
         hardware.log(config, &changes);
         let on = config.server.hardware.fixed_savings;
@@ -98,6 +102,7 @@ impl Hardware {
             cores: limits.cpu * (1.0 - steal),
             steal,
             memory,
+            plan: MemoryPlan::NORMAL,
             source: "performance.hardware.class".to_owned(),
         };
         if class != HardwareClass::Auto {
@@ -120,7 +125,7 @@ impl Hardware {
     pub(crate) fn adapt(&self, config: &mut Config) -> Vec<String> {
         let mut changes = Vec::new();
         if self.class == HardwareClass::Weak && adapts(config) {
-            changes = apply(config, weak_changes());
+            changes = apply(config, weak_changes(&self.plan));
         }
         changes
     }
@@ -224,9 +229,10 @@ type Change = Box<dyn Fn(&toml::Value) -> Option<toml::Value>>;
 /// The defaults weak hardware changes. Nothing is capped while the server has headroom: only
 /// the cheaper packet compression is static, the rest turns on the load-based regulator
 /// (`performance.overload`), which sheds work only while ticks are slow or memory is short and
-/// gives it back once they are not.
-fn weak_changes() -> Vec<(&'static str, Change)> {
-    vec![
+/// gives it back once they are not. A memory tier without packet recompression
+/// ([`MemoryPlan::packet_recompression`]) turns it off.
+fn weak_changes(plan: &MemoryPlan) -> Vec<(&'static str, Change)> {
+    let mut changes: Vec<(&'static str, Change)> = vec![
         ("network.compression-level", or_cap(4, 2)),
         ("performance.overload.tick-millis", or_set(45)),
         ("performance.overload.memory-percent", or_set(85)),
@@ -236,7 +242,14 @@ fn weak_changes() -> Vec<(&'static str, Change)> {
             "performance.overload.min-view-distance",
             or_cap(i64::MAX, 4),
         ),
-    ]
+    ];
+    if !plan.packet_recompression {
+        changes.push((
+            "performance.chunks.packet-recompression",
+            Box::new(|v| set_int(v, 0)),
+        ));
+    }
+    changes
 }
 
 /// The fixed savings (`performance.hardware.fixed-savings`), with the view and simulation

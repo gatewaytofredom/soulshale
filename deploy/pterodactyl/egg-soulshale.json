@@ -694,7 +694,7 @@
     },
     {
       "name": "Performance: Budget › Memory",
-      "description": "Memory in MiB the server should stay far below; caches are sized from it. 0 = detect: the cgroup memory limit (`memory.max`); without one none, on weak hardware the free physical memory (`performance.hardware`). Range: 0 to 16777216. Empty: soulshale.toml decides, else the profile (paper profile: 0). soulshale.toml: performance.budget.memory.",
+      "description": "Memory in MiB the server should stay far below; caches are sized from it, and below 384 MiB (and again below 192 MiB) also the chunks generating at once and the compute workers. 0 = detect: the cgroup memory limit (`memory.max`); without one none, on weak hardware the free physical memory (`performance.hardware`). Range: 0 to 16777216. Empty: soulshale.toml decides, else the profile (paper profile: 0). soulshale.toml: performance.budget.memory.",
       "env_variable": "SOULSHALE_PERFORMANCE__BUDGET__MEMORY",
       "default_value": "",
       "user_viewable": true,
@@ -1784,7 +1784,7 @@
     },
     {
       "name": "Performance: Overload › Memory Percent",
-      "description": "Share of the memory limit (`performance.budget.memory`, or the container's) in percent above which the server's resident memory lowers the view distance one chunk every `step-seconds`, down to `min-view-distance`; below this share minus 10 it gives the chunks back one every two `step-seconds`. Checked once a second, only with a memory limit. \"disabled\": the view distance never changes. Applies to every world. Range: 20 to 100. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: 85). soulshale.toml: performance.overload.memory-percent.",
+      "description": "Share of the memory limit (`performance.budget.memory`, or the container's) in percent above which the server's resident memory lowers the view distance one chunk every `step-seconds`, down to `min-view-distance`; below this share minus 10 it gives the chunks back one every two `step-seconds`. Checked once a second, only with a memory limit. Below 192 MiB of memory it starts at `min-view-distance` and gives chunks back only while players are in the world, as a join fills a whole view faster than the steps follow. \"disabled\": the view distance never changes. Applies to every world. Range: 20 to 100. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: 85). soulshale.toml: performance.overload.memory-percent.",
       "env_variable": "SOULSHALE_PERFORMANCE__OVERLOAD__MEMORY_PERCENT",
       "default_value": "",
       "user_viewable": true,
