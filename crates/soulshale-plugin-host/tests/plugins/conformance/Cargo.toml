@@ -1,5 +1,5 @@
 [package]
-name = "soulshale-v2-conformance"
+name = "soulshale-conformance"
 description = "Test plugin: calls every function of every interface of the plugin ABI through the C ABI."
 version.workspace = true
 edition.workspace = true

@@ -1753,6 +1753,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-conformance"
+version = "0.1.0-beta.18"
+dependencies = [
+ "soulshale-abi",
+]
+
+[[package]]
 name = "soulshale-data"
 version = "0.1.0-beta.18"
 dependencies = [
@@ -2097,13 +2104,6 @@ dependencies = [
  "soulshale-worldgen",
  "tokio",
  "toml",
-]
-
-[[package]]
-name = "soulshale-v2-conformance"
-version = "0.1.0-beta.18"
-dependencies = [
- "soulshale-abi",
 ]
 
 [[package]]

@@ -305,7 +305,7 @@ jobs:
       - name: Plugin SDK for wasm32-wasip2
         run: |
           rustup target add wasm32-wasip2
-          cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-v2-conformance
+          cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-conformance
 
   test-worldgen:
     name: Tests (world generation ${{ matrix.part }})

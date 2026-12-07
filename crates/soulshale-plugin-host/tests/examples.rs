@@ -109,7 +109,7 @@ fn examples_and_conformance_load_through_abi_2() {
         .iter()
         .map(|e| format!("soulshale-example-{e}"))
         .collect();
-    packages.push("soulshale-v2-conformance".to_owned());
+    packages.push("soulshale-conformance".to_owned());
     build(&packages);
     let dir = std::env::temp_dir().join(format!("soulshale-v2-examples-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
